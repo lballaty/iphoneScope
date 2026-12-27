@@ -2,9 +2,16 @@
 // Description: Turns the frames of a Burst or Stack into saved photos (runs on the save thread):
 //              - Burst: scores every frame's sharpness on a small grey copy, lowers frames taken while the phone
 //                moved, saves the sharpest [keep] (or all), each adjusted like a single photo;
-//              - Stack: drops the 3 blurriest, lines the rest up on the sharpest (coarse on a 1/8 copy, then
-//                refined on the centre at 1/2), leaves out frames that moved too far, averages the rest at full
-//                resolution in bands of rows, then adjusts and saves one photo.
+//              - Stack: scores each photo inside the eyepiece circle at half resolution (Lucky's brightness-normalised
+//                gradient measure, on the patch with the most detail), drops the 3 blurriest, lines the rest up on the
+//                sharpest photo (StackAlign: phase correlation inside the circle on a 1/8 copy, then the iPhone's fine
+//                step on the half-resolution patch: phase correlation at 1:1 and ±2 px, refused on a weak, wrapped or
+//                edge match, checked against the drift line over the photos' times; failures replaced by the next
+//                sharpest; review fixes H2, M1, M3 of 2026-12-27),
+//                averages the rest at full resolution in bands of rows, then adjusts and saves one photo.
+//              Reworked 2026-12-27 after RESEARCH-alignment-lucky-stacking.md (B6): the old 1/8 SAD search returned
+//              edge-of-range minima as matches (a ~150 px move was accepted wrongly) and the Laplacian variance on a
+//              1/8 copy was neither brightness-normalised nor limited to the circle.
 //              Every step is logged with its numbers (scores, shifts, frames used, time).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
@@ -19,8 +26,11 @@ import android.os.SystemClock
 import java.io.IOException
 import kotlin.math.roundToInt
 
-/** One captured frame: the camera's JPEG and how fast the phone was turning when it was taken. */
-class CapturedFrame(val jpeg: ByteArray, val rotation: Float)
+/**
+ * One captured frame: the camera's JPEG, how fast the phone was turning when it was taken, and when it was taken
+ * ([atNs], elapsed-realtime nanoseconds; 0 = unknown), for Stack's drift line (review M3, 2026-12-27).
+ */
+class CapturedFrame(val jpeg: ByteArray, val rotation: Float, val atNs: Long = 0L)
 
 object ShotProcessing {
     private const val BAND = 128
@@ -51,36 +61,55 @@ object ShotProcessing {
     fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
                   master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f): StackSaved {
         val t0 = SystemClock.elapsedRealtime()
-        // Sharpness on small grey copies; drop the blurriest.
+        // Small grey copies (1/8) of every photo: the eyepiece circle and the first, whole-photo shift.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
-        val sharp = small.mapIndexed { i, (g, w, h) -> Sharpness.laplacianVariance(g, w, h) / (1.0 + frames[i].rotation / 0.05) }
-        val kept = Stacker.keep(sharp)
-        val ref = kept.maxBy { sharp[it] }
-        // Coarse shift at 1/8, refined on the centre at 1/2 around it; in full-resolution pixels.
-        val (rg, rw, rh) = small[ref]
-        val refCentre = PhotoSaver.decodeGreyCentre(frames[ref].jpeg, 2, 384)
-        val shifts = HashMap<Int, Pair<Int, Int>>()
-        val skipped = ArrayList<Int>()
-        for (i in kept) {
-            if (i == ref) { shifts[i] = 0 to 0; continue }
-            val (cx, cy) = Stacker.align(rg, small[i].first, rw, rh, 6)
-            val c = PhotoSaver.decodeGreyCentre(frames[i].jpeg, 2, 384)
-            // Move the frame's centre crop by the coarse shift (in 1/2-scale pixels) before refining.
-            val ox = (cx * 4).roundToInt(); val oy = (cy * 4).roundToInt()
-            val moved = shiftGrey(c.first, c.second, c.third, ox, oy)
-            val (fx, fy) = Stacker.align(refCentre.first, moved, c.second, c.third, 4)
-            val dx = ((ox + fx) * 2).roundToInt(); val dy = ((oy + fy) * 2).roundToInt()
-            // Evidence for each frame: how well it matches unshifted vs at the shift found (lower = better).
-            val atZero = Stacker.matchError(refCentre.first, c.first, c.second, c.third, 0, 0)
-            val atShift = Stacker.matchError(refCentre.first, c.first, c.second, c.third, (ox + fx).roundToInt(), (oy + fy).roundToInt())
-            DiagnosticsLog.info("stack.frame_shift", mapOf("frame" to i, "coarse" to "%.2f,%.2f".format(cx, cy),
-                "fine" to "%.2f,%.2f".format(fx, fy), "full" to "$dx,$dy", "errorAtZero" to "%.2f".format(atZero),
-                "errorAtShift" to "%.2f".format(atShift)))
-            if (Stacker.tooFar(dx.toFloat(), dy.toFloat(), rw * 8)) skipped += i else shifts[i] = dx to dy
+        val circle = StackRegion.circle(small[0].first, small[0].second, small[0].third)
+        val (sw, sh) = small[0].second to small[0].third
+        val fullW = sw * 8; val fullH = sh * 8
+        // Half-resolution patches (the same place in every photo) on the part of the circle with the most detail
+        // (review M1, 2026-12-27: at the circle's centre an off-centre bird or crescent left blank sky, every photo
+        // failed the gates and the stack fell back to one photo). Chosen on the small copy with the most detail.
+        val smallLuma = small.map { (g, w, h) -> LumaImage(w, h, FloatArray(g.size) { LinearLight.fromLevel(g[it]) }) }
+        val richest = smallLuma.indices.maxBy { LuckyImaging.sharpness(smallLuma[it].v, smallLuma[it].w, smallLuma[it].h,
+            AstroPixels.percentile(smallLuma[it].v, 0.2)) }
+        val tileSmall = StackRegion.PATCH * 2 / 8
+        val (tx, ty) = Registration.bestTile(smallLuma[richest], tileSmall, circle)
+        val cx = (tx + tileSmall / 2.0) * 8; val cy = (ty + tileSmall / 2.0) * 8
+        val patches = frames.map { PhotoSaver.decodeGreyRegion(it.jpeg, 2, StackRegion.PATCH, cx, cy) }
+        val luma = patches.map { p -> FloatArray(p.g.size) { LinearLight.fromLevel(p.g[it]) } }
+        val sharp = luma.mapIndexed { i, v ->
+            val p = patches[i]
+            LuckyImaging.sharpness(v, p.w, p.h, AstroPixels.percentile(v, 0.2)).toDouble() / (1.0 + frames[i].rotation / 0.05)
         }
+        val kept = Stacker.keep(sharp)
+        // When each photo was taken, in seconds (review M3: photo numbers made uneven gaps look like a bent drift and
+        // good photos were refused); photo numbers only when a time is missing.
+        val times = StackTiming.seconds(frames.map { it.atNs })
+        // Reference: the sharpest photo, as the iPhone's Stack (a 12-photo run spans a few seconds, so the middle-of-run
+        // choice Lucky uses gains little here; both platforms decide the same way).
+        val ref = kept.maxBy { sharp[it] }
+        val input = frames.indices.map { i ->
+            val (_, w, h) = small[i]
+            StackAlign.Frame(smallLuma[i].v, w, h, 1.0 / 8,
+                luma[i], patches[i].w, patches[i].h, 0.5, patches[i].left, patches[i].top, times[i])
+        }
+        // A photo that does not line up is replaced by the next sharpest, the dropped ones included (plan B6: stacks
+        // merged 1–6 of 9 when the sharpest failed, though spare frames were in memory).
+        val order = frames.indices.filter { it != ref }.sortedByDescending { sharp[it] }
+        val aligned = StackAlign.align(input, ref, order, kept.size - 1, circle, fullW, kept.toSet())
+        // StackAccumulator places a photo's pixel at (x - dx, y - dy): the opposite of the shift onto the reference.
+        val shifts = HashMap<Int, Pair<Int, Int>>()
+        for ((i, s) in aligned.shifts) shifts[i] = (-s.dx).roundToInt() to (-s.dy).roundToInt()
+        val d = aligned.drift
         DiagnosticsLog.info("stack.aligned", mapOf("frames" to frames.size, "kept" to kept.joinToString(), "reference" to ref,
+            "circle" to (circle?.let { "%.0f,%.0f r%.0f (1/8)".format(java.util.Locale.US, it.cx, it.cy, it.r) } ?: "none"),
+            "patchCentre" to "%.0f,%.0f".format(java.util.Locale.US, cx, cy), "timed" to StackTiming.timed(frames.map { it.atNs }),
+            "scores" to sharp.joinToString { "%.1f".format(java.util.Locale.US, it) },
             "shifts" to shifts.entries.sortedBy { it.key }.joinToString { "${it.key}:${it.value.first},${it.value.second}" },
-            "movedTooFar" to skipped.joinToString()))
+            "movedTooFar" to aligned.tooFar.joinToString(), "fromSpares" to aligned.fromSpares, "offDrift" to aligned.offDrift,
+            "byDrift" to aligned.byDrift,
+            "drift" to (d?.let { "%.1f,%.1f px/s spread %.1f px".format(java.util.Locale.US, it.vx, it.vy, it.spread) } ?: "none")))
+        DiagnosticsLog.info("stack.align_frames", mapOf("frames" to aligned.notes.joinToString(" | ")))
         // Average at full resolution, a band of rows at a time.
         var acc: StackAccumulator? = null
         var useDark: Boolean? = null
@@ -123,10 +152,26 @@ object ShotProcessing {
 
     /** A saved Stack: the photo, the frames averaged, and the sharpest frames meant to be (FewFramesLinedUp). */
     data class StackSaved(val uri: Uri, val used: Int, val intended: Int)
+}
 
-    /** A grey image moved by (dx, dy): out(x, y) = img(x + dx, y + dy), edges repeated. */
-    private fun shiftGrey(g: IntArray, w: Int, h: Int, dx: Int, dy: Int) = IntArray(w * h) { i ->
-        val x = (i % w + dx).coerceIn(0, w - 1); val y = (i / w + dy).coerceIn(0, h - 1)
-        g[y * w + x]
+/** Stack's photo times (review M3): seconds from the first photo, or photo numbers when any time is missing. Pure. */
+object StackTiming {
+    fun timed(atNs: List<Long>) = atNs.isNotEmpty() && atNs.all { it > 0 }
+
+    fun seconds(atNs: List<Long>): List<Double> {
+        if (!timed(atNs)) return atNs.indices.map { it.toDouble() }
+        val first = atNs.min()
+        return atNs.map { (it - first) / 1e9 }
     }
+}
+
+/**
+ * Diagnostics-only switches for the line-up (plan B6, 2026-12-27). The gyroscope line-up is off in normal use: it cannot
+ * see the sky drift and is tens of pixels uncertain at 60×. On a debug build, a file "diag-align-gyro" in the app's files
+ * folder turns it on for a test (logged with every Lucky run).
+ */
+object AlignDiagnostics {
+    const val GYRO_FILE = "diag-align-gyro"
+
+    fun gyroAssist(context: Context): Boolean = BuildConfig.DEBUG && java.io.File(context.filesDir, GYRO_FILE).isFile
 }

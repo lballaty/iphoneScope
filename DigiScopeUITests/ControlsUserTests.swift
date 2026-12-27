@@ -282,23 +282,16 @@ enum Sweeps {
 
     /// The Repeat sheet's "Every" picker: a pop-up button labelled with its value ("Every, 1 min" since build 7; build 7
     /// device run 2026-12-25: app.buttons["Every"] found only the section title), scrolled into view, then the choice.
+    /// Since build 10 run 8 (2026-12-27) the choices are rows in the sheet's Every section (no pop-up menu, which
+    /// stalled the iPad remote): the row is scrolled into view and touched.
     static func chooseEvery(_ u: UserSimulation, _ item: String) {
-        let types = [XCUIElement.ElementType.button, .popUpButton].map { Int($0.rawValue) }
-        let picker = u.app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", "Every", types)).firstMatch
-        guard u.reveal(picker, in: u.app.collectionViews.firstMatch, what: "Repeat sheet's Every picker") else { return }
-        picker.tap()
+        let types = [XCUIElement.ElementType.button, .cell].map { Int($0.rawValue) }
+        let row = u.app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND elementType IN %@", item, types)).firstMatch
+        guard u.reveal(row, in: u.app.collectionViews.firstMatch, what: "Repeat sheet's Every row “\(item)”") else { return }
+        row.tap()
         u.pause(0.6)
-        let choiceTypes = [XCUIElement.ElementType.button, .menuItem].map { Int($0.rawValue) }
-        let choice = u.app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@ AND elementType IN %@", item, choiceTypes)).firstMatch
-        if u.waitFor(choice, 3) {
-            choice.tap()
-        } else {
-            u.report("Repeat every", ok: false, "choice “\(item)” not in the Every picker (picker label “\(picker.label)”)")
-            // Close the open choice list on the sheet's own title bar, where a touch changes nothing.
-            u.app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
+        print("UISIM \(u.role.rawValue) Repeat every: touched the row “\(item)” (selected: \(row.isSelected))")
     }
 
     static func timerAndShutter(_ u: UserSimulation) {
@@ -407,6 +400,15 @@ enum Sweeps {
             u.step("Setups: load “\(config)”", settle: 2) {
                 let row = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", config)).firstMatch
                 if u.waitFor(row, 3) { row.tap() } else { u.report("setups load", ok: false, "row “\(config)” not found") }
+            } expect: { s in [same("configuration", config, s, "cam.config")] }
+            // The ⋯ actions are rows in the sheet, not a pop-up menu (a menu in a sheet over the live picture stalled the
+            // remote: build 10 run 8, the Repeat sheet's "Every"). Open them and load from the Load row.
+            u.step("Setups: ⋯ then Load for “\(config)”", settle: 2) {
+                let more = u.app.buttons["config.more.\(config)"].firstMatch
+                guard u.waitFor(more, 3) else { return u.report("setups ⋯", ok: false, "⋯ for “\(config)” not found") }
+                more.tap()
+                let load = u.app.buttons["config.action.load.\(config)"].firstMatch
+                if u.waitFor(load, 3) { load.tap() } else { u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯") }
             } expect: { s in [same("configuration", config, s, "cam.config")] }
         } else {
             print("UISIM \(u.role.rawValue) setups SKIP – no configuration selected on the camera phone")

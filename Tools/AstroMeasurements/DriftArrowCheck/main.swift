@@ -17,6 +17,7 @@
 //              (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): least-squares drift scatter against the plain mean, standard-error coverage, early show for a sure drift, uncertain hiding, log line
 //
 
 import Foundation
@@ -333,6 +334,101 @@ let wire = try! JSONEncoder().encode(DriftArrowReading(degrees: 325, leavesIn: 3
 let wireText = String(data: wire, encoding: .utf8) ?? ""
 check("wire: keys degrees and leavesIn", wireText.contains("\"degrees\":325") && wireText.contains("\"leavesIn\":38"), wireText)
 check("wire: reads back equal", (try? JSONDecoder().decode(DriftArrowReading.self, from: wire)) == DriftArrowReading(degrees: 325, leavesIn: 38))
+
+// MARK: Least-squares drift (research 2026-12-27, live analysis item 7)
+// The same noisy drift track (10 px/s right, tremor 40 px/s at 1.3 Hz with a wandering phase, check noise 5 px/s),
+// 200 seeds: the scatter of the fitted velocity against the plain mean's, from 5 s windows.
+var lsErr: [Double] = [], meanErr: [Double] = [], covered = 0, withError = 0
+for seed in 1...200 {
+    var g = Random(state: UInt64(seed * 7919))
+    var phase = 2 * .pi * g.next()
+    let meter = PictureDrift()
+    for i in 0..<50 {
+        let t = Double(i) / 10
+        phase += 0.5 * 0.316 * g.gaussian()
+        let vx = 10 + 40 * sin(2 * .pi * 1.3 * t + phase) + 5 * g.gaussian()
+        let vy = 40 * cos(2 * .pi * 1.3 * t + phase) + 5 * g.gaussian()
+        meter.add(PictureSteadiness.Sample(time: t, speed: Float((vx * vx + vy * vy).squareRoot()), confirmedSpeed: 0,
+                                           velocity: (Float(vx), Float(vy)), shimmer: 0, tiles: 16, cost: 0))
+    }
+    guard let r = meter.reading() else { continue }
+    lsErr.append(hypot(Double(r.x) - 10, Double(r.y)))
+    meanErr.append(hypot(Double(r.meanX) - 10, Double(r.meanY)))
+    if r.slopeError > 0 { withError += 1; if hypot(Double(r.x) - 10, Double(r.y)) <= 3 * Double(r.slopeError) { covered += 1 } }
+}
+func rms(_ v: [Double]) -> Double { (v.reduce(0) { $0 + $1 * $1 } / Double(max(1, v.count))).squareRoot() }
+print(String(format: "info: 5 s window, 10 px/s drift in a 40 px/s tremor: velocity error RMS least squares %.2f, plain mean %.2f photo px/s", rms(lsErr), rms(meanErr)))
+check("least-squares drift scatters less than the plain mean (200 seeds)", rms(lsErr) < rms(meanErr),
+      String(format: "%.2f vs %.2f", rms(lsErr), rms(meanErr)))
+check("every reading carries a standard error", withError == lsErr.count && withError == 200, "\(withError) of \(lsErr.count)")
+check("the true velocity is within 3 standard errors in most readings (at least 70 %; tremor makes the error optimistic)",
+      Double(covered) >= 0.7 * Double(withError), "\(covered) of \(withError)")
+print("info: true velocity within 3 standard errors in \(covered) of \(withError) readings")
+
+// Time to show on the steady drift above (8, -6 px/s with 30 px/s tremor). Since the review of 2026-12-27 both earlier
+// readings (about 5 and 11 s) are always needed, so even a very sure drift waits for the 11 s comparison.
+print("info: steady drift arrow first shown at \(firstShown.map(String.init) ?? "never") s (needed under 15 s)")
+tracker = DriftArrowTracker()
+var gClean = Random(state: 4242)
+let clean = run(seconds: 30, tracker: &tracker) { _ in (20 + 2 * gClean.gaussian(), 2 * gClean.gaussian()) }
+let cleanFirst = clean.firstIndex { $0.reading != nil }
+check("clean fast drift: not shown before the 11 s comparison exists (both earlier readings needed)", (cleanFirst ?? 0) >= 11,
+      "first at \(cleanFirst.map(String.init) ?? "never") s")
+check("clean fast drift: shown once both comparisons exist (by 15 s)", (cleanFirst ?? 99) <= 15, "first at \(cleanFirst.map(String.init) ?? "never") s")
+
+// A rejected reading never confirms a later one (review 2026-12-27). Readings straight from the tracker, once a second:
+// a steady 10 px/s rightward drift, except that the reading 5 s before the decision is too uncertain (rejected) and the
+// one 11 s before is fine. Before the fix the uncertain reading, stored in the history anyway, confirmed the later ones.
+func driftReading(_ x: Float, _ y: Float, slopeError: Float) -> PictureDrift.Reading {
+    PictureDrift.Reading(x: x, y: y, seconds: 5, checks: 50, spread: 1, slopeError: slopeError)
+}
+var gated = DriftArrowTracker()
+var gatedStatuses: [DriftArrow.Status] = []
+for s in 0...16 {
+    // Seconds 7-13 uncertain (±60 %): with tolerance 1.5 s, every 5 s comparison from 14 to 16 s finds only rejected
+    // readings (and before 11 s no 11 s comparison exists).
+    let r = (7...13).contains(s) ? driftReading(10, 0, slopeError: 6) : driftReading(10, 0, slopeError: 0.5)
+    gatedStatuses.append(gated.update(r, now: Double(s), field: photo))
+}
+check("rejected readings in between: the arrow is never confirmed by them (hidden 0-16 s)", gatedStatuses.allSatisfy { $0.reading == nil },
+      "\(gatedStatuses.firstIndex { $0.reading != nil }.map { "shown at \($0) s" } ?? "")")
+// Control: the same run with every reading sure does show by 16 s, so the hiding above is the gate's doing.
+var control = DriftArrowTracker()
+var controlShown = false
+for s in 0...16 { if control.update(driftReading(10, 0, slopeError: 0.5), now: Double(s), field: photo).reading != nil { controlShown = true } }
+check("control: the same drift with every reading sure is shown by 16 s", controlShown)
+// A noisy drift (9-11 px/s, direction scattered ±10°) with a run of rejected (±60 %) readings at 7-13 s: hidden while
+// only rejected readings sit in the 5 s window, shown again once confident readings fill both windows.
+var noisyT = DriftArrowTracker()
+var gN = Random(state: 99)
+var noisy: [DriftArrow.Status] = []
+for s in 0...30 {
+    let angle = (gN.next() - 0.5) * 20 * Double.pi / 180, speed = 9 + 2 * gN.next()
+    let err: Float = (7...13).contains(s) ? Float(speed) * 0.6 : 0.4
+    noisy.append(noisyT.update(driftReading(Float(speed * cos(angle)), Float(speed * sin(angle)), slopeError: err), now: Double(s), field: photo))
+}
+check("noisy drift with rejected readings in between: hidden 0-16 s", noisy[0...16].allSatisfy { $0.reading == nil },
+      "\(noisy[0...16].firstIndex { $0.reading != nil }.map { "shown at \($0) s" } ?? "")")
+check("noisy drift: shown again once confident readings fill both windows (by 30 s)", noisy[17...30].contains { $0.reading != nil })
+// A drift too uncertain is hidden as uncertain, not shown.
+var unsure = DriftArrowTracker()
+var lastUnsure = DriftArrow.Status.hidden(.notMeasured)
+for s in 0..<20 {
+    lastUnsure = unsure.update(PictureDrift.Reading(x: 10, y: 0, seconds: 5, checks: 50, spread: 1, slopeError: 6), now: Double(s), field: photo)
+}
+if case .hidden(.uncertain(let rel)) = lastUnsure {
+    check("a drift known only to ±60 % is hidden as uncertain", abs(rel - 0.6) < 0.01, "\(rel)")
+} else { check("a drift known only to ±60 % is hidden as uncertain", false, "\(lastUnsure)") }
+var logged = DriftArrowLog()
+let line = logged.line(.shown(DriftArrowReading(degrees: 0, leavesIn: 100), speed: 10, fromCentre: 150, elapsed: 50), now: 0,
+                       drift: PictureDrift.Reading(x: 10, y: 0, seconds: 5, checks: 50, spread: 1, slopeError: 1, meanX: 9.5, meanY: 0.2))
+check("log line gives the time to leave with its uncertainty", line?.contains("speed ±10 % (leaves view in 100 ±10 s)") == true, line ?? "nil")
+let t0 = CFAbsoluteTimeGetCurrent()
+let costMeter = PictureDrift()
+for i in 0..<50 { let t = Double(i) / 10; costMeter.add(PictureSteadiness.Sample(time: t, speed: 10, confirmedSpeed: 10, velocity: (10, 0), shimmer: 0, tiles: 16, cost: 0)) }
+var sinkR: Float = 0
+for _ in 0..<2000 { sinkR += costMeter.reading()?.x ?? 0 }
+print(String(format: "info: one drift reading (50 checks, least squares): %.4f ms (sink %.0f)", (CFAbsoluteTimeGetCurrent() - t0) * 1000 / 2000, sinkR))
 
 print(failures == 0 ? "DriftArrowCheck: all checks PASS" : "DriftArrowCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -18,50 +18,92 @@ import org.junit.Test
 import java.util.Random
 
 class RememberedComputersTest {
+    @Test fun refusedResumesReturnTheReasonWithoutRefreshingExpiry() {
+        val r = store()
+        val (token, entry) = r.add("Edge", ip, ua)
+        wall += 5000
+        val p = pairing()
+        p.pair(p.code, "Chrome", "192.168.1.30")
+        val busy = (r.resume(p, token, "Edge", ip, ua) as RemotePairing.PairResult.Busy).reply()
+        assertEquals(409, busy.status)
+        assertEquals("""{"error":"BUSY","other":"Chrome"}""", busy.body.decodeToString())
+        assertEquals(entry, store().all().single())
+        val bad = if (p.code == "000000") "000001" else "000000"
+        repeat(RemotePairing.MAX_WRONG) { p.pair(bad, "x", ip) }
+        val locked = r.resume(p, token, "Edge", ip, ua) as RemotePairing.PairResult.Locked
+        val response = locked.reply()
+        assertEquals(429, response.status)
+        assertEquals("""{"error":"LOCKED","seconds":${locked.secondsLeft}}""", response.body.decodeToString())
+        assertTrue("Retry-After" to locked.secondsLeft.toString() in response.headers)
+        assertEquals(entry, store().all().single())
+    }
+
+    @Test fun forgettingRevokesOnlyTheMatchingIdleSession() {
+        val p = pairing()
+        val ok = p.resume("Edge", "192.168.1.20", "mine") as RemotePairing.PairResult.Ok
+        now += RemotePairing.ACTIVE_MS + 1
+        assertNull(p.connected())
+        assertFalse(p.revokeRemembered("other"))
+        assertTrue(p.revokeRemembered("mine"))
+        assertNull(p.check(ok.token))
+    }
+
     private var wall = 1_700_000_000_000L
     private var stored: String? = null
     private fun store(seed: Long = 3) = RememberedComputers({ stored }, { stored = it }, { wall }, Random(seed))
 
-    @Test fun pairedComputerIsKnownByItsCookieOnly() {
+    private val ip = "192.168.1.20"
+    private val ua = "Browser/1"
+
+    @Test fun changedAddressOrBrowserRequiresCodeAfterReload() {
+        val (token, entry) = store().add("Edge", ip, ua)
         val r = store()
-        val (token, entry) = r.add("Edge on Windows")
+        wall += 1000
+        assertNull(r.match(token, "192.168.1.21", ua))
+        assertNull(r.match(token, ip, "Browser/2"))
+        assertEquals(entry, r.all().single())
+        assertNotNull(r.match(token, ip, ua))
+    }
+
+    @Test fun pairedComputerIsKnownByItsCookieAndBrowser() {
+        val r = store()
+        val (token, entry) = r.add("Edge on Windows", ip, ua)
         assertTrue(token.length >= 43)
-        assertEquals(entry.hash, r.match(token)?.hash)
-        assertNull(r.match("x$token"))
-        assertNull(r.match(null))
-        assertNull(r.match(""))
+        assertEquals(entry.hash, r.match(token, ip, ua)?.hash)
+        assertNull(r.match("x$token", ip, ua))
+        assertNull(r.match(null, ip, ua))
+        assertNull(r.match("", ip, ua))
     }
 
     @Test fun onlyTheHashIsStored() {
         val r = store()
-        val (token, entry) = r.add("Chrome on Windows")
+        val (token, entry) = r.add("Chrome on Windows", ip, ua)
         assertFalse("token must not be stored", stored!!.contains(token))
         assertTrue(stored!!.contains(entry.hash))
-        assertEquals(RememberedComputers.hashOf(token), entry.hash)
         assertEquals(64, entry.hash.length)
     }
 
     @Test fun anotherPhonesCookieIsNotAccepted() {
         val mine = store(1)
         val other = RememberedComputers({ null }, { }, { wall }, Random(2))
-        val (otherToken, _) = other.add("Edge on Windows")
-        mine.add("Edge on Windows")
-        assertNull(mine.match(otherToken))
+        val (otherToken, _) = other.add("Edge on Windows", ip, ua)
+        mine.add("Edge on Windows", ip, ua)
+        assertNull(mine.match(otherToken, ip, ua))
     }
 
     @Test fun survivesReloadAndIgnoresDamagedLines() {
         val r = store()
-        val (token, _) = r.add("Safari on Mac")
+        val (token, _) = r.add("Safari on Mac", ip, ua)
         stored = stored + "\nnot|a|valid line\n" + "x".repeat(64) + "|abc|1|bad number"
         val again = store()
         assertEquals(1, again.all().size)
         assertEquals("Safari on Mac", again.all()[0].name)
-        assertNotNull(again.match(token))
+        assertNotNull(again.match(token, ip, ua))
     }
 
     @Test fun namesCannotBreakTheStoredFormat() {
         val r = store()
-        r.add("odd|name\nwith breaks")
+        r.add("odd|name\nwith breaks", ip, ua)
         val again = store()
         assertEquals(1, again.all().size)
         assertEquals("odd name with breaks", again.all()[0].name)
@@ -69,44 +111,45 @@ class RememberedComputersTest {
 
     @Test fun forgetAndForgetAll() {
         val r = store()
-        val (t1, e1) = r.add("A")
-        val (t2, _) = r.add("B")
+        val (t1, e1) = r.add("A", ip, ua)
+        val (t2, _) = r.add("B", ip, ua)
         assertTrue(r.forget(e1.hash))
         assertFalse(r.forget(e1.hash))
-        assertNull(r.match(t1))
-        assertNotNull(r.match(t2))
+        assertNull(r.match(t1, ip, ua))
+        assertNotNull(r.match(t2, ip, ua))
         assertEquals(1, r.forgetAll())
-        assertNull(r.match(t2))
+        assertNull(r.match(t2, ip, ua))
         assertTrue(r.all().isEmpty())
     }
 
     @Test fun atMostEightKeepingTheMostRecentlyUsed() {
         val r = store()
-        val tokens = (1..9).map { wall += 1000; r.add("PC $it").first }
+        val tokens = (1..9).map { wall += 1000; r.add("PC $it", ip, ua).first }
         assertEquals(RememberedComputers.MAX, r.all().size)
-        assertNull("oldest dropped", r.match(tokens[0]))
-        assertNotNull(r.match(tokens[8]))
+        assertNull("oldest dropped", r.match(tokens[0], ip, ua))
+        assertNotNull(r.match(tokens[8], ip, ua))
         assertEquals("PC 9", r.all()[0].name)
     }
 
     @Test fun unusedFor180DaysIsDropped() {
         val r = store()
-        val (old, _) = r.add("Old PC")
+        val (old, _) = r.add("Old PC", ip, ua)
         wall += 100L * 24 * 3600_000L
-        val (recent, _) = r.add("New PC")
-        assertNotNull(r.match(old))   // used now: its clock restarts
+        val (recent, _) = r.add("New PC", ip, ua)
+        assertTrue(r.resume(pairing(), old, "Old PC", ip, ua) is RemotePairing.PairResult.Ok)   // used now: its clock restarts
         wall += 179L * 24 * 3600_000L
-        assertNotNull(r.match(recent))
+        assertNotNull(r.match(recent, ip, ua))
         wall += 181L * 24 * 3600_000L
-        assertNull(r.match(old))
+        assertNull(r.match(old, ip, ua))
         assertTrue(r.all().isEmpty())
     }
 
-    @Test fun matchMarksUsed() {
+    @Test fun successfulResumeMarksUsed() {
         val r = store()
-        val (token, e) = r.add("A")
+        val (token, e) = r.add("A", ip, ua)
         wall += 5000
-        assertEquals(e.pairedAtMs + 5000, r.match(token)?.lastUsedMs)
+        assertTrue(r.resume(pairing(), token, "A", ip, ua) is RemotePairing.PairResult.Ok)
+        assertEquals(e.pairedAtMs + 5000, r.all().single().lastUsedMs)
         assertEquals(e.pairedAtMs, r.all()[0].pairedAtMs)
     }
 

@@ -18,6 +18,8 @@
 //               themes-everywhere): every colour from the theme's roles; lists and forms in the theme
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): SetupsSheet Equatable (presented with .equatable()), redraw self-check SETTINGS_SHEET_REDRAWS
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): location mode rows (When I move, Once per session, Always precise)
 //
 
 import SwiftUI
@@ -189,6 +191,10 @@ struct SetupsSheet: View, Equatable {
     @State private var confirmOverwrite: String?
     @State private var confirmDeleteConfiguration: String?
     @State private var confirmDeleteFraming: String?
+    /// The configuration whose ⋯ actions are shown as rows under it (nil: none). Rows inside the sheet, not a pop-up
+    /// menu: a menu in a sheet over the live picture never let the remote go idle and cancelled the finger on its row
+    /// (the Repeat sheet's "Every" menu, build 10 run 8, fixed the same way in fe6f63f).
+    @State private var actionsFor: String?
 
     private struct ConfigurationRowID: Hashable {
         let name: String
@@ -286,6 +292,9 @@ struct SetupsSheet: View, Equatable {
 
     private func list(_ s: SetupsState) -> some View {
         ThemedList {
+            // This iPhone's own start-up procedure (StartupRole.swift), first so it is easy to find (operator 2026-12-27).
+            // Not on iPad (remote only) or Mac (its own Remote/Review choice).
+            if !DeviceKind.isPad, !DeviceKind.isMac { StartupRoleSetting() }
             Section("In use") {
                 LabeledContent {
                     if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
@@ -378,6 +387,10 @@ struct SetupsSheet: View, Equatable {
                         Text(verbatim: status).font(.caption).foregroundStyle(.themeDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // How the position is kept (battery package 2026-12-27): rows, not a pop-up menu, inside this sheet.
+                    if location, let raw = s.locationMode {
+                        LocationModeRows(current: LocationMode.from(raw)) { send(.setLocationMode($0.rawValue)) }
+                    }
                     // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
                     // scope's direction and elevation, not the phone camera's (on an angled eyepiece they differ).
                     if let calibrated = s.aimCalibrated {
@@ -453,6 +466,7 @@ struct SetupsSheet: View, Equatable {
     }
 
     private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
         HStack {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -492,16 +506,50 @@ struct SetupsSheet: View, Equatable {
                 .accessibilityLabel(on ? "Unpin \(config.shownName) from the quick choice" : "Pin \(config.shownName) to the quick choice")
                 .accessibilityIdentifier("pin.\(config.name)")
             }
-            Menu {
-                Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
-                Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }
-                Button("Rename…", systemImage: "pencil") { renameText = config.shownName; renaming = config.name }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteConfiguration = config.name }
+            Button {
+                let open = actionsFor != config.name
+                actionsFor = open ? config.name : nil
+                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name)")
             } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+                Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
+                    .imageScale(.large).padding(.leading, 4)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
             .accessibilityLabel("More for configuration \(config.shownName)")
+            .accessibilityIdentifier("config.more.\(config.name)")
         }
+        if actionsFor == config.name {
+            configurationActions(config)
+        }
+        }
+    }
+
+    /// The ⋯ actions as full-width rows under the configuration (fit 320 pt in Czech; the labels are the menu's).
+    @ViewBuilder
+    private func configurationActions(_ config: SetupsState.ConfigurationInfo) -> some View {
+        actionRow("Load", "arrow.down.circle", "load", config) { send(.loadConfiguration(name: config.name)) }
+        actionRow("Save current settings here…", "square.and.arrow.down", "save", config) { confirmOverwrite = config.name }
+        actionRow("Rename…", "pencil", "rename", config) { renameText = config.shownName; renaming = config.name }
+        actionRow("Delete…", "trash", "delete", config, destructive: true) { confirmDeleteConfiguration = config.name }
+    }
+
+    private func actionRow(_ title: LocalizedStringKey, _ icon: String, _ id: String, _ config: SetupsState.ConfigurationInfo,
+                           destructive: Bool = false, _ act: @escaping () -> Void) -> some View {
+        Button(role: destructive ? .destructive : nil) {
+            actionsFor = nil
+            CaptureDiagnostics.mark("settings sheet: configuration action \(id) for \(config.name)")
+            act()
+        } label: {
+            Label(title, systemImage: icon)
+                .foregroundStyle(destructive ? .themeWarning : .themeText)
+                .padding(.leading, 20)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("config.action.\(id).\(config.name)")
     }
 }
 
@@ -703,5 +751,56 @@ struct AimCalibrationEditor: View {
             }
         }
         .nightMode(nightMode)
+    }
+}
+
+/// The three ways "Record location and direction" keeps its position (LocationMode, battery package 2026-12-27), as
+/// rows with a tick: a pop-up menu inside a sheet over the live picture stalled in build 10. Operator, verbatim: "GPS
+/// once per session doesn't seem good unless the user chooses that. so would say fine but make it configurable since
+/// the user may be walking around".
+struct LocationModeRows: View {
+    let current: LocationMode
+    let choose: (LocationMode) -> Void
+
+    var body: some View {
+        ForEach(LocationMode.allCases, id: \.self) { mode in
+            Button {
+                choose(mode)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: mode == current ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(mode == current ? .themeOn : .themeDim)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        mode.title.foregroundStyle(.themeText)
+                        mode.detail.font(.caption).foregroundStyle(.themeDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(mode == current ? .isSelected : [])
+            .accessibilityIdentifier("location mode \(mode.rawValue)")
+        }
+    }
+}
+
+extension LocationMode {
+    var title: Text {
+        switch self {
+        case .whenMoving: return Text("Location: when I move")
+        case .oncePerSession: return Text("Location: once per session")
+        case .alwaysPrecise: return Text("Location: always precise")
+        }
+    }
+
+    var detail: Text {
+        switch self {
+        case .whenMoving: return Text("Updates as you walk; precise around each photo. Saves battery.")
+        case .oncePerSession: return Text("One position when the camera starts, then location stops. Best on a tripod.")
+        case .alwaysPrecise: return Text("The most accurate position all the time. Uses the most battery.")
+        }
     }
 }

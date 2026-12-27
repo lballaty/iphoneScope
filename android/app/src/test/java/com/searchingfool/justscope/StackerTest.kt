@@ -20,8 +20,16 @@ class StackerTest {
     @Test fun alignFindsShift() {
         val ref = IntArray(w * h) { scene(it % w, it / w) }
         val img = IntArray(w * h) { scene(it % w + 3, it / w - 2) }   // img(x,y) = ref(x+3, y-2) → img(x-3, y+2) = ref(x,y)
-        val (dx, dy) = Stacker.align(ref, img, w, h, 5)
+        val (dx, dy) = Stacker.align(ref, img, w, h, 5)!!
         assertEquals(-3f, dx, 0.3f); assertEquals(2f, dy, 0.3f)
+    }
+
+    @Test fun alignRefusesAMatchOnTheEdgeOfTheSearch() {
+        // Moved 9 px with a ±4 search: the best is on the edge, which is not a match (the old code returned it).
+        // (A ramp, so the error keeps falling toward the true shift and the search's best is its edge.)
+        val ref = IntArray(w * h) { 3 * (it % w) + 2 * (it / w) }
+        val img = IntArray(w * h) { 3 * (it % w + 9) + 2 * (it / w) }
+        org.junit.Assert.assertNull(Stacker.align(ref, img, w, h, 4))
     }
 
     @Test fun dropsBlurriest() {

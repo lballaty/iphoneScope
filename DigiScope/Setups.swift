@@ -20,6 +20,8 @@
 //              user's own; new names may not repeat a ready-made one's shown name; messages show the localized name
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //              configurations carry the theme ("Appearance"); "Pinned" / "Unpinned" messages
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): locationMode in the state and setLocationMode
 //
 
 import Foundation
@@ -238,6 +240,9 @@ struct SetupsState: Codable, Equatable {
     var recordLocation: Bool? = nil
     /// What that setting can record now (permission, waiting for a fix), shown under it on both phones.
     var locationStatus: String? = nil
+    /// How the camera phone keeps its position (LocationMode raw value; battery package 2026-12-27); nil from a camera
+    /// phone without the choice.
+    var locationMode: String? = nil
     /// The scope's aim is calibrated on the camera phone (nil from a camera phone without the calibration).
     var aimCalibrated: Bool? = nil
     /// The calibration's status line, in the camera phone's language.
@@ -317,6 +322,9 @@ enum SetupAction: Codable, Equatable {
     /// on the camera phone on its own. Turning it on asks for location permission on the camera phone (once).
     /// Sent only to a camera phone whose SetupsState has recordLocation.
     case setRecordLocation(Bool)
+    /// How the position is kept: LocationMode raw value ("move", "once", "precise"). Sent only to a camera phone whose
+    /// SetupsState has locationMode.
+    case setLocationMode(String)
     /// Scope-aim calibration (port of Android's, 2026-12-25): the scope held on a landmark at `bearingDeg` (true north,
     /// from a map) and `elevationDeg` above the horizon, or level with `bearingDeg` nil (tilt only); the last second of
     /// the camera phone's attitude is used. Sent only to a camera phone whose SetupsState has aimCalibrated.
@@ -361,6 +369,7 @@ extension CameraModel {
             recordInPhotos: recordSetupInPhotos,
             recordLocation: recordLocation,
             locationStatus: locationStatus,
+            locationMode: captureGeo.mode.rawValue,
             aimCalibrated: captureGeo.aimCalibration != nil,
             aimStatus: aimStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
@@ -541,6 +550,8 @@ extension CameraModel {
             UserDefaults.standard.set(on, forKey: CaptureGeo.settingKey)
             captureGeo.setEnabled(on, ask: on)
             refreshLocationStatus()
+        case .setLocationMode(let raw):
+            captureGeo.setMode(LocationMode.from(raw), from: from)
         case .calibrateAim(let bearing, let elevation):
             handleAim(calibrate: (bearing, elevation), from: from)
         case .clearAimCalibration:

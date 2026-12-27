@@ -12,6 +12,7 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): cheaper correlator (two tiles per FFT), CPU time per check, 5 a second while hot, PictureDrift for the drift arrow
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): PictureDrift.Reading.spread (how much the checks scatter about the mean), for the drift arrow's noise floor
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): PictureDrift velocity from a least-squares fit of the position track, with its standard error
 //
 
 import Accelerate
@@ -563,7 +564,7 @@ extension ShakeLevel {
 
 /// Highest picture speed seen while each capture is open, like MotionMonitor's sensor peak (any thread).
 /// The picture's slow, steady drift (an object crossing the field at 40-60x without a tracking mount):
-/// the mean velocity of the measurable checks over the last `window` seconds, in the upright picture.
+/// the least-squares velocity of the picture's position over the last `window` seconds, in the upright picture.
 /// Fed on the frame queue (CameraModel), read from any queue: the reading API for the drift arrow
 /// (build 5, worker-astro). A jump (bump) or a gap starts it again.
 final class PictureDrift {
@@ -577,7 +578,15 @@ final class PictureDrift {
         /// How much the checks' velocities scatter about the mean (time-weighted RMS, photo px/s): the tremor. Its
         /// back-and-forth leaves roughly a tenth of this as random mean movement in a 5 s window (DriftArrow.swift).
         var spread: Float = 0
+        /// Standard error of the velocity (photo px/s, x and y combined) from the least-squares fit: how sure the drift
+        /// is. 0 when not computed (fake readings, tests that build a Reading directly).
+        var slopeError: Float = 0
+        /// The plain mean of the checks' velocities (the reading up to build 11), kept for the log and comparisons.
+        var meanX: Float = 0
+        var meanY: Float = 0
         var speed: Float { (x * x + y * y).squareRoot() }
+        /// Relative uncertainty of the speed, and so of the time to leave (0.2 = ±20 %); nil when not computed.
+        var relativeError: Float? { slopeError > 0 && speed > 0 ? slopeError / speed : nil }
         /// Seconds until a point at the picture's centre reaches the edge (photo width x height in
         /// photo pixels, upright); nil when not drifting.
         func secondsToEdge(width: Float, height: Float) -> Double? {
@@ -617,17 +626,63 @@ final class PictureDrift {
     func reset() { state.withLock { $0.removeAll() } }
 
     /// The current drift, or nil when there isn't enough measurement (any queue).
+    /// Velocity: the least-squares slope of the picture's position against time over the window (research 2026-12-27,
+    /// live analysis item 7). Each check's velocity × its interval is the step the picture moved, so adding them up
+    /// gives the position track. The plain mean of the velocities used up to build 11 equals (last position − first) ÷
+    /// time, so only the two end points counted; tremor is a bounded back-and-forth in position, and a slope fitted to
+    /// every point has a smaller scatter for the same window (roughly √N/√12 times smaller for N checks), so the arrow
+    /// is steadier and can show sooner. The fit's standard error says how sure it is (relativeError), for the arrow's
+    /// rule and the time to leave. Cost: one pass over at most about 50 checks, once a second: negligible.
     func reading() -> Reading? {
         state.withLock { list in
             let used = list.filter { $0.dt > 0 }
             let seconds = used.reduce(0) { $0 + $1.dt }
             guard seconds >= Self.minimumSeconds else { return nil }
-            // Time-weighted mean velocity = total displacement / time.
-            let x = used.reduce(Float(0)) { $0 + $1.x * Float($1.dt) } / Float(seconds)
-            let y = used.reduce(Float(0)) { $0 + $1.y * Float($1.dt) } / Float(seconds)
+            // Time-weighted mean velocity = total displacement / time (the reading up to build 11).
+            let meanX = used.reduce(Float(0)) { $0 + $1.x * Float($1.dt) } / Float(seconds)
+            let meanY = used.reduce(Float(0)) { $0 + $1.y * Float($1.dt) } / Float(seconds)
+            // Position track: 0 at the first entry, then each check's step.
+            var px = 0.0, py = 0.0
+            var track: [(t: Double, x: Double, y: Double)] = []
+            track.reserveCapacity(list.count)
+            for (i, e) in list.enumerated() {
+                if i > 0 { px += Double(e.x) * e.dt; py += Double(e.y) * e.dt }
+                track.append((e.time, px, py))
+            }
+            let fit = Self.slopes(track)
+            let x = fit.map { Float($0.vx) } ?? meanX, y = fit.map { Float($0.vy) } ?? meanY
             let variance = used.reduce(Float(0)) { $0 + (($1.x - x) * ($1.x - x) + ($1.y - y) * ($1.y - y)) * Float($1.dt) } / Float(seconds)
-            return Reading(x: x, y: y, seconds: seconds, checks: used.count, spread: variance.squareRoot())
+            return Reading(x: x, y: y, seconds: seconds, checks: used.count, spread: variance.squareRoot(),
+                           slopeError: Float(fit?.error ?? 0), meanX: meanX, meanY: meanY)
         }
+    }
+
+    /// Least-squares slopes of x and y against time, and the combined standard error of those slopes; nil with fewer
+    /// than 3 points or no spread in time.
+    static func slopes(_ p: [(t: Double, x: Double, y: Double)]) -> (vx: Double, vy: Double, error: Double)? {
+        let n = Double(p.count)
+        guard p.count >= 3 else { return nil }
+        let mt = p.reduce(0) { $0 + $1.t } / n, mx = p.reduce(0) { $0 + $1.x } / n, my = p.reduce(0) { $0 + $1.y } / n
+        var stt = 0.0, stx = 0.0, sty = 0.0
+        for q in p { let dt = q.t - mt; stt += dt * dt; stx += dt * (q.x - mx); sty += dt * (q.y - my) }
+        guard stt > 1e-9 else { return nil }
+        let vx = stx / stt, vy = sty / stt
+        var rss = 0.0, lag = 0.0
+        var previous: (Double, Double)?
+        for q in p {
+            let dt = q.t - mt
+            let ex = q.x - (mx + vx * dt), ey = q.y - (my + vy * dt)
+            rss += ex * ex + ey * ey
+            if let (px, py) = previous { lag += ex * px + ey * py }
+            previous = (ex, ey)
+        }
+        // Each axis's residual variance over n − 2, so the combined error is √((rssx + rssy) / (n − 2) / stt) for
+        // independent points. A tremor's sway makes neighbouring points lean the same way (Mac check: the plain error
+        // held the true velocity within 3 errors in only 62 % of readings), so the error is widened by the usual
+        // first-order correction for that, √((1 + ρ) / (1 − ρ)), ρ the residuals' correlation with their neighbour.
+        let rho = rss > 0 ? max(0, min(0.95, lag / rss)) : 0
+        let error = (rss / max(1, n - 2) / stt * (1 + rho) / (1 - rho)).squareRoot()
+        return (vx, vy, error)
     }
 }
 

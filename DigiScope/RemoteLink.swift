@@ -30,8 +30,17 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): stateReceivedAt / stateAgeSeconds for the Scope phone battery ring's staleness (E5)
 //               setMounting and RemoteState.mounting / mountingSupported (Design/Mounting-Mode.md)
+// Last Updated: 2026-12-18 by Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17): pairing. A link counts
+//               as connected only after the pairing handshake (PairingHandshake.swift) passes; until then nothing but
+//               handshake messages (and, on a remote, the "camera is busy" notice) is read. The remote connects only to
+//               paired cameras or the one the user chose to pair, and lists the cameras in view (nearbyCameras).
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
+//               the remote confirms its own pairing at once (the camera's Allow decides); first use pairs with the only camera in view; -diagPairingPreview
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): the live picture in its own store (E21), decoded once off the main thread; setStreamRate and acknowledgements paced to the asked rate
 //
 
+import CryptoKit
 import MultipeerConnectivity
 import UIKit
 import os
@@ -89,6 +98,11 @@ enum RemoteCommand: Codable, Equatable {
     case moveLoupe(x: Double, y: Double)
     /// Remote received a preview frame; camera may send the next one.
     case frameAck
+    /// Remote → camera (battery package 2026-12-27): live pictures a second the remote wants now, 0 = none (its screen is
+    /// off or the app is in the background). The camera sends at most this, under its own heat, camera-pressure and
+    /// power-saver caps (StreamRate). An older camera can't read it and keeps pacing by the acknowledgement, which the
+    /// remote paces to the same rate.
+    case setStreamRate(Double)
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
     /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
@@ -314,6 +328,9 @@ struct RemoteState: Codable, Equatable {
     /// an older build, which also has no mountingSupported: the remote then offers no Mounting button.
     var mounting: Bool? = nil
     var mountingSupported: Bool? = nil
+    // Optional for compatibility with camera phones that only send ISO.
+    var tipMean: Double? = nil
+    var tipClipped: Double? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -400,6 +417,26 @@ private struct Packet: Codable {
     var source: String? = nil
 }
 
+/// Whether the current connection passed the pairing handshake, and which Multipeer session is the current one, for
+/// the link's own queues (the main thread changes them). Data from any other session, or from the current one before
+/// the handshake passes, is not read (logged once per connection).
+final class AuthGate {
+    private let lock = NSLock()
+    private var open = false
+    private var sessionID: ObjectIdentifier?
+    private var isRemote = false
+    private var droppedLogged = false
+
+    var isOpen: Bool { lock.withLock { open } }
+    var remote: Bool { lock.withLock { isRemote } }
+    func setRole(remote: Bool) { lock.withLock { isRemote = remote } }
+    func setSession(_ id: ObjectIdentifier?) { lock.withLock { sessionID = id } }
+    func isCurrent(_ id: ObjectIdentifier) -> Bool { lock.withLock { sessionID == id } }
+    func setOpen(_ value: Bool) { lock.withLock { open = value; if !value { droppedLogged = false } } }
+    /// True the first time something is dropped on this connection (to log it once).
+    func firstDrop() -> Bool { lock.withLock { defer { droppedLogged = true }; return !droppedLogged } }
+}
+
 final class RemoteLink: NSObject, ObservableObject {
     enum Role { case camera, remote }
 
@@ -410,10 +447,19 @@ final class RemoteLink: NSObject, ObservableObject {
     /// check joined the iPhone 12 mid-test).
     static var serviceType: String { LinkTuning.serviceType }
 
-    @Published private(set) var connectedPeer: String?
-    @Published var remoteState: RemoteState? {
-        didSet { stateReceivedAt = remoteState == nil ? nil : Date() }
+    @Published private(set) var connectedPeer: String? {
+        didSet { if connectedPeer != oldValue, connectedPeer != nil { DispatchQueue.main.async { self.streamRater.connectionChanged() } } }
     }
+    /// Remote side: the live-picture rate this remote asks for (RemoteStreamRate.swift, battery package).
+    let streamRater = StreamRateRequester()
+    @Published var remoteState: RemoteState? {
+        didSet {
+            stateReceivedAt = remoteState == nil ? nil : Date()
+            if remoteState != oldValue { stateSerial &+= 1 }
+        }
+    }
+    /// Counts changes of the camera's state, for the remote screen's redraw self-check (main).
+    private(set) var stateSerial = 0
     /// Remote side: when the camera phone's state last arrived (nil: none). The camera phone sends it at least every
     /// RemoteBattery.keepAliveSeconds; the Scope phone battery ring shows "unavailable" once it is older than
     /// RemoteBattery.staleAfter instead of the last percentage (E5).
@@ -434,18 +480,39 @@ final class RemoteLink: NSObject, ObservableObject {
                                        : String(format: "1/%.0f s", 1 / max(s.exposureDuration, 1e-6)),
                s.iso, s.exposureBias, s.zoom)
     }
-    /// Remote side: latest live picture from the camera phone.
-    @Published private(set) var frame: UIImage?
+    /// Remote side: the live picture, in its own store (LiveFrameStore.swift, plan E21): only the picture's view observes
+    /// it, so a new picture no longer rebuilds the whole remote screen.
+    let live = LiveFrameStore()
+    /// Remote side: a live picture has arrived. Changes only between none and some, never per picture.
+    @Published private(set) var hasFrame = false
+    /// Remote side: the latest live picture (not observed: read through `live` to follow it).
+    var frame: UIImage? {
+        get { live.image }
+        set {
+            if let newValue { live.publish(newValue) } else {
+                // Cleared (stop, disconnect): a picture still being decoded for the old connection is not shown after
+                // this (battery package review 2026-12-27: it republished the old camera's picture after a disconnect).
+                frameGeneration.withLock { $0 += 1 }
+                live.clear()
+            }
+            if hasFrame != (newValue != nil) { hasFrame = newValue != nil }
+        }
+    }
+    /// Moves on each time the live picture is cleared; a decode started before that is dropped (any thread).
+    private let frameGeneration = OSAllocatedUnfairLock(initialState: 0)
     /// Remote side: the last photo taken (overview + full-resolution centre).
     @Published private(set) var review: ReviewImages?
-    /// Remote side: exposure warnings computed from the live picture (when enabled).
-    @Published private(set) var exposure: ExposureAnalysis?
+    /// Remote side: exposure warnings computed from the live picture (when enabled), kept with the picture (E21).
+    var exposure: ExposureAnalysis? { live.exposure }
     /// Remote side: whether to compute exposure warnings for incoming frames. Any thread.
     var exposureAnalysisEnabled = false {
-        didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.exposure = nil } } }
+        didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.live.setExposure(nil) } } }
     }
     private let analysisContext = CIContext()
-    private var lastAnalysis = Date.distantPast
+    /// When the last exposure analysis ran and the last live picture was acknowledged (a light remote paces its
+    /// acknowledgements, LightRemote). Locked: Multipeer calls back on its own queues, not one serial queue (review
+    /// 2026-12-27).
+    private let frameTimes = OSAllocatedUnfairLock(initialState: (analysis: Date.distantPast, ack: Date.distantPast))
 
     /// Message kinds on the wire: first byte of every message.
     private enum Kind: UInt8 {
@@ -466,6 +533,9 @@ final class RemoteLink: NSObject, ObservableObject {
         case shotRequest = 7
         /// Camera's answer: [4-byte JSON length][ShotReply JSON][review payload].
         case shotReply = 8
+        /// Pairing and connection handshake (PairingHandshake.swift: AuthMessage JSON). The only kind read before the
+        /// handshake has passed.
+        case auth = 9
     }
 
     /// Camera side: called on the main thread for each command received, with who asked for it
@@ -482,7 +552,61 @@ final class RemoteLink: NSObject, ObservableObject {
     /// shows which device it is connected to.
     private let peerID = MCPeerID(displayName: LinkTuning.peerName)
     private let log = Logger(subsystem: "DigiScope", category: "remote")
-    private var session: MCSession?
+    private var session: MCSession? {
+        didSet { gate.setSession(session.map(ObjectIdentifier.init)) }
+    }
+    /// Whether the current connection passed the pairing handshake, readable from the link's queues.
+    private let gate = AuthGate()
+    /// Main: this side's handshake for the current connection, and a counter that retires stale timeouts.
+    private var cameraHandshake: CameraHandshake?
+    private var remoteHandshake: RemoteHandshake?
+    private var handshakeGeneration = 0
+    /// Main: the peer the handshake is with (its name), and the remote ID a camera's pairing request came from.
+    private var handshakePeer: String?
+    private var pairingRequestID: String?
+    /// Camera (main): remotes whose pairing the user declined, not offered again until then.
+    private var declinedUntil: [String: Date] = [:]
+    /// Remote (main): the camera the user chose to pair with (its camera ID, or name without one).
+    private var pairTarget: String?
+    /// Remote (main): cameras that refused this remote (not paired, different key), not tried again until the user
+    /// pairs or connects by hand.
+    private var refusedCameras: [String: AuthRefusal] = [:]
+    /// Remote (main): the cameras in view (camera ID, name), whichever link found them.
+    private var inView: [(name: String, id: String?)] = []
+    /// Remote: started pairing by itself this search (a test run's first camera, or the only camera in view on first use).
+    private var autoPairDone = false
+    /// Remote: the first-use list ("no camera paired yet, N in view") was logged this search.
+    private var firstUseListLogged = false
+    /// Remote (main): the key (camera ID, or name) of the camera the handshake is with.
+    private var remoteCameraKey: String?
+    /// Main: the device the current connection proved its pairing with (its ID).
+    private var lastAuthenticatedID: String?
+
+    /// A camera phone in view, for the remote's camera list.
+    struct NearbyCamera: Identifiable, Equatable {
+        /// The camera ID, or its name when it has none (an older build).
+        var id: String
+        var name: String
+        var cameraID: String?
+        var paired: Bool
+    }
+    /// Remote: the cameras in view, paired ones first.
+    @Published private(set) var nearbyCameras: [NearbyCamera] = []
+    /// The code to compare while pairing, and the other device's name (both sides).
+    struct PairingPrompt: Equatable {
+        var code: String
+        var peerName: String
+        /// This side tapped Pair and waits for the other.
+        var answered = false
+    }
+    @Published private(set) var pairingPrompt: PairingPrompt?
+    /// The last refusal, for the screens (the other device's name and why).
+    struct PairingNotice: Equatable { var peerName: String; var reason: AuthRefusal; var cameraKey: String? }
+    @Published private(set) var pairingNotice: PairingNotice?
+    /// Connected at the link level and checking the pairing with this device (name).
+    @Published private(set) var checkingPairingWith: String?
+    /// Kept pairings changed (paired or forgotten), for lists that show them.
+    @Published private(set) var pairingsChanged = 0
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
     /// The Network.framework link when chosen with -diagLinkTransport nw (prototype; NWLink.swift).
@@ -532,6 +656,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Remote side (main): each found camera's advertised ID, and cameras skipped until a time because they
     /// did not answer an invitation within LinkTuning.answerWait while another camera was in view.
     private var foundIDs: [MCPeerID: String] = [:]
+    /// Remote side (main): each found camera's test group tag (test runs with -diagPairGroup only), and the cameras
+    /// already logged as skipped for being in another group (logged once each).
+    private var foundGroups: [MCPeerID: String] = [:]
+    private var groupSkipLogged: Set<MCPeerID> = []
     private var silentUntil: [MCPeerID: Date] = [:]
     private var invitePendingUntil = Date.distantPast
     private var retryTimer: Timer?
@@ -566,6 +694,11 @@ final class RemoteLink: NSObject, ObservableObject {
         }
         attempts = LinkAttemptLog(side: role == .camera ? "camera" : "remote")
         attempts.searchStarting()
+        gate.setRole(remote: role == .remote)
+        gate.setOpen(false)
+        PairingStore.forgetTestPairingsIfRequested()
+        CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")\(PairingStore.testGroupTag.map { "; test group \($0): only devices of this group are connected to" } ?? "")")
+        if showPairingPreviewIfRequested(role: role) { return }
         LinkNetwork.shared.start()
         LinkNetwork.shared.onChange = { [weak self] text in
             guard let self, self.session != nil else { return }
@@ -574,6 +707,7 @@ final class RemoteLink: NSObject, ObservableObject {
         CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(LinkTuning.peerName)\" on link name \"\(Self.serviceType)\", \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
         PhotoTransferService.shared.attach(self, role: role)
         if LinkTuning.transport == .network {
+            if role == .remote { streamRater.start(link: self) }
             startNetworkLink(role: role)
             return
         }
@@ -582,6 +716,7 @@ final class RemoteLink: NSObject, ObservableObject {
         case .camera:
             advertise()
         case .remote:
+            streamRater.start(link: self)
             let browser = MCNearbyServiceBrowser(peer: peerID, serviceType: Self.serviceType)
             browser.delegate = self
             browser.startBrowsingForPeers()
@@ -597,7 +732,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// (2026-12-10), so a turned-away remote is told directly instead (handleBusySession).
     private func advertise() {
         // The camera's ID lets a remote find the camera it last used among several (LinkTuning.pick).
-        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["id": LinkTuning.cameraID], serviceType: Self.serviceType)
+        // A test run's group tag too (PairGroup.swift), so the other run's remotes skip this camera.
+        var info = ["id": LinkTuning.cameraID]
+        if let tag = PairingStore.testGroupTag { info[PairGroup.discoveryKey] = tag }
+        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: info, serviceType: Self.serviceType)
         advertiser.delegate = self
         advertiser.startAdvertisingPeer()
         self.advertiser = advertiser
@@ -632,8 +770,10 @@ final class RemoteLink: NSObject, ObservableObject {
               Date() >= invitePendingUntil, Date() >= busyRetryAfter, !foundPeers.isEmpty else { return }
         // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
         let now = Date()
-        let answering = foundPeers.filter { (silentUntil[$0] ?? .distantPast) <= now }
-        let pool = answering.isEmpty ? foundPeers : answering
+        // Only paired cameras, or the one the user chose to pair with; never a stranger by itself.
+        let allowed = foundPeers.filter { mayConnect(name: $0.displayName, id: foundIDs[$0]) && inMyTestGroup($0) }
+        let answering = allowed.filter { (silentUntil[$0] ?? .distantPast) <= now }
+        let pool = answering.isEmpty ? allowed : answering
         // All cameras in view, not the answering pool: a test camera in view that did not answer (link.sh's decoy) is
         // not waited for (NWLink loopback test 2026-12-26: waiting for it held the remote 8 s).
         if LinkTuning.waitForPreferred(inView: foundPeers.map(\.displayName), lookingFor: attempts.searchAge) {
@@ -656,7 +796,8 @@ final class RemoteLink: NSObject, ObservableObject {
         attempts.begin(peer: LinkAttemptLog.tag(peer), detail: "inviting")
         connectingTo = peer.displayName
         connectAttempt = attempts.number
-        browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
+        browser.invitePeer(peer, to: session, withContext: PairGroup.inviteContext(installID: Self.installID, tag: PairingStore.testGroupTag),
+                           timeout: Self.inviteTimeout)
         // Another camera in view: don't wait out one that doesn't answer (a silent "iPhone" cost ~10.6 s per launch,
         // 2026-12-12 00:57–01:01). Skipped for LinkTuning.silentSkip, then tried again like any other.
         if pool.count > 1 {
@@ -708,6 +849,7 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     func stop() {
+        streamRater.stop()
         attempts.end("link stopped")
         connectingTo = nil
         connectAttempt = 0
@@ -717,12 +859,22 @@ final class RemoteLink: NSObject, ObservableObject {
         lastCommand = nil
         foundPeers.removeAll()
         foundIDs.removeAll()
+        foundGroups.removeAll()
+        groupSkipLogged.removeAll()
         silentUntil.removeAll()
         invitePendingUntil = .distantPast
         connectedRemote = nil
         pendingRemote = nil
         cameraBusyWith = nil
         busyRetryAfter = .distantPast
+        endHandshake()
+        inView = []
+        nearbyCameras = []
+        autoPairDone = false
+        firstUseListLogged = false
+        pairTarget = nil
+        refusedCameras.removeAll()
+        pairingNotice = nil
         nwLink?.stop()
         nwLink = nil
         advertiser?.stopAdvertisingPeer()
@@ -808,6 +960,7 @@ final class RemoteLink: NSObject, ObservableObject {
             loopback(command)
             return
         }
+        streamRater.noteUse(command)
         if let key = command.sliderKey {
             if pendingSliders[key] == nil { pendingSliderOrder.append(key) }
             pendingSliders[key] = command
@@ -856,6 +1009,13 @@ final class RemoteLink: NSObject, ObservableObject {
         lastCommandTime = Date()
         CaptureDiagnostics.mark("link sent \(command.logText) (asked by \(source))")
         send(Packet(command: command, state: nil, source: source))
+    }
+
+    /// Remote side (main): the live-picture rate for the camera phone (StreamRateRequester logs changes; this is silent,
+    /// since the same rate is sent again every 10 s so a lost message heals).
+    func sendStreamRate(_ fps: Double) {
+        guard !showingDiagnosticsSample else { return }
+        send(Packet(command: .setStreamRate(fps), state: nil))
     }
 
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
@@ -979,10 +1139,9 @@ extension RemoteLink: MCSessionDelegate {
             if state != .connecting { self.invitePendingUntil = .distantPast }
             if self.browser != nil {
                 if state == .connected {
-                    self.connectingTo = nil
-                    self.connectAttempt = 0
+                    // Connected at the link level: the pairing check runs first (connectingTo stays until it passes).
                     let id = self.foundIDs[peerID] ?? self.foundIDs.first { $0.key.displayName == peerID.displayName }?.value
-                    LastCamera(name: peerID.displayName, id: id).remember()
+                    self.transportConnected(peerName: peerID.displayName, cameraID: id)
                 } else if state == .notConnected, name == nil {
                     // Set again by the next invitation; cleared so a turned-away or dropped
                     // link never shows a stale "Connecting…".
@@ -1000,8 +1159,10 @@ extension RemoteLink: MCSessionDelegate {
                 // Connected or failed: the accepted remote no longer needs its claim.
                 self.pendingRemote = nil
                 self.pendingUntil = .distantPast
+                if state == .connected { self.transportConnected(peerName: peerID.displayName, cameraID: nil) }
             }
-            self.connectedPeer = name
+            // Connected only once the pairing check passes (handshakeActions); gone at once.
+            if name == nil { self.transportDisconnected() }
             if name == nil {
                 self.remoteState = nil
                 self.frame = nil
@@ -1011,6 +1172,9 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        // Only the current session (never a turned-away remote's), and only the handshake until it passes.
+        guard gate.isCurrent(ObjectIdentifier(session)) else { return }
+        guard admit(data, from: peerID.displayName) else { return }
         // Send diagnostics needs the asking peer and its session (Multipeer only for now).
         if data.first == Kind.diagnosticsRequest.rawValue {
             let id = String(decoding: data.dropFirst(), as: UTF8.self)
@@ -1033,19 +1197,50 @@ extension RemoteLink: MCSessionDelegate {
         let payload = data.dropFirst()
         switch kind {
         case .jpegFrame:
-            // Acknowledge straight away so the camera can send the next frame.
-            send(.frameAck)
-            let image = UIImage(data: payload)
-            var analysis: ExposureAnalysis?
+            // Acknowledged at the rate this remote asks for (StreamRate.ackDelay), so an older camera phone that only waits
+            // for the acknowledgement (or 1 s) sends no more than that either; a light remote (older phone) asks for at
+            // most LightRemote.framesPerSecond. Paced on a background queue, not the main one: a busy main thread must not
+            // slow the stream further (research 2026-12-27, feat/lightremote review).
             let now = Date()
-            if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= 0.2,
-               let ciImage = CIImage(data: payload) {
-                lastAnalysis = now
-                analysis = ExposureAnalysis.analyze(ciImage, context: analysisContext)
+            let light = LightRemote.isOn
+            let requested = streamRater.ackRate.withLock { $0 }
+            let generation = frameGeneration.withLock { $0 }
+            let ackDelay: TimeInterval? = frameTimes.withLock { times in
+                guard let delay = StreamRate.ackDelay(requested: requested, sinceLastAck: now.timeIntervalSince(times.ack)) else { return nil }
+                times.ack = now.addingTimeInterval(delay)
+                return delay
+            }
+            if let delay = ackDelay {
+                if delay > 0 {
+                    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay) { [weak self] in self?.send(.frameAck) }
+                } else {
+                    send(.frameAck)
+                }
+            }
+            // Decoded once, here and not on the main thread at its first draw (E21); the exposure warnings and peaking
+            // use this decoded picture instead of decoding the JPEG again.
+            guard let picture = LiveFrameDecode.decoded(Data(payload)) else {
+                CaptureDiagnostics.mark("link: live picture from \(peerName) could not be decoded (\(payload.count) bytes)", level: .warning)
+                return
+            }
+            var analysis: ExposureAnalysis?
+            let analyseNow = exposureAnalysisEnabled && frameTimes.withLock { times in
+                guard now.timeIntervalSince(times.analysis) >= LightRemote.analysisInterval(light: light) else { return false }
+                times.analysis = now
+                return true
+            }
+            if analyseNow, let cg = picture.image.cgImage {
+                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
             }
             DispatchQueue.main.async {
-                self.frame = image
-                if let analysis, self.exposureAnalysisEnabled { self.exposure = analysis }
+                // Cleared since this picture arrived (stop, disconnect): not shown (review 2026-12-27).
+                guard self.frameGeneration.withLock({ $0 }) == generation else {
+                    CaptureDiagnostics.mark("link: live picture from \(peerName) dropped, it arrived before the picture was cleared (stop or disconnect)")
+                    return
+                }
+                self.live.publish(picture.image, decodeSeconds: picture.seconds)
+                if !self.hasFrame { self.hasFrame = true }
+                if let analysis, self.exposureAnalysisEnabled { self.live.setExposure(analysis) }
             }
             return
         case .review:
@@ -1091,6 +1286,9 @@ extension RemoteLink: MCSessionDelegate {
         case .shotReply:
             // Only the Mac connector asks for photos; a phone remote never gets one.
             return
+        case .auth:
+            // Handshake messages never get here (admit sends them to the handshake first).
+            return
         case .packet:
             break
         }
@@ -1121,7 +1319,9 @@ extension RemoteLink: MCSessionDelegate {
                 self.busyRetryAfter = .distantPast
             }
             if let command = packet.command {
-                if command != .frameAck { CaptureDiagnostics.mark("link received \(command.logText)\(packet.source.map { " (asked by \($0))" } ?? "")") }
+                if command != .frameAck, !command.isStreamRate {
+                    CaptureDiagnostics.mark("link received \(command.logText)\(packet.source.map { " (asked by \($0))" } ?? "")")
+                }
                 self.onCommand?(command, packet.source)
             }
             if let state = packet.state {
@@ -1169,6 +1369,11 @@ extension RemoteLink: MCSessionDelegate {
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {
+        guard gate.isCurrent(ObjectIdentifier(session)), gate.isOpen else {
+            progress.cancel()
+            CaptureDiagnostics.mark("link: file from \(peerID.displayName) refused: the pairing check has not passed")
+            return
+        }
         // "Save photos on" files (PhotoTransferService) and the camera's diagnostics file share this channel.
         if resourceName.hasPrefix("xfer|") {
             CaptureDiagnostics.mark("transfer: receiving \(resourceName.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) from \(peerID.displayName)")
@@ -1179,6 +1384,8 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
+        // Not read before the pairing check passes (the framework removes the file).
+        guard gate.isCurrent(ObjectIdentifier(session)), gate.isOpen else { return }
         if resourceName.hasPrefix("xfer|") {
             // Handled here, before returning: the framework removes the temporary file afterwards.
             PhotoTransferService.shared.fileReceived(name: resourceName, at: localURL, error: error)
@@ -1416,9 +1623,15 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                     withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         let name = peerID.displayName
-        let id = context.flatMap { String(data: $0, encoding: .utf8) }
+        let (id, remoteGroup) = PairGroup.parseInviteContext(context)
         DispatchQueue.main.async {
             guard let current = self.session else {
+                invitationHandler(false, nil)
+                return
+            }
+            // Test runs with a group: a remote of another run (or with no group) is declined before anything starts.
+            if !PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: remoteGroup) {
+                CaptureDiagnostics.mark("link: invitation from \(name) declined: another test group (\(remoteGroup ?? "none"), this camera \(PairingStore.testGroupTag ?? "none"))")
                 invitationHandler(false, nil)
                 return
             }
@@ -1489,11 +1702,17 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             self.lookingFailedCode = nil
             for old in self.foundPeers where old.displayName == peerID.displayName {
                 self.foundIDs[old] = nil
+                self.foundGroups[old] = nil
+                self.groupSkipLogged.remove(old)
                 self.silentUntil[old] = nil
             }
             self.foundPeers.removeAll { $0.displayName == peerID.displayName }
             self.foundPeers.append(peerID)
             if let id = info?["id"] { self.foundIDs[peerID] = id }
+            self.foundGroups[peerID] = info?[PairGroup.discoveryKey]
+            // Cameras of another test run's group are not listed either (only test runs with -diagPairGroup).
+            self.camerasInView(self.foundPeers.filter { PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: self.foundGroups[$0]) }
+                .map { ($0.displayName, self.foundIDs[$0]) })
             self.inviteIfNeeded()
         }
     }
@@ -1503,8 +1722,13 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             CaptureDiagnostics.mark("link: lost \(peerID.displayName)")
             self.foundPeers.removeAll { $0 == peerID }
             self.foundIDs[peerID] = nil
+            self.foundGroups[peerID] = nil
+            self.groupSkipLogged.remove(peerID)
             self.silentUntil[peerID] = nil
             if self.foundPeers.isEmpty { self.cameraBusyWith = nil }
+            // Cameras of another test run's group are not listed either (only test runs with -diagPairGroup).
+            self.camerasInView(self.foundPeers.filter { PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: self.foundGroups[$0]) }
+                .map { ($0.displayName, self.foundIDs[$0]) })
         }
     }
 
@@ -1530,6 +1754,7 @@ extension RemoteLink {
         // "linkInstallID" setting, which a camera phone never had on Multipeer (found-state diff failed, 01:05).
         let link = NWLink(role: role == .camera ? .camera : .remote, name: LinkTuning.peerName,
                           installID: role == .camera ? LinkTuning.cameraID : Self.installID, attempts: attempts)
+        link.testGroupTag = PairingStore.testGroupTag
         link.onConnecting = { [weak self] name, number in
             self?.connectingTo = name
             self?.connectAttempt = number
@@ -1538,29 +1763,34 @@ extension RemoteLink {
             guard let self else { return }
             CaptureDiagnostics.mark("link: \(name) connected")
             LinkTuning.checkPeer(name)
-            if role == .remote { LastCamera(name: name, id: id).remember() }
-            self.connectingTo = nil
-            self.connectAttempt = 0
-            self.connectedPeer = name
+            // Connected at the link level: the pairing check runs first (handshakeActions sets connectedPeer).
+            self.transportConnected(peerName: name, cameraID: role == .remote ? id : nil)
         }
         link.onDisconnected = { [weak self] name in
             guard let self else { return }
             CaptureDiagnostics.mark("link: \(name) not connected")
-            self.connectedPeer = nil
+            self.transportDisconnected()
             self.remoteState = nil
             self.frame = nil
             self.unreadablePeer = nil
             // The next remote gets the whole state, not only changes.
             self.lastSentState = nil
         }
-        link.onMessage = { [weak self] data, name in self?.handleMessage(data, from: name) }
-        link.onFileStarting = { name in
+        link.onMessage = { [weak self] data, name in
+            guard let self, self.admit(data, from: name) else { return }
+            self.handleMessage(data, from: name)
+        }
+        link.onFileStarting = { [weak self] name in
             // Only photo transfers ("xfer|…") go to the transfer service; the camera's log has its own path.
-            guard name.hasPrefix("xfer|") else { return }
+            guard name.hasPrefix("xfer|"), self?.gate.isOpen == true else { return }
             CaptureDiagnostics.mark("transfer: receiving \(name.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) (Network.framework link)")
             PhotoTransferService.shared.fileStarting(name: name)
         }
         link.onFileReceived = { [weak self] name, url, error in
+            guard self?.gate.isOpen == true else {
+                CaptureDiagnostics.mark("link: file \(name.hasPrefix("xfer|") ? "(photo transfer)" : name) refused: the pairing check has not passed")
+                return
+            }
             if name.hasPrefix("camera-diagnostics-") {
                 self?.networkDiagnosticsReceived(name: name, at: url, error: error)
             } else {
@@ -1568,6 +1798,8 @@ extension RemoteLink {
             }
         }
         link.mayConnect = { [weak self] in Date() >= (self?.busyRetryAfter ?? .distantPast) }
+        link.mayConnectTo = { [weak self] name, id in self?.mayConnect(name: name, id: id) ?? false }
+        link.onFoundChanged = { [weak self] list in self?.camerasInView(list) }
         link.busyMessage = { busyName in
             guard let json = try? JSONEncoder().encode(Packet(command: nil, state: nil, busyWith: busyName)) else { return nil }
             var data = Data([Kind.packet.rawValue])
@@ -1576,6 +1808,342 @@ extension RemoteLink {
         }
         nwLink = link
         link.start()
+    }
+}
+
+// MARK: - Pairing (PairingHandshake.swift, PairingStore.swift; operator 2026-12-17)
+
+extension RemoteLink {
+    /// How long a connection may take to prove its pairing, and how long the user has to compare the code.
+    static let handshakeTime = 15.0
+    static let pairingAnswerTime = 120.0
+    /// A remote whose pairing the camera's user declined is not offered again for this long.
+    static let declinedPause = 600.0
+
+    /// Any thread: whether a message may be read now. Handshake messages go to the handshake (main); everything
+    /// else waits for it to pass, except the camera's "busy" notice on a remote (it says why it can't connect).
+    fileprivate func admit(_ data: Data, from peerName: String) -> Bool {
+        if data.first == Kind.auth.rawValue {
+            let payload = Data(data.dropFirst())
+            DispatchQueue.main.async { self.authReceived(payload, from: peerName) }
+            return false
+        }
+        if gate.isOpen { return true }
+        if gate.remote, data.first == Kind.packet.rawValue,
+           let p = try? JSONDecoder().decode(Packet.self, from: data.dropFirst()),
+           p.busyWith != nil, p.command == nil, p.state == nil, p.transfer == nil { return true }
+        if gate.firstDrop() {
+            CaptureDiagnostics.mark("link: message from \(peerName) not read: the pairing check has not passed")
+        }
+        return false
+    }
+
+    /// Main: the cameras in view changed (either link); the list the remote shows.
+    fileprivate func camerasInView(_ list: [(name: String, id: String?)]) {
+        inView = list
+        refreshNearby()
+        // Test runs only: pair with the first camera found that this remote is not paired with (pairing.sh).
+        if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagPairWithFirstCamera"), !autoPairDone,
+           connectedPeer == nil, handshakePeer == nil, let c = nearbyCameras.first(where: { !$0.paired && $0.cameraID != nil }) {
+            autoPairDone = true
+            CaptureDiagnostics.mark("pairing: test run pairs with the first camera found (\(c.name))")
+            pair(with: c)
+            return
+        }
+        // First use: a remote paired with no camera yet, and exactly one camera that can pair in view, starts pairing with
+        // it by itself, once per search (the camera's person still checks the code and taps Allow). With several in view
+        // the person chooses from the list.
+        if !autoPairDone, !PairingStore.pairsWithAnyForTests, connectedPeer == nil, handshakePeer == nil, pairTarget == nil,
+           !PairingStore.all().contains(where: { $0.role == "camera" }) {
+            let pairable = nearbyCameras.filter { $0.cameraID != nil && refusedCameras[$0.id] == nil }
+            if pairable.count == 1, let only = pairable.first {
+                autoPairDone = true
+                CaptureDiagnostics.mark("pairing: no camera paired yet and one in view (\(only.name)); starting to pair with it")
+                pair(with: only)
+            } else if pairable.count > 1, !firstUseListLogged {
+                firstUseListLogged = true
+                CaptureDiagnostics.mark("pairing: no camera paired yet and \(pairable.count) in view; the remote lists them to choose")
+            }
+        }
+    }
+
+    private func refreshNearby() {
+        let list = inView.map { NearbyCamera(id: $0.id ?? $0.name, name: $0.name, cameraID: $0.id,
+                                             paired: $0.id.map { PairingStore.key(for: $0) != nil } ?? false) }
+        let sorted = list.filter(\.paired) + list.filter { !$0.paired }
+        if sorted != nearbyCameras { nearbyCameras = sorted }
+    }
+
+    /// Main, remote: whether to connect to this camera by itself: paired and not refused, or the one being paired.
+    /// Remote (main): is this found camera in this test run's group (always true without a group)? Logs a skip once.
+    private func inMyTestGroup(_ peer: MCPeerID) -> Bool {
+        let theirs = foundGroups[peer]
+        if PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: theirs) { return true }
+        if groupSkipLogged.insert(peer).inserted {
+            CaptureDiagnostics.mark("link: skipped camera \(peer.displayName): another test group (\(theirs ?? "none"), this remote \(PairingStore.testGroupTag ?? "none"))")
+        }
+        return false
+    }
+
+    fileprivate func mayConnect(name: String, id: String?) -> Bool {
+        let key = id ?? name
+        if let target = pairTarget { return target == key }
+        // A camera without an ID is an older build: it cannot pair, so it is never connected to.
+        guard let id, refusedCameras[id] == nil else { return false }
+        return PairingStore.key(for: id) != nil
+    }
+
+    /// Main: the link connected (either kind); the pairing check starts. Nothing else is read until it passes.
+    fileprivate func transportConnected(peerName: String, cameraID: String?) {
+        endHandshake()
+        gate.setOpen(false)
+        handshakePeer = peerName
+        checkingPairingWith = peerName
+        if !gate.remote {
+            cameraHandshake = CameraHandshake(
+                cameraID: LinkTuning.cameraID, cameraName: LinkTuning.peerName,
+                keyFor: { PairingStore.key(for: $0) },
+                mayPair: { [weak self] id in
+                    guard let self else { return false }
+                    self.pairingRequestID = id
+                    return Date() >= (self.declinedUntil[id] ?? .distantPast)
+                })
+            CaptureDiagnostics.mark("pairing: \(peerName) connected; waiting for it to prove its pairing")
+        } else {
+            let key = cameraID ?? peerName
+            remoteCameraKey = key
+            let handshake = RemoteHandshake(remoteID: Self.installID, remoteName: LinkTuning.peerName, keyFor: { PairingStore.key(for: $0) })
+            remoteHandshake = handshake
+            let pairing = pairTarget == key
+            CaptureDiagnostics.mark("pairing: connected to \(peerName); \(pairing ? "starting to pair (the user asked)" : "proving this remote's pairing")")
+            handshakeActions(pairing ? handshake.pair() : handshake.connect())
+        }
+        scheduleHandshakeTimeout(Self.handshakeTime)
+    }
+
+    /// Main: the link closed (either kind).
+    fileprivate func transportDisconnected() {
+        if let peer = handshakePeer, !gate.isOpen {
+            CaptureDiagnostics.mark("pairing: \(peer) left before the pairing check finished")
+        }
+        endHandshake()
+        gate.setOpen(false)
+        lastAuthenticatedID = nil
+        connectedPeer = nil
+    }
+
+    private func endHandshake() {
+        cameraHandshake = nil
+        remoteHandshake = nil
+        handshakePeer = nil
+        remoteCameraKey = nil
+        handshakeGeneration += 1
+        if checkingPairingWith != nil { checkingPairingWith = nil }
+        if pairingPrompt != nil { pairingPrompt = nil }
+    }
+
+    private func scheduleHandshakeTimeout(_ seconds: Double) {
+        handshakeGeneration += 1
+        let generation = handshakeGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.handshakeGeneration == generation, !self.gate.isOpen, let peer = self.handshakePeer else { return }
+            CaptureDiagnostics.mark("pairing: \(peer) did not finish the pairing check in \(Int(seconds)) s; closing the connection", level: .warning)
+            self.pairingNotice = PairingNotice(peerName: peer, reason: .noAnswer, cameraKey: self.remoteCameraKey)
+            if self.gate.remote, let key = self.remoteCameraKey {
+                // Not tried again by itself: the user connects or pairs from the list.
+                self.refusedCameras[key] = .noAnswer
+                if self.pairTarget == key { self.pairTarget = nil }
+            }
+            self.endHandshake()
+            self.closeTransport()
+        }
+    }
+
+    /// Main: a handshake message arrived.
+    fileprivate func authReceived(_ payload: Data, from peerName: String) {
+        guard let message = AuthMessage.decode(payload) else {
+            CaptureDiagnostics.mark("pairing: unreadable pairing message from \(peerName) (\(payload.count) bytes) – different app versions?", level: .warning)
+            return
+        }
+        if let handshake = cameraHandshake {
+            handshakeActions(handshake.receive(message))
+        } else if let handshake = remoteHandshake {
+            handshakeActions(handshake.receive(message))
+        } else {
+            CaptureDiagnostics.mark("pairing: \(message.kind.rawValue) from \(peerName) ignored: no pairing check running")
+        }
+    }
+
+    /// Main: does what the handshake asks.
+    private func handshakeActions(_ actions: [AuthAction]) {
+        let peer = handshakePeer ?? "the other device"
+        for action in actions {
+            switch action {
+            case .send(let message):
+                send(kind: .auth, payload: message.encoded)
+            case .showCode(let code, let name):
+                pairingPrompt = PairingPrompt(code: code, peerName: name)
+                scheduleHandshakeTimeout(Self.pairingAnswerTime)
+                // The code itself never goes to the log; test runs log a short label of it, so a test can tell both
+                // devices showed the same code.
+                let label = CaptureDiagnostics.isEnabled
+                    ? " (code label \(SHA256.hash(data: Data(code.utf8)).prefix(2).map { String(format: "%02x", $0) }.joined()))" : ""
+                CaptureDiagnostics.mark("pairing: code shown; comparing it with \(name)\(label)")
+                if gate.remote {
+                    // The remote's person already chose this camera (Pair, or the first pairing started for them): its
+                    // confirmation goes at once, and the comparison and the decision are the camera's Allow or Deny
+                    // (operator 2026-12-27: "a matching code showing on each at pairing time should confirm").
+                    answerPairing(true, by: "the remote (it asked to pair)")
+                } else if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagPairingAutoAnswer") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.answerPairing(true, by: "the test run") }
+                }
+            case .keepPairing(let id, let name, let key):
+                PairingStore.keep(Pairing(id: id, name: name, role: gate.remote ? "camera" : "remote", key: key, pairedAt: Date()))
+                pairingsChanged += 1
+                if gate.remote {
+                    pairTarget = nil
+                    refusedCameras[id] = nil
+                }
+            case .authenticated(let id, let name):
+                gate.setOpen(true)
+                lastAuthenticatedID = id
+                let linkName = handshakePeer ?? name
+                if gate.remote {
+                    connectingTo = nil
+                    connectAttempt = 0
+                    LastCamera(name: linkName, id: id).remember()
+                    refusedCameras[id] = nil
+                    cameraBusyWith = nil
+                }
+                pairingNotice = nil
+                CaptureDiagnostics.mark("pairing: \(name) proved its pairing; connected")
+                endHandshake()
+                connectedPeer = linkName
+                refreshNearby()
+            case .refused(let reason, let sent):
+                CaptureDiagnostics.mark("pairing: \(sent ? "refused" : "refused by") \(peer) (\(reason.rawValue))", level: .warning)
+                let key = remoteCameraKey
+                if gate.remote {
+                    switch reason {
+                    case .busy:
+                        busyRetryAfter = Date().addingTimeInterval(Self.busyRetryInterval)
+                    default:
+                        if let key { refusedCameras[key] = reason }
+                    }
+                    pairTarget = nil
+                } else if reason == .declined, sent, let id = pairingRequestID {
+                    declinedUntil[id] = Date().addingTimeInterval(Self.declinedPause)
+                }
+                pairingNotice = PairingNotice(peerName: peer, reason: reason, cameraKey: key)
+                endHandshake()
+                // Let the refusal reach the other device, then close.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, !self.gate.isOpen else { return }
+                    self.closeTransport()
+                }
+                refreshNearby()
+            }
+        }
+    }
+
+    /// Main: closes the current connection (either link).
+    private func closeTransport() {
+        if let nwLink {
+            nwLink.closeActive()
+            return
+        }
+        transportDisconnected()
+        connectingTo = nil
+        // The old session's own reports are ignored once it is replaced, so its claims are cleared here.
+        connectedRemote = nil
+        pendingRemote = nil
+        pendingUntil = .distantPast
+        session?.disconnect()
+        session = makeSession()
+        invitePendingUntil = .distantPast
+    }
+
+    // MARK: For the screens (main)
+
+    /// Remote: pair with this camera (the user tapped Pair next to it). Both screens then show the code.
+    func pair(with camera: NearbyCamera) {
+        CaptureDiagnostics.mark("pairing: the user chose to pair with \(camera.name)")
+        pairTarget = camera.id
+        refusedCameras[camera.id] = nil
+        pairingNotice = nil
+        if connectedPeer != nil || handshakePeer != nil { closeTransport() }
+        busyRetryAfter = .distantPast
+        reconnectNow()
+    }
+
+    /// Remote: connect to this paired camera (the user chose it in the list).
+    func connect(to camera: NearbyCamera) {
+        CaptureDiagnostics.mark("link: the user chose \(camera.name)")
+        LastCamera(name: camera.name, id: camera.cameraID).remember()
+        refusedCameras[camera.id] = nil
+        pairingNotice = nil
+        pairTarget = nil
+        if connectedPeer != nil && lastAuthenticatedID != camera.cameraID { closeTransport() }
+        busyRetryAfter = .distantPast
+        reconnectNow()
+    }
+
+    private func reconnectNow() {
+        if let nwLink { nwLink.connectNow(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.inviteIfNeeded() }
+    }
+
+    /// Both: the user's answer to the code (Pair, or Don't pair / Cancel).
+    func answerPairing(_ pair: Bool, by who: String = "the user") {
+        CaptureDiagnostics.mark("pairing: \(who) tapped \(pair ? "Pair" : "Don't pair")")
+        if pair, var prompt = pairingPrompt { prompt.answered = true; pairingPrompt = prompt }
+        if let handshake = cameraHandshake {
+            handshakeActions(handshake.userAnswered(pair: pair))
+        } else if let handshake = remoteHandshake {
+            handshakeActions(handshake.userAnswered(pair: pair))
+        }
+    }
+
+    /// Both: the kept pairings, newest first.
+    var pairings: [Pairing] { PairingStore.all() }
+
+    /// Both: forget a paired device. If it is the one connected, the connection closes (it no longer passes).
+    func forgetPairing(_ pairing: Pairing) {
+        PairingStore.forget(pairing.id)
+        pairingsChanged += 1
+        if lastAuthenticatedID == pairing.id {
+            CaptureDiagnostics.mark("pairing: \(pairing.name) forgotten while connected; closing the connection")
+            closeTransport()
+        }
+        refreshNearby()
+    }
+
+    /// The screens' notice is dismissed.
+    func clearPairingNotice() { pairingNotice = nil }
+
+    /// Diagnostics only (-diagPairingPreview prompt|nearby|notice): shows the pairing screens with sample names and code, and
+    /// starts no link at all (so a layout check on a simulator never reaches a real phone). For the 320 x 693 pt and
+    /// Czech layout checks of the Allow card, the code panel and the camera list (Design/Pairing.md → Screens).
+    fileprivate func showPairingPreviewIfRequested(role: Role) -> Bool {
+        guard CaptureDiagnostics.isEnabled, let what = UserDefaults.standard.string(forKey: "diagPairingPreview") else { return false }
+        CaptureDiagnostics.mark("pairing: preview \(what) (diagnostics; no link started)")
+        let sample = role == .camera ? "iPad Pro 12.9" : "iPhone 12 Pro Max"
+        switch what {
+        case "prompt":
+            pairingPrompt = PairingPrompt(code: "0427", peerName: sample)
+        case "notice":
+            pairingNotice = PairingNotice(peerName: sample, reason: .otherVersion, cameraKey: nil)
+            fallthrough
+        default:
+            nearbyCameras = [
+                NearbyCamera(id: "P1", name: "iPhone 12", cameraID: "P1", paired: true),
+                NearbyCamera(id: "P2", name: "iPhone 13 Pro Max", cameraID: "P2", paired: false),
+                NearbyCamera(id: "P3", name: "iPhone 15 Plus", cameraID: "P3", paired: false),
+                NearbyCamera(id: "iPhone", name: "iPhone", cameraID: nil, paired: false),
+                NearbyCamera(id: "P5", name: "iPhone 16 Pro Max", cameraID: "P5", paired: false),
+            ]
+        }
+        return true
     }
 }
 

@@ -490,7 +490,11 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             val saver = controller.powerSaver.state.value
             put("powerSaver", saver.on); put("powerThreshold", saver.threshold)
             put("screenDark", FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching))
+            // Battery package: Android's Battery saver switched the field power saver on (the page says so).
+            put("systemSaver", saver.systemSaver)
         })
+        // Battery package: the live picture pauses while a Lucky or long-stack run uses every frame (the page says so).
+        o.put("streamPaused", frames.runActive)
         // The theme in use (Design/Themes.md): the page applies its role colours as CSS variables and lists the themes
         // so it can choose one (command "theme").
         o.put("theme", ThemeRemote.json(controller.themeInUse(), controller.themes.value, controller::themeName))

@@ -12,8 +12,9 @@
 //              literals and String(localized:)); snippets, tool names and assistants' names are shown verbatim.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06)
 // Created: 2026-12-15
-// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
-//               themes-everywhere): colours from the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): "What an assistant can do" first, with Turn on while off; copying
+//               setup text records Assistants as used
 //
 
 import SwiftUI
@@ -64,6 +65,9 @@ struct ConnectorScreen: View {
 
     var body: some View {
         ThemedList {
+            #if targetEnvironment(macCatalyst)
+            aboutSection
+            #endif
             statusSection
             setupSection
             recentSection
@@ -73,6 +77,41 @@ struct ConnectorScreen: View {
         .accessibilityIdentifier("connector.screen")
         .onAppear { CaptureDiagnostics.mark("connector: screen shown (\(stateLog), \(center.stopped ? "stopped" : "not stopped"), \(center.recent.count) recent request(s))") }
     }
+
+    // MARK: What Assistants is, and Turn on
+
+    #if targetEnvironment(macCatalyst)
+    /// What an assistant can and can't do, in plain words, and a clear Turn on while it is off (operator 2026-12-27:
+    /// off by default, but clear that it is available and how to turn it on).
+    private var aboutSection: some View {
+        Section {
+            Text("With Assistants on, an AI assistant app on this Mac (such as Claude Desktop or ChatGPT for Mac) can help you sort your photos. It can see your photo list and how each photo was taken, open a photo here, flag or reject photos, and apply edits. It can't see the pictures themselves or where they were taken, and it can never delete, share or send a photo. Undoing an edit always asks you first. Nothing leaves this Mac unless the assistant app sends it on, and that app's own privacy policy then applies.",
+                 comment: "Assistants screen: what an assistant can and can't do. Claude Desktop and ChatGPT for Mac are product names.")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("connector.about")
+            if !center.enabled {
+                Text("Assistants is off until you turn it on.", comment: "Assistants screen, while Assistants is off.")
+                    .font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("connector.offNote")
+                Button {
+                    center.setEnabled(true, from: "the Turn on button")
+                } label: {
+                    Label { Text("Turn on Assistants", comment: "Button on the Assistants screen while it is off.") } icon: { Image(systemName: "power") }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("connector.turnOn")
+                Text("Then set up your assistant app with the steps below.", comment: "Assistants screen, under Turn on.")
+                    .font(.footnote)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("What an assistant can do", comment: "Section header on the Assistants screen.")
+        }
+    }
+    #endif
 
     // MARK: Status, on/off, Stop
 
@@ -173,6 +212,7 @@ struct ConnectorScreen: View {
                             UIPasteboard.general.string = setup.snippet
                             copied = setup.id
                             CaptureDiagnostics.mark("connector: setup text copied for \(setup.name) (\(setup.snippet.count) characters)")
+                            center.noteUsed("setup text copied")
                         } label: {
                             Label {
                                 copied == setup.id ? Text("Copied", comment: "Shown after the setup text was copied.")

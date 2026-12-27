@@ -381,6 +381,47 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
         }
     }
 
+    /** The session log of the chosen photos (plan E18, SessionLog.kt): a CSV and a text summary in their own cache
+     *  folder, shared through the FileProvider. Only what is in each photo; the log line has counts only. */
+    fun shareLogChosen() {
+        val list = chosen(); if (list.isEmpty()) return
+        logAction("session_log", list.size)
+        val rows = list.map { p ->
+            val e = index[p.id]
+            SessionLogRow(takenMs = p.takenMs, fileName = p.name, session = e?.session, framing = e?.framing,
+                configuration = e?.configuration, mode = e?.kind?.key, flagged = p.favorite, rejected = lib.rejects.isRejected(p.id),
+                latitude = e?.latitude, longitude = e?.longitude, elevationDeg = e?.elevationDeg, headingDeg = e?.headingDeg)
+        }
+        val words = SessionLog.Words(
+            title = context.getString(R.string.session_log_title),
+            photos = { context.resources.getQuantityString(R.plurals.session_log_photos, it, it) },
+            from = context.getString(R.string.session_log_from), to = context.getString(R.string.session_log_to),
+            flagged = { context.getString(R.string.session_log_flagged, it) },
+            places = { context.getString(R.string.session_log_places, it) },
+            noPlace = context.getString(R.string.session_log_no_place),
+            bearing = context.getString(R.string.session_log_bearing), elevation = context.getString(R.string.session_log_elevation))
+        val local = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM)
+        try {
+            // Never reuse a granted URI. A previous recipient may still be reading its own export.
+            val dir = SessionLog.exportDirectory(context.cacheDir)
+            val name = SessionLog.baseName(rows, System.currentTimeMillis())
+            val csv = java.io.File(dir, "$name.csv").apply { writeText(SessionLog.csv(rows)) }
+            val txt = java.io.File(dir, "$name.txt").apply { writeText(SessionLog.summary(rows, words) { local.format(java.util.Date(it)) }) }
+            val authority = context.packageName + ".files"
+            val uris = ArrayList(listOf(csv, txt).map { androidx.core.content.FileProvider.getUriForFile(context, authority, it) })
+            DiagnosticsLog.info("review.session_log", mapOf("photos" to rows.size, "with_place" to rows.count { it.hasLocation },
+                "flagged" to rows.count { it.flagged }, "without_record" to list.count { index[it.id]?.hasRecord != true }))
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .setType("text/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { addItem(android.content.ClipData.Item(uris[1])) }
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            // Exception messages can contain a path or a provider's private details.
+            problem = context.getString(R.string.session_log_failed,
+                DiagnosticsLog.error("review.session_log_failed", SessionLog.failureCounts(list.size)))
+        }
+    }
+
     fun compareChosen() {
         if (!selection.canCompare) { message = context.getString(R.string.review_compare_two_to_four); return }
         val inGrid = shown.map { it.id }.filter { it in selection.ids }
@@ -460,7 +501,7 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                 onSelectNone = { selection = selection.selectNone(); DiagnosticsLog.info("review.select_none", emptyMap()) },
                 onSelectDone = { endSelection("done") },
                 onDeleteChosen = { logAction("delete", selection.count); delete(chosen()) { endSelection("deleted") } },
-                onFlagChosen = ::flagChosen, onRejectChosen = ::rejectChosen, onShareChosen = ::shareChosen, onCompareChosen = ::compareChosen,
+                onFlagChosen = ::flagChosen, onRejectChosen = ::rejectChosen, onShareChosen = ::shareChosen, onShareLogChosen = ::shareLogChosen, onCompareChosen = ::compareChosen,
                 onOpenFilter = { panelOpen = true; DiagnosticsLog.info("review.filter_open", mapOf("active" to filter.activeCount)) },
                 onClearFilter = {
                     DiagnosticsLog.info("review.filter_cleared", mapOf("active_before" to filter.activeCount, "how" to "line"))
@@ -582,7 +623,7 @@ private fun BrowserScreen(
     access: ReviewAccess, problem: String?, rejectVersion: Int, selection: ReviewSelection,
     onClose: () -> Unit, onTap: (Int, ReviewPhoto) -> Unit, onLongPress: (ReviewPhoto) -> Unit,
     onSelectAll: () -> Unit, onSelectNone: () -> Unit, onSelectDone: () -> Unit,
-    onDeleteChosen: () -> Unit, onFlagChosen: () -> Unit, onRejectChosen: () -> Unit, onShareChosen: () -> Unit, onCompareChosen: () -> Unit,
+    onDeleteChosen: () -> Unit, onFlagChosen: () -> Unit, onRejectChosen: () -> Unit, onShareChosen: () -> Unit, onShareLogChosen: () -> Unit, onCompareChosen: () -> Unit,
     onOpenFilter: () -> Unit, onClearFilter: () -> Unit, onRebuildIndex: () -> Unit,
     onDeleteRejected: () -> Unit, onReload: () -> Unit, onAllowAccess: () -> Unit, onOpenSettings: () -> Unit,
 ) {
@@ -700,7 +741,17 @@ private fun BrowserScreen(
                     ActionSlot(Icons.Filled.Delete, stringResource(R.string.review_delete), "review-sel-delete", enabled = any, onClick = onDeleteChosen)
                     ActionSlot(Icons.Outlined.Star, stringResource(R.string.review_flag), "review-sel-flag", enabled = any, onClick = onFlagChosen)
                     ActionSlot(Icons.Filled.Close, stringResource(R.string.review_reject), "review-sel-reject", enabled = any, onClick = onRejectChosen)
-                    ActionSlot(Icons.Filled.Share, stringResource(R.string.share), "review-sel-share", enabled = any, onClick = onShareChosen)
+                    // Share offers the photos or their session log (plan E18): one slot, so the bar keeps five and fits 320 dp.
+                    var shareMenu by remember { mutableStateOf(false) }
+                    Box(Modifier.weight(1f)) {
+                        Row { ActionSlot(Icons.Filled.Share, stringResource(R.string.share), "review-sel-share", enabled = any, onClick = { shareMenu = true }) }
+                        DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.session_log_share_photos)) },
+                                modifier = Modifier.testTag("review-sel-share-photos"), onClick = { shareMenu = false; onShareChosen() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.session_log)) },
+                                modifier = Modifier.testTag("review-sel-share-log"), onClick = { shareMenu = false; onShareLogChosen() })
+                        }
+                    }
                     ActionSlot(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.review_compare), "review-sel-compare",
                         enabled = selection.canCompare, onClick = onCompareChosen)
                 }

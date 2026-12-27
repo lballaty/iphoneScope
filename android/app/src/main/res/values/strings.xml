@@ -10,7 +10,7 @@
                android-menu-groups): menu_screen_power, menu_about_diagnostics (the ⋯ menu's two pages)
 -->
 <resources>
-    <string name="app_name">justScope</string>
+    <string name="app_name" translatable="false">justScope</string>
 
     <string name="permission_needed">justScope needs the camera.\nTap to allow camera access.</string>
 
@@ -246,6 +246,16 @@
     <string name="record_note">Every photo gets a short caption with the framing, configuration and settings. It travels with the photo when you share it. Location is recorded only with the switch below.</string>
     <string name="location">Location</string>
     <string name="record_location">Record location and direction</string>
+    <!-- Battery package (2026-12-27): how often location is read. -->
+    <string name="location_updates">Location updates</string>
+    <string name="location_when_moving">When I move</string>
+    <string name="location_once">Once per session</string>
+    <string name="location_always">Always precise</string>
+    <string name="location_when_moving_note">Saves battery: the position is updated when you move about 30 m, checked every 5 minutes, and made precise when you take a photo.</string>
+    <string name="location_once_note">Least battery: one precise position at the start, kept for the whole session. Best on a tripod; if you walk around, photos keep the first position.</string>
+    <string name="location_always_note">Most battery: a precise position every 2 seconds, satellites always on.</string>
+    <string name="power_saver_system_note">On because Android\'s Battery saver is on</string>
+    <string name="cool_down_wait">Phone warm: resting %1$d s before the run</string>
     <string name="location_note">Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up.</string>
     <string name="loc_waiting_permission">Waiting for location permission.</string>
     <string name="loc_denied">Location not allowed (or Location off): turn it on in Settings › Apps › justScope › Permissions › Location. Direction (magnetic) and elevation are still recorded.</string>
@@ -293,6 +303,8 @@
     <string name="ready_made_planets">Planets</string>
     <string name="ready_made_stars">Stars</string>
     <string name="ready_made_night_scene">Night scene</string>
+    <string name="ready_made_meteors">Meteors</string>
+    <string name="ready_made_aurora">Aurora</string>
     <!-- A new or renamed configuration's name is a ready-made configuration's name (in any language). -->
     <string name="config_name_taken">A configuration called “%1$s” already exists</string>
 
@@ -355,4 +367,28 @@
         <item quantity="one">Saved %1$d photo from before the press</item>
         <item quantity="other">Saved %1$d photos from before the press</item>
     </plurals>
+    <!-- Review's session log (plan E18, SessionLog.kt). -->
+    <string name="session_log">Session log</string>
+    <string name="session_log_share_photos">Photos</string>
+    <string name="session_log_title">justScope session log</string>
+    <plurals name="session_log_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <string name="session_log_from">From</string>
+    <string name="session_log_to">to</string>
+    <string name="session_log_flagged">Flagged: %d</string>
+    <string name="session_log_places">Estimated places (0.001° grid): %d</string>
+    <string name="session_log_no_place">Photos with a place: none (the place is only in photos taken with Record location and direction on)</string>
+    <string name="session_log_bearing">bearing</string>
+    <string name="session_log_elevation">elevation</string>
+    <string name="session_log_failed">The session log couldn\'t be made. (%1$s)</string>
+    <!-- The "!" tips on the picture (plan E16, TipBadge.kt). -->
+    <string name="tips">Tips</string>
+    <string name="tip_badge">Tip</string>
+    <string name="tip_ok">OK</string>
+    <string name="tip_dont_show">Don\'t show this tip</string>
+    <string name="tip_shake">The picture is shaking. Use the Steady timer, which waits until it stops, or take the photo from a remote so you don\'t touch the phone.</string>
+    <string name="tip_highlights">Part of the picture is pure white and will have no detail. Turn on Exposure warnings to see where, and make the picture a little darker on the Exposure tab.</string>
+    <string name="tip_dark">It\'s dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo.</string>
 </resources>

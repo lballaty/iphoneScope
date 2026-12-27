@@ -6,7 +6,7 @@ checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-27
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 regression fixes): mounting_left_on after every part; reviewselect counts its tests; holds-themes runs the camera tests only. Before that (mountingmode): mounting.sh (mounting mode: every capture path blocked, touches ignored, settings restored). Before that (build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): Battery measurement section; powersaver.sh PS_RUNS, PS_DRAIN and the power: line. Before that (build 10 regression fixes): mounting_left_on after every part; reviewselect counts its tests; holds-themes runs the camera tests only. Before that (mountingmode): mounting.sh (mounting mode: every capture path blocked, touches ignored, settings restored). Before that (build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
 The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
@@ -36,6 +36,21 @@ Options:
 - `--only "controls loupe"` runs only the named parts: `regression settings controls loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui`.
 - `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes layoutmatrix ui`, or your `--only` list; the layout matrix then checks the camera role only), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
 - `--only peaking` runs the focus-peaking performance check and the usual settings restore and hand-back steps. It is part of the default run.
+
+### Two runs at once (two device pairs on one network)
+
+Each run gets its own pair group (a random token in `JUSTSCOPE_TEST_PAIR_GROUP`, passed as `-diagPairGroup` and copied into
+the app as `Documents/Diagnostics/test-pair-group.txt` for the UI tests), so its remote only connects to its own camera.
+Give each run its own devices, build folder and results folder:
+
+```
+JUSTSCOPE_TEST_CAMERA_ID=<iPhone 12> JUSTSCOPE_TEST_REMOTE_ID=<iPad Pro> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-a OUT=/tmp/js-run-a-results Tools/DeviceTests/run-all.sh
+JUSTSCOPE_TEST_CAMERA_ID=<iPhone 13> JUSTSCOPE_TEST_REMOTE_ID=<iPad Air> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-b OUT=/tmp/js-run-b-results Tools/DeviceTests/run-all.sh
+```
+
+A run locks its devices (`/tmp/justscope-devicetest-<device ID>.lock`, with its process ID) and stops with exit 4 if
+another live run holds one of them; a lock left by an ended run is taken over. Checked by `test-device-locks.sh`
+(in `Tools/run-mac-checks.sh`).
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
@@ -99,13 +114,38 @@ checked as `captures-cleared-<phone>`).
 | User simulation | `ui-tests.sh` | XCUITests with real touches (`DigiScopeUITests`): every control, human mistakes, empty areas and a seeded random session. They run on the camera phone, then on the remote (iPad sideways and upright). |
 | Crash and its logging (build 9) | `crashlog.sh` | XCUITests `CrashLoggingTests` on the camera phone. `crashlog-wbcheck`: the test strip's `wbcheck` command hands the real camera the gains that crashed build 8 on the iPhone 13 (green 0.99, red max + 0.2, blue NaN) through `safeTemperatureAndTint`; PASS needs `test.wbcheck=PASS`, the app alive and the log line `white balance self-check: PASS – …`. `crashlog-exception`: `raise:<token>` raises an NSException on purpose (UI-test launches only); the app must end, its log must hold `uncaught exception JustScopeUITestException: crash-log test <token> – the app ends now. Stack (first N frames): …` at error level, and the next launch's `previous session … ended UNEXPECTEDLY … uncaught exception JustScopeUITestException: …` must name it. `crashlog-crashreport`: exactly one new crash report (the deliberate one, listed in `expected-crashes-camera.txt` so the suite's crash-report check does not count it). Takes no photos. |
 | Link stop while connected (build 9) | `linkstop.sh` | XCUITest `LinkStopTests` on the remote (the camera phone running): connected, ⋯ → Use this phone as camera, twice. PASS needs the test, two `link: stopped while connected to …` lines in the remote's log and no new crash report on the remote (the crash fixed in 0847b60: a session released with its delegate still set). Needs both devices. |
-| Field power saver savings (feat/powersaver) | `powersaver.sh` | Camera phone only, no photos: 3 min with the power saver off, then 3 min on (simulated 15 % battery, 30 % threshold; launch arguments only). Compares the mean of the app's `load: CPU %` lines and the live picture's fps; the log must hold `camera frame rate: capped at 15 fps`, `motion sensors: 15 readings a second` and `dimmed by the power saver`. PASS when CPU is at least 25 % lower (`PS_MIN_SAVING`). Not in the default run (6 minutes). |
+| Field power saver savings (feat/powersaver, battery package) | `powersaver.sh` | Camera phone only, no photos: 3 min with the power saver off, then 3 min on (simulated 15 % battery, 30 % threshold; launch arguments only), `PS_RUNS` times each, alternating (default 1; the battery protocol uses 3). Compares the mean of the app's `load: CPU %` lines and the live picture's fps, and summarises the `power:` lines (screen, location mode, camera cap, still scene, camera pressure, live picture asked and sent, KB/s) and the battery %/h; the log must hold `camera frame rate: capped at 15 fps` (or 10 for a still scene), `motion sensors: 15 readings a second` and `dimmed by the power saver`. PASS when CPU is at least 25 % lower (`PS_MIN_SAVING`). `PS_DRAIN=1`: the 30-minute drain arms instead. Not in the default run (6 minutes or more). See Battery measurement below. |
 | Review select and filter (build 9) | `reviewselect.sh` | XCUITests `ReviewSelectDeviceTests` on the camera phone, Review on the justScope albums: long-press starts select mode (`1 selected`), Select all / none, the select bar's Delete, Flag, Reject, Share, Compare; ⋯ → Search and filter… → Marked: Unmarked → `Filtered: X of Y` → ✕. Swipe (build 10): on the fitted photo, swipe left → `2 of N`, swipe right → `1 of N`, swipe right on the first stays `1 of N`; the log holds `review: photo swipe left (…) -> 2 of N`. Then delete several: the test takes 2 photos, checks the total grew by 2, selects the two newest and deletes them through the app's and the system's confirmations (nothing is deleted unless exactly those two arrived); the log must hold `review: select: delete done, 2 moved to Recently Deleted`. |
 | Press and hold, themes | `holds-themes.sh` | XCUITests `HoldsThemesUserTests` on the camera phone: a hold on the picture sets the AE/AF lock (`shown.aeafLock`, the yellow label) and a tap ends it; a hold on ⋯ turns Night on and off and must not open the menu; a hold on the last-photo slot opens its menu (closed with Cancel, never deletes); ⋯ → Appearance chooses Daylight and Standard (`shown.theme`), and the editor refuses an unreadable Action colour. Then `check-holds-themes-logs.py` reads `hold.*` and `theme.*` lines (no delete, no layout ERROR). Written 2026-12-25 without devices: not yet run. |
 | Remote's last-photo hold (optional) | `holds-remote.sh` | XCUITest `HoldsThemesUserTests/testRemoteHoldOnLastPhotoOpensItsMenu` on the remote with a real camera phone, twice: a photo taken from the remote, a hold on its thumbnail opens the menu (closed without choosing, never deletes) and does not open the photo, a tap still opens it. Camera on Save photos on Camera phone: the menu acts on the camera phone's photo ("Last photo on the camera phone"); on Remote: on the remote's own copy (the camera keeps none; Mac remote device run 2026-12-26: Flag reached an older photo on the camera phone). The remote's log must name the side (`hold.lastPhoto: menu acts on …`) and hold no delete line. Results `holds-remote-camera`, `holds-remote-here`. Takes 2 photos (one on each phone). `--only "script:$PWD/Tools/DeviceTests/holds-remote.sh"`. |
 | Found-state diff | `run-all.sh` | Settings equal the found ones (or a pending earlier backup) |
 | Crash reports | `run-all.sh` | No new DigiScope crash reports on either device |
 | Hand back | `run-all.sh` | Installs `HANDBACK_APP` on both, if set |
+
+## Battery measurement (battery package, 2026-12-27)
+
+From the research `RESEARCH-camera-link-display-power.md` (d). CPU alone can't see the screen, the camera sensor or the
+radio, which are most of what the battery package saves, so judge it by the drain rate and the Power Profiler, not by
+`powersaver.sh`'s CPU figure alone.
+
+1. **Fixed conditions.** The same phone, battery between 90 and 30 %, not charging, Auto-Brightness off at a recorded
+   brightness, the same Wi-Fi and location setting in both arms, room temperature noted, the phone out of its case.
+   Note the thermal state at the start.
+2. **Short A/B:** `PS_RUNS=3 zsh Tools/DeviceTests/powersaver.sh` (3 + 3 min per run, arms alternating). For each arm
+   also record an **Instruments Power Profiler** trace: on the phone, Settings → Developer → Performance Trace (passive),
+   or tethered with Attach for per-process CPU, GPU, Display and Networking. Average three traces per arm.
+3. **Long run, what people feel:** `PS_DRAIN=1 PS_RUNS=1 zsh Tools/DeviceTests/powersaver.sh` with a remote connected:
+   30 min per arm. Compare the battery %/h it prints (the field figure to beat: 40 %/h on the iPhone 13, 2026-12-26).
+   Repeat with the power saver on plus Screen off and the location mode at When I move.
+4. **The remote's side:** on the remote, a 60 s Instruments SwiftUI + Time Profiler trace with the live picture running.
+   Count `RemoteScreen.body` per second (target: about 0 per picture after E21) and main-thread decode time (target: 0).
+   The app's own check: no `REMOTE_SCREEN_REDRAWS` error line.
+5. **MetricKit:** after a field day, the daily payload in Documents/Diagnostics: `cpuMetrics`, `gpuMetrics`,
+   `displayMetrics.averagePixelLuminance`, `locationActivityMetrics` (time at each accuracy level: checks the location
+   modes) and `networkTransferMetrics`.
+6. **The app's `power:` line** (every 10 s with diagnostics on, beside `load:`): screen (dark means the preview is not
+   drawn), location mode and what Core Location is doing, low power mode, camera cap, still scene, camera pressure, the
+   live picture asked for and sent per second, and KB/s sent (radio airtime).
 
 ## The checks in more detail
 
@@ -139,6 +179,7 @@ Peaking itself costs about 6 % of a core, so one 10 s reading swings with whatev
 | Argument | Effect |
 |---|---|
 | `-diagCapture YES` | Diagnostics log `Documents/Diagnostics/log.jsonl` (all tests) |
+| `-diagPairGroup <token>` | The run's pair group: only devices with the same token connect (two runs at once); also read from `Documents/Diagnostics/test-pair-group.txt` |
 | `-diagRemoteControlsTest YES` / `-diagCameraControlsTest YES` | The in-app all-controls sweep |
 | `-diagUITest YES` | The UI-test bridge (step marks, the camera's readback for the test) |
 | `-diagFakeRemote YES` | The remote with a sample camera on the same device (checks the tests themselves; readback says "no camera") |

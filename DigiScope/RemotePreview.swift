@@ -17,6 +17,8 @@
 //               the iPad's loupe mini-map size on the Mac remote too
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               the drift arrow at the bottom middle of the photo
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): the picture drawn into a layer (E21), decoded off the main thread
 //
 
 import SwiftUI
@@ -47,6 +49,9 @@ struct RemotePreview: View {
     var aeafLabel: String? = nil
     /// The drift arrow to show (the camera phone's measurement, this device's switch on); nil: none.
     var driftArrow: DriftArrowReading? = nil
+    /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
+    var tipInputs: TipInputs? = nil
+    var histogramHeight: CGFloat = 0
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
@@ -77,10 +82,11 @@ struct RemotePreview: View {
                 // Around the picture: the theme's Background (the picture itself is never tinted).
                 Rectangle().fill(.themeBackground)
                 if let image {
-                    Image(uiImage: image)
-                        .resizable()
+                    // Drawn straight into a layer (E21, LiveFrameStore.swift): already decoded off the main thread.
+                    LiveLayerView(image: image)
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
+                        .allowsHitTesting(false)
                 } else {
                     VStack(spacing: 8) {
                         ProgressView()
@@ -110,6 +116,9 @@ struct RemotePreview: View {
                         .allowsHitTesting(false)
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
+                if image != nil, let tipInputs {
+                    TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
+                }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset,
                                   lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : 0, phone: "remote")

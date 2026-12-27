@@ -1,0 +1,283 @@
+//
+// File: DigiScope/BatteryPolicy.swift
+// Description: The battery package's decisions (operator 2026-12-27, research RESEARCH-camera-link-display-power.md),
+//              pure Foundation so the Mac check (Tools/BatteryPolicy/BatteryPolicyCheck) runs them without a phone:
+//              - LocationMode / LocationPlan: how "Record location and direction" keeps its position. "When I move"
+//                (default): a coarse fix that updates only after ~30 m of movement, made precise for 15 s around each
+//                photo; "Once per session": one precise fix (20 m or 60 s), then location stops; "Always precise":
+//                the continuous best fix of build 11. Operator, verbatim: "GPS once per session doesn't seem good
+//                unless the user chooses that. so would say fine but make it configurable since the user may be
+//                walking around".
+//              - StreamRate: the live-picture rate the remote asks for (12 a second while it is used, 4 idle, 1 after
+//                2 min idle, 0 with its screen off or the app in the background), capped by a light remote (E6) and,
+//                on the camera, by heat, camera pressure and the power saver; 0 while a Lucky or Stack run takes its
+//                frames.
+//              - StaticScene: the picture and the phone both still (and nobody touching) for 10 s, so the power saver
+//                may take the camera from 15 to 10 frames a second.
+//              - HeavyRunCooldown: a pause before the next Lucky or Stack run while the phone is hot.
+//              - CameraPressure: AVCaptureDevice.SystemPressureState levels as plain values.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage)
+// Created: 2026-12-27
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              battery review fixes): Once per session deadline without a fix; seed, shot, stationary and late-fix rules
+//              (the same limits as Android's LocationPlan in feat/batterypackageandroid 73da93a)
+//
+
+import Foundation
+
+// MARK: - Location
+
+/// How "Record location and direction" keeps its position. Stored on the camera phone by raw value.
+enum LocationMode: String, Codable, CaseIterable {
+    case whenMoving = "move"
+    case oncePerSession = "once"
+    case alwaysPrecise = "precise"
+
+    static let settingKey = "locationMode"
+    static let standard = LocationMode.whenMoving
+
+    static func from(_ raw: String?) -> LocationMode { raw.flatMap(LocationMode.init(rawValue:)) ?? standard }
+
+    /// For the log (English).
+    var logName: String {
+        switch self {
+        case .whenMoving: return "when I move"
+        case .oncePerSession: return "once per session"
+        case .alwaysPrecise: return "always precise"
+        }
+    }
+}
+
+/// What Core Location should do now for a mode (main thread decisions, applied by CaptureGeoSource).
+struct LocationPlan: Equatable {
+    /// Location updates running at all.
+    var run: Bool
+    /// Desired accuracy in metres (0: the best the phone has).
+    var accuracyM: Double
+    /// Metres of movement before a new update (0: every update).
+    var distanceFilterM: Double
+
+    /// A position at least this good ends "Once per session".
+    static let goodEnoughM = 20.0
+    /// "Once per session" gives up waiting for a good fix after this long and keeps the best it has.
+    static let onceTimeout: TimeInterval = 60
+    /// "When I move" between photos: coarse accuracy, updates after this much movement.
+    static let movingAccuracyM = 100.0
+    static let movingDistanceM = 30.0
+    /// Around each photo, "When I move" asks for the best fix for this long.
+    static let photoBoost: TimeInterval = 15
+    /// "Always precise" (build 11's behaviour).
+    static let preciseDistanceM = 5.0
+
+    /// - Parameters:
+    ///   - wanted: the setting is on, the camera runs and location is allowed.
+    ///   - startedAt: when this location session started (camera start or the setting turned on).
+    ///   - bestAccuracyM: the best horizontal accuracy so far in this session (nil: no fix yet).
+    ///   - boostUntil: until when a photo asked for the best fix (When I move).
+    static func plan(mode: LocationMode, wanted: Bool, now: Date, startedAt: Date, bestAccuracyM: Double?,
+                     boostUntil: Date?) -> LocationPlan {
+        guard wanted else { return LocationPlan(run: false, accuracyM: 0, distanceFilterM: 0) }
+        switch mode {
+        case .alwaysPrecise:
+            return LocationPlan(run: true, accuracyM: 0, distanceFilterM: preciseDistanceM)
+        case .oncePerSession:
+            let good = (bestAccuracyM ?? .infinity) <= goodEnoughM
+            // A deadline even with no fix at all (review 2026-12-27: indoors or in a canyon GPS ran at best accuracy
+            // for ever): after 60 s location stops; photos then carry the best fix if it is usable, else none.
+            let timedOut = now.timeIntervalSince(startedAt) >= onceTimeout
+            return LocationPlan(run: !(good || timedOut), accuracyM: 0, distanceFilterM: 0)
+        case .whenMoving:
+            if let boostUntil, now < boostUntil {
+                return LocationPlan(run: true, accuracyM: 0, distanceFilterM: 0)
+            }
+            // No fix yet: get a precise first one, then go coarse.
+            if (bestAccuracyM ?? .infinity) > goodEnoughM, now.timeIntervalSince(startedAt) < onceTimeout {
+                return LocationPlan(run: true, accuracyM: 0, distanceFilterM: 0)
+            }
+            return LocationPlan(run: true, accuracyM: movingAccuracyM, distanceFilterM: movingDistanceM)
+        }
+    }
+
+    // MARK: A fix's place in a session, and a photo's position (independent review 2026-12-27, the same rules as
+    // Android's LocationPlan in feat/batterypackageandroid 73da93a)
+
+    /// A fix older than this never counts for "Once per session" or "When I move" (Core Location hands its cached
+    /// last-known fix first, possibly hours old and from another place).
+    static let seedMaxAge: TimeInterval = 120
+    /// A fix is good for a photo as it is when it is at most this old at the press ...
+    static let shotFixMaxAge: TimeInterval = 60
+    /// ... and at least this accurate.
+    static let shotFixMaxAccuracyM = 50.0
+    /// Without a good fix at the press, the photo's position waits this long after the press for the precise fix the
+    /// press asked for (on the save path, never the shutter, never the main thread).
+    static let shotWait: TimeInterval = 1.5
+
+    /// A fix made at `fixTime` belongs to this session (Once per session, When I move): at most `seedMaxAge` old now,
+    /// and made after the session started (1 s slack for clock rounding).
+    static func fixCountsForSession(fixTime: Date, now: Date, sessionStart: Date) -> Bool {
+        now.timeIntervalSince(fixTime) <= seedMaxAge && fixTime >= sessionStart.addingTimeInterval(-1)
+    }
+
+    /// A fix `age` seconds old at the press with `accuracyM` is good enough to go into a photo as it is.
+    static func shotFixGood(age: TimeInterval?, accuracyM: Double?) -> Bool {
+        guard let age, let accuracyM else { return false }
+        return age >= -60 && age <= shotFixMaxAge && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    /// "When I move" also keeps a fix the phone has not moved away from: the movement-filtered updates have run without
+    /// a gap since it was made (no update means the phone moved less than the filter), and it is accurate enough. Fixes
+    /// the iPhone review's "a valid stationary fix dropped right at the shutter".
+    static func stationaryFixGood(fixTime: Date, trackingSince: Date?, accuracyM: Double) -> Bool {
+        guard let trackingSince else { return false }
+        return fixTime >= trackingSince && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    /// A fix made at `fixTime` that arrived after a press at `press` may replace the photo's position.
+    static func lateFixForShot(press: Date, fixTime: Date, accuracyM: Double) -> Bool {
+        fixTime >= press.addingTimeInterval(-shotFixMaxAge) && fixTime <= press.addingTimeInterval(shotWait)
+            && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    var logText: String {
+        guard run else { return "stopped" }
+        let accuracy = accuracyM == 0 ? "best accuracy" : String(format: "±%.0f m accuracy", accuracyM)
+        let filter = distanceFilterM == 0 ? "every update" : String(format: "updates after %.0f m", distanceFilterM)
+        return "\(accuracy), \(filter)"
+    }
+}
+
+// MARK: - Live-picture rate
+
+enum StreamRate {
+    /// While the remote is used (touch, loupe, focus helper, sliders), and for this long after a touch.
+    static let active = 12.0
+    static let activeHold: TimeInterval = 5
+    /// Nobody touching: framing and aiming still work.
+    static let idle = 4.0
+    /// Nobody has touched the remote for this long.
+    static let longIdleAfter: TimeInterval = 120
+    static let longIdle = 1.0
+
+    /// The rate the remote asks for (pictures a second; 0 = none).
+    /// - Parameters:
+    ///   - screenOn: the remote's app is active and its screen is on.
+    ///   - inUse: the loupe, the focus helper or a drag is going on now.
+    ///   - sinceTouch: seconds since the person last touched the remote.
+    ///   - light: Light remote (E6) is on: never more than LightRemote's cap.
+    static func requested(screenOn: Bool, inUse: Bool, sinceTouch: TimeInterval, light: Bool, lightCap: Double = 4) -> Double {
+        guard screenOn else { return 0 }
+        let wanted: Double
+        if inUse || sinceTouch < activeHold { wanted = active }
+        else if sinceTouch >= longIdleAfter { wanted = longIdle }
+        else { wanted = idle }
+        return light ? min(wanted, lightCap) : wanted
+    }
+
+    /// The rate the camera sends at: the remote's request (nil: an older remote that asks for nothing, so the camera's
+    /// own caps apply) under the heat, camera pressure and power-saver caps; nothing while a Lucky or Stack run takes
+    /// its frames.
+    static func camera(requested: Double?, thermalCap: Double, pressureCap: Double?, saverCap: Double?, heavyRun: Bool) -> Double {
+        if heavyRun { return 0 }
+        var rate = min(requested ?? thermalCap, thermalCap)
+        if let pressureCap { rate = min(rate, pressureCap) }
+        if let saverCap { rate = min(rate, saverCap) }
+        return max(0, rate)
+    }
+
+    /// The camera rate's cap for the camera's own pressure level (nil: none).
+    static func pressureCap(_ level: CameraPressure) -> Double? {
+        switch level {
+        case .nominal: return nil
+        case .fair: return 6
+        case .serious: return 4
+        case .critical: return 2
+        case .shutdown: return 0
+        }
+    }
+
+    /// Requests are sent when the rate changes; the same rate is sent again at most this often (a lost message heals).
+    static let resendEvery: TimeInterval = 10
+
+    /// The remote's acknowledgement of a live picture, paced to its asked-for rate so an older camera phone (one that
+    /// can't read the request, it only waits for the acknowledgement or 1 s) also sends fewer pictures. Seconds to wait
+    /// before acknowledging (0: at once); nil: don't acknowledge (rate 0: the camera falls back to 1 picture a second).
+    static func ackDelay(requested: Double, sinceLastAck: TimeInterval) -> TimeInterval? {
+        guard requested > 0 else { return nil }
+        guard requested < active, sinceLastAck.isFinite, sinceLastAck >= 0 else { return 0 }
+        return max(0, 1 / requested - sinceLastAck)
+    }
+}
+
+// MARK: - Camera pressure
+
+/// AVCaptureDevice.SystemPressureState.Level as a plain value (the Mac check can't import AVFoundation's types).
+enum CameraPressure: Int, Comparable {
+    case nominal = 0, fair, serious, critical, shutdown
+
+    static func < (a: CameraPressure, b: CameraPressure) -> Bool { a.rawValue < b.rawValue }
+
+    /// From AVFoundation's level name ("nominal", "fair", ...); unknown is nominal.
+    static func from(name: String) -> CameraPressure {
+        switch name.lowercased() {
+        case "fair": return .fair
+        case "serious": return .serious
+        case "critical": return .critical
+        case "shutdown": return .shutdown
+        default: return .nominal
+        }
+    }
+
+    var name: String { ["nominal", "fair", "serious", "critical", "shutdown"][rawValue] }
+}
+
+// MARK: - Still scene (power saver idle rate)
+
+/// The picture and the phone both still, and nobody touching, for `after` seconds: the power saver may take the camera
+/// down to `stillFPS`. Fed twice a second (the ring check's grey copy).
+struct StaticScene {
+    static let after: TimeInterval = 10
+    /// Share of the 48 × 64 grid's cells that may change between readings and still count as still.
+    static let changedLimit: Float = 0.002
+    static let stillFPS = 10.0
+
+    private(set) var stillSince: Date?
+    private(set) var lastTouch = Date.distantPast
+
+    /// One reading: the changed share against the last grid and whether the phone itself is still.
+    mutating func feed(changed: Float, phoneStill: Bool, at now: Date) {
+        if changed <= Self.changedLimit, phoneStill {
+            if stillSince == nil { stillSince = now }
+        } else {
+            stillSince = nil
+        }
+    }
+
+    mutating func touched(at now: Date) {
+        lastTouch = now
+        stillSince = nil
+    }
+
+    func isStatic(at now: Date) -> Bool {
+        guard let stillSince else { return false }
+        return now.timeIntervalSince(stillSince) >= Self.after && now.timeIntervalSince(lastTouch) >= Self.after
+    }
+}
+
+// MARK: - Cool-down between heavy runs
+
+enum HeavyRunCooldown {
+    /// While the phone is at least this hot, the next Lucky or Stack run waits ...
+    static let pause: TimeInterval = 60
+    /// ... until this long after the last one ended (never longer than `pause` from the press).
+
+    /// Seconds to wait before starting a Lucky or Stack run (0: start now).
+    /// - Parameters:
+    ///   - hot: the phone's thermal state is serious or worse, or the camera's pressure is serious or worse.
+    ///   - lastEnded: when the previous Lucky or Stack run ended (nil: none this session).
+    static func wait(hot: Bool, lastEnded: Date?, now: Date) -> TimeInterval {
+        guard hot, let lastEnded else { return 0 }
+        let since = now.timeIntervalSince(lastEnded)
+        guard since >= 0 else { return pause }
+        return max(0, min(pause, pause - since))
+    }
+}

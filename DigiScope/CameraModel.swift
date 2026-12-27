@@ -45,8 +45,11 @@
 //               to the remote; -diagFakeDrift for tests
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): batteryPercent kept current at all times for the remote's battery ring (E5)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): one shared grey copy from the Y plane for the ring, trigger and exposure (LiveLuma); the loupe aid and the focus helper share one measurement; their costs in the load line (research live analysis items 3, 8)
 //               mounting mode (MountingCapture.swift): every capture path asks mountingBlocks first; commands that change
 //               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): battery package: adaptive stream rate, camera pressure, Lucky/Stack stream pause and cool-down, still scene at 10 fps, Low Power Mode, the power: load line
 //
 
 import AVFoundation
@@ -229,7 +232,11 @@ final class CameraModel: NSObject, ObservableObject {
     /// see it again. Saved like the other settings. The camera, trigger and remote keep working.
     @Published private var prefersDarkScreen = UserDefaults.standard.bool(forKey: "cameraScreenDark")
     @Published private var hasRemotePreview = false
-    var screenDark: Bool { prefersDarkScreen || (fieldPowerSaver && hasRemotePreview) }
+    /// The connected remote is actually showing the picture (it asks for more than 0 a second; an older remote that
+    /// asks nothing counts as showing). The power saver darkens this phone only then (battery package review 2026-12-27:
+    /// a remote in the background or under Review kept this phone dark with nobody watching). Main.
+    @Published private var remoteWatching = true
+    var screenDark: Bool { prefersDarkScreen || (fieldPowerSaver && hasRemotePreview && remoteWatching) }
 
     func setScreenDark(_ on: Bool) {
         if !on && hasRemotePreview && fieldPowerSaver { setFieldPowerSaver(false) }
@@ -261,15 +268,47 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     private var automaticallySavesPower: Bool {
-        guard fieldPowerThreshold > 0, let unpluggedBatteryLevel else { return false }
-        return unpluggedBatteryLevel <= fieldPowerThreshold
+        PowerSaverPolicy.automatic(lowPowerMode: lowPowerMode, battery: unpluggedBatteryLevel, threshold: fieldPowerThreshold)
+    }
+    /// iOS Low Power Mode, followed (main): it turns the power saver on by itself (battery package 2026-12-27).
+    private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private var lowPowerObserver: NSObjectProtocol?
+
+    /// Starts following Low Power Mode (main, once).
+    func startLowPowerWatch() {
+        guard lowPowerObserver == nil else { return }
+        lowPowerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil,
+                                                                  queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lowPowerModeChanged() }
+        }
+        if lowPowerMode {
+            CaptureDiagnostics.mark("Low Power Mode is on: field power saver on by itself")
+            refreshFieldPowerSaver()
+        }
+    }
+
+    private func lowPowerModeChanged() {
+        let on = ProcessInfo.processInfo.isLowPowerModeEnabled
+        guard on != lowPowerMode else { return }
+        lowPowerMode = on
+        CaptureDiagnostics.mark("Low Power Mode \(on ? "on: field power saver on by itself" : "off: field power saver follows the battery threshold again")")
+        if on, manualFieldPowerSaver == false { manualFieldPowerSaver = nil }
+        let before = fieldPowerSaver
+        refreshFieldPowerSaver()
+        if on, !before, fieldPowerSaver { show("Low Power Mode is on, so Field power saver is on too") }
     }
 
     private func refreshFieldPowerSaver() {
         let enabled = manualFieldPowerSaver ?? automaticallySavesPower
         guard enabled != fieldPowerSaver else { return }
         fieldPowerSaver = enabled
-        frameQueue.async { self.framePowerSaver = enabled }
+        sceneStill = false
+        frameQueue.async {
+            self.framePowerSaver = enabled
+            self.stillTracker = StaticScene()
+            self.stillGrid = nil
+            self.stillReported = false
+        }
         CaptureDiagnostics.mark("field power saver \(PowerSaverPolicy.summary(enabled))")
         motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: enabled))
         applyCameraFrameCap(reason: enabled ? "power saver on" : "power saver off")
@@ -279,6 +318,13 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// The frame-rate cap last applied (main); nil: full rate.
     private var appliedFrameCap: Double?
+    /// The picture and the phone have been still and untouched for 10 s (main; StaticScene), so the power saver runs
+    /// the camera at 10 frames a second instead of 15.
+    private var sceneStill = false
+    /// StaticScene and its last grid (frameQueue).
+    private var stillTracker = StaticScene()
+    private var stillGrid: [Float]?
+    private var stillReported = false
     private var frameCapWatch: AnyCancellable?
 
     /// Starts following shots and recordings, so a shot always gets the full frame rate back (main, once).
@@ -296,7 +342,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
     /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
     func applyCameraFrameCap(reason: String, force: Bool = false) {
-        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording)
+        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording,
+                                                still: sceneStill)
         guard force || cap != appliedFrameCap else { return }
         appliedFrameCap = cap
         withDevice { d in
@@ -359,6 +406,8 @@ final class CameraModel: NSObject, ObservableObject {
     })
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
+    /// Last sample at a tip threshold change. Avoid publishing noise to SwiftUI and the remote.
+    @Published var tipLight: PictureChecks.Light?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
     /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
@@ -424,6 +473,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var locationStatus = ""
     /// The location snapshot of the recording being started (main), for the Photos item's location.
     private var recordingGeo: CaptureGeo?
+    /// The recording's press, for binding a late fix at the end ("When I move", review 2026-12-27). Main.
+    private var recordingShot: CaptureGeoSource.ShotGeo?
     /// Recent motion samples (main only): time, rotation rad/s.
     private var recentRotation: [(Date, Double)] = []
     /// Since when the phone has been still (main only).
@@ -472,6 +523,18 @@ final class CameraModel: NSObject, ObservableObject {
     private let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
+    /// The camera's pressure level (main), and when the last Lucky or Stack run ended (main).
+    @Published private(set) var cameraPressure = CameraPressure.nominal
+    private var lastHeavyRunEnded: Date?
+    /// Live pictures a second the connected remote asked for (frameQueue; nil: an older remote that asks nothing, so the
+    /// camera's own caps apply). Battery package 2026-12-27 (StreamRate).
+    private var streamRequestedFPS: Double?
+    /// A Lucky or Stack run is taking its frames: the stream to the remote pauses (frameQueue).
+    private var heavyRunActive = false
+    /// The camera's own pressure level (AVCaptureDevice.systemPressureState), mirrored for frameQueue.
+    private var framePressure = CameraPressure.nominal
+    /// The stream rate last logged (frameQueue), so each change is logged once with why.
+    private var loggedStreamRate = -1.0
     private var framePowerSaver = false
     private var streamLoupe = false
     /// Where the remote's loupe is (frameQueue); the centre for a remote on an older build.
@@ -532,9 +595,13 @@ final class CameraModel: NSObject, ObservableObject {
     private var streamHazeBlack: (levels: HazeFilter.BlackLevels, at: Date, loupe: Bool)?
     /// Frame-queue time per part since the last load line (frameQueue).
     private var frameWork = FrameWork()
+    /// Reasons the live grey copy fell back to Core Image, each logged once (video queue only).
+    private var lumaFallbackLogged = Set<String>()
     struct FrameWork {
         var local = 0.0, localFrames = 0
         var stream = 0.0, streamFrames = 0
+        /// Bytes of live pictures sent to the remote (radio airtime; battery research 2026-12-27).
+        var streamBytes = 0
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
@@ -545,6 +612,13 @@ final class CameraModel: NSObject, ObservableObject {
         var pictureCPU = 0.0
         /// Focus peaking on this phone's screen.
         var peaking = 0.0, peakingCount = 0
+        /// The shared upright grey copy (LiveLuma) and the readers that use it (research 2026-12-27, item 3); copies the
+        /// Y plane could not give (not 4:2:0) fall back to Core Image.
+        var luma = 0.0, lumaCount = 0, lumaFallback = 0
+        var ring = 0.0, ringCount = 0
+        var exposure = 0.0, exposureCount = 0
+        /// Focus measurements (loupe aid and scope focus helper), and how many served both at once (item 8).
+        var focus = 0.0, focusCount = 0, focusShared = 0
     }
 
     // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
@@ -651,6 +725,7 @@ final class CameraModel: NSObject, ObservableObject {
     // that extension; frameQueue unless noted.
     var darkWatch = DarkPictureWatch()
     var lastLumaCheck = 0.0
+    var lastTipLight: PictureChecks.Light?
     var lastLuma: Double?
     var frameRateWatch = FrameRateWatch()
     /// Live frame rate over the last second, for the load line.
@@ -1164,11 +1239,14 @@ final class CameraModel: NSObject, ObservableObject {
         let battery = UIDevice.current.batteryLevel
         let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
         let haze = picture.haze.rawValue, neutral = picture.isNeutral
+        let screenText = screenDark ? "dark (preview not drawn)" : "on"
+        let locationText = captureGeo.powerSummary
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         frameQueue.async {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps, peaking %d x %.2f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps, peaking %d x %.2f ms, grey copy %d x %.2f ms (%d by Core Image), ring %d x %.2f ms, exposure %d x %.2f ms, focus %d x %.2f ms (%d shared by the loupe and the focus helper)",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -1178,7 +1256,19 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
                                            w.pictureCount, ms(w.picture, w.pictureCount), ms(w.pictureCPU, w.pictureCount),
                                            w.pictureSlowPath, self.liveFrameRate,
-                                           w.peakingCount, ms(w.peaking, w.peakingCount)))
+                                           w.peakingCount, ms(w.peaking, w.peakingCount),
+                                           w.lumaCount, ms(w.luma, w.lumaCount), w.lumaFallback, w.ringCount, ms(w.ring, w.ringCount),
+                                           w.exposureCount, ms(w.exposure, w.exposureCount),
+                                           w.focusCount, ms(w.focus, w.focusCount), w.focusShared))
+            // Battery package (2026-12-27): what each power lever is doing, for the measurement protocol (powersaver.sh).
+            let window = max(now.timeIntervalSince(last.wall), 1)
+            CaptureDiagnostics.mark(String(format: "power: screen %@, location %@, low power mode %@, camera %@, still scene %@, power saver %@, camera pressure %@, live picture asked %@ sent %.1f/s %.0f KB/s%@",
+                                           screenText, locationText, lowPower ? "on" : "off",
+                                           self.framePowerSaver ? "capped" : "full rate", self.stillReported ? "yes" : "no",
+                                           self.framePowerSaver ? "on" : "off", self.framePressure.name,
+                                           self.streamRequestedFPS.map { String(format: "%.0f/s", $0) } ?? "nothing",
+                                           Double(w.streamFrames) / window, Double(w.streamBytes) / window / 1024,
+                                           self.heavyRunActive ? ", paused for a Lucky or Stack run" : ""))
             // Self-check (build 4): the picture check must stay a small part of a core. Once per launch.
             let share = w.pictureCPU / max(now.timeIntervalSince(last.wall), 1) * 100
             if share > PictureSteadiness.cpuBudgetPercent, !self.pictureBudgetLogged {
@@ -1283,7 +1373,7 @@ final class CameraModel: NSObject, ObservableObject {
         let field = DriftArrow.Field(width: Double(framePhotoShortSide), height: Double(framePhotoLongSide),
                                      circle: ring.map { ($0.centreX, $0.centreY, $0.radius) })
         let status = driftTracker.update(reading, now: now, field: field)
-        if let line = driftLog.line(status, now: now) {
+        if let line = driftLog.line(status, now: now, drift: reading) {
             CaptureDiagnostics.mark(line + (ring.map { String(format: "; field cut by the eyepiece circle (radius %.2f of the height)", $0.radius) } ?? ""))
         }
         // A fake drift (diagnostics) keeps its start-up arrow while the rules confirm it.
@@ -1491,6 +1581,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("camera running")
                 // A (re)started camera is back at its full rate: put the power saver's cap back if it is on.
                 self.startFrameCapWatch()
+                self.startLowPowerWatch()
                 if self.fieldPowerSaver { self.applyCameraFrameCap(reason: "camera started", force: true) }
                 self.motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: self.fieldPowerSaver))
                 self.scheduleLensNudgeTestIfRequested()
@@ -1575,7 +1666,109 @@ final class CameraModel: NSObject, ObservableObject {
                     $0.tint = tt.tint
                 }
             },
+            // The camera's own pressure (heat, power, sensor): Apple's camera-specific signal (battery research
+            // 2026-12-27, recommendation 6). Caps the stream and, when serious, spaces Lucky and Stack runs.
+            device.observe(\.systemPressureState, options: [.initial, .new]) { [weak self] dev, _ in
+                let level = CameraPressure.from(name: dev.systemPressureState.level.rawValue)
+                let factors = dev.systemPressureState.factors
+                self?.frameQueue.async { self?.framePressure = level }
+                onMain {
+                    guard $0.cameraPressure != level else { return }
+                    let before = $0.cameraPressure
+                    $0.cameraPressure = level
+                    var why: [String] = []
+                    if factors.contains(.systemTemperature) { why.append("temperature") }
+                    if factors.contains(.peakPower) { why.append("peak power") }
+                    if factors.contains(.depthModuleTemperature) { why.append("depth module") }
+                    if factors.contains(.cameraTemperature) { why.append("camera temperature") }
+                    CaptureDiagnostics.mark("camera pressure: \(before.name) -> \(level.name)\(why.isEmpty ? "" : " (\(why.joined(separator: ", ")))")",
+                                            level: level >= .serious ? .warning : .info)
+                }
+            },
         ]
+    }
+
+    // MARK: Still scene (power saver at 10 fps, battery package 2026-12-27)
+
+    /// frameQueue: one still-scene reading from the shared grey copy (48 × 64 grid against the last one, no shift) and
+    /// the phone's own steadiness. When the verdict changes the camera's cap is re-applied on main and logged.
+    private func updateStillScene(_ luma: LumaImage, now: Date) {
+        let grid = SceneMotionDetector.grid(from: luma)
+        let changed = stillGrid.map { SceneMotionDetector.changedFraction(grid, against: $0, shift: (0, 0)) } ?? 1
+        stillGrid = grid
+        stillTracker.feed(changed: changed, phoneStill: frameShakeStill, at: now)
+        let still = stillTracker.isStatic(at: now)
+        guard still != stillReported else { return }
+        stillReported = still
+        DispatchQueue.main.async {
+            self.sceneStill = still
+            self.applyCameraFrameCap(reason: still ? "scene still for 10 s" : "scene changed or touched")
+        }
+    }
+
+    /// Main: someone used the phone or the remote: the still-scene count starts again.
+    private func noteStillSceneTouch() {
+        frameQueue.async {
+            self.stillTracker.touched(at: Date())
+            if self.stillReported {
+                self.stillReported = false
+                DispatchQueue.main.async {
+                    self.sceneStill = false
+                    self.applyCameraFrameCap(reason: "touched")
+                }
+            }
+        }
+    }
+
+    // MARK: Lucky and Stack runs on a hot phone (battery package 2026-12-27)
+
+    /// Runs a Lucky or Stack capture with the stream to the remote paused (the frames go to the run), after a cool-down
+    /// pause when the phone is hot and the last such run ended less than HeavyRunCooldown.pause ago. Main.
+    /// The cool-down wait was cancelled (the shutter pressed again, or Repeat stopped): the run is not started.
+    struct HeavyRunCancelled: Error {}
+
+    /// A Lucky or Stack run is waiting out its cool-down (main), and a press or Repeat stop asked to cancel it.
+    private(set) var heavyRunCoolingDown = false
+    private var heavyRunCancelRequested = false
+
+    /// Cancels a cool-down wait (main): the run waiting for it is not started. Returns false when nothing waits.
+    @discardableResult
+    func cancelHeavyRunCooldown(_ why: String) -> Bool {
+        guard heavyRunCoolingDown else { return false }
+        heavyRunCancelRequested = true
+        CaptureDiagnostics.mark("cool-down wait cancelled (\(why)): the run will not start")
+        return true
+    }
+
+    func heavyRun<T>(_ name: String, _ body: () async throws -> T) async throws -> T {
+        let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
+        let hot = thermal == .serious || thermal == .critical || cameraPressure >= .serious
+        let wait = HeavyRunCooldown.wait(hot: hot, lastEnded: lastHeavyRunEnded, now: Date())
+        if wait > 0 {
+            CaptureDiagnostics.mark(String(format: "%@ waits %.0f s to cool down first (heat %@, camera pressure %@)", name, wait,
+                                           Self.thermalName(thermal), cameraPressure.name), level: .warning)
+            show("Phone hot – waiting a moment before the next run to let it cool")
+            // In quarter-second steps, so the shutter or a Repeat stop can cancel it (review 2026-12-27: a 60 s sleep
+            // that nothing could interrupt, after which a stopped Repeat still started another run).
+            heavyRunCoolingDown = true
+            heavyRunCancelRequested = false
+            defer { heavyRunCoolingDown = false }
+            let end = Date().addingTimeInterval(wait)
+            while Date() < end {
+                if heavyRunCancelRequested || Task.isCancelled || (isRepeating && repeatStopReason != nil) {
+                    heavyRunCancelRequested = false
+                    CaptureDiagnostics.mark("\(name) not started: its cool-down wait was cancelled")
+                    throw HeavyRunCancelled()
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        frameQueue.async { self.heavyRunActive = true }
+        defer {
+            frameQueue.async { self.heavyRunActive = false }
+            lastHeavyRunEnded = Date()
+        }
+        return try await body()
     }
 
     /// Temperature and tint for the camera's gains, never crashing: AVFoundation raises an uncatchable exception for any
@@ -2102,7 +2295,8 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func measureScopeFocus(_ frame: CIImage, at now: Date) {
+    /// `meter`: measures a crop of the frame (shared with the loupe's focus aid on the same frame and area).
+    private func measureScopeFocus(_ frame: CIImage, at now: Date, meter: (CGRect) -> FocusMeter.Sample?) {
         guard let active = scopeFocusFrames else { return }
         scopeFocusFrameAt = now
         let area = active.owner == .remote ? streamLoupeArea : scopeFocusCameraArea
@@ -2111,8 +2305,7 @@ final class CameraModel: NSObject, ObservableObject {
             scopeFocusMeasuredArea = nil
         }
         if scopeFocusMeasuredArea == nil { scopeFocusMeasuredArea = area }
-        guard let sample = FocusMeter.measure(frame.cropped(to: area.cropRect(in: frame.extent)), context: ciContext)
-        else { return }
+        guard let sample = meter(area.cropRect(in: frame.extent).intersection(frame.extent)) else { return }
         let previousBest = scopeFocusTracker.best
         let reading = scopeFocusTracker.add(score: Double(sample.score), starSize: sample.starSize.map(Double.init),
                                             brightness: Double(sample.brightness))
@@ -2413,8 +2606,13 @@ final class CameraModel: NSObject, ObservableObject {
         recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video, trigger: trigger).quickTimeMetadata : []
         CaptureDiagnostics.mark(recordSetupInPhotos
             ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
-        // Where and which way, at the start of the recording; independent of the setup record.
-        recordingGeo = captureGeo.snapshot()
+        // Where and which way, at the start of the recording; independent of the setup record. Every capture path asks
+        // for a fresh fix ("When I move"), the motion trigger's video too (review 2026-12-27). Main: no waiting; the file
+        // gets the start's fix only if it is good for a photo, the Photos item the fix bound at the end (finishRecording).
+        if recordLocation { captureGeo.wantFreshFix() }
+        let shot = captureGeo.shotGeo()
+        recordingShot = shot
+        recordingGeo = captureGeo.resolve(shot)
         if let geo = recordingGeo {
             recordingMetadata += geo.quickTimeMetadata
             CaptureDiagnostics.mark("location for the video: \(geo.logText)")
@@ -2521,8 +2719,9 @@ final class CameraModel: NSObject, ObservableObject {
             log.error("Video adjustments were too slow; part of the recording is unadjusted")
         }
         let seconds = Int(recorder.duration.rounded())
-        // Set on main before this recording started (like recordingMetadata); read before a new one can begin.
-        let geo = recordingGeo
+        // Set on main before this recording started (like recordingMetadata); read before a new one can begin. A start
+        // that waited for a fresh fix ("When I move") binds it now for the Photos item (review 2026-12-27).
+        let geo = recordingShot.map { captureGeo.resolve($0) } ?? recordingGeo
         recorder.finish { result in
             switch result {
             case .success(let url):
@@ -2962,6 +3161,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        if recordLocation { captureGeo.wantFreshFix() }
         if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
             pendingTriggerOverride = nil
             return
@@ -2979,6 +3179,8 @@ final class CameraModel: NSObject, ObservableObject {
             MainActor.assumeIsolated { stopLongStack(reason: "stopped from the \(commandSource)") }
             return
         }
+        // The shutter during a Lucky or Stack cool-down wait cancels that run (review 2026-12-27).
+        if cancelHeavyRunCooldown("shutter from the \(commandSource)") { return }
         if isRepeating {
             // A run is started and stopped only by explicit repeat commands.
             CaptureDiagnostics.mark("shutter ignored: repeat running")
@@ -3092,6 +3294,9 @@ final class CameraModel: NSObject, ObservableObject {
             show("Camera paused – shot not taken")
             return
         }
+        // Every capture path asks "When I move" for a fresh fix, Repeat and the motion trigger too, not only the shutter
+        // (review 2026-12-27); a press without a fix good for a photo also waits for it when saved (shotGeo/resolve).
+        if recordLocation { captureGeo.wantFreshFix() }
         isCapturing = true
         // "fired by": what started it (Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat), so a photo
         // nobody meant to take can be traced (the iPhone 13 while being mounted, 2026-12-26).
@@ -3131,9 +3336,13 @@ final class CameraModel: NSObject, ObservableObject {
             : nil
         // Where and which way at the press, for photos made from the live picture (pre-capture, high-speed
         // burst). Camera photos take their own snapshot when the camera is asked (takePhoto).
-        let frameGeo = (captureMode == .single || captureMode == .burst) && (fast.preCapture > 0 || highSpeed)
-            ? captureGeo.snapshot() : nil
-        if let frameGeo { CaptureDiagnostics.mark("location for live-picture photos: \(frameGeo.logText)") }
+        // "When I move" without a fix good for a photo at the press: bound when the photos are saved (resolve; no wait
+        // on the main thread), review 2026-12-27.
+        let frameShot = (captureMode == .single || captureMode == .burst) && (fast.preCapture > 0 || highSpeed)
+            ? captureGeo.shotGeo() : nil
+        if let frameGeo = frameShot?.geo {
+            CaptureDiagnostics.mark("location for live-picture photos: \(frameGeo.logText)\(frameShot?.pending == true ? " (waiting for a fresh fix)" : "")")
+        }
         // Pre-capture: the frames kept from just before now (the press, or the motion trigger firing),
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
@@ -3150,7 +3359,8 @@ final class CameraModel: NSObject, ObservableObject {
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {
-                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup, geo: frameGeo)
+                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup,
+                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) })
                 }
             }
         }
@@ -3160,11 +3370,12 @@ final class CameraModel: NSObject, ObservableObject {
                 // Recording is started by shutter(), not here.
                 break
             case .stack:
-                try await runStack(trigger: trigger)
+                try await heavyRun("Stack") { try await runStack(trigger: trigger) }
             case .burst where highSpeed:
-                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup, geo: frameGeo)
+                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup,
+                                            geo: frameShot.flatMap { captureGeo.resolve($0) })
             case .lucky:
-                await runLucky(trigger: trigger)
+                try await heavyRun("Lucky") { await runLucky(trigger: trigger) }
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -3248,6 +3459,9 @@ final class CameraModel: NSObject, ObservableObject {
                                              ? "Moved during the shot – may be blurred" : success)
                 }
             }
+        } catch is HeavyRunCancelled {
+            outcome = "cancelled during its cool-down wait"
+            show("Run cancelled")
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
             let nsError = error as NSError
@@ -3269,10 +3483,16 @@ final class CameraModel: NSObject, ObservableObject {
         let held = await holdCameraSettings()
         CaptureDiagnostics.mark("settings held")
         var shots: [CapturedPhoto] = []
+        // When each photo was asked for (seconds): the stack's drift line is fitted over these, so uneven gaps between
+        // photos don't bend a linear drift (independent review M3). The request moment stands in for the exposure: the
+        // photos are taken one after another with the same settings, so the delay to the exposure is about constant.
+        var takenAt: [Double] = []
         do {
             for i in 1...Self.stackCount {
                 burstProgress = i
+                let asked = CACurrentMediaTime()
                 shots.append(try await takePhoto(raw: false, fast: true))
+                takenAt.append(asked)
                 CaptureDiagnostics.mark("frame \(i) done")
             }
         } catch {
@@ -3283,6 +3503,7 @@ final class CameraModel: NSObject, ObservableObject {
         burstProgress = nil
 
         let withData = shots.filter { $0.processed != nil }
+        let stackTimes = zip(shots, takenAt).filter { $0.0.processed != nil }.map(\.1)
         let frames = withData.compactMap(\.processed)
         let moved = withData.map(\.moved)
         let peaks = withData.map(\.motionPeak)
@@ -3302,9 +3523,12 @@ final class CameraModel: NSObject, ObservableObject {
             guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil) }
             // Dark frames (build 5) subtracted when shutter, ISO and size match.
             let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
-            let scored = withData.map { shot in
-                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+            // The Lucky measure inside the eyepiece circle (brightness-normalised; research review recommendation 8),
+            // on the decoded frames the stack combines. The circle is found once, on the first frame.
+            let circle = images.first.flatMap { FrameAlignment.circle(in: $0, context: context) }
+            let scored = withData.indices.map { k in
+                let sharpness = FrameAlignment.sharpness(images[k], context: context, circle: .some(circle))
+                return (shot: withData[k], sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: withData[k].moved))
             }
             Self.logRanking("stack", scored, keep: Self.stackKeep)
             let scores = scored.map(\.score)
@@ -3313,7 +3537,13 @@ final class CameraModel: NSObject, ObservableObject {
             ShotHistory.shared.frames(
                 scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
                 thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil, nil) }
+            // A frame that does not line up is replaced by the next sharpest (plan B6); matches off the drift line
+            // through the others are left out.
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, times: stackTimes, context: context)
+            else { return (nil, 0, 0, nil, nil) }
+            CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
+            for r in result.records { CaptureDiagnostics.mark("stack align \(r.line)") }
+            CaptureDiagnostics.mark("stack align summary: fine window \(result.windowPlacement); times \(stackTimes.count == images.count ? "photo times" : "order taken"); \(FrameAlignment.Record.psrMargin(result.records))")
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             // One place, before saving: every save path gets the stamped bytes.
@@ -3644,7 +3874,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Runs the picture adjustments, stacking and encoding once on tiny images, so Core Image and
-    /// Vision set themselves up before the first real shot (measured: +0.4 s on the first Stack).
+    /// the alignment set themselves up before the first real shot (measured: +0.4 s on the first Stack).
     private func warmUpProcessing() {
         let context = processingContext
         Task.detached(priority: .utility) {
@@ -3653,7 +3883,7 @@ final class CameraModel: NSObject, ObservableObject {
             let warm = PictureSettings(haze: .low, detail: 3, contrast: 1, shadows: 2, highlights: 2)
             let adjusted = PictureFilter.apply(tiny, settings: warm, context: context)
             _ = context.createCGImage(adjusted, from: tiny.extent)
-            if let stacked = PhotoStacker.stack([tiny, tiny, tiny], scores: [1, 1, 1], keep: 3) {
+            if let stacked = PhotoStacker.stack([tiny, tiny, tiny], scores: [1, 1, 1], keep: 3, context: context) {
                 _ = context.createCGImage(stacked.image, from: tiny.extent)
             }
             CaptureDiagnostics.mark("processing warmed up")
@@ -3725,9 +3955,13 @@ final class CameraModel: NSObject, ObservableObject {
                 let exposure = self.device?.exposureDuration.seconds ?? 0
                 // Where and which way when the camera is asked (written by the camera's own file writer,
                 // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
-                let geo = self.captureGeo.snapshot()
-                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)") }
-                let processor = PhotoCaptureProcessor(geo: geo, onCaptured: onCaptured) { result in
+                // "When I move" without a fix good for a photo at the press: the position is bound when the photo
+                // arrives (a fix within 60 s and 50 m, waiting at most 1.5 s after the press on iOS's photo queue).
+                let shotGeo = self.captureGeo.shotGeo()
+                let geo = shotGeo.geo
+                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
+                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -3748,7 +3982,8 @@ final class CameraModel: NSObject, ObservableObject {
                         shot.pictureSpeed = pictureSpeed
                         shot.shimmer = fresh?.shimmer
                         shot.exposureSeconds = exposure
-                        shot.geo = geo
+                        // The position bound to the press by the processor (resolveGeo), else the press snapshot.
+                        shot.geo = shot.geo ?? geo
                         return shot
                     })
                 }
@@ -3862,7 +4097,9 @@ final class CameraModel: NSObject, ObservableObject {
             driftArrow: driftArrow,
             driftArrowSupported: true,
             mounting: mounting.isOn,
-            mountingSupported: true
+            mountingSupported: true,
+            tipMean: tipLight?.mean,
+            tipClipped: tipLight?.clipped
         )
     }
 
@@ -3871,6 +4108,9 @@ final class CameraModel: NSObject, ObservableObject {
 
     func handle(_ command: RemoteCommand, from source: String = "camera phone") {
         commandSource = source
+        if command.countsAsRemoteUse, fieldPowerSaver { noteStillSceneTouch() }
+        // When I move: someone is using the phone or the remote, a photo may follow: a fresh precise fix for 15 s.
+        if command.countsAsRemoteUse, recordLocation { captureGeo.wantFreshFix() }
         // An exact repeat within half a second is ignored, whatever its source (remote, this
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
@@ -3960,6 +4200,18 @@ final class CameraModel: NSObject, ObservableObject {
             setStreamLoupe(nil, area: LoupeArea(x: x, y: y))
         case .frameAck:
             frameQueue.async { self.awaitingAck = false }
+        case .setStreamRate(let fps):
+            let wanted = min(max(fps.isFinite ? fps : Self.streamMaxFPS, 0), Self.streamMaxFPS)
+            let watching = wanted > 0
+            if remoteWatching != watching {
+                remoteWatching = watching
+                CaptureDiagnostics.mark("remote \(watching ? "showing the live picture again" : "not showing the live picture (asks for none)")\(fieldPowerSaver ? ": power saver screen \(watching ? "dark" : "on")" : "")")
+            }
+            frameQueue.async {
+                guard self.streamRequestedFPS != wanted else { return }
+                self.streamRequestedFPS = wanted
+                CaptureDiagnostics.mark(String(format: "live picture: the remote asks for %.0f a second", wanted))
+            }
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setLuckyTarget(let target): setLuckyTarget(target)
@@ -4076,10 +4328,20 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Start or stop streaming the live picture to a connected remote.
     func setStreaming(_ on: Bool) {
+        let wasStreaming = hasRemotePreview
         if hasRemotePreview != on { hasRemotePreview = on }
+        if !remoteWatching { remoteWatching = true }
         if !on, scopeFocusOwner == .remote { stopScopeFocus(source: "remote disconnected") }
+        // The remote went away while the camera phone's screen was off: wake it, since nothing else shows the picture
+        // now (battery package 2026-12-27). The power saver's own darkening ends by itself (screenDark needs a remote).
+        if !on, wasStreaming, prefersDarkScreen {
+            prefersDarkScreen = false
+            UserDefaults.standard.set(false, forKey: "cameraScreenDark")
+            CaptureDiagnostics.mark("camera phone screen on: the remote disconnected while it was dark")
+        }
         frameQueue.async {
             self.streamEnabled = on
+            self.streamRequestedFPS = nil
             self.awaitingAck = false
             if !on {
                 self.streamLoupe = false
@@ -4148,17 +4410,20 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         frameStats.record(CACurrentMediaTime() - started)
     }
 
-    /// Frames iOS discarded because the previous one was still being handled (counted while recording).
+    /// Frames iOS discarded because the previous one was still being handled (counted while recording, and during a
+    /// Lucky run: scoring straight from the camera's buffers must not starve its pool; independent review M2).
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         if recordingActive { frameStats.dropped += 1 }
+        if lucky.isActive { lucky.noteDropped() }
     }
 
     private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
         checkPicture(sampleBuffer)
         // Lucky mode (build 5) takes its frames straight from the live stream.
         if lucky.isActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            lucky.offer(pixelBuffer)
+            lucky.offer(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds,
+                        attitude: motionMonitor.latestMatrix)
         }
         // Pre-capture ring and high-speed burst (not while recording a video).
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
@@ -4232,12 +4497,24 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantLocal = localEnhanced && !framePowerSaver && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
-        let wantStream = streamEnabled && frameSink != nil
+        // The remote's request under heat, camera pressure and the power saver; nothing during a Lucky or Stack run
+        // (battery package 2026-12-27, StreamRate). An older remote asks nothing: build 11's caps apply.
+        let streamRate = StreamRate.camera(requested: streamRequestedFPS, thermalCap: streamFPS,
+                                           pressureCap: StreamRate.pressureCap(framePressure),
+                                           saverCap: framePowerSaver ? 6 : nil, heavyRun: heavyRunActive)
+        if streamEnabled, streamRate != loggedStreamRate {
+            loggedStreamRate = streamRate
+            CaptureDiagnostics.mark(String(format: "live picture to the remote: %.0f a second (asked %@, heat %@, camera pressure %@%@%@)",
+                                           streamRate, streamRequestedFPS.map { String(format: "%.0f", $0) } ?? "nothing (older remote)",
+                                           Self.thermalName(frameThermal), framePressure.name,
+                                           framePowerSaver ? ", power saver" : "", heavyRunActive ? ", paused for a Lucky or Stack run" : ""))
+        }
+        let wantStream = streamEnabled && frameSink != nil && streamRate > 0
             && !(awaitingAck && sinceLast < 1.0)
-            && sinceLast >= 1.0 / streamFPS
+            && sinceLast >= 1.0 / streamRate
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         let wantPicture = pictureCadence.take(frameTime, rate: PictureSteadiness.rate(hot: hot))
-        let focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
+        var focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
         if focusShown, !focusAid.isOn {
             focusShown = false
             DispatchQueue.main.async { self.focusReading = nil }
@@ -4247,7 +4524,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantPeaking = peaking != nil && frameTime.isFinite
             && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
         // Scope focus helper: 5 readings a second while it runs (ScopeFocus / FocusHelper.swift).
-        let wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
+        var wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
         let wantRing = now.timeIntervalSince(lastRingCheck) >= 0.5
         guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking
                 || wantScopeFocus || wantRing,
@@ -4255,6 +4532,55 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        // One upright grey copy of the frame from its own Y plane, shared by the ring, the Armed trigger and the exposure
+        // histogram (LiveLuma; research 2026-12-27, live analysis item 3), made only when one of them runs on this frame.
+        // Up to build 11 each ran its own Core Image render (colour conversion, GPU submit, blocking read back).
+        let triggerRuns = wantDetect && frameShakeStill && now >= frameMotionHoldUntil
+        var sharedLuma: LumaImage?
+        if wantRing || triggerRuns || wantAnalysis {
+            let t0 = CACurrentMediaTime()
+            sharedLuma = LiveLuma.upright(pixelBuffer)
+            frameWork.luma += CACurrentMediaTime() - t0
+            frameWork.lumaCount += 1
+            if sharedLuma == nil {
+                frameWork.lumaFallback += 1
+                // Why the copy fell back to Core Image, logged once per reason (review 2026-12-27: an unknown tone curve
+                // must not be silently treated as BT.709).
+                if let reason = LiveLuma.unsupportedReason(pixelBuffer), !lumaFallbackLogged.contains(reason) {
+                    lumaFallbackLogged.insert(reason)
+                    CaptureDiagnostics.mark("live grey copy: \(reason); the ring, trigger and histogram use Core Image for these frames")
+                }
+            }
+        }
+        // Power saver: is the scene still (StaticScene)? Twice a second, on the ring check's grey copy.
+        if framePowerSaver, wantRing, let luma = sharedLuma { updateStillScene(luma, now: now) }
+
+        // The loupe's focus aid and the scope focus helper on the same area: one measurement serves both (item 8). When
+        // one of them is due and the other reads the same area, the other is measured now too, so the two stay in step
+        // and the area is measured once per frame instead of twice.
+        let scopeArea = scopeFocusFrames.map { $0.owner == .remote ? streamLoupeArea : scopeFocusCameraArea }
+        func sameArea(_ a: LoupeArea, _ b: LoupeArea) -> Bool { abs(a.x - b.x) <= 0.01 && abs(a.y - b.y) <= 0.01 }
+        if wantScopeFocus, focusPick == nil, let scopeArea,
+           let forced = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now, ignoringRate: true),
+           sameArea(forced.area, scopeArea) {
+            focusPick = forced
+        }
+        if let pick = focusPick, !wantScopeFocus, let scopeArea, sameArea(pick.area, scopeArea) { wantScopeFocus = true }
+        // Shared only for exactly the same crop of this same frame (review 2026-12-27); anything else is measured.
+        var focusShare = FocusMeter.SharedMeasurement()
+        let meterFocus: (CGRect) -> FocusMeter.Sample? = { [self] rect in
+            if let cached = focusShare.reuse(frame: frameTime, rect: rect) {
+                frameWork.focusShared += 1
+                return cached
+            }
+            let t0 = CACurrentMediaTime()
+            let sample = FocusMeter.measure(frame.cropped(to: rect), context: ciContext)
+            frameWork.focus += CACurrentMediaTime() - t0
+            frameWork.focusCount += 1
+            focusShare.store(frame: frameTime, rect: rect, sample: sample)
+            return sample
+        }
 
         if wantPicture {
             let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
@@ -4302,13 +4628,13 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
 
-        if wantScopeFocus { measureScopeFocus(frame, at: now) }
+        if wantScopeFocus { measureScopeFocus(frame, at: now, meter: meterFocus) }
 
         if wantDetect {
             lastDetect = now
             if frameShakeStill && now >= frameMotionHoldUntil {
                 let t0 = CACurrentMediaTime()
-                let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
+                let grid = sharedLuma.map { SceneMotionDetector.grid(from: $0) } ?? SceneMotionDetector.grid(from: frame, context: ciContext)
                 let t1 = CACurrentMediaTime()
                 let result = detector.feed(grid, sensitivity: detectSensitivity)
                 frameWork.detectGrid += t1 - t0
@@ -4349,7 +4675,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         if let pick = focusPick,
            let reading = focusAid.measure(frame, area: pick.area, whose: pick.whose,
-                                          zoom: Double(device?.videoZoomFactor ?? 1), now: now) {
+                                          zoom: Double(device?.videoZoomFactor ?? 1), now: now, meter: meterFocus) {
             focusShown = true
             DispatchQueue.main.async {
                 // Published when what is shown changes, not on every reading (the state goes to the remote).
@@ -4362,15 +4688,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy).
         if wantRing {
             lastRingCheck = now
-            checkRing(frame, frameTime: frameTime)
+            let t0 = CACurrentMediaTime()
+            checkRing(frame, frameTime: frameTime, luma: sharedLuma)
+            frameWork.ring += CACurrentMediaTime() - t0
+            frameWork.ringCount += 1
         }
 
         if wantAnalysis {
             lastAnalysis = now
             // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
-            let analysis = ExposureAnalysis.analyze(frame, context: ciContext, circle: frameRing.map {
-                ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius)
-            })
+            let circle = frameRing.map { ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius) }
+            let t0 = CACurrentMediaTime()
+            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle) }
+                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle)
+            frameWork.exposure += CACurrentMediaTime() - t0
+            frameWork.exposureCount += 1
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
             }
@@ -4456,6 +4788,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         else { return }
         awaitingAck = true
         lastFrameSent = now
+        frameWork.streamBytes += jpeg.count
         sink(jpeg)
     }
 
@@ -4496,7 +4829,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 extension CameraModel {
     /// Frame queue: looks for the ring in a frame whose zoom has settled, keeps a ring seen at a lower zoom while too
     /// little of it is in view (RingKeeper), and hands the reading to the main queue.
-    private func checkRing(_ frame: CIImage, frameTime: Double) {
+    /// `luma`: the frame's shared upright grey copy (LiveLuma), halved to the ring's 120 px; nil: Core Image's copy.
+    private func checkRing(_ frame: CIImage, frameTime: Double, luma: LumaImage?) {
         // The zoom this frame was taken at: the device's, once a change has had time to reach the picture. Frame times
         // are host seconds (CACurrentMediaTime's clock); an unreadable one counts as now.
         let host = CACurrentMediaTime()
@@ -4522,7 +4856,10 @@ extension CameraModel {
             peak = 0
             return v
         }
-        guard let small = Self.eyepieceLuma(frame, context: ciContext) else { return }
+        guard let small = luma.map({ l -> (luma: [UInt8], width: Int, height: Int) in
+            let half = LiveLuma.halved(l)
+            return (half.pixels, half.width, half.height)
+        }) ?? Self.eyepieceLuma(frame, context: ciContext) else { return }
         let found = EyepieceRing.find(luma: small.luma, width: small.width, height: small.height)
         let reading = ringKeeper.next(found, frameZoom: deviceZoom, now: host, rotation: rotation,
                                       luma: small.luma, width: small.width, height: small.height)

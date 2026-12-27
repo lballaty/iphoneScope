@@ -29,6 +29,8 @@ final class NWLink {
         var name: String
         var id: String
         var role: String
+        /// The sender's test group tag (test runs with -diagPairGroup only; PairGroup.swift). Absent in older builds.
+        var g: String? = nil
     }
 
     struct FileHeader: Codable {
@@ -56,6 +58,30 @@ final class NWLink {
         var fileHandle: FileHandle?
         /// Main: the TCP connection is up (the camera answered).
         var ready = false
+        /// Any thread: whether this connection's messages and files reach RemoteLink (which then lets nothing but
+        /// the pairing handshake through until it passes). Until the camera has decided on the connection (its hello
+        /// is read on the main thread), frames are held in order and delivered once it is accepted: the remote's
+        /// first pairing message can follow its hello at once. A turned-away connection's frames are dropped.
+        enum Admission { case deliver, held, dropped }
+        private let acceptLock = NSLock()
+        private var acceptedFlag = false
+        private var decided = false
+        private var held: [(UInt8, Data)] = []
+        /// Connection queue: frames dropped because the connection was not accepted (logged once).
+        var droppedLogged = false
+        static let maxHeld = 64
+
+        func admit(_ type: UInt8, _ body: Data) -> Admission {
+            acceptLock.withLock {
+                if acceptedFlag && held.isEmpty { return .deliver }
+                if (acceptedFlag || !decided) && held.count < Self.maxHeld { held.append((type, body)); return .held }
+                return .dropped
+            }
+        }
+        /// Accepted: returns nothing; the caller drains the held frames in order on the connection queue.
+        func accept() { acceptLock.withLock { acceptedFlag = true; decided = true } }
+        func reject() { acceptLock.withLock { acceptedFlag = false; decided = true; held.removeAll() } }
+        func nextHeld() -> (UInt8, Data)? { acceptLock.withLock { held.isEmpty ? nil : held.removeFirst() } }
 
         init(connection: NWConnection, name: String) {
             self.connection = connection
@@ -82,6 +108,10 @@ final class NWLink {
     var mayConnect: (() -> Bool)?
     /// Main, camera: the message telling a turned-away remote which remote has the camera.
     var busyMessage: ((String) -> Data?)?
+    /// Main, remote: the camera phones in view changed (Bonjour name, camera ID), for the camera list.
+    var onFoundChanged: (([(name: String, id: String?)]) -> Void)?
+    /// Main, remote: whether to connect to this camera (name, camera ID): paired, or the one the user chose to pair.
+    var mayConnectTo: ((String, String?) -> Bool)?
 
     private let role: Role
     private let name: String
@@ -96,6 +126,15 @@ final class NWLink {
     private var ids: [String: String] = [:]
     private var order: [String] = []
     private var silentUntil: [String: Date] = [:]
+    /// A test run's group tag (-diagPairGroup; set by RemoteLink from PairingStore.testGroupTag, nil otherwise): with
+    /// one, only devices advertising or sending the same tag are connected to (PairGroup.swift explains; kept inline
+    /// here so the Mac connector and loopback tests build this file on its own).
+    var testGroupTag: String?
+    static let groupKey = "g"
+    private func sameTestGroup(_ theirs: String?) -> Bool {
+        guard let mine = testGroupTag else { return true }
+        return theirs == mine
+    }
     /// Main: the connected phone, and the remote's connection being made.
     private var active: Peer?
     private var attempt: Peer?
@@ -174,9 +213,12 @@ final class NWLink {
     private func startListener() {
         do {
             let listener = try NWListener(using: Self.parameters())
-            // The ID in the TXT record lets a remote find the camera it last used among several.
+            // The ID in the TXT record lets a remote find the camera it last used among several; a test run's group
+            // tag lets the other run's remotes skip this camera (PairGroup.swift).
+            var txt = ["id": installID]
+            if let tag = testGroupTag { txt[Self.groupKey] = tag }
             listener.service = NWListener.Service(name: name, type: LinkTuning.networkServiceType, domain: nil,
-                                                  txtRecord: NWTXTRecord(["id": installID]))
+                                                  txtRecord: NWTXTRecord(txt))
             listener.stateUpdateHandler = { state in
                 DispatchQueue.main.async { CaptureDiagnostics.mark("link (nw): listener \(state)") }
             }
@@ -209,10 +251,18 @@ final class NWLink {
             if case let .bonjour(txt) = result.metadata { return txt["id"] }
             return nil
         }
+        // Test runs with a group: a camera of another run's group (or with none) is not taken into the list at all.
+        func inMyGroup(_ result: NWBrowser.Result, _ found: String) -> Bool {
+            var theirs: String?
+            if case let .bonjour(txt) = result.metadata { theirs = txt[Self.groupKey] }
+            if sameTestGroup(theirs) { return true }
+            CaptureDiagnostics.mark("link (nw): skipped camera \(found): another test group (\(theirs ?? "none"), this remote \(testGroupTag ?? "none"))")
+            return false
+        }
         for change in changes {
             switch change {
             case .added(let result):
-                if case let .service(found, _, _, _) = result.endpoint {
+                if case let .service(found, _, _, _) = result.endpoint, inMyGroup(result, found) {
                     endpoints[found] = result.endpoint
                     ids[found] = id(result)
                     order.removeAll { $0 == found }
@@ -236,7 +286,18 @@ final class NWLink {
                 break
             }
         }
+        onFoundChanged?(order.map { ($0, ids[$0]) })
         connectIfNeeded()
+    }
+
+    /// Main, remote: try connecting now (the user chose a camera, or a pairing changed).
+    func connectNow() { connectIfNeeded() }
+
+    /// Main: closes the accepted connection (the pairing check refused it).
+    func closeActive() {
+        guard let peer = active else { return }
+        peer.reject()
+        peer.connection.cancel()
     }
 
     private func connectIfNeeded() {
@@ -244,7 +305,7 @@ final class NWLink {
         // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
         let now = Date()
         let answering = order.filter { (silentUntil[$0] ?? .distantPast) <= now }
-        let pool = answering.isEmpty ? order : answering
+        let pool = (answering.isEmpty ? order : answering).filter { mayConnectTo?($0, ids[$0]) ?? true }
         // All cameras in view, not the answering pool: a decoy in view that did not answer is not waited for.
         if LinkTuning.waitForPreferred(inView: order, lookingFor: attempts.searchAge) {
             if !attempts.preferredWaitLogged {
@@ -310,6 +371,13 @@ final class NWLink {
         // No ID in the log (operator rule: no device or install identifiers; lead CHECK 2026-12-12 01:14).
         CaptureDiagnostics.mark("link (nw): hello from \(hello.name) (\(hello.role), format v\(hello.v))")
         guard role == .camera else { return }
+        // Test runs with a group: a remote of another run (or with no group) is turned away before anything starts.
+        if !sameTestGroup(hello.g) {
+            CaptureDiagnostics.mark("link (nw): \(hello.name) turned away: another test group (\(hello.g ?? "none"), this camera \(testGroupTag ?? "none"))")
+            peer.reject()
+            peer.connection.cancel()
+            return
+        }
         if let current = active, current !== peer {
             if current.remoteID == hello.id {
                 // The same remote asking again: its old connection is stale (it restarted or dropped out).
@@ -318,11 +386,13 @@ final class NWLink {
                 setTarget(nil)
                 attempts.stateChanged(.notConnected, peer: current.tag)
                 onDisconnected?(current.name)
+                current.reject()
                 current.connection.cancel()
                 attempts.begin(peer: peer.tag, detail: "accepted (replacing a stale connection) connection from")
                 connected(peer)
             } else {
                 CaptureDiagnostics.mark("link: invitation from \(hello.name) turned away (another remote by install ID), \(current.name) connected")
+                peer.reject()
                 if let data = busyMessage?(current.name) { sendFrame(.message, data, on: peer) }
                 CaptureDiagnostics.mark("link: told \(hello.name) the camera is connected to \(current.name)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { peer.connection.cancel() }
@@ -338,6 +408,11 @@ final class NWLink {
     private func connected(_ peer: Peer) {
         attempt = nil
         active = peer
+        peer.accept()
+        // Frames that arrived before the decision, in order (the queue is serial, so later frames wait behind them).
+        queue.async { [weak self] in
+            while let (type, body) = peer.nextHeld() { self?.deliver(type, body, from: peer) }
+        }
         setTarget(peer)
         attempts.stateChanged(.connected, peer: peer.tag)
         onConnected?(peer.name, role == .remote ? ids[peer.name] : peer.remoteID)
@@ -356,7 +431,7 @@ final class NWLink {
             // "Answered": the camera accepted the TCP connection (Multipeer's "connecting"). "Preparing" is only
             // this phone resolving the address, so it no longer counts as an answer.
             peer.ready = true
-            let hello = Hello(name: name, id: installID, role: role == .camera ? "camera" : "remote")
+            let hello = Hello(name: name, id: installID, role: role == .camera ? "camera" : "remote", g: testGroupTag)
             if let data = try? JSONEncoder().encode(hello) { sendFrame(.hello, data, on: peer) }
             if role == .remote, peer === attempt {
                 attempts.stateChanged(.connecting, peer: peer.tag)
@@ -501,6 +576,25 @@ final class NWLink {
 
     /// Connection queue.
     private func handleFrame(_ type: UInt8, _ body: Data, from peer: Peer) {
+        // A connection that was turned away never reaches RemoteLink, and one not yet decided on waits: only its
+        // hello is read straight away.
+        if let frame = Frame(rawValue: type), frame != .hello {
+            switch peer.admit(type, body) {
+            case .deliver: break
+            case .held: return
+            case .dropped:
+                if !peer.droppedLogged {
+                    peer.droppedLogged = true
+                    CaptureDiagnostics.mark("link (nw): data from \(peer.tag) ignored: not the accepted connection")
+                }
+                return
+            }
+        }
+        deliver(type, body, from: peer)
+    }
+
+    /// Connection queue: one frame from an accepted connection (or a hello).
+    private func deliver(_ type: UInt8, _ body: Data, from peer: Peer) {
         switch Frame(rawValue: type) {
         case .hello:
             guard let hello = try? JSONDecoder().decode(Hello.self, from: body) else {

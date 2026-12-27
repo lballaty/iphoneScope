@@ -93,6 +93,8 @@ data class CameraCaps(
     val timestampSource: Int? = null,
     /** The auto-exposure frame-rate ranges the camera offers (Field power saver's 15 fps cap, PowerSaverPolicy.kt). */
     val fpsRanges: List<Pair<Int, Int>> = emptyList(),
+    /** Larger live-frame size used during Lucky runs (CameraMath.luckyStreamSize); null: Lucky uses [analysisSize]. */
+    val luckySize: Size? = null,
 )
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -207,13 +209,44 @@ class CameraController(private val context: Context) {
     private var analysisThread: HandlerThread? = null
     private var analysisHandler: Handler? = null
     private var lastStatsMs = 0L
+    private var lastPeakingMs = 0L
+    /** Each camera session's analysis buffer and token (AnalysisRates.kt): never shared across a pause and reopen. */
+    private val analysisSessions = AnalysisSessions()
+    private var lumaAllocsLogged = 0
+    /** Analysis rates for the phone's heat (AnalysisRates.kt), read every 10 s on the analysis thread. */
+    private var analysisRates = AnalysisRates.COOL
+    private val heatState = AnalysisRates.HeatState()
+    // ---- Battery package (BatteryPolicy.kt; operator 2026-12-27) ----
+    /** The heat rule's state, readable from any thread (stream cap, cool-down). */
+    @Volatile private var phoneWarm = false
+    /** When the last Lucky or long-stack run ended (elapsedRealtime), for the cool-down. */
+    @Volatile private var lastRunEndMs: Long? = null
+    /** Whether the picture has been still for 10 s (analysis thread writes; the repeating request reads). */
+    private val stillScene = StillScene()
+    @Volatile private var pictureStill = false
+    /** A settings change asks the analysis thread to restart the still clock. */
+    @Volatile private var stillResetAsked = false
+    /** Whether the preview surface is in the repeating request now (logged on change). */
+    @Volatile private var previewInRequest = true
+    /** The browser was watching at the last screen-dark change (it leaving wakes a Screen off it watched through). */
+    @Volatile private var lastRemoteWatching = false
+    /** The browser remote was connected at the last check (only a real disconnect wakes a Screen off, not a hidden tab). */
+    @Volatile private var lastRemoteConnected = false
+    /** A Lucky or long-stack run is waiting out the cool-down (review 2026-12-27: re-checked at the run's actual start). */
+    @Volatile private var coolDownPending = false
+    private var lastHeatCheckMs = -AnalysisRates.HEAT_CHECK_MS
+    private val powerManager by lazy { context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager }
     private var prevGrid: IntArray? = null
     private var prevGridMs = 0L
     @Volatile private var imageShiftPxPerS: Float? = null
     private val motion = MotionMonitor(context)
     /** Field power saver (FieldPowerSaver.kt): its battery switch follows the unplugged battery level. */
     val powerSaver = FieldPowerSaver(context)
-    val warnings = DeviceWarnings(context).apply { onUnpluggedBattery = { powerSaver.onUnpluggedBattery(it) } }
+    val warnings = DeviceWarnings(context).apply {
+        onUnpluggedBattery = { powerSaver.onUnpluggedBattery(it) }
+        // Android's Battery saver switches the field power saver on too (battery package, research recommendation 7).
+        onSystemPowerSave = { powerSaver.onSystemPowerSave(it) }
+    }
     /** "Record location and direction": position fixes and the camera's aim, while the switch is on. */
     val geo = GeoSource(context)
     /** "Remote from a computer": a browser on the same Wi-Fi controls the camera (RemoteControl.kt). */
@@ -323,7 +356,8 @@ class CameraController(private val context: Context) {
         analysisThread = at
         analysisHandler = Handler(at.looper)
         val analysis = ImageReader.newInstance(caps.analysisSize.width, caps.analysisSize.height, ImageFormat.YUV_420_888, 3)
-        analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, analysisHandler)
+        val analysisSession = analysisSessions.begin()
+        analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps, analysisSession) }, analysisHandler)
         analysisReader = analysis
         if (caps.raw && caps.rawSize != null) {
             rawReader = ImageReader.newInstance(caps.rawSize.width, caps.rawSize.height, ImageFormat.RAW_SENSOR, 2).also {
@@ -340,7 +374,8 @@ class CameraController(private val context: Context) {
      * (Re)builds the capture session: preview + analysis, plus either the photo outputs (JPEG, and RAW where the
      * camera supports that combination) or, while recording, the video surface. [onReady] runs once configured.
      */
-    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, onReady: (() -> Unit)? = null) {
+    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, photoRaw: Boolean = true,
+                                 onReady: (() -> Unit)? = null) {
         val preview = previewSurface ?: return
         val analysis = analysisReader ?: return
         fun build(withRaw: Boolean): SessionConfiguration {
@@ -368,9 +403,9 @@ class CameraController(private val context: Context) {
                 })
         }
         try {
-            var config = build(withRaw = true)
+            var config = build(withRaw = photoRaw)
             // RAW only where the camera confirms this combination of streams works; otherwise photos go without it.
-            if (videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
+            if (photoRaw && videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
                 DiagnosticsLog.warn("raw.combination_unsupported", mapOf("raw" to caps.rawSize.toString(), "analysis" to caps.analysisSize.toString()))
                 rawReader?.close(); rawReader = null
                 _state.update { it.copy(caps = it.caps?.copy(raw = false)) }
@@ -501,6 +536,7 @@ class CameraController(private val context: Context) {
         motion.stop()
         warnings.stop()
         geo.setCameraRunning(false)
+        analysisSessions.end()   // an analysis frame still finishing on the old thread stops touching shared state
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
@@ -546,6 +582,10 @@ class CameraController(private val context: Context) {
         val jpeg = pickFourByThree(jpegSizes, Int.MAX_VALUE)
         val preview = pickFourByThree(previewSizes, 1440 * 1080)
         val analysis = pickFourByThree(map.getOutputSizes(ImageFormat.YUV_420_888).toList(), 1280 * 960)
+        val lucky = CameraMath.luckyStreamSize(
+            map.getOutputSizes(ImageFormat.YUV_420_888).map {
+                CameraMath.StreamSize(it.width, it.height, runCatching { map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, it) }.getOrDefault(0L))
+            }, analysis.width to analysis.height)?.let { Size(it.width, it.height) }
         val focalMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
         val sensorMm = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
         // Without lens data, assume a typical phone main camera (~26 mm equivalent: focal = 0.8 x photo width).
@@ -581,6 +621,7 @@ class CameraController(private val context: Context) {
             jpegSize = jpeg,
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
+            luckySize = lucky,
         )
     }
 
@@ -658,6 +699,8 @@ class CameraController(private val context: Context) {
         }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
+        // Battery package: a change of settings counts as activity, so the camera leaves the still-picture 10 fps at once.
+        stillResetAsked = true; pictureStill = false
         handler?.post { updateRepeating() }
     }
 
@@ -1032,8 +1075,25 @@ class CameraController(private val context: Context) {
         }
         DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds,
             "repeat" to (st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)))
+        // Battery package ("When I move" location): the fresh-fix request is made where the position is snapshotted
+        // (takePhoto and the other capture paths, GeoSource.snapshotForShot), so Repeat and the motion trigger get it too.
         val h = handler ?: return
-        val secs = st.settings.timerSeconds
+        var secs = st.settings.timerSeconds
+        // Battery package: a warm phone rests before the next Lucky or long-stack run (CoolDown, 30 s after the last
+        // run ended); the wait shows as the shutter countdown.
+        val runMode = st.settings.shootMode == ShootMode.LUCKY ||
+            (st.settings.shootMode == ShootMode.STACK && st.settings.stackFrames > Stacker.FRAMES)
+        if (runMode) {
+            val waitMs = CoolDown.waitMs(phoneWarm, lastRunEndMs, SystemClock.elapsedRealtime())
+            // The Steady timer (negative) waits for stillness itself and is left alone.
+            if (waitMs > 0 && secs >= 0) {
+                val coolS = ((waitMs + 999) / 1000).toInt()
+                DiagnosticsLog.info("battery.cool_down", mapOf("source" to source, "waitS" to coolS, "timerS" to secs,
+                    "line" to "phone warm: waiting $coolS s before the run (last run ended ${(SystemClock.elapsedRealtime() - (lastRunEndMs ?: 0L)) / 1000} s ago)"))
+                _state.update { it.copy(message = str(R.string.cool_down_wait, coolS)) }
+                secs = maxOf(secs, coolS)
+            }
+        }
         pendingPress = PressMark(source, pressNs, immediate = secs == 0 && !(st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO))
         if (secs <= 0) { h.post { fire(h) }; return }   // off or Steady (Steady waits inside shootOnce)
         _state.update { it.copy(countdown = secs) }
@@ -1431,8 +1491,20 @@ class CameraController(private val context: Context) {
         try {
             val videoSurface = if (recording) video.surface else null
             val b = baseRequest(if (videoSurface != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW) ?: return
-            b.addTarget(surface)
-            analysisReader?.surface?.let { b.addTarget(it) }
+            // Battery package: while the screen is dark the camera stops drawing the preview nobody sees (the analysis
+            // frames, the remote stream and capture carry on). A request needs a target, so without an analysis
+            // reader the preview stays.
+            val analysis = analysisReader?.surface
+            val showPreview = PreviewPower.rendered(screenDarkNow(), videoSurface != null) || analysis == null
+            if (showPreview) b.addTarget(surface)
+            analysis?.let { b.addTarget(it) }
+            if (showPreview != previewInRequest) {
+                previewInRequest = showPreview
+                val saver = powerSaver.state.value
+                DiagnosticsLog.info("battery.preview", mapOf("shown" to showPreview,
+                    "why" to if (showPreview) "screen lit" else "screen dark (${if (_state.value.settings.screenOff) "Screen off" else "power saver with the remote watching"})",
+                    "saverOn" to saver.on, "remoteWatching" to saver.remoteWatching))
+            }
             if (videoSurface != null) {
                 b.addTarget(videoSurface)
                 val stab = _state.value.settings.videoStabilization
@@ -1459,6 +1531,26 @@ class CameraController(private val context: Context) {
     private val _driftArrowOn = MutableStateFlow(driftPrefs.getBoolean("on", true))
     /** ⋯ → Screen and power → Drift arrow (this phone's switch, on by default and saved, like Grid). */
     val driftArrowOn: StateFlow<Boolean> = _driftArrowOn
+
+    private val tipsPrefs = context.getSharedPreferences("tips", Context.MODE_PRIVATE)
+    private val _tipsOn = MutableStateFlow(tipsPrefs.getBoolean("on", true))
+    /** ⋯ → Screen and power → Tips (plan E16; this phone's switch, on by default and saved). */
+    val tipsOn: StateFlow<Boolean> = _tipsOn
+    private val _tipsOff = MutableStateFlow(Tips.off(tipsPrefs.getString("off", "") ?: ""))
+    /** The tips turned off one by one from their card ("Don't show this tip"). */
+    val tipsOff: StateFlow<Set<Tip>> = _tipsOff
+
+    fun setTips(on: Boolean, source: String) {
+        _tipsOn.value = on
+        tipsPrefs.edit().putBoolean("on", on).apply()
+        DiagnosticsLog.info("tips.switch", mapOf("on" to on, "source" to source, "line" to "tips switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    fun turnOffTip(tip: Tip) {
+        _tipsOff.value = _tipsOff.value + tip
+        tipsPrefs.edit().putString("off", Tips.stored(_tipsOff.value)).apply()
+        DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
+    }
 
     fun setDriftArrow(on: Boolean, source: String) {
         _driftArrowOn.value = on
@@ -1510,23 +1602,50 @@ class CameraController(private val context: Context) {
 
     private fun saverCapNow(): Boolean = PowerSaverPolicy.idleCap(powerSaver.state.value.on, busyForSaver())
 
+    /** The phone's screen is dark now: Screen off, or the power saver while the browser watches (FieldPowerRules). */
+    private fun screenDarkNow(): Boolean {
+        val saver = powerSaver.state.value
+        return FieldPowerRules.screenDark(_state.value.settings.screenOff, saver.on, saver.remoteWatching)
+    }
+
+    /** The saver, the remote or Screen off changed: drop or restore the preview. */
+    private fun onScreenDarkChanged() {
+        lastRemoteWatching = powerSaver.state.value.remoteWatching
+        handler?.post { updateRepeating() }
+    }
+
+    /**
+     * The browser remote's connection, once a second from RemoteControl (review 2026-12-27): only a real disconnect
+     * wakes a Screen off it was watching through; a hidden tab (still connected, no longer asking for frames) does not.
+     */
+    fun remoteConnectionChanged(connected: Boolean) {
+        val was = lastRemoteConnected
+        lastRemoteConnected = connected
+        if (RemoteWatch.wakeScreenOff(was, connected, _state.value.settings.screenOff)) {
+            DiagnosticsLog.info("battery.screen_wake", mapOf("why" to "the browser remote disconnected"))
+            updateSettings { it.copy(screenOff = false) }
+        }
+    }
+
     /** The repeating request at 15 fps while the saver is on and nothing is being taken, else the camera's own rate. */
     private fun applySaverFrameRate(b: CaptureRequest.Builder) {
         val capped = saverCapNow()
         val caps = hwCaps ?: _state.value.caps
         val s = _state.value.settings
-        val range = PowerSaverPolicy.cameraFpsRange(caps?.fpsRanges ?: emptyList(), capped)
+        val still = capped && pictureStill
+        val range = PowerSaverPolicy.cameraFpsRange(caps?.fpsRanges ?: emptyList(), capped, still)
         if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
             val normal = maxOf(s.exposureNs, 33_333_333L)
-            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(s.exposureNs, normal, capped))
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(s.exposureNs, normal, capped, still))
         } else if (range != null) {
             b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(range.first, range.second))
         }
         saverCapApplied = capped
         val text = when {
             !capped -> "full rate"
-            s.exposureMode == ExposureMode.MANUAL -> "frame duration ≥ 1/${PowerSaverPolicy.IDLE_CAMERA_FPS} s (manual exposure)"
-            range != null -> "AE target ${range.first}-${range.second} fps"
+            s.exposureMode == ExposureMode.MANUAL ->
+                "frame duration ≥ 1/${if (still) PowerSaverPolicy.STILL_CAMERA_FPS else PowerSaverPolicy.IDLE_CAMERA_FPS} s (manual exposure${if (still) ", picture still" else ""})"
+            range != null -> "AE target ${range.first}-${range.second} fps${if (still) " (picture still 10 s)" else ""}"
             else -> "no range at or under ${PowerSaverPolicy.IDLE_CAMERA_FPS} fps offered: full rate"
         }
         if (text != saverRangeLogged) {
@@ -1542,6 +1661,8 @@ class CameraController(private val context: Context) {
             motion.setRate(PowerSaverPolicy.motionHz(on), if (on) "field power saver on" else "field power saver off")
             handler?.post { updateRepeating() }
         }
+        // Battery package: a dark screen drops the preview from the camera's request (and the browser leaving wakes it).
+        powerSaver.onScreenDarkChange = { onScreenDarkChanged() }
         motion.setRate(PowerSaverPolicy.motionHz(powerSaver.state.value.on), "start")
     }
 
@@ -1593,6 +1714,28 @@ class CameraController(private val context: Context) {
         if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
         val mode = st.shootMode
         // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
+        // Review 2026-12-27: the cool-down is checked again here, where every path arrives (shutter, timer, Steady,
+        // Repeat, motion trigger), not only at the shutter's countdown.
+        val isRun = mode == ShootMode.LUCKY || (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES)
+        if (isRun) {
+            when (val start = CoolDown.atRunStart(phoneWarm, lastRunEndMs, SystemClock.elapsedRealtime(), coolDownPending)) {
+                is CoolDown.Start.AlreadyWaiting -> {
+                    DiagnosticsLog.info("battery.cool_down", mapOf("line" to "run asked for while one already waits out the cool-down: dropped"))
+                    return
+                }
+                is CoolDown.Start.Wait -> {
+                    val h = handler ?: return
+                    coolDownPending = true
+                    val coolS = ((start.ms + 999) / 1000).toInt()
+                    DiagnosticsLog.info("battery.cool_down", mapOf("waitS" to coolS, "at" to "run start",
+                        "line" to "phone warm: the run starts in $coolS s (last run ended ${(SystemClock.elapsedRealtime() - (lastRunEndMs ?: 0L)) / 1000} s ago)"))
+                    _state.update { it.copy(message = str(R.string.cool_down_wait, coolS)) }
+                    h.postDelayed({ coolDownPending = false; if (handler === h) takePhoto() }, start.ms)
+                    return
+                }
+                is CoolDown.Start.Now -> {}
+            }
+        }
         shotGeo = snapshotGeo("photo")
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
@@ -1713,7 +1856,8 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
-                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation) }
+                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
+                    if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
                 val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark)
                 saved.forEach { recordSetup(it, ShootMode.BURST, g) }
                 saved.firstOrNull()?.let { run?.uris?.add(it) }
@@ -1798,7 +1942,8 @@ class CameraController(private val context: Context) {
     private fun collect(bytes: ByteArray) {
         val list = collector ?: return
         val rot = synchronized(startRotations) { startRotations.pollFirst() ?: motion.rotationSpeed }
-        list += CapturedFrame(bytes, rot)
+        // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure).
+        list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos())
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
         if (list.size < collectTarget) return
         collector = null
@@ -1894,18 +2039,30 @@ class CameraController(private val context: Context) {
 
     // ---- live-picture analysis -------------------------------------------------------------------
 
-    private fun onAnalysisFrame(r: ImageReader, caps: CameraCaps) {
+    private fun onAnalysisFrame(r: ImageReader, caps: CameraCaps, session: AnalysisSessions.Session) {
         val image = try { r.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return
         try {
+            // A frame from a session that has ended (pause and reopen): drop it before touching any shared state.
+            if (!analysisSessions.isCurrent(session)) return
             val plane = image.planes[0]
             val now = SystemClock.elapsedRealtime()
             val buf = plane.buffer
-            val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
+            // One reused array (AnalysisRates.kt): a new ~1.2 MB array per frame, up to 30 a second, kept the GC busy.
+            // Every reader below uses it synchronously on this thread, before the next frame. The buffer belongs to
+            // this camera session only, so an old session's late frame can never overwrite it.
+            val bytes = session.luma.fill(buf.remaining()) { buf.get(it, 0, it.size) }
+            if (session.luma.allocations != lumaAllocsLogged) {
+                lumaAllocsLogged = session.luma.allocations
+                DiagnosticsLog.info("analysis.luma_buffer", mapOf("bytes" to bytes.size, "allocations" to lumaAllocsLogged))
+            }
             val frame = LumaFrame(bytes, image.width, image.height, plane.rowStride)
-            // Picture movement, every frame (up to ~30 a second).
-            val grid = FrameAnalyzer.motionGrid(frame)
+            if (!analysisSessions.isCurrent(session)) return   // checked again before each block that writes shared state
+            checkHeat(now)
+            val rates = analysisRates
+            // Picture movement, 10 times a second as on the iPhone (5 when the phone is hot); it ran on every frame.
             val prev = prevGrid
-            if (prev != null && now > prevGridMs) {
+            val grid = if (prev == null || AnalysisRates.due(now, prevGridMs, rates.motionMs)) FrameAnalyzer.motionGrid(frame) else null
+            if (grid != null && prev != null && now > prevGridMs) {
                 val match = FrameAnalyzer.shiftVector(prev, grid)
                 val cells = kotlin.math.sqrt(match[0] * match[0] + match[1] * match[1])
                 val photoPxPerCell = caps.jpegSize.width.toFloat() / FrameAnalyzer.MOTION_GRID_W
@@ -1915,8 +2072,22 @@ class CameraController(private val context: Context) {
                     // Camera zoom (ratio or crop) is already in the analysis frames; in-app zoom is not.
                     else cells * photoPxPerCell * swZoom * 1000f / (now - prevGridMs)
                 driftFrame(match, detailed, (now - prevGridMs) / 1000f, now, caps, swZoom)
+                // Battery package: is the picture still (grid unchanged, no shift, phone not turning)? Only matters
+                // while the saver caps the camera; then 10 s of stillness brings the camera to 10 fps.
+                if (stillResetAsked) { stillResetAsked = false; stillScene.reset() }
+                val stillSample = StillScene.stillSample(StillScene.meanAbsDiff(prev, grid), cells, motion.rotationSpeed)
+                val stillNow = stillScene.update(now, stillSample)
+                if (stillNow != pictureStill) {
+                    pictureStill = stillNow
+                    if (saverCapNow()) {
+                        DiagnosticsLog.info("battery.still_picture", mapOf("still" to stillNow,
+                            "effect" to if (stillNow) "camera ${PowerSaverPolicy.STILL_CAMERA_FPS} fps" else "camera ${PowerSaverPolicy.IDLE_CAMERA_FPS} fps"))
+                        handler?.post { updateRepeating() }
+                    }
+                }
             }
-            prevGrid = grid; prevGridMs = now
+            if (!analysisSessions.isCurrent(session)) return   // the camera closed during this frame
+            if (grid != null) { prevGrid = grid; prevGridMs = now }
             // Lucky: every live frame is scored; only frames that will be kept are copied.
             lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
             // Browser remote: ~10 frames a second, copied only while a paired browser is watching.
@@ -1958,15 +2129,24 @@ class CameraController(private val context: Context) {
                 checkTrigger(frame, caps, now)
             }
             // Histogram, blown areas, overview and peaking: about 6 times a second is enough to look live.
-            if (now - lastStatsMs >= 160) {
+            if (!analysisSessions.isCurrent(session)) return
+            if (AnalysisRates.due(now, lastStatsMs, rates.statsMs)) {
                 lastStatsMs = now
                 // Always measured: Haze needs the picture's dark level, for the live view and the photo.
                 // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
                 val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation, circle = frameRing?.let {
                     FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) })
-                val area = visibleArea
-                val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
-                _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
+                // Peaking at its own rate (halved when the phone is hot); between passes the last mask stays shown.
+                if (!ui.settings.peaking) {
+                    _state.update { it.copy(frameStats = stats, peakMask = null, peakArea = null) }
+                } else if (AnalysisRates.due(now, lastPeakingMs, rates.peakingMs)) {
+                    lastPeakingMs = now
+                    val area = visibleArea
+                    val peaks = FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3])
+                    _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = area.copyOf()) }
+                } else {
+                    _state.update { it.copy(frameStats = stats) }
+                }
             }
             focusAid(frame, caps, now)
         } catch (e: Exception) {
@@ -2223,7 +2403,27 @@ class CameraController(private val context: Context) {
         val st = _state.value
         val s = st.settings
         val target = s.luckyTarget
-        val run = LuckyImaging.Run<LiveFrame>(target)
+        // Memory first (review H1, 2026-12-27): the kept and spare frames are held until the run ends, then combined.
+        // Spares are cut to fit the heap budget, and the larger live-frame size is given up if even the kept frames
+        // would not fit at it.
+        val keep = LuckyImaging.keepCount(target.frameCount, target.keepFraction)
+        val wantedSpares = AlignmentFallback.spareCount(keep)
+        val rt = Runtime.getRuntime()
+        val maxMemory = rt.maxMemory()
+        val usedMemory = rt.totalMemory() - rt.freeMemory()
+        val bigSize = st.caps?.luckySize
+        val bigPlan = bigSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares, usedMemory) }
+        val useBig = bigPlan?.fits == true
+        val normalSize = st.caps?.analysisSize
+        val plan = if (useBig) bigPlan else normalSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares, usedMemory) }
+        val planned = if (useBig) bigSize else normalSize
+        DiagnosticsLog.info("lucky.memory", mapOf("size" to planned?.let { "${it.width}x${it.height}" }, "keep" to keep,
+            "spares" to (plan?.spares ?: wantedSpares), "sparesWanted" to wantedSpares, "fits" to plan?.fits,
+            "estimateMB" to plan?.estimateBytes?.div(1_000_000), "budgetMB" to plan?.budgetBytes?.div(1_000_000),
+            "maxMemoryMB" to maxMemory / 1_000_000, "usedMB" to usedMemory / 1_000_000, "largerSizeDropped" to (bigSize != null && !useBig)))
+        if (plan != null && !plan.fits) DiagnosticsLog.warn("lucky.memory_tight", mapOf("estimateMB" to plan.estimateBytes / 1_000_000,
+            "budgetMB" to plan.budgetBytes / 1_000_000, "note" to "no spares; the run may still run out of memory"))
+        val run = LuckyImaging.Run<LiveFrame>(target, spares = plan?.spares ?: wantedSpares)
         val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
         val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
         val shutterText = exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
@@ -2237,13 +2437,69 @@ class CameraController(private val context: Context) {
         }
         warnings.checkStorage()
         val held = holdCameraSettings()
-        val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
-        lucky = state
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.frames}") }
-        val h = handler ?: return
-        h.postDelayed({
-            if (lucky === state) finishLucky(String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds))
-        }, (run.timeLimitSeconds * 1000).toLong())
+        val begin: () -> Unit = {
+            val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
+            lucky = state
+            remote.frames.runActive = true   // battery package: the browser stream pauses while the run uses every frame
+            handler?.postDelayed({
+                if (lucky === state) finishLucky(String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds))
+            }, (run.timeLimitSeconds * 1000).toLong())
+            Unit
+        }
+        // Larger live frames for the run where the camera delivers them at 30 a second (iPhone 12: 1504 x 1128).
+        val big = if (useBig) bigSize else null
+        if (big == null || recording || !switchAnalysisSize(big, "lucky start", photoRaw = false, onReady = begin)) {
+            DiagnosticsLog.info("lucky.frame_size", mapOf("size" to st.caps?.analysisSize?.let { "${it.width}x${it.height}" },
+                "why" to when {
+                    bigSize == null -> "no larger size at 30 frames a second"
+                    !useBig -> "larger size would not fit in memory"
+                    else -> "normal size kept"
+                }))
+            begin()
+        }
+    }
+
+    /**
+     * Camera thread: the live-frame reader at [size] (Lucky's larger frames, or back to the normal size after the run),
+     * then the session rebuilt with it; [onReady] runs once configured. False (nothing changed) when the camera isn't
+     * open or doesn't support that combination of streams, so the caller carries on at the normal size.
+     */
+    private fun switchAnalysisSize(size: Size, why: String, photoRaw: Boolean, onReady: () -> Unit): Boolean {
+        val camera = device ?: return false
+        val caps = _state.value.caps ?: return false
+        val h = analysisHandler ?: return false
+        val old = analysisReader ?: return false
+        if (old.width == size.width && old.height == size.height) { onReady(); return true }
+        val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3)
+        val preview = previewSurface ?: run { reader.close(); return false }
+        val outs = mutableListOf(OutputConfiguration(preview), OutputConfiguration(reader.surface))
+        jpegReader?.let { outs += OutputConfiguration(it.surface) }
+        if (photoRaw) rawReader?.let { outs += OutputConfiguration(it.surface) }
+        val probe = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, executor!!,
+            object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {}
+                override fun onConfigureFailed(s: CameraCaptureSession) {}
+            })
+        if (!runCatching { camera.isSessionConfigurationSupported(probe) }.getOrDefault(false)) {
+            reader.close()
+            DiagnosticsLog.warn("lucky.frame_size_unsupported", mapOf("size" to "${size.width}x${size.height}", "why" to why))
+            return false
+        }
+        // A new analysis session for the new reader (feat/androidanalysis): frames still finishing on the old reader
+        // stop touching the shared analysis state, and this reader gets its own brightness buffer.
+        val analysisSession = analysisSessions.begin()
+        reader.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps, analysisSession) }, h)
+        analysisReader = reader
+        prevGrid = null
+        val started = SystemClock.elapsedRealtime()
+        configureSession(camera, caps, null, photoRaw = photoRaw) {
+            old.close()
+            DiagnosticsLog.info("lucky.frame_size", mapOf("size" to "${size.width}x${size.height}", "why" to why,
+                "switchMs" to (SystemClock.elapsedRealtime() - started)))
+            onReady()
+        }
+        return true
     }
 
     /** Analysis thread: offers one live frame to the run. [y] is the brightness plane with its row stride. */
@@ -2256,7 +2512,7 @@ class CameraController(private val context: Context) {
             repeat(state.gaps.arrived(image.timestamp)) { run.skipBusy() }
             try {
                 run.offer(AstroPixels.fromNv21(y, w, h, rowStride)) {
-                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed)
+                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed, image.timestamp, turn = motion.turn())
                 }
             } catch (e: Exception) {
                 run.unusable("frame could not be read")
@@ -2279,9 +2535,18 @@ class CameraController(private val context: Context) {
     private fun finishLucky(reason: String) {
         val state = lucky ?: return
         lucky = null
+        remote.frames.runActive = false; lastRunEndMs = SystemClock.elapsedRealtime()
         val run = state.run
         val (q, kept) = synchronized(run) { run.finish(reason); Pair(run.qualities.sorted(), run.kept) }
+        val spareFrames = synchronized(run) { run.spareFrames }
         releaseCameraSettings()
+        // Back to the normal live-frame size (and RAW for photos) once the run's frames are in.
+        _state.value.caps?.let { c ->
+            val r = analysisReader
+            if (r != null && (r.width != c.analysisSize.width || r.height != c.analysisSize.height)) {
+                switchAnalysisSize(c.analysisSize, "lucky end", photoRaw = true) {}
+            }
+        }
         val seconds = maxOf(0.001, (SystemClock.elapsedRealtime() - state.startMs) / 1000.0)
         DiagnosticsLog.info("lucky.frames", mapOf("stop" to run.stopReason, "seconds" to "%.1f".format(java.util.Locale.US, seconds),
             "received" to run.received, "receivedPerS" to "%.1f".format(java.util.Locale.US, run.received / seconds),
@@ -2313,9 +2578,22 @@ class CameraController(private val context: Context) {
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val out = LuckyCombine.run(kept) ?: throw java.io.IOException("the frames could not be combined")
-                DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "rejected" to out.result.rejected.size,
+                val gyroAssist = AlignDiagnostics.gyroAssist(context)
+                val out = LuckyCombine.run(kept, spareFrames, gyroAssist) ?: throw java.io.IOException("the frames could not be combined")
+                val d = out.result.drift
+                DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "of" to kept.size, "rejected" to out.result.rejected.size,
+                    "fromSpares" to out.result.fromSpares, "spares" to spareFrames.size, "byDrift" to out.result.byDrift,
+                    "offDrift" to out.result.offDrift, "byMotion" to out.result.byMotion, "gyroAssist" to gyroAssist,
+                    "circle" to (out.circle?.let { "%.0f,%.0f r%.0f".format(java.util.Locale.US, it.cx, it.cy, it.r) } ?: "none"),
+                    "drift" to (d?.let { "%.1f,%.1f px/s spread %.1f px (%d frames)".format(java.util.Locale.US, it.vx, it.vy, it.spread, it.samples) } ?: "none"),
                     "largestShiftPx" to "%.1f".format(java.util.Locale.US, out.largestShift), "ms" to SystemClock.elapsedRealtime() - t0))
+                DiagnosticsLog.info("lucky.align_frames", mapOf("frames" to out.result.notes.joinToString(" | ")))
+                val withTurn = (kept + spareFrames).count { it.first.turn != null }
+                val m = out.result.motion
+                DiagnosticsLog.info("lucky.motion_model", if (m != null) mapOf("samples" to m.samples,
+                    "fitPx" to "%.1f".format(java.util.Locale.US, m.residual), "framesWithTurn" to withTurn)
+                    else mapOf("model" to "none", "framesWithTurn" to withTurn,
+                        "needs" to "${AlignmentFallback.MotionModel.MINIMUM_SAMPLES} lined-up frames that turned, fit within ${AlignmentFallback.MotionModel.MAX_RESIDUAL.toInt()} px"))
                 val level = if (out.brightnessOk) "PASS" else "FAIL"
                 val details = mapOf("result" to level, "stack" to "%.4f".format(java.util.Locale.US, out.stackBrightness),
                     "frames" to "%.4f".format(java.util.Locale.US, out.framesBrightness))
@@ -2343,6 +2621,11 @@ class CameraController(private val context: Context) {
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                // Out of memory is told apart (review H1): logged with the frame size and count, and told to the person
+                // through the same message (AppLanguage.cause names memory as the cause).
+                if (e is OutOfMemoryError) DiagnosticsLog.error("lucky.out_of_memory", mapOf("code" to "LUCKY_OUT_OF_MEMORY",
+                    "frames" to kept.size + spareFrames.size, "size" to kept.firstOrNull()?.first?.let { "${it.w}x${it.h}" },
+                    "maxMemoryMB" to Runtime.getRuntime().maxMemory() / 1_000_000))
                 fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
@@ -2386,6 +2669,7 @@ class CameraController(private val context: Context) {
         warnings.checkStorage()
         holdCameraSettings()
         longRun = run
+        remote.frames.runActive = true   // battery package: the browser stream pauses during the long stack
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.total}") }
         stackExec.execute {
             val master = if (_state.value.darkInfo != null) DarkFrames.load(darkDir) else null
@@ -2395,6 +2679,30 @@ class CameraController(private val context: Context) {
     }
 
     private fun thermalStatus(): Int = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+
+    /**
+     * Analysis thread, every 10 s: reads the thermal status and the 10 s headroom forecast and sets the analysis rates
+     * (AnalysisRates.kt). A change is logged with both readings, so a slow live picture on a hot phone is explained.
+     */
+    private fun checkHeat(now: Long) {
+        if (!AnalysisRates.due(now, lastHeatCheckMs, AnalysisRates.HEAT_CHECK_MS)) return
+        lastHeatCheckMs = now
+        val status = try { powerManager.currentThermalStatus } catch (e: Exception) { 0 }
+        val headroom = try { powerManager.getThermalHeadroom(10) } catch (e: Exception) { Float.NaN }
+        if (!heatState.update(now, status, headroom)) return
+        // Battery package: the same heat rule caps the browser stream (6/s) and starts the cool-down between runs.
+        phoneWarm = heatState.warm
+        remote.frames.warm = heatState.warm
+        DiagnosticsLog.info("battery.heat", mapOf("warm" to heatState.warm, "thermalStatus" to status,
+            "headroom10s" to if (headroom.isNaN()) "unknown" else "%.2f".format(java.util.Locale.US, headroom),
+            "effect" to if (heatState.warm) "remote stream at most ${StreamPolicy.WARM_FPS}/s; ${CoolDown.AFTER_RUN_MS / 1000} s cool-down between Lucky or long-stack runs" else "normal"))
+        val rates = AnalysisRates.forHeat(heatState.warm)
+        if (rates != analysisRates) {
+            analysisRates = rates
+            DiagnosticsLog.info("analysis.rates", mapOf("line" to rates.summary, "thermalStatus" to status,
+                "headroom10s" to if (headroom.isNaN()) "unknown" else "%.2f".format(java.util.Locale.US, headroom)))
+        }
+    }
 
     /** Camera thread: stop, wait for the combining to catch up, or take the next frame. */
     private fun longNext(run: LongRun) {
@@ -2480,6 +2788,7 @@ class CameraController(private val context: Context) {
     private fun finishLongStack(run: LongRun, reason: String, shown: String?) {
         if (longRun !== run) return
         longRun = null
+        remote.frames.runActive = false; lastRunEndMs = SystemClock.elapsedRealtime()
         releaseCameraSettings()
         _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1) }
         val ui = _state.value
@@ -2718,7 +3027,10 @@ class CameraController(private val context: Context) {
      * and compared (self-check).
      */
     private fun offerNightConfigurationsOnce() {
-        val (next, outcome) = _setups.value.withNightOnce(_state.value.settings)
+        // Two batches, each offered once by its own flag: the four night ones, then Meteors and Aurora (build 12).
+        val (night, nightOutcome) = _setups.value.withNightOnce(_state.value.settings)
+        val (next, skyOutcome) = night.withSkyOnce(_state.value.settings)
+        val outcome = nightOutcome + skyOutcome
         if (outcome.isEmpty()) return
         _setups.value = next
         SetupsStore.save(context, next)
@@ -2926,7 +3238,7 @@ class CameraController(private val context: Context) {
     }
 
     private fun snapshotGeo(what: String): CaptureGeo? {
-        val g = geo.snapshot() ?: return null
+        val g = geo.snapshotForShot() ?: return null
         DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
         return g
     }
@@ -2937,8 +3249,11 @@ class CameraController(private val context: Context) {
      * [record]: how a combined photo was made (Lucky, long stack, star trails), always written into the photo's
      * description (as the iPhone does), ahead of the setup caption; [extra] goes into the full setup record.
      */
-    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null, record: String? = null,
+    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, pressGeo: CaptureGeo? = null, record: String? = null,
                             extra: Map<String, Any?> = emptyMap(), published: Boolean = true) {
+        // "When I move": the position bound to the shot (a fix within 1 min and 50 m of the press, waiting up to 1.5 s
+        // after the press on this save thread for the precise fix the press asked for), else left out (review 2026-12-27).
+        val g = geo.refineForShot(pressGeo)
         // Every saved photo: check it really is in the gallery (as on the iPhone). Videos and timelapses are
         // checked by their callers once published (this runs before they appear in the gallery).
         if (published) checkJustTaken(uri)

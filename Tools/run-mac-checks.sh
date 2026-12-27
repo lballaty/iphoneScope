@@ -29,7 +29,12 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, cameracontrol): CameraControlCheck (Camera Control button rules, E15)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote): LightRemoteCheck (older phones as the remote, E6)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): BatteryPolicyCheck (location modes, live-picture rate, still scene, cool-down)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16): TipsCheck (the "!" tips' rules)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): LiveLumaCheck (shared grey copy from the Y plane against Core Image; focus read back)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -40,17 +45,18 @@ D=DigiScope
 # name | sources besides the check's own folder (app files) | extra arguments for the run
 CHECKS=(
   "AstroMeasurements/DriftArrowCheck|$D/DriftArrow.swift $D/ImageMotionMeter.swift|"
-  "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/NightViewCheck|$D/BrightView.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/StarStackCheck|$D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift|"
+  "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/NightViewCheck|$D/BrightView.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/StarStackCheck|$D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
   "EdgeProtectionCheck|$D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/PhotoTools.swift|$OUT/edge-out"
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
   "ReviewMeasurements/ReviewSwipeCheck|$D/Review/ReviewSwipe.swift|"
+  "ReviewMeasurements/SessionLogCheck|$D/Review/SessionLog.swift|"
   "PictureChecks/FrameRateWatchCheck|$D/PictureChecks.swift|"
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
@@ -60,12 +66,17 @@ CHECKS=(
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
+  "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"
   "Themes/ThemesCheck|$D/Themes.swift|"
   "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
+  "LiveAnalysis/LiveLumaCheck|$D/LiveLuma.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/SceneMotionDetector.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift|"
   "WhiteBalance/WhiteBalanceGainCheck|$D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
+  "Pairing/PairingCryptoCheck|$D/PairingCrypto.swift|"
+  "Pairing/PairingHandshakeCheck|$D/PairingHandshake.swift $D/PairingCrypto.swift|"
+  "Pairing/PairGroupCheck|$D/PairGroup.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"
   "StabilizeMeasurements/FocusPeakingCheck|$D/FocusPeaking.swift|"
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
@@ -74,6 +85,8 @@ CHECKS=(
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
   "CameraControl/CameraControlCheck|$D/CameraControlMapping.swift|"
+  "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
+  "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
 )
@@ -94,7 +107,8 @@ for entry in $CHECKS; do
 done
 for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh" \
              "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
-             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh"; do
+             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
+             "DeviceLocks|Tools/DeviceTests/test-device-locks.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
@@ -117,6 +131,12 @@ fi
 if wanted RepeatGuard; then
   if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
   else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
+fi
+# LayoutCheckSettle: the device layout oracle compares only settled layouts and still fails a real picture change
+# (build 10 run 12: the panel and More… state reach the log ~30 ms after the picture; test-check-layout-logs.py).
+if wanted LayoutCheckSettle; then
+  if python3 -I Tools/DeviceTests/test-check-layout-logs.py "$ROOT" > "$OUT/LayoutCheckSettle.log" 2>&1; then report LayoutCheckSettle 1
+  else report LayoutCheckSettle 0 "$(tail -1 "$OUT/LayoutCheckSettle.log") ($OUT/LayoutCheckSettle.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).

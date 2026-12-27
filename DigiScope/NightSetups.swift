@@ -11,6 +11,13 @@
 //                Stars:       long Stack, 100 frames, manual 1 s ISO 1250 (the iPhone's longest shutter), night mode (red)
 //                Night scene: long Stack, 50 frames, manual 1/4 s ISO 800, night mode (red)
 //              All: RAW off, Repeat off, motion trigger off, exposure compensation 0, auto white balance.
+//              Sky events (build 12, plan E10, operator 2026-12-27): "Meteors" and "Aurora", offered once by their own
+//              flag (so phones that already had the four night ones get these two too), with Repeat on, zoom 1x
+//              (a wide view of the sky, no scope) and night mode (red):
+//                Meteors: Single, manual 1 s ISO 1250 (the longest shutter), a photo every 1 s for 60 minutes, no
+//                         timelapse: you look through the photos for the streaks.
+//                Aurora:  Single, manual 1/2 s ISO 1600 (short enough to keep the moving curtains sharp), a photo
+//                         every 2 s for 30 minutes, made into a 15-photos-a-second timelapse.
 //              Logged: each one added, or not added and why. Self-check: each added configuration is read back from
 //              the saved Setups and compared with what was built ("night setups SELF-CHECK").
 //              Test mode: -diagNightSetupsOffer YES offers them again for this launch (device test; the suite's settings
@@ -25,8 +32,11 @@ import Foundation
 
 enum NightSetups {
     static let offeredKey = "nightConfigurationsOffered"
+    /// Meteors and Aurora: their own flag, so a phone that was offered the four night ones still gets them.
+    static let skyEventsOfferedKey = "skyEventConfigurationsOffered"
     /// Keys -diagPutBackSetups may set or remove: the setups lists, their unreadable copy, the "offered" flags.
-    static let putBackKeys = ["setupLibrary", "setupLibrary.unreadable", offeredKey, "actionConfigurationOffered"]
+    static let putBackKeys = ["setupLibrary", "setupLibrary.unreadable", offeredKey, skyEventsOfferedKey,
+                              "actionConfigurationOffered"]
 
     /// Device tests: -diagPutBackSetups '<JSON {"present": {key: value}, "absent": [key]}>' (data values as
     /// {"data": "<base64>"}) puts the setups keys back as found, before anything reads them. Test mode only; only
@@ -58,6 +68,7 @@ enum NightSetups {
         CaptureDiagnostics.mark("put back setups: \(done.sorted().joined(separator: ", "))")
     }
     static let names = ["Moon", "Planets", "Stars", "Night scene"]
+    static let skyEventNames = ["Meteors", "Aurora"]
 
     /// The four configurations, each built from `base`.
     static func configurations(from base: CameraConfiguration) -> [NamedConfiguration] {
@@ -90,11 +101,42 @@ enum NightSetups {
         ]
     }
 
+    /// Meteors and Aurora, each built from `base` like the night ones, then with zoom 1x and Repeat on.
+    static func skyEventConfigurations(from base: CameraConfiguration) -> [NamedConfiguration] {
+        func event(shutter: Double, iso: Float, every: Int, minutes: Int, timelapse: Bool) -> CameraConfiguration {
+            var c = configurations(from: base)[2].configuration   // Stars' common settings (red, RAW off, auto WB…)
+            c.camera.captureMode = .single
+            c.camera.stackFrames = nil
+            c.camera.luckyTarget = nil
+            c.camera.manualDuration = shutter
+            c.camera.manualISO = iso
+            c.camera.zoom = 1
+            var r = base.repeatSettings
+            r.enabled = true
+            r.interval = every
+            r.limitCount = false
+            r.limitTime = true
+            r.minutes = minutes
+            r.timelapse = timelapse
+            r.timelapseFPS = 15
+            r.trails = false
+            if r.batteryStop == 0 { r.batteryStop = 20 }
+            c.repeatSettings = r.clamped
+            return c
+        }
+        return [
+            NamedConfiguration(name: "Meteors", configuration: event(shutter: 1, iso: 1250, every: 1, minutes: 60, timelapse: false), readyMade: "meteors"),
+            NamedConfiguration(name: "Aurora", configuration: event(shutter: 1.0 / 2, iso: 1600, every: 2, minutes: 30, timelapse: true), readyMade: "aurora"),
+        ]
+    }
+
     /// Adds the ones whose names are free. Returns the library and one log line per configuration.
-    static func offer(into library: SetupLibrary, base: CameraConfiguration) -> (SetupLibrary, [String], added: [NamedConfiguration]) {
+    static func offer(into library: SetupLibrary, base: CameraConfiguration,
+                      batch: (CameraConfiguration) -> [NamedConfiguration] = configurations(from:))
+        -> (SetupLibrary, [String], added: [NamedConfiguration]) {
         var lib = library
         var lines: [String] = [], added: [NamedConfiguration] = []
-        for named in configurations(from: base) {
+        for named in batch(base) {
             if lib.configurations.contains(where: { SetupLibrary.sameName($0.name, named.name) }) {
                 lines.append("setups: ready-made [\(named.name)] not added – a configuration of that name already exists (kept as it is)")
             } else {
@@ -120,11 +162,20 @@ extension CameraModel {
             CaptureDiagnostics.mark("setups: ready-made night configurations not offered (test-mode launch; the user's setups stay as they are)")
             return
         }
-        guard again || !defaults.bool(forKey: NightSetups.offeredKey) else { return }
-        // A test offer (-diagNightSetupsOffer) does not set the flag, so the user still gets the real offer later.
-        if !again { defaults.set(true, forKey: NightSetups.offeredKey) }
-        let (lib, lines, added) = NightSetups.offer(into: setups, base: currentConfiguration())
-        for line in lines { CaptureDiagnostics.mark(line) }
+        // Two batches, each offered once by its own flag: the four night ones, then Meteors and Aurora (build 12).
+        let batches: [(key: String, build: (CameraConfiguration) -> [NamedConfiguration])] = [
+            (NightSetups.offeredKey, NightSetups.configurations(from:)),
+            (NightSetups.skyEventsOfferedKey, NightSetups.skyEventConfigurations(from:)),
+        ]
+        var lib = setups, added: [NamedConfiguration] = []
+        for batch in batches where again || !defaults.bool(forKey: batch.key) {
+            // A test offer (-diagNightSetupsOffer) does not set the flag, so the user still gets the real offer later.
+            if !again { defaults.set(true, forKey: batch.key) }
+            let (next, lines, more) = NightSetups.offer(into: lib, base: currentConfiguration(), batch: batch.build)
+            for line in lines { CaptureDiagnostics.mark(line) }
+            lib = next
+            added += more
+        }
         guard !added.isEmpty else { return }
         setups = lib   // saved by the property's didSet
         // Self-check: what was saved reads back as built.

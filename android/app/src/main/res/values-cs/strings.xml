@@ -244,6 +244,16 @@
     <string name="record_note">Každá fotka dostane krátký popisek se sestavou, konfigurací a nastavením. Při sdílení jde popisek s fotkou. Poloha se zaznamenává jen s přepínačem níže.</string>
     <string name="location">Poloha</string>
     <string name="record_location">Zaznamenat polohu a směr</string>
+    <!-- Balíček úspory baterie (2026-12-27): jak často se zjišťuje poloha. -->
+    <string name="location_updates">Zjišťování polohy</string>
+    <string name="location_when_moving">Když se pohybuji</string>
+    <string name="location_once">Jednou za relaci</string>
+    <string name="location_always">Vždy přesně</string>
+    <string name="location_when_moving_note">Šetří baterii: poloha se aktualizuje, když se posunete asi o 30 m, kontroluje se každých 5 minut a při focení se zpřesní.</string>
+    <string name="location_once_note">Nejméně baterie: jedna přesná poloha na začátku, platí po celou relaci. Nejlepší na stativu; když chodíte, fotky si ponechají první polohu.</string>
+    <string name="location_always_note">Nejvíce baterie: přesná poloha každé 2 sekundy, satelity stále zapnuté.</string>
+    <string name="power_saver_system_note">Zapnuto, protože je zapnutý Spořič baterie Androidu</string>
+    <string name="cool_down_wait">Telefon je teplý: před sérií odpočívá %1$d s</string>
     <string name="location_note">Každá fotka a video dostane místo pořízení (polohu a nadmořskou výšku z GPS), směr kompasu, kam dalekohled míří, a jeho úhel nad obzorem. Aplikace jednou požádá o přístup k poloze. Každý, s kým fotku sdílíte, uvidí, kde byla pořízena. Venkovní teplota se nezaznamenává: není nastaven žádný zdroj počasí.</string>
     <string name="loc_waiting_permission">Čeká se na povolení polohy.</string>
     <string name="loc_denied">Poloha není povolená (nebo je vypnutá): zapněte ji v Nastavení › Aplikace › justScope › Oprávnění › Poloha. Směr (magnetický) a úhel nad obzorem se zaznamenávají dál.</string>
@@ -291,6 +301,8 @@
     <string name="ready_made_planets">Planety</string>
     <string name="ready_made_stars">Hvězdy</string>
     <string name="ready_made_night_scene">Noční scéna</string>
+    <string name="ready_made_meteors">Meteory</string>
+    <string name="ready_made_aurora">Polární záře</string>
     <string name="config_name_taken">Konfigurace „%1$s“ už existuje</string>
 
     <string name="slowest">Nejdelší</string>
@@ -360,4 +372,30 @@
         <item quantity="many">Uloženo %1$d fotky z doby před stiskem</item>
         <item quantity="other">Uloženo %1$d fotek z doby před stiskem</item>
     </plurals>
+    <!-- Záznam relace v Prohlížení (plán E18, SessionLog.kt). -->
+    <string name="session_log">Záznam relace</string>
+    <string name="session_log_share_photos">Fotky</string>
+    <string name="session_log_title">Záznam relace justScope</string>
+    <plurals name="session_log_photos">
+        <item quantity="one">%d fotka</item>
+        <item quantity="few">%d fotky</item>
+        <item quantity="many">%d fotky</item>
+        <item quantity="other">%d fotek</item>
+    </plurals>
+    <string name="session_log_from">Od</string>
+    <string name="session_log_to">do</string>
+    <string name="session_log_flagged">Označeno: %d</string>
+    <string name="session_log_places">Odhad počtu míst (mřížka 0,001°): %d</string>
+    <string name="session_log_no_place">Fotky s místem: žádné (místo mají jen fotky pořízené se zapnutým Zaznamenat polohu a směr)</string>
+    <string name="session_log_bearing">směr</string>
+    <string name="session_log_elevation">výška</string>
+    <string name="session_log_failed">Záznam relace se nepodařilo vytvořit. (%1$s)</string>
+    <!-- Tipy „!“ na obraze (plán E16, TipBadge.kt). -->
+    <string name="tips">Tipy</string>
+    <string name="tip_badge">Rada</string>
+    <string name="tip_ok">OK</string>
+    <string name="tip_dont_show">Tento tip už neukazovat</string>
+    <string name="tip_shake">Obraz se třese. Použijte časovač Klid, který počká, až se uklidní, nebo foťte z ovladače, ať se telefonu nedotýkáte.</string>
+    <string name="tip_highlights">Část obrazu je úplně bílá a nebude mít žádnou kresbu. Zapněte Upozornění na expozici, ať vidíte kde, a na kartě Expozice obraz trochu ztmavte.</string>
+    <string name="tip_dark">Je tma, takže jedna fotka bude zrnitá. Zkuste Skládání: spojí několik fotek do jedné čistší.</string>
 </resources>

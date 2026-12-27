@@ -30,6 +30,8 @@
 //               device evidence): the top bar check leaves the Mac's title-bar toolbar items out (false overlaps)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the quick check sheet page-sized on the iPad and the Mac (roomySheet)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): ⋯ → "Assistants… (Off)" while off; the one-time Assistants tip on the Mac
 //
 
 import Photos
@@ -317,6 +319,7 @@ struct ReviewRootView: View {
         }
         .accessibilityIdentifier("review.grid")
         .holdHints([.reviewSelect])
+        .assistantsTip()
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -382,8 +385,14 @@ struct ReviewRootView: View {
                     }
                     .accessibilityIdentifier("review.rebuildIndex")
                     if DeviceKind.isMac {
-                        Button("Assistants…", systemImage: "sparkles") { connector.openScreen(from: "the review menu") }
-                            .accessibilityIdentifier("review.assistants")
+                        // Off by default (ConnectorSwitch): the item says so, so it is found and turned on here.
+                        Button { connector.openScreen(from: "the review menu") } label: {
+                            Label {
+                                connector.enabled ? Text("Assistants…")
+                                                  : Text("Assistants… (Off)", comment: "Mac menu item (Review's ⋯ menu and the Photo menu) while Assistants is off.")
+                            } icon: { Image(systemName: "sparkles") }
+                        }
+                        .accessibilityIdentifier("review.assistants")
                         // The Mac in Review: back to the remote (MacRemote.swift; also View › Remote, ⌘1).
                         if MacMode.shared.mode == .review {
                             Button("Use this Mac as remote", systemImage: "iphone.gen3.radiowaves.left.and.right") {
@@ -451,11 +460,54 @@ struct ReviewRootView: View {
                     sharing = true
                 }
             },
+            onShareLog: { shareLog(list) },
             onCompare: {
                 let ids = selection.order
                 ReviewLog.mark("select: compare \(ids.count)")
                 path.append(.compare(ids))
             })
+    }
+
+    /// The session log of `list` (plan E18, SessionLog.swift): a CSV and a text summary in their own temporary folder
+    /// (the share sheet removes it when done), shared together. Only what is in each photo: its place only if it has one.
+    private func shareLog(_ list: [PHAsset]) {
+        let rows = list.map { a -> SessionLogRow in
+            let f = library.facts(a)
+            let e = index.entries[a.localIdentifier]
+            return SessionLogRow(date: f.date, fileName: e?.name, session: e?.session, framing: e?.framing,
+                                 configuration: e?.configuration, mode: e?.mode, flagged: f.flagged, rejected: f.rejected,
+                                 latitude: f.latitude, longitude: f.longitude, elevationDeg: e?.elevationDeg, headingDeg: e?.headingDeg)
+        }
+        var words = SessionLog.Words()
+        words.title = String(localized: "justScope session log", comment: "Session log text file: its first line")
+        words.photos = { String(localized: "\($0) photos", comment: "Session log text file: how many photos") }
+        words.from = String(localized: "From", comment: "Session log text file: 'From <time> to <time>'")
+        words.to = String(localized: "to", comment: "Session log text file: 'From <time> to <time>'")
+        words.flagged = { String(localized: "Flagged: \($0)", comment: "Session log text file: how many photos are flagged") }
+        words.places = { String(localized: "Estimated places (0.001° grid): \($0)", comment: "Session log: count of occupied coordinate grid cells") }
+        words.noPlace = String(localized: "Photos with a place: none (the place is only in photos taken with Record location and direction on)",
+                               comment: "Session log text file: no photo has a location")
+        words.bearing = String(localized: "bearing", comment: "Session log text file: compass direction the phone pointed, e.g. 'bearing 271°'")
+        words.elevation = String(localized: "elevation", comment: "Session log text file: how far above the horizon the phone pointed, e.g. 'elevation 12°'")
+        let local = DateFormatter()
+        local.dateStyle = .short
+        local.timeStyle = .medium
+        let name = SessionLog.baseName(rows, now: Date())
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("session-log-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let csv = dir.appendingPathComponent(name + ".csv"), txt = dir.appendingPathComponent(name + ".txt")
+            try SessionLog.csv(rows).write(to: csv, atomically: true, encoding: .utf8)
+            try SessionLog.summary(rows, words: words, timeText: { local.string(from: $0) }).write(to: txt, atomically: true, encoding: .utf8)
+            // Counts only: no names, places or directions in the log.
+            ReviewLog.mark("select: session log of \(rows.count) photo(s): \(rows.filter(\.hasLocation).count) with a place, \(rows.filter(\.flagged).count) flagged, \(rows.filter { $0.fileName == nil }.count) without a file name")
+            shareURLs = [csv, txt]
+            sharing = true
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            ReviewLog.mark(SessionLog.writeFailure(photoCount: rows.count), level: .error)
+            show(String(localized: "The session log couldn't be made.", comment: "Review: writing the session log files failed"))
+        }
     }
 
     private func held(_ asset: PHAsset, voiceOver: Bool = false) {
