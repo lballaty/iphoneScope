@@ -39,6 +39,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               Mounting button at the start of the shutter row; while mounting the row is the banner and Done, the tabs
 //               are disabled and the shutter shows a lock (MountingScreen.swift); "Side buttons take a photo" (Shoot More…)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): ValueSlider's value on one line (a wrapped "1/2499" grew the panel and the photo)
 //
 
 import SwiftUI
@@ -1731,8 +1733,13 @@ struct ValueSlider: View {
             )
             // Identifiers for the UI tests (DigiScopeUITests); no visual effect.
             .accessibilityIdentifier("slider.\(name)")
+            // One line, always: the label is in the hidden sizing copies too, so a value that wrapped ("1/2499" in the
+            // iPad remote's 64 pt) made Expo manual 16 pt taller, the panel 236 → 246 pt and the photo 734x978 →
+            // 726x968 while it showed (build 10 regression, iPad Air upright, layout check "photo changed size").
             Text(verbatim: label(shown))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .frame(width: labelWidth, alignment: .trailing)
                 .accessibilityIdentifier("value.\(name)")
         }
