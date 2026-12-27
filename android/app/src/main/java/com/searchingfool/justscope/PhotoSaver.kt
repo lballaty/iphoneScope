@@ -16,6 +16,7 @@ import android.graphics.Matrix
 // AndroidX's ExifInterface: the platform one on older Android drops newer GPS tags (GPSHPositioningError).
 import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.File
 import android.os.Environment
@@ -101,7 +102,12 @@ object PhotoSaver {
 
     /** Grey copy of the centre [size] x [size] region at 1/[sample], for fine alignment. */
     fun decodeGreyCentre(jpeg: ByteArray, sample: Int, size: Int): Triple<IntArray, Int, Int> {
-        val dec = android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size) ?: throw IOException("could not read a frame")
+        val dec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size)
+        } else {
+            DiagnosticsLog.info("photo.region_decoder", mapOf("api" to Build.VERSION.SDK_INT, "path" to "legacy"))
+            android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false)
+        } ?: throw IOException("could not read a frame")
         try {
             val s = minOf(size * sample, dec.width, dec.height)
             val l = (dec.width - s) / 2; val t = (dec.height - s) / 2

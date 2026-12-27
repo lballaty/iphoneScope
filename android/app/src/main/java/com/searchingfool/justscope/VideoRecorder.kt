@@ -21,6 +21,7 @@ import android.hardware.camera2.params.StreamConfigurationMap
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -89,7 +90,12 @@ class VideoRecorder(private val context: Context) {
         uri = u
         val fd = context.contentResolver.openFileDescriptor(u, "w") ?: throw IOException("could not open the video for writing")
         pfd = fd
-        val r = MediaRecorder(context)
+        val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(context)
+        } else {
+            DiagnosticsLog.info("video.recorder", mapOf("api" to Build.VERSION.SDK_INT, "path" to "legacy"))
+            MediaRecorder()
+        }
         r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setOutputFile(fd.fileDescriptor)
