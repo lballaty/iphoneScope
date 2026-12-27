@@ -21,6 +21,8 @@ final class LuckyRunner {
         var target: LuckyImaging.Target
         var frames: Int
         var keep: Int
+        /// Next-sharpest frames kept as well, to stand in for kept ones that don't line up (plan B6).
+        var spares = 0
         var orientation: CGImagePropertyOrientation
         /// Test mode only (-diagLuckyTestDisc YES): a bright disc that wanders a little is drawn into every frame
         /// before scoring, so a device test runs the whole path (score, keep, align, combine, save) in a dark room.
@@ -38,7 +40,9 @@ final class LuckyRunner {
         /// Frames with nothing to score, by reason.
         var unmeasured: [String: Int] = [:]
         /// The kept frames and their measurements, best first.
-        var kept: [(image: CIImage, measure: LuckyImaging.Measure)] = []
+        var kept: [Frame] = []
+        /// The spare frames (the next sharpest after the kept ones), best first.
+        var spares: [Frame] = []
         /// Every score, in arrival order (for the log's spread).
         var qualities: [Float] = []
         var started = Date()
@@ -50,9 +54,16 @@ final class LuckyRunner {
         var usablePerSecond: Double { Double(measured) / seconds }
     }
 
+    /// A scored frame and the phone's attitude when it arrived (MotionMonitor matrix; nil when not known).
+    typealias Frame = (image: CIImage, measure: LuckyImaging.Measure, attitude: [Double]?)
+
+    /// Spares kept for a run that keeps `keep`: as many again, at most 30 (each is one camera frame in memory,
+    /// about 2.5 MB at 1504 × 1128 in 4:2:0).
+    static func spareCount(keep: Int) -> Int { min(keep, 30) }
+
     private struct Run {
         var summary: Summary
-        var selector: LuckyImaging.Selector<(image: CIImage, measure: LuckyImaging.Measure)>
+        var selector: LuckyImaging.Selector<Frame>
         var pending = 0
         var finished = false
         var progress: (Int) -> Void
@@ -71,7 +82,7 @@ final class LuckyRunner {
 
     /// Starts collecting. progress: frames handled so far (main); completion: once, on main.
     func start(_ plan: Plan, progress: @escaping (Int) -> Void, completion: @escaping (Summary) -> Void) {
-        let selector = LuckyImaging.Selector<(image: CIImage, measure: LuckyImaging.Measure)>(capacity: plan.keep)
+        let selector = LuckyImaging.Selector<Frame>(capacity: plan.keep + max(0, plan.spares))
         run.withLock { $0 = Run(summary: Summary(plan: plan), selector: selector, progress: progress, completion: completion) }
     }
 
@@ -81,7 +92,8 @@ final class LuckyRunner {
     }
 
     /// Camera frame queue: copies the frame (the camera's buffers must go back at once) and scores it.
-    func offer(_ pixelBuffer: CVPixelBuffer) {
+    /// attitude: the phone's attitude now (MotionMonitor.latestMatrix), for lining up by the motion sensor.
+    func offer(_ pixelBuffer: CVPixelBuffer, attitude: [Double]? = nil) {
         let accepted = run.withLock { r -> (CGImagePropertyOrientation, Bool)? in
             guard var current = r, !current.finished else { return nil }
             current.summary.received += 1
@@ -101,10 +113,10 @@ final class LuckyRunner {
             }
             return
         }
-        queue.async { self.score(copy, orientation: orientation, testDisc: testDisc) }
+        queue.async { self.score(copy, orientation: orientation, testDisc: testDisc, attitude: attitude) }
     }
 
-    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, testDisc: Bool) {
+    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, testDisc: Bool, attitude: [Double]?) {
         let oriented = CIImage(cvPixelBuffer: buffer).oriented(orientation)
         let e = oriented.extent
         let base = oriented.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
@@ -119,7 +131,7 @@ final class LuckyRunner {
             case .success(let m):
                 current.summary.measured += 1
                 current.summary.qualities.append(m.quality)
-                current.selector.offer((image, m), quality: m.quality)
+                current.selector.offer((image, m, attitude), quality: m.quality)
             case .failure(let f):
                 current.summary.unmeasured[f.rawValue, default: 0] += 1
             }
@@ -139,7 +151,9 @@ final class LuckyRunner {
             current.finished = true
             current.summary.ended = Date()
             current.summary.stopReason = reason
-            current.summary.kept = current.selector.best
+            let best = current.selector.best
+            current.summary.kept = Array(best.prefix(current.summary.plan.keep))
+            current.summary.spares = Array(best.dropFirst(current.summary.plan.keep))
             r = current
             return (current.summary, current.completion)
         }

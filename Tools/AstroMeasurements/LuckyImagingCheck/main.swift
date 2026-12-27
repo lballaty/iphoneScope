@@ -12,6 +12,9 @@
 //              2b. The app's frame collector (LuckyRunner) fed camera-format (4:2:0) frames at 30 a second: every
 //                 frame counted, the best kept, faithful frame copies, the in-app brightness self-check, and the
 //                 saved HEIC with the setup in its description and the shutter and ISO in EXIF.
+//              2c. Spare frames and the motion sensor (plan B6): a small turn read from two attitudes, the motion
+//                 model fitted and refused when it can't be trusted, failed frames replaced by spares (Lucky and
+//                 Stack), and Moon frames turned out of the picture search lined up by the sensor's prediction.
 //              3. Real material (optional): a folder of photos or a video (.mov/.mp4) -> stacked PNG + report.
 //              Exit status 0 = all gates passed.
 //              Build and run (from the repo root; keep outputs out of git):
@@ -451,6 +454,119 @@ func runReal(_ path: String, fraction: Double, outPath: String?) {
     }
 }
 
+// MARK: - Spare frames and the motion sensor (plan B6)
+
+/// Frames of `truth` moved by known offsets, all equally sharp (the spare/motion paths, not the score, are tested).
+func shiftedFrames(_ truth: [Float], offsets: [CGPoint], seed: UInt64) -> [CIImage] {
+    var rng = SplitMix(state: seed)
+    let base = image(from: truth, width: W, height: H).clampedToExtent().applyingGaussianBlur(sigma: 1.2)
+    return offsets.map { off in
+        var px = pixels(base.transformed(by: CGAffineTransform(translationX: off.x, y: off.y))
+            .cropped(to: CGRect(x: 0, y: 0, width: W, height: H)), width: W, height: H)
+        for j in stride(from: 0, to: px.count, by: 4) {
+            for c in 0..<3 { px[j + c] = Float(max(0, min(1, Double(px[j + c]) + 0.01 * rng.normal()))) }
+            px[j + 3] = 1
+        }
+        return image(from: px, width: W, height: H)
+    }
+}
+
+/// Phone→world matrix (row-major) turned by `ax` about the phone's x axis, then `ay` about its y axis.
+func turned(_ ax: Double, _ ay: Double) -> [Double] {
+    let rx: [Double] = [1, 0, 0, 0, cos(ax), -sin(ax), 0, sin(ax), cos(ax)]
+    let ry: [Double] = [cos(ay), 0, sin(ay), 0, 1, 0, -sin(ay), 0, cos(ay)]
+    var m = [Double](repeating: 0, count: 9)
+    for i in 0..<3 { for j in 0..<3 { m[i * 3 + j] = (0..<3).reduce(0) { $0 + rx[i * 3 + $1] * ry[$1 * 3 + j] } } }
+    return m
+}
+
+func runAlignmentFallback() {
+    print("\n== Spare frames and the motion sensor (plan B6)")
+    let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    if let a = AlignmentFallback.smallRotation(from: identity, to: turned(0.01, 0)),
+       let b = AlignmentFallback.smallRotation(from: identity, to: turned(0, -0.02)) {
+        gate(abs(a.x - 0.01) < 1e-4 && abs(a.y) < 1e-4 && abs(b.y + 0.02) < 1e-4 && abs(b.x) < 1e-4,
+             String(format: "small turn read from two attitudes: x %.4f (0.0100), y %.4f (-0.0200)", a.x, b.y))
+    } else { gate(false, "small turn read from two attitudes") }
+    gate(AlignmentFallback.smallRotation(from: nil, to: identity) == nil && AlignmentFallback.smallRotation(from: [1, 2], to: identity) == nil,
+         "no turn without both attitudes")
+
+    // Fit: G known, turns random, shifts with 0.5 px of noise.
+    var rng = SplitMix(state: 5)
+    let g: [Double] = [820, 35, -25, 910]
+    func shift(_ a: SIMD2<Double>) -> CGPoint { CGPoint(x: g[0] * a.x + g[1] * a.y, y: g[2] * a.x + g[3] * a.y) }
+    let samples = (0..<8).map { _ -> (angle: SIMD2<Double>, shift: CGPoint) in
+        let a = SIMD2(0.05 * rng.normal(), 0.05 * rng.normal())
+        let s = shift(a)
+        return (a, CGPoint(x: s.x + 0.5 * rng.normal(), y: s.y + 0.5 * rng.normal()))
+    }
+    if let m = AlignmentFallback.MotionModel.fit(samples) {
+        let probe = SIMD2(0.2, -0.15), p = m.predict(probe), want = shift(probe)
+        gate(hypot(p.x - want.x, p.y - want.y) < 3,
+             String(format: "motion model from 8 frames predicts a 0.2/-0.15 rad turn within 3 px (missed by %.1f px, fit %.2f px)",
+                    hypot(p.x - want.x, p.y - want.y), m.residual))
+    } else { gate(false, "motion model fitted from 8 frames") }
+    gate(AlignmentFallback.MotionModel.fit(Array(samples.prefix(2))) == nil, "no motion model from 2 frames")
+    let oneAxis = samples.map { (angle: SIMD2($0.angle.x, 0), shift: $0.shift) }
+    gate(AlignmentFallback.MotionModel.fit(oneAxis) == nil, "no motion model when the phone only turned about one axis")
+    let still = samples.map { (angle: SIMD2(0.0, 0.0), shift: $0.shift) }
+    gate(AlignmentFallback.MotionModel.fit(still) == nil, "no motion model when the phone did not turn")
+
+    let filled = AlignmentFallback.fill(order: [4, 7, 1, 9, 2, 5], target: 3) { $0 != 7 && $0 != 1 }
+    gate(filled.kept == [4, 9, 2] && filled.tried == 5, "fill: failed frames 7 and 1 replaced by the next ones (4, 9, 2 after 5 tried)")
+
+    // Lucky with spares: 10 kept frames of which 6 moved too far to find (the view moved); 10 spares that line up.
+    let moon = moonTruth()
+    let goodOffsets = (0..<14).map { _ in CGPoint(x: 3 * rng.normal(), y: 3 * rng.normal()) }
+    let good = shiftedFrames(moon, offsets: goodOffsets, seed: 8)
+    let junk = shiftedFrames(moon, offsets: (0..<6).map { CGPoint(x: 260 + 15 * Double($0), y: -240) }, seed: 9)
+    let keptFrames = Array(good.prefix(4)) + junk, spareFrames = Array(good.dropFirst(4))
+    let all = keptFrames + spareFrames
+    let measures = all.compactMap { LuckyImaging.measure($0, context: context).value }
+    if measures.count == all.count {
+        // The sharpest of the kept must be a real frame: give the junk the lowest qualities in the kept part.
+        var ms = measures
+        for i in 4..<10 { ms[i].quality = 0.0001 }
+        ms[0].quality = 100
+        let before = LuckyImaging.combine(keptFrames, measures: Array(ms.prefix(10)), context: context)
+        let after = LuckyImaging.combine(all, measures: ms, context: context, spares: spareFrames.count)
+        gate(before.map { $0.used.count <= 4 } == true, "without spares: \(before?.used.count ?? 0) of 10 lined up (the 6 far-moved frames fail)")
+        gate(after.map { $0.used.count == 10 && $0.fromSpares == 6 } == true,
+             "with spares: \(after?.used.count ?? 0) of 10 lined up, \(after?.fromSpares ?? 0) from spares (want 10, 6)")
+    } else { gate(false, "spare test frames measured (\(measures.count) of \(all.count))") }
+
+    // The motion sensor: Moon close-up frames turned far enough that the picture search (about ±120 px) can't find them.
+    let turns: [SIMD2<Double>] = [SIMD2(0, 0), SIMD2(0.004, -0.003), SIMD2(-0.005, 0.002), SIMD2(0.003, 0.005),
+                                  SIMD2(-0.002, -0.006), SIMD2(0.21, 0.02), SIMD2(-0.03, 0.19), SIMD2(0.17, -0.12)]
+    let offsets = turns.map(shift)
+    let far = shiftedFrames(moon, offsets: offsets, seed: 21)
+    let fms = far.compactMap { LuckyImaging.measure($0, context: context).value }
+    if fms.count == far.count {
+        var ms = fms
+        ms[0].quality = 100
+        let attitudes = turns.map { Optional(turned($0.x, $0.y)) }
+        let without = LuckyImaging.combine(far, measures: ms, context: context)
+        let with = LuckyImaging.combine(far, measures: ms, context: context, attitudes: attitudes)
+        gate(without.map { $0.used.count < 8 } == true, "without the motion sensor: \(without?.used.count ?? 0) of 8 lined up (3 turned out of the search)")
+        if let w = with {
+            let errors = zip(w.used, w.shifts).map { i, s in hypot(s.x + offsets[i].x, s.y + offsets[i].y) }
+            gate(w.used.count == 8 && w.byMotion >= 1 && (errors.max() ?? 99) < 2,
+                 String(format: "with the motion sensor: %d of 8 lined up, %d by the sensor, largest error %.1f px", w.used.count, w.byMotion, errors.max() ?? 99))
+        } else { gate(false, "with the motion sensor: combined") }
+    } else { gate(false, "motion test frames measured (\(fms.count) of \(far.count))") }
+
+    // Stack: frames that can't be used (wrong size) are replaced by the next sharpest.
+    let stackGood = shiftedFrames(moon, offsets: (0..<9).map { _ in CGPoint(x: 2 * rng.normal(), y: 2 * rng.normal()) }, seed: 31)
+    let small = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let stackFrames = [stackGood[0], small, small, small] + Array(stackGood.dropFirst())
+    let stackScores: [Float] = [10, 9, 8, 7] + (0..<8).map { Float(6 - Double($0) * 0.5) }
+    if let s = PhotoStacker.stack(stackFrames, scores: stackScores, keep: 6) {
+        gate(s.used == 6 && s.fromSpares == 3, "stack: 3 of the 6 sharpest unusable, replaced by the next sharpest (used \(s.used), from spares \(s.fromSpares))")
+    } else { gate(false, "stack with unusable frames combined") }
+    gate(PhotoStacker.medianShift([CGPoint(x: 3, y: 4), CGPoint(x: 0, y: 1), CGPoint(x: 6, y: 8)]) == 5 && PhotoStacker.medianShift([]) == 0,
+         "median shift (5 of 1, 5, 10; 0 when none)")
+}
+
 // MARK: - Main
 
 let args = CommandLine.arguments
@@ -489,6 +605,7 @@ runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: 0.04, fr
 runScene("Moon", truth: moon, seed: 2, window: moonWindow, noise: 0.015, fraction: LuckyImaging.Target.moon.keepFraction)
 runEdgeCases()
 runCollector()
+runAlignmentFallback()
 // Few frames lined up (iPhone 13 outdoors 2026-12-26: "best 2 of 200", stacks of 1–6 of 9 with no word).
 gate(FewFramesLinedUp.isFew(used: 2, intended: 20), "2 of 20 lined up is few")
 gate(!FewFramesLinedUp.isFew(used: 19, intended: 20), "19 of 20 is not few")

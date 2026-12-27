@@ -53,6 +53,12 @@ enum LuckyImaging {
         let rejected: [Int]
         /// Translation applied to each used frame (pixels), same order as `used`.
         let shifts: [CGPoint]
+        /// Spare frames (indices at or past the kept count) that stood in for kept ones that did not line up.
+        var fromSpares = 0
+        /// Frames lined up only with the motion sensor's prediction of where their picture was (plan B6).
+        var byMotion = 0
+        /// The motion sensor model learnt from the frames that lined up, when one could be made.
+        var motion: AlignmentFallback.MotionModel?
     }
 
     /// What is being photographed: sets how many frames are taken and how many kept.
@@ -86,6 +92,9 @@ enum LuckyImaging {
     static let fineRange = 4
     /// Frames whose fine alignment does not settle inside the search range are left out.
     static let maxFineResidual: CGFloat = 3.5
+    /// Search range (pixels each way) around the motion sensor's prediction of where a frame's picture is (plan B6):
+    /// wider than the usual fine search, because the prediction is less exact than a picture search.
+    static let motionRange = 12
     /// An object brighter than the background by less than this is "nothing there".
     static let minContrast: Float = 0.03
 
@@ -198,9 +207,18 @@ enum LuckyImaging {
 
     /// frames: upright images of equal size (origin 0,0); measures: one per frame (same order).
     /// Aligns every frame to the sharpest and averages them.
-    static func combine(_ frames: [CIImage], measures: [Measure], context: CIContext) -> Result? {
-        guard !frames.isEmpty, frames.count == measures.count else { return nil }
-        let refIndex = measures.indices.max { measures[$0].quality < measures[$1].quality }!
+    ///
+    /// Spares (plan B6, operator 2026-12-27; iPhone 13 outdoors 2026-12-26: "best 2 of 200", 18 of the 20 sharpest
+    /// failed to line up because the view moved): `spares` more frames (next sharpest first) may follow the kept
+    /// ones in `frames`; only the first `frames.count - spares` are meant to be combined, and a spare is tried for
+    /// each kept frame that does not line up. attitudes: the phone's attitude when each frame arrived (MotionMonitor
+    /// matrices, same order, nil where unknown). When given, the turns of the frames that lined up teach how the
+    /// picture moves with the phone, and a frame that failed is tried again where that predicts its picture to be.
+    static func combine(_ frames: [CIImage], measures: [Measure], context: CIContext,
+                        spares: Int = 0, attitudes: [[Double]?] = []) -> Result? {
+        guard !frames.isEmpty, frames.count == measures.count, spares >= 0, spares < frames.count else { return nil }
+        let wanted = frames.count - spares
+        let refIndex = (0..<wanted).max { measures[$0].quality < measures[$1].quality }!
         let reference = frames[refIndex], extent = reference.extent
         let refMeasure = measures[refIndex]
         let window = windowRect(around: refMeasure.centre, in: extent, margin: CGFloat(fineRange + 1))
@@ -211,43 +229,96 @@ enum LuckyImaging {
         let cw = Int(extent.width * coarseScale), ch = Int(extent.height * coarseScale)
         let refSmall = refMeasure.filled
             ? normalised(grey(reference, rect: extent, scale: coarseScale, width: cw, height: ch, context: context)) : []
+        let refAttitude = attitudes.indices.contains(refIndex) ? attitudes[refIndex] : nil
 
-        var used = [refIndex], shifts = [CGPoint.zero], rejected: [Int] = []
-        var aligned = [reference]
-        for i in frames.indices where i != refIndex {
+        /// The fine search from a coarse shift: the frame's window where the reference window's content should be.
+        /// range: pixels searched each way (wider around the motion sensor's prediction).
+        func fine(_ frame: CIImage, from coarse: CGPoint, range: Int = fineRange) -> CGPoint? {
+            let coarse = CGPoint(x: coarse.x.rounded(), y: coarse.y.rounded())
+            let source = window.offsetBy(dx: -coarse.x, dy: -coarse.y)
+            let frameWindow = normalised(grey(frame, rect: source, scale: 1, width: Int(window.width),
+                                              height: Int(window.height), context: context))
+            let limit = range == fineRange ? maxFineResidual : CGFloat(range) - 0.5
+            guard let d = bestOffset(frame: frameWindow, reference: refWindow, width: Int(window.width),
+                                     height: Int(window.height), inset: range, range: range),
+                  abs(d.x) <= limit, abs(d.y) <= limit
+            else { return nil }
+            let shift = CGPoint(x: coarse.x - d.x, y: coarse.y + d.y)
+            guard abs(shift.x) < extent.width / 2, abs(shift.y) < extent.height / 2 else { return nil }
+            return shift
+        }
+
+        /// The usual way: object centroids, or a search on small copies when the object fills the frame.
+        func lineUp(_ i: Int) -> CGPoint? {
             let frame = frames[i]
-            guard frame.extent.size == extent.size else { rejected.append(i); continue }
-            // Coarse: object centroids, or a search on small copies when the object fills the frame.
+            guard frame.extent.size == extent.size else { return nil }
             var coarse: CGPoint
             if refMeasure.filled || measures[i].filled {
                 let small = normalised(grey(frame, rect: extent, scale: coarseScale, width: cw, height: ch, context: context))
                 let refS = refSmall.isEmpty
                     ? normalised(grey(reference, rect: extent, scale: coarseScale, width: cw, height: ch, context: context)) : refSmall
                 guard let d = coarseOffset(frame: small, reference: refS, width: cw, height: ch, range: max(8, min(cw, ch) / 6))
-                else { rejected.append(i); continue }
+                else { return nil }
                 // frame(x + d) matches reference(x) in top-row pixel steps -> translation onto reference.
                 coarse = CGPoint(x: -d.x / coarseScale, y: d.y / coarseScale)
             } else {
                 coarse = CGPoint(x: refMeasure.centre.x - measures[i].centre.x, y: refMeasure.centre.y - measures[i].centre.y)
             }
-            coarse = CGPoint(x: coarse.x.rounded(), y: coarse.y.rounded())
-            // Fine: the frame's window where the reference window's content should be.
-            let source = window.offsetBy(dx: -coarse.x, dy: -coarse.y)
-            let frameWindow = normalised(grey(frame, rect: source, scale: 1, width: Int(window.width),
-                                              height: Int(window.height), context: context))
-            guard let d = bestOffset(frame: frameWindow, reference: refWindow, width: Int(window.width),
-                                     height: Int(window.height), inset: fineRange, range: fineRange),
-                  abs(d.x) <= maxFineResidual, abs(d.y) <= maxFineResidual
-            else { rejected.append(i); continue }
-            let shift = CGPoint(x: coarse.x - d.x, y: coarse.y + d.y)
-            guard abs(shift.x) < extent.width / 2, abs(shift.y) < extent.height / 2 else { rejected.append(i); continue }
-            aligned.append(frame.transformed(by: CGAffineTransform(translationX: shift.x, y: shift.y))
-                .clampedToExtent().cropped(to: extent))
-            used.append(i)
-            shifts.append(shift)
+            return fine(frame, from: coarse)
+        }
+
+        func angle(_ i: Int) -> SIMD2<Double>? {
+            AlignmentFallback.smallRotation(from: refAttitude, to: attitudes.indices.contains(i) ? attitudes[i] : nil)
+        }
+
+        var shiftOf: [Int: CGPoint] = [refIndex: .zero]
+        var failed: [Int] = []
+        // 1. The kept frames, the usual way.
+        for i in 0..<wanted where i != refIndex {
+            if let s = lineUp(i) { shiftOf[i] = s } else { failed.append(i) }
+        }
+        // 2. The motion sensor's model from the frames that lined up, and the failed kept frames tried again with it,
+        //    the smallest turns first: each frame lined up this way joins the model, so larger turns are predicted better
+        //    (a model learnt from small jitter alone missed 0.14 rad turns by ~8 px in the Android check).
+        func samples() -> [(angle: SIMD2<Double>, shift: CGPoint)] {
+            shiftOf.compactMap { i, s in i == refIndex ? nil : angle(i).map { (angle: $0, shift: s) } }
+        }
+        var model = AlignmentFallback.MotionModel.fit(samples())
+        var byMotion = 0
+        func lineUpByMotion(_ i: Int) -> Bool {
+            guard let m = model, frames[i].extent.size == extent.size, let a = angle(i),
+                  let s = fine(frames[i], from: m.predict(a), range: motionRange) else { return false }
+            shiftOf[i] = s
+            byMotion += 1
+            model = AlignmentFallback.MotionModel.fit(samples()) ?? model
+            return true
+        }
+        func turnSize(_ i: Int) -> Double { angle(i).map { $0.x * $0.x + $0.y * $0.y } ?? .infinity }
+        var rejected: [Int] = []
+        for i in failed.sorted(by: { turnSize($0) < turnSize($1) }) where !lineUpByMotion(i) {
+            rejected.append(i)
+        }
+        // 3. Spares, next sharpest first, for the kept frames still missing.
+        var fromSpares = 0
+        let missing = wanted - shiftOf.count
+        if missing > 0, spares > 0 {
+            let filled = AlignmentFallback.fill(order: Array(wanted..<frames.count), target: missing) { i in
+                if let s = lineUp(i) { shiftOf[i] = s; return true }
+                return lineUpByMotion(i)
+            }
+            fromSpares = filled.kept.count
+        }
+
+        let used = [refIndex] + shiftOf.keys.filter { $0 != refIndex }.sorted()
+        let shifts = used.map { shiftOf[$0]! }
+        let aligned = used.map { i in
+            i == refIndex ? reference
+                : frames[i].transformed(by: CGAffineTransform(translationX: shiftOf[i]!.x, y: shiftOf[i]!.y))
+                    .clampedToExtent().cropped(to: extent)
         }
         guard let mean = PhotoStacker.average(aligned, extent: extent) else { return nil }
-        return Result(image: mean, reference: refIndex, used: used, rejected: rejected, shifts: shifts)
+        return Result(image: mean, reference: refIndex, used: used, rejected: rejected, shifts: shifts,
+                      fromSpares: fromSpares, byMotion: byMotion, motion: model)
     }
 
     /// Measures every frame, keeps the best `fraction`, combines them. Frames that cannot be measured

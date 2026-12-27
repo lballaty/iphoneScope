@@ -35,11 +35,12 @@ extension CameraModel {
         var plan = LuckyRunner.Plan(target: target, frames: frames,
                                     keep: LuckyImaging.keepCount(of: frames, fraction: target.keepFraction),
                                     orientation: luckyOrientation())
+        plan.spares = LuckyRunner.spareCount(keep: plan.keep)
         plan.testDisc = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagLuckyTestDisc")
         if plan.testDisc { CaptureDiagnostics.mark("lucky: test disc drawn into every frame (-diagLuckyTestDisc, test mode)") }
         let shutterText = exposureDuration > 0 ? String(format: "1/%.0f s", 1 / exposureDuration) : "?"
-        CaptureDiagnostics.mark(String(format: "lucky start: target %@, %d frames, keep %d, shutter %@, ISO %.0f, zoom %.2f, focus %@",
-                                       target.rawValue, plan.frames, plan.keep, shutterText, iso, zoom,
+        CaptureDiagnostics.mark(String(format: "lucky start: target %@, %d frames, keep %d (+%d spare), shutter %@, ISO %.0f, zoom %.2f, focus %@",
+                                       target.rawValue, plan.frames, plan.keep, plan.spares, shutterText, iso, zoom,
                                        isFocusLocked ? String(format: "locked %.3f", lensPosition) : "auto"))
         // Air moves in hundredths of a second: longer shutters blur every frame the same way.
         if exposureDuration > LuckyImaging.longestUsefulShutter {
@@ -80,10 +81,12 @@ extension CameraModel {
         let context = luckyContext
         let combineStarted = Date()
         let made = await Task.detached(priority: .userInitiated) { () -> (data: Data?, result: LuckyImaging.Result?, brightness: (Double, Double)?) in
-            let kept = summary.kept
-            guard let result = LuckyImaging.combine(kept.map(\.image), measures: kept.map(\.measure), context: context)
+            // The kept frames, then the spares that may stand in for kept ones that don't line up (plan B6).
+            let all = summary.kept + summary.spares
+            guard let result = LuckyImaging.combine(all.map(\.image), measures: all.map(\.measure), context: context,
+                                                    spares: summary.spares.count, attitudes: all.map(\.attitude))
             else { return (nil, nil, nil) }
-            let brightness = LuckyImaging.brightnessCheck(result, frames: kept.map(\.image), context: context)
+            let brightness = LuckyImaging.brightnessCheck(result, frames: all.map(\.image), context: context)
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             let data = LuckyImaging.encodeHEIC(adjusted, record: record, context: context)
             if let data, let review = PhotoTools.reviewPayload(data, context: context) { sink?(review) }
@@ -97,8 +100,16 @@ extension CameraModel {
             return
         }
         let shifts = result.shifts.map { hypot($0.x, $0.y) }
-        CaptureDiagnostics.mark(String(format: "lucky combined: used %d, rejected %d (alignment), largest shift %.1f px, %.1f s",
-                                       result.used.count, result.rejected.count, shifts.max() ?? 0, combineSeconds))
+        CaptureDiagnostics.mark(String(format: "lucky combined: used %d of %d, rejected %d (alignment), from spares %d of %d, lined up by motion sensor %d, largest shift %.1f px, %.1f s",
+                                       result.used.count, summary.kept.count, result.rejected.count, result.fromSpares,
+                                       summary.spares.count, result.byMotion, shifts.max() ?? 0, combineSeconds))
+        let withAttitude = (summary.kept + summary.spares).filter { $0.attitude != nil }.count
+        if let m = result.motion {
+            CaptureDiagnostics.mark(String(format: "lucky motion model: from %d lined-up frames, fit within %.1f px (frames with attitude %d)",
+                                           m.samples, m.residual, withAttitude))
+        } else {
+            CaptureDiagnostics.mark("lucky motion model: none (frames with attitude \(withAttitude); needs \(AlignmentFallback.MotionModel.minimumSamples) lined-up frames that turned, and a fit within \(Int(AlignmentFallback.MotionModel.maxResidual)) px)")
+        }
         if let (stack, frames) = made.brightness {
             let ok = frames > 0 && abs(stack / frames - 1) < 0.05
             CaptureDiagnostics.mark(String(format: "lucky SELF-CHECK %@: brightness kept by averaging (stack %.4f, frames %.4f)",

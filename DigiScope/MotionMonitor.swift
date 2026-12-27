@@ -75,6 +75,14 @@ final class MotionMonitor {
         return recentAttitudes.filter { now.timeIntervalSince($0.time) <= ScopeAim.window }.map(\.r)
     }
 
+    /// The latest phone→world matrix (any thread; row-major, 9 values), nil before the first sample or after the
+    /// reference changed. Lucky records it with each frame to line up frames by the motion sensor (plan B6).
+    var latestMatrix: [Double]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return recentAttitudes.last?.r
+    }
+
     /// The latest camera aim (any thread), nil before the first sample.
     var aim: CaptureGeo.Aim? {
         lock.lock()

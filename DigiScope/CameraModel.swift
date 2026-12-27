@@ -3308,7 +3308,11 @@ final class CameraModel: NSObject, ObservableObject {
             ShotHistory.shared.frames(
                 scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
                 thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil, nil) }
+            // A frame that does not line up is replaced by the next sharpest; still frames (motion sensor) may be
+            // combined unshifted when the picture has too little detail to line up (plan B6).
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, still: moved.map { !$0 })
+            else { return (nil, 0, 0, nil, nil) }
+            CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), unshifted (sensor still, too little detail) \(result.unshifted), dropped \(result.dropped)")
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             // One place, before saving: every save path gets the stamped bytes.
@@ -4153,7 +4157,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         checkPicture(sampleBuffer)
         // Lucky mode (build 5) takes its frames straight from the live stream.
         if lucky.isActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            lucky.offer(pixelBuffer)
+            lucky.offer(pixelBuffer, attitude: motionMonitor.latestMatrix)
         }
         // Pre-capture ring and high-speed burst (not while recording a video).
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
