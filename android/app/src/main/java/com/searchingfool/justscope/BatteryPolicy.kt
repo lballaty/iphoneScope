@@ -66,9 +66,34 @@ object LocationPlan {
         LocationMode.ONCE -> if (onceDone) null else Request(QUALITY_HIGH, 2_000L, 0f)
     }
 
-    /** "Once per session": the first fix is good enough, or the time is up. */
-    fun onceDone(accuracyM: Double?, sinceStartMs: Long): Boolean =
-        (accuracyM != null && accuracyM >= 0 && accuracyM <= ONCE_GOOD_M) || sinceStartMs >= ONCE_MAX_MS
+    /**
+     * "Once per session": a fix older than this never completes the session (review 2026-12-27: a two-hour-old
+     * last-known fix ended the session before updates were even registered).
+     */
+    const val ONCE_SEED_MAX_AGE_MS = 120_000L
+
+    /** "Once per session": the fix is good enough and fresh ([fixAgeMs] ≤ 2 min), or the time is up. */
+    fun onceDone(accuracyM: Double?, sinceStartMs: Long, fixAgeMs: Long = 0L): Boolean =
+        (accuracyM != null && accuracyM >= 0 && accuracyM <= ONCE_GOOD_M && fixAgeMs <= ONCE_SEED_MAX_AGE_MS) ||
+            sinceStartMs >= ONCE_MAX_MS
+
+    // ---- A photo's position ("When I move"; review 2026-12-27) ----
+    /** A fix is good for a photo when it is at most this old at the press … */
+    const val SHOT_FIX_MAX_AGE_MS = 60_000L
+    /** … and at least this accurate. */
+    const val SHOT_FIX_MAX_ACCURACY_M = 50.0
+    /** Without a good fix at the press, the photo's position waits this long for the requested precise fix. */
+    const val SHOT_WAIT_MS = 1_500L
+
+    /** A fix [ageMs] old with [accuracyM] is good enough to go into a photo as it is. */
+    fun shotFixGood(ageMs: Long?, accuracyM: Double?): Boolean =
+        ageMs != null && ageMs in -60_000L..SHOT_FIX_MAX_AGE_MS &&
+            accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
+
+    /** A fix made at [fixTimeMs] that arrived after a press at [pressMs] may replace the photo's position. */
+    fun lateFixForShot(pressMs: Long, fixTimeMs: Long, accuracyM: Double?): Boolean =
+        fixTimeMs >= pressMs - SHOT_FIX_MAX_AGE_MS && fixTimeMs <= pressMs + SHOT_WAIT_MS &&
+            accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
 
     /** The oldest fix still recorded in a photo for this mode. */
     fun maxFixAgeMs(mode: LocationMode): Long =
@@ -78,9 +103,47 @@ object LocationPlan {
     fun refreshDue(mode: LocationMode, fixAgeMs: Long?): Boolean =
         mode == LocationMode.WHEN_MOVING && (fixAgeMs == null || fixAgeMs >= REFRESH_MS)
 
-    /** At a shutter press: ask for a fresh precise fix ("When I move" only, when the last is over a minute old). */
-    fun refixAtPhoto(mode: LocationMode, fixAgeMs: Long?): Boolean =
-        mode == LocationMode.WHEN_MOVING && (fixAgeMs == null || fixAgeMs > PHOTO_REFIX_AGE_MS)
+    /**
+     * At a photo: ask for a fresh precise fix ("When I move" only) unless the last one is good for a photo, recent
+     * AND accurate. A 30 s old coarse fix no longer skips the request (review 2026-12-27).
+     */
+    fun refixAtPhoto(mode: LocationMode, fixAgeMs: Long?, accuracyM: Double? = 0.0): Boolean =
+        mode == LocationMode.WHEN_MOVING && !shotFixGood(fixAgeMs, accuracyM)
+
+    /**
+     * The provider for "When I move"'s continuous updates: fused when the phone has it (Android 12+), else the network
+     * provider only (Wi-Fi and cell towers), so satellites are not kept on in a "balanced" mode on Android 11 or a
+     * phone without fused location (review 2026-12-27). The other modes keep GPS + network there.
+     */
+    fun continuousProviders(mode: LocationMode, fused: Boolean): List<String> = when {
+        fused -> listOf("fused")
+        mode == LocationMode.WHEN_MOVING -> listOf("network")
+        else -> listOf("gps", "network")
+    }
+}
+
+/**
+ * Which session a location callback belongs to (review 2026-12-27): each start, stop, mode change or opt-out moves the
+ * generation on, and a callback from an earlier one is dropped, so a late fix can neither refill the cache after the
+ * switch was turned off nor complete a different mode's session.
+ */
+class LocationGeneration {
+    private var value = 0L
+    @Synchronized fun next(): Long = ++value
+    @Synchronized fun current(): Long = value
+    @Synchronized fun isCurrent(g: Long): Boolean = g == value
+}
+
+/**
+ * The browser remote's two meanings of "watching" (review 2026-12-27): connected (paired, its 5 s state polls keep
+ * that alive even from a hidden tab) and actually showing the picture (it asked for a frame in the last 3 s). The
+ * power saver darkens the phone only while the picture is shown; a Screen off the user set is woken only when the
+ * browser really disconnects, not when its tab is hidden. A Lucky or long-stack run keeps the page asking for frames
+ * (answered "paused"), so a capture pause counts as watching.
+ */
+object RemoteWatch {
+    fun showingPicture(connected: Boolean, askedForFrameRecently: Boolean): Boolean = connected && askedForFrameRecently
+    fun wakeScreenOff(wasConnected: Boolean, connected: Boolean, screenOff: Boolean): Boolean = wasConnected && !connected && screenOff
 }
 
 /** What the browser says it needs (index.html sends ?rate=active|idle|rest). */
@@ -165,5 +228,17 @@ object CoolDown {
     fun waitMs(warm: Boolean, lastRunEndMs: Long?, nowMs: Long): Long {
         if (!warm || lastRunEndMs == null) return 0L
         return (AFTER_RUN_MS - (nowMs - lastRunEndMs)).coerceAtLeast(0L)
+    }
+
+    /**
+     * Checked again when the run actually starts (review 2026-12-27: the Steady timer, Repeat and the motion trigger
+     * reach the run without the shutter's countdown). [deferred]: a start is already waiting; a second request is
+     * dropped rather than queued twice.
+     */
+    sealed class Start { object Now : Start(); data class Wait(val ms: Long) : Start(); object AlreadyWaiting : Start() }
+    fun atRunStart(warm: Boolean, lastRunEndMs: Long?, nowMs: Long, deferred: Boolean): Start {
+        if (deferred) return Start.AlreadyWaiting
+        val w = waitMs(warm, lastRunEndMs, nowMs)
+        return if (w > 0) Start.Wait(w) else Start.Now
     }
 }

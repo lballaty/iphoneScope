@@ -225,6 +225,10 @@ class CameraController(private val context: Context) {
     @Volatile private var previewInRequest = true
     /** The browser was watching at the last screen-dark change (it leaving wakes a Screen off it watched through). */
     @Volatile private var lastRemoteWatching = false
+    /** The browser remote was connected at the last check (only a real disconnect wakes a Screen off, not a hidden tab). */
+    @Volatile private var lastRemoteConnected = false
+    /** A Lucky or long-stack run is waiting out the cool-down (review 2026-12-27: re-checked at the run's actual start). */
+    @Volatile private var coolDownPending = false
     private var prevGrid: IntArray? = null
     private var prevGridMs = 0L
     @Volatile private var imageShiftPxPerS: Float? = null
@@ -1056,8 +1060,8 @@ class CameraController(private val context: Context) {
         }
         DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds,
             "repeat" to (st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)))
-        // Battery package ("When I move" location): a fresh precise fix when the last is over a minute old.
-        geo.atShutterPress()
+        // Battery package ("When I move" location): the fresh-fix request is made where the position is snapshotted
+        // (takePhoto and the other capture paths, GeoSource.snapshotForShot), so Repeat and the motion trigger get it too.
         val h = handler ?: return
         var secs = st.settings.timerSeconds
         // Battery package: a warm phone rests before the next Lucky or long-stack run (CoolDown, 30 s after the last
@@ -1569,15 +1573,23 @@ class CameraController(private val context: Context) {
         return FieldPowerRules.screenDark(_state.value.settings.screenOff, saver.on, saver.remoteWatching)
     }
 
-    /** The saver, the remote or Screen off changed: drop or restore the preview; the browser leaving wakes a Screen off it watched through. */
+    /** The saver, the remote or Screen off changed: drop or restore the preview. */
     private fun onScreenDarkChanged() {
-        val watching = powerSaver.state.value.remoteWatching
-        if (lastRemoteWatching && !watching && _state.value.settings.screenOff) {
+        lastRemoteWatching = powerSaver.state.value.remoteWatching
+        handler?.post { updateRepeating() }
+    }
+
+    /**
+     * The browser remote's connection, once a second from RemoteControl (review 2026-12-27): only a real disconnect
+     * wakes a Screen off it was watching through; a hidden tab (still connected, no longer asking for frames) does not.
+     */
+    fun remoteConnectionChanged(connected: Boolean) {
+        val was = lastRemoteConnected
+        lastRemoteConnected = connected
+        if (RemoteWatch.wakeScreenOff(was, connected, _state.value.settings.screenOff)) {
             DiagnosticsLog.info("battery.screen_wake", mapOf("why" to "the browser remote disconnected"))
             updateSettings { it.copy(screenOff = false) }
         }
-        lastRemoteWatching = watching
-        handler?.post { updateRepeating() }
     }
 
     /** The repeating request at 15 fps while the saver is on and nothing is being taken, else the camera's own rate. */
@@ -1667,6 +1679,28 @@ class CameraController(private val context: Context) {
         if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
         val mode = st.shootMode
         // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
+        // Review 2026-12-27: the cool-down is checked again here, where every path arrives (shutter, timer, Steady,
+        // Repeat, motion trigger), not only at the shutter's countdown.
+        val isRun = mode == ShootMode.LUCKY || (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES)
+        if (isRun) {
+            when (val start = CoolDown.atRunStart(phoneWarm, lastRunEndMs, SystemClock.elapsedRealtime(), coolDownPending)) {
+                is CoolDown.Start.AlreadyWaiting -> {
+                    DiagnosticsLog.info("battery.cool_down", mapOf("line" to "run asked for while one already waits out the cool-down: dropped"))
+                    return
+                }
+                is CoolDown.Start.Wait -> {
+                    val h = handler ?: return
+                    coolDownPending = true
+                    val coolS = ((start.ms + 999) / 1000).toInt()
+                    DiagnosticsLog.info("battery.cool_down", mapOf("waitS" to coolS, "at" to "run start",
+                        "line" to "phone warm: the run starts in $coolS s (last run ended ${(SystemClock.elapsedRealtime() - (lastRunEndMs ?: 0L)) / 1000} s ago)"))
+                    _state.update { it.copy(message = str(R.string.cool_down_wait, coolS)) }
+                    h.postDelayed({ coolDownPending = false; if (handler === h) takePhoto() }, start.ms)
+                    return
+                }
+                is CoolDown.Start.Now -> {}
+            }
+        }
         shotGeo = snapshotGeo("photo")
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
@@ -3037,7 +3071,7 @@ class CameraController(private val context: Context) {
     }
 
     private fun snapshotGeo(what: String): CaptureGeo? {
-        val g = geo.snapshot() ?: return null
+        val g = geo.snapshotForShot() ?: return null
         DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
         return g
     }
@@ -3048,8 +3082,11 @@ class CameraController(private val context: Context) {
      * [record]: how a combined photo was made (Lucky, long stack, star trails), always written into the photo's
      * description (as the iPhone does), ahead of the setup caption; [extra] goes into the full setup record.
      */
-    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null, record: String? = null,
+    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, pressGeo: CaptureGeo? = null, record: String? = null,
                             extra: Map<String, Any?> = emptyMap(), published: Boolean = true) {
+        // "When I move": the position bound to the shot (a fix within 1 min and 50 m of the press, waiting up to 1.5 s
+        // after the press on this save thread for the precise fix the press asked for), else left out (review 2026-12-27).
+        val g = geo.refineForShot(pressGeo)
         // Every saved photo: check it really is in the gallery (as on the iPhone). Videos and timelapses are
         // checked by their callers once published (this runs before they appear in the gallery).
         if (published) checkJustTaken(uri)
