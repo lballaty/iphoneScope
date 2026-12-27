@@ -15,6 +15,10 @@
 #              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 10 final
+#               regression): only settled layouts compared (a line followed within 300 ms is mid-change), and an open card's
+#               panel taken from the next line (SwiftUI folds panel changes into later passes); self-test
+#               test-check-layout-logs.py. Run 12 iPad Pro upright: every panel height gave one picture (photo + panel = 1222 pt)
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
 #               card's self-check; open-card layouts grouped per tab
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
@@ -41,6 +45,8 @@ def main():
         expect = [x for x in args[i + 1].split(",") if x]
         del args[i:i + 2]
     lines = []
+    # Per line: (log file, milliseconds since that app launch), to tell a settled layout from one still moving.
+    stamps = []
     for path in args:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -50,6 +56,7 @@ def main():
                     continue
                 if e.get("stage") == "mark" and e.get("time", "") >= since:
                     lines.append(e.get("event", ""))
+                    stamps.append((path, e.get("ms")))
     problems = [x for x in lines if x.startswith("layout ERROR") or x.startswith("loupe ERROR")
                 or x.startswith("overlay ERROR") or x.startswith("layout self-check FAILED: More… card")]
     overlays = [x for x in lines if x.startswith("overlays on the photo")]
@@ -60,17 +67,53 @@ def main():
             problems.append(f"overlay '{name}' never reported (not shown, or not covered by the overlay log)")
     groups = {}
     count = 0
-    for x in lines:
+    # Only settled layouts are compared: a line followed within SETTLE_MS by another layout line of the same phone (same
+    # log, same launch) was taken mid-change. The panel height and the card's open state reach the log one layout pass
+    # after the picture has given way, ~30 ms later (onGeometryChange / preference; build 10 run 12, iPad Pro upright:
+    # "photo 740x986 → 564x752; … more off" at 56676 ms, then "more off → more on; … photo 564x752" at 56705 ms), so
+    # the first line pairs the new picture with the old state. The settled line after it pairs them correctly.
+    SETTLE_MS = 300
+    parsed = [(i, m) for i, m in ((i, LAYOUT.match(x)) for i, x in enumerate(lines)) if m]
+    lagging = set()
+    for k, (i, m) in enumerate(parsed):
+        nxt = next(((j, n) for j, n in parsed[k + 1:] if n.group(1) == m.group(1)), None)
+        if not nxt:
+            continue
+        (path_a, ms_a), (path_b, ms_b) = stamps[i], stamps[nxt[0]]
+        if path_a == path_b and isinstance(ms_a, (int, float)) and isinstance(ms_b, (int, float)) and 0 <= ms_b - ms_a < SETTLE_MS:
+            lagging.add(i)
+    # The panel height a settled line's picture was on screen with: the "from" value of the next panel change of the
+    # same phone, when there is one. SwiftUI can fold a panel change into a later pass without a line of its own (run
+    # 12: "… panel 337, more on; photo 716x955", then at the card's close "panel 267 → panel 236"): the picture was
+    # sized for 267 all along, and only the close line says so.
+    panel_on_screen = {}
+    for k, (i, m) in enumerate(parsed):
+        nxt = next((n for _, n in parsed[k + 1:] if n.group(1) == m.group(1)), None)
+        if not nxt:
+            continue
+        moved = re.search(r"(?:^|, )panel (\d+) → panel \d+", nxt.group(2))
+        if moved:
+            panel_on_screen[i] = moved.group(1)
+        else:
+            # No panel change named in the next line: the panel it reports was already the one on screen.
+            later = re.search(r"(?:^|, )panel (\d+)(?:,|$)", nxt.group(3))
+            if later:
+                panel_on_screen[i] = later.group(1)
+    for i, x in enumerate(lines):
         m = LAYOUT.match(x)
         if not m:
             continue
         count += 1
+        if i in lagging:
+            continue
         phone, _, now, photo = m.group(1), m.group(2), m.group(3), m.group(4)
         parts = dict((p.split(" ", 1) + [""])[:2] for p in now.split(", ")) if now else {}
         # Start-up lines before the panel or the preview has been measured.
         if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
             continue
         more = parts.get("more", "off")
+        if i in panel_on_screen:
+            parts["panel"] = panel_on_screen[i]
         # An open card is as tall as its content (MoreCardSizing): when a row appears in it the panel grows and the
         # picture gives way (build 7 device run 2026-12-25: Shoot card panel 361 -> 377 pt). So open-card layouts are
         # compared per tab AND panel height: the same card size must give the same picture.
