@@ -498,6 +498,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var mounting = MountingMachine()
     /// The same on/off for any queue (takePhoto runs on the session queue).
     let mountingFlag = OSAllocatedUnfairLock(initialState: false)
+    /// The Camera Control button's Zoom and Focus sliders (iPhone 16 and later; CameraControlButton.swift).
+    let cameraControls = CameraControlBridge()
     /// Captures blocked while mounting since launch (main), for the self-test readback.
     var mountingBlockedCount = 0
     /// When the "shutter off" message was last shown (main): at most one every 2 s while blocked presses keep coming.
@@ -1474,6 +1476,7 @@ final class CameraModel: NSObject, ObservableObject {
             } else {
                 log.error("Video data output unavailable; remote live picture disabled")
             }
+            cameraControls.install(on: session, device: device, model: self)
             session.commitConfiguration()
 
             // Standard Bayer RAW (DNG); ProRAW is not used.
@@ -1548,7 +1551,8 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
 
             let format = device.activeFormat
-            let maxZ = min(device.maxAvailableVideoZoomFactor, 15)
+            // The app's zoom limit (15×), shared with the Camera Control slider so both stop at the same place.
+            let maxZ = CGFloat(CameraControlMapping.appMaxZoom(deviceMax: Double(device.maxAvailableVideoZoomFactor)))
             let lens = device.lensPosition
             let minD = format.minExposureDuration.seconds
             let maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
@@ -1597,7 +1601,12 @@ final class CameraModel: NSObject, ObservableObject {
             device.observe(\.lensPosition, options: [.new]) { [weak self] dev, _ in
                 let v = dev.lensPosition
                 self?.lensMoved(dev)
-                onMain { $0.lensPosition = v }
+                onMain {
+                    $0.lensPosition = v
+                    // Autofocus or mounting mode's focus ∞ moved the lens: the Camera Control focus slider follows
+                    // (throttled to a few updates a second inside the bridge).
+                    $0.cameraControls.lensMovedByItself(v)
+                }
             },
             device.observe(\.focusMode, options: [.new]) { [weak self] dev, _ in
                 self?.focusModeChanged(dev)
@@ -1855,6 +1864,7 @@ final class CameraModel: NSObject, ObservableObject {
         guard scopeFocusTicket == nil else { return }
         let clamped = max(0, min(1, position))
         lensPosition = clamped
+        cameraControls.showLens(clamped)
         isManualFocus = true
         endAEAFLock("manual focus")
         let source = commandSource
@@ -2414,6 +2424,7 @@ final class CameraModel: NSObject, ObservableObject {
     func setZoom(_ factor: CGFloat) {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
+        cameraControls.showZoom(Double(clamped))
         // The picture jumps when zoom changes; start picture steadiness afresh.
         driftRing.withLock { $0.zoom = Double(clamped) }
         frameQueue.async {
