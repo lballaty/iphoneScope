@@ -29,6 +29,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -50,6 +51,7 @@ CHECKS=(
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
   "ReviewMeasurements/ReviewSwipeCheck|$D/Review/ReviewSwipe.swift|"
+  "ReviewMeasurements/SessionLogCheck|$D/Review/SessionLog.swift|"
   "PictureChecks/FrameRateWatchCheck|$D/PictureChecks.swift|"
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
