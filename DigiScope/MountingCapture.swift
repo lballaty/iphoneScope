@@ -123,6 +123,7 @@ extension CameraModel {
         let saved = ready ? Self.mountingSettings(of: currentSettings()) : nil
         _ = mounting.turnOn(by: source, saved: saved)
         mountingFlag.withLock { $0 = true }
+        cameraControls.setMounting(true)
         UserDefaults.standard.set(true, forKey: MountingDefaults.onKey)
         // Who first asked is kept across launches (a launch restoring it does not wrap it again).
         UserDefaults.standard.set(MountingLog.firstAsker(saved: UserDefaults.standard.string(forKey: MountingDefaults.byKey), source: source),
@@ -151,6 +152,7 @@ extension CameraModel {
             return
         }
         mountingFlag.withLock { $0 = false }
+        cameraControls.setMounting(false)
         UserDefaults.standard.removeObject(forKey: MountingDefaults.onKey)
         UserDefaults.standard.removeObject(forKey: MountingDefaults.byKey)
         CaptureDiagnostics.mark(MountingLog.off(by: source, after: after))

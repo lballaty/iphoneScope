@@ -447,6 +447,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var mounting = MountingMachine()
     /// The same on/off for any queue (takePhoto runs on the session queue).
     let mountingFlag = OSAllocatedUnfairLock(initialState: false)
+    /// The Camera Control button's Zoom and Focus sliders (iPhone 16 and later; CameraControlButton.swift).
+    let cameraControls = CameraControlBridge()
     /// Captures blocked while mounting since launch (main), for the self-test readback.
     var mountingBlockedCount = 0
     /// When the "shutter off" message was last shown (main): at most one every 2 s while blocked presses keep coming.
@@ -1384,6 +1386,7 @@ final class CameraModel: NSObject, ObservableObject {
             } else {
                 log.error("Video data output unavailable; remote live picture disabled")
             }
+            cameraControls.install(on: session, device: device, model: self)
             session.commitConfiguration()
 
             // Standard Bayer RAW (DNG); ProRAW is not used.
@@ -1662,6 +1665,7 @@ final class CameraModel: NSObject, ObservableObject {
         guard scopeFocusTicket == nil else { return }
         let clamped = max(0, min(1, position))
         lensPosition = clamped
+        cameraControls.showLens(clamped)
         isManualFocus = true
         endAEAFLock("manual focus")
         let source = commandSource
@@ -2221,6 +2225,7 @@ final class CameraModel: NSObject, ObservableObject {
     func setZoom(_ factor: CGFloat) {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
+        cameraControls.showZoom(Double(clamped))
         // The picture jumps when zoom changes; start picture steadiness afresh.
         driftRing.withLock { $0.zoom = Double(clamped) }
         frameQueue.async {
