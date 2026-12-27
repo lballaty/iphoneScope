@@ -395,9 +395,9 @@ class RemoteControl(private val context: Context, private val controller: Camera
         if (pairing.check(cookies[COOKIE]) != null) return null
         val name = RemoteAccess.browserName(req.header("user-agent"))
         val ip = from.hostAddress ?: "?"
-        val computer = remembered.match(pairedToken)
+        val computer = remembered.match(pairedToken, ip, req.header("user-agent"))
         if (computer == null) {
-            DiagnosticsLog.info("remote.remembered", mapOf("result" to "not remembered (forgotten or another phone's)", "client" to name, "ip" to ip))
+            DiagnosticsLog.info("remote.remembered", mapOf("result" to "cookie or browser address / User-Agent mismatch", "client" to name, "ip" to ip))
             return null
         }
         return when (val r = pairing.resume(name, ip, computer.hash)) {
@@ -426,7 +426,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         return when (val r = pairing.pair(code, name, ip)) {
             is RemotePairing.PairResult.Ok -> {
                 // Remembered from now on: the next visit (also after the remote is switched off) needs no code.
-                val (pairedToken, entry) = remembered.add(name)
+                val (pairedToken, entry) = remembered.add(name, ip, req.header("user-agent"))
                 pairing.setRemembered(r.token, entry.hash)
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "remembered" to true,
                     "rememberedCount" to remembered.all().size))

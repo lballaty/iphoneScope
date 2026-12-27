@@ -311,22 +311,26 @@ class RememberedComputers(
     }
 
     /** Remembers a computer that just paired with the code; returns its new cookie token and its entry. */
-    @Synchronized fun add(name: String): Pair<String, Computer> {
+    @Synchronized fun add(name: String, ip: String, userAgent: String?): Pair<String, Computer> {
         val bytes = ByteArray(TOKEN_BYTES).also { random.nextBytes(it) }
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val now = wallClock()
-        val entry = Computer(hashOf(token), name, now, now)
+        val entry = Computer(boundHash(token, ip, userAgent), name, now, now)
         prune()
         list = (list + entry).sortedByDescending { it.lastUsedMs }.take(MAX)
         save(encode(list))
         return token to entry
     }
 
+    // Legacy token-only hashes require a fresh code. Keep address and browser details out of storage.
+    private fun boundHash(token: String, ip: String, userAgent: String?): String =
+        hashOf("$token\u0000$ip\u0000${userAgent.orEmpty()}")
+
     /** The remembered computer this cookie token belongs to (and marks it used), or null. */
-    @Synchronized fun match(token: String?): Computer? {
+    @Synchronized fun match(token: String?, ip: String, userAgent: String?): Computer? {
         if (token.isNullOrEmpty()) return null
         prune()
-        val h = hashOf(token).toByteArray()
+        val h = boundHash(token, ip, userAgent).toByteArray()
         val found = list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) } ?: return null
         val used = found.copy(lastUsedMs = wallClock())
         list = list.map { if (it.hash == found.hash) used else it }
