@@ -74,6 +74,9 @@ struct TipOverlay: View {
                 .position(x: pictureRect.maxX - 26, y: pictureRect.minY + 26)
             }
         }
+        // A short exposure can start and finish between timer ticks. Reset the hold on entry
+        // and start a fresh one on exit, even if the same tip still applies afterwards.
+        .onChange(of: inputs.excluded) { _, _ in update(Date()) }
         .onReceive(tick) { now in update(now) }
         .onChange(of: enabled) { _, on in TipsSetting.log(on, phone: phone); update(Date()) }
     }

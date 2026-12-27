@@ -36,6 +36,8 @@ struct TipInputs: Equatable {
     /// Share of blown-out pixels 0...1; nil = not measured (the remote).
     var clippedFraction: Double?
     var shaking = false
+
+    var excluded: Bool { mounting || screenDark || busy || videoMode }
 }
 
 enum Tips {
@@ -49,7 +51,7 @@ enum Tips {
 
     /// The tip that applies now, most urgent first, leaving out the ones turned off; nil when none or tips are off.
     static func applicable(_ s: TipInputs, enabled: Bool, off: Set<Tip>) -> Tip? {
-        guard enabled, !s.mounting, !s.screenDark, !s.busy, !s.videoMode else { return nil }
+        guard enabled, !s.excluded else { return nil }
         var list: [Tip] = []
         if s.shaking { list.append(.shake) }
         if let c = s.clippedFraction, c > clippedShare { list.append(.highlights) }

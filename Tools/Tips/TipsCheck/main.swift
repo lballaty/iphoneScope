@@ -53,6 +53,25 @@ check("settle: a different tip starts again", s.shown == nil && s.candidate == .
 s = Tips.settle(now: t0.addingTimeInterval(5), applies: nil, candidate: s.candidate, since: s.since)
 check("settle: gone when nothing applies", s.shown == nil && s.candidate == nil)
 
+// Both state transitions happen between the 3.0 and 3.5 second timer ticks.
+var pulse = all
+func observe(_ seconds: Double) {
+    let tip = Tips.applicable(pulse, enabled: true, off: [])
+    s = Tips.settle(now: t0.addingTimeInterval(seconds), applies: tip, candidate: s.candidate, since: s.since)
+}
+observe(0)
+observe(3)
+check("visible before capture", s.shown == .shake)
+pulse.busy = true
+observe(3.1)
+check("capture immediately clears the badge and hold", s.shown == nil && s.candidate == nil && s.since == nil)
+pulse.busy = false
+observe(3.2)
+observe(6.1)
+check("100 ms pulse restarts the full hold", s.shown == nil)
+observe(6.3)
+check("visible after another three seconds", s.shown == .shake)
+
 check("histogram mean: all dark", Tips.meanBrightness(histogram: [1, 0, 0, 0]) == 0)
 check("histogram mean: all bright", Tips.meanBrightness(histogram: [0, 0, 0, 1]) == 1)
 check("histogram mean: middle", abs((Tips.meanBrightness(histogram: [1, 0, 0, 1]) ?? -1) - 0.5) < 1e-9)
