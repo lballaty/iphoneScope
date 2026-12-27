@@ -4,8 +4,8 @@
 **Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks, star trails, the drift arrow), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): section 8, the drift arrow
+**Last Updated:** 2026-12-27
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, E10): section 5, Meteors and Aurora
 
 ## 1. Lucky mode (Moon and planets)
 
@@ -192,16 +192,31 @@ The synthetic sensor had 50 hot pixels, corner glow and noise 0.01:
 - **Values to confirm on a clear night:** the Moon's brightness through the scope varies with magnification and phase.
 - **Bright view is not part of a configuration.** It is a screen choice, like the grid.
 
+### Meteors and Aurora (build 12, plan E10)
+
+- **Offered once, by their own flag** (`skyEventConfigurationsOffered`), so a phone that already had the four night ones gets these two as well. Same rules: never over a configuration of the same name, deleting or renaming keeps it gone.
+- **Both:** zoom 1× (a wide view of the sky; take the phone off the scope or use the phone's own lens), night mode (red screen), Single, RAW off, auto white balance, Repeat on with a time limit and the battery stop kept (20 % if it was off).
+
+| Name | Exposure | Repeat | One-line explanation (shown in the help) |
+|---|---|---|---|
+| Meteors | manual 1 s (the longest), ISO 1250 | a photo every 1 s for 60 min, no timelapse | Points the phone at a dark patch of sky and takes 1-second photos one after another for an hour, so a shooting star lands in one of them. |
+| Aurora | manual 1/2 s, ISO 1600 | a photo every 2 s for 30 min, timelapse at 15 photos a second | Short night photos every 2 seconds keep the moving curtains of light sharp, and become a timelapse of the aurora. |
+
+- **Values to confirm on a real night:** ISO 1250–1600 at 1 s is noisy on older phones; the dark-sky brightness decides.
+- **Shutter hold list:** Meteors and Aurora come after the four night ones. With five pins the list's ten places end at Night scene, so these two show only with four pins or fewer (Tools/QuickSettings check).
+
 ### Logging, self-checks and tests
 
 - **Logged:** each name, as `added (offered once): <summary>` or `not added – a configuration of that name already exists`.
 - **Self-check:** each added configuration is read back from the saved Setups and compared with what was built (`night setups SELF-CHECK PASS/FAIL`).
-- **Device test:** `Tools/DeviceTests/nightsetups.sh`, part `nightsetups`. It launches with `-diagNightSetupsOffer YES`, so the four are offered again for that launch, and checks that every name is judged, every addition reads back, and a plain relaunch offers nothing. The suite's settings restore puts the user's setups back exactly.
+- **Device test:** `Tools/DeviceTests/nightsetups.sh`, part `nightsetups`. It launches with `-diagNightSetupsOffer YES`, so the four (and, from build 12, Meteors and Aurora) are offered again for that launch, and checks that every name is judged, every addition reads back, and a plain relaunch offers nothing. The suite's settings restore puts the user's setups back exactly.
 - **No Mac check:** the configuration types live with the app's link code, which does not build on a Mac. The read-back self-check and the device test cover it.
 
 ### README section (for "Framings and configurations (Setups)")
 
 > **Ready-made night configurations.** justScope adds **Moon**, **Planets**, **Stars** and **Night scene** to your configurations once, as starting points. Moon and Planets use Lucky mode with a short shutter; Stars and Night scene use Stack with a long shutter and the red night screen. Load one, adjust it to your scope and sky, and save it under your own name. A configuration you already had with one of these names is never replaced.
+>
+> **Meteors and Aurora.** Two more ready-made configurations for the night sky without a scope. **Meteors** takes 1-second photos one after another for an hour, so a shooting star lands in one of them; look through the photos afterwards for the streaks. **Aurora** takes a short photo every 2 seconds for half an hour, which keeps the moving light sharp, and makes them into a timelapse. Put the phone on a tripod, point it at the sky, load the configuration and press the shutter once.
 
 ## 6. Long astro stacks (Stack with 50–300 frames)
 

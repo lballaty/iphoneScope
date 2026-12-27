@@ -251,6 +251,8 @@ extension ReadyMade {
         case "planets": LocalizedStringResource("Planets", comment: "Ready-made configuration name: lucky imaging of planets")
         case "stars": LocalizedStringResource("Stars", comment: "Ready-made configuration name: long stack of the night sky")
         case "nightScene": LocalizedStringResource("Night scene", comment: "Ready-made configuration name: long stack of a landscape at night")
+        case "meteors": LocalizedStringResource("Meteors", comment: "Ready-made configuration name: 1 s photos one after another for an hour, to catch meteors (shooting stars)")
+        case "aurora": LocalizedStringResource("Aurora", comment: "Ready-made configuration name: short night photos every 2 s for a timelapse of the northern lights")
         default: nil
         }
     }

@@ -76,6 +76,15 @@ check("presets: renamed and deleted ready-made ones are not offered", pnames(p) 
 
 let many = (1...8).map { "U\($0)" }
 p = QuickSettings.presets(pinned: Array(many.prefix(5)), recent: Array(many.suffix(3)), all: many + library, readyMade: ready)
+// Meteors and Aurora (build 12) come after the night ones; with five pins and all seven ready-made, the list stops at ten.
+let ready7 = ready.merging(["Meteors": "meteors", "Aurora": "aurora"]) { a, _ in a }
+p = QuickSettings.presets(pinned: [], recent: [], all: library + ["Meteors", "Aurora"], readyMade: ready7)
+check("presets: Meteors and Aurora after the night ones",
+      pnames(p) == ["Action", "Moon", "Planets", "Stars", "Night scene", "Meteors", "Aurora"], "\(pnames(p))")
+p = QuickSettings.presets(pinned: Array(many.prefix(5)), recent: [], all: many + library + ["Meteors", "Aurora"], readyMade: ready7)
+check("presets: five pins and seven ready-made stop at ten", p.count == QuickSettings.presetMax && pnames(p).last == "Night scene",
+      "\(pnames(p))")
+p = QuickSettings.presets(pinned: Array(many.prefix(5)), recent: Array(many.suffix(3)), all: many + library, readyMade: ready)
 check("presets: ten at most", p.count == QuickSettings.presetMax && pnames(p).suffix(5) == ["Action", "Moon", "Planets", "Stars", "Night scene"],
       "\(pnames(p))")
 p = QuickSettings.presets(pinned: many, recent: [], all: many, readyMade: [:])

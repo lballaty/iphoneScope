@@ -19,6 +19,7 @@ enum ReadyMade {
     /// Stable id and stored (English) name, in offer order. Ids are never shown and never change.
     static let all: [(id: String, name: String)] = [
         ("action", "Action"), ("moon", "Moon"), ("planets", "Planets"), ("stars", "Stars"), ("nightScene", "Night scene"),
+        ("meteors", "Meteors"), ("aurora", "Aurora"),
     ]
     /// Version of the id migration a saved library has had (SetupLibrary.readyMadeIds).
     static let migrationVersion = 1
