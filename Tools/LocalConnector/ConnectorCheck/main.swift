@@ -22,6 +22,9 @@
 // Created: 2026-12-15
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the reversible
 //               tools, revert_edit and the approval queue; recent calls; the one-policy and refusal gates extended
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): section 4, Assistants off by default (new install off, used before kept on,
+//               a stored choice stands) and nothing listening while off, listening after Turn on, stopped when off
 //
 
 import Foundation
@@ -546,6 +549,42 @@ if let helper = try? Helper(socket: socketPath) {
     gate(helper.stderrNow.contains("justScope connection closed"), "app quit mid-session: logged")
     gate(helper.close(), "helper exits when its input closes")
 } else { gate(false, "helper starts without the app") }
+
+// MARK: 4. Off by default, listening only while on (ConnectorSwitch, operator 2026-12-27)
+
+let fresh = ConnectorSwitch.initial(explicit: nil, used: false)
+gate(!fresh.on && fresh.reason.hasPrefix("off by default"), "switch: a new install starts off (\(fresh.reason))")
+let usedBefore = ConnectorSwitch.initial(explicit: nil, used: true)
+gate(usedBefore.on && usedBefore.reason.contains("kept"), "switch: someone who already used or set it up keeps it on (\(usedBefore.reason))")
+gate(ConnectorSwitch.initial(explicit: true, used: false).on && !ConnectorSwitch.initial(explicit: false, used: true).on,
+     "switch: a choice made on the Assistants screen stands, either way")
+let suite = "connector-check-\(getpid())"
+if let d = UserDefaults(suiteName: suite) {
+    gate(!ConnectorSwitch.initial(d).on, "switch: nothing stored reads as off")
+    d.set(true, forKey: ConnectorSwitch.usedKey)
+    gate(ConnectorSwitch.initial(d).on, "switch: \(ConnectorSwitch.usedKey) stored reads as on")
+    d.set(false, forKey: ConnectorSwitch.enabledKey)
+    gate(!ConnectorSwitch.initial(d).on, "switch: \(ConnectorSwitch.enabledKey)=false beats \(ConnectorSwitch.usedKey)")
+    d.removePersistentDomain(forName: suite)
+} else { gate(false, "switch: a scratch defaults suite") }
+
+let gatePath = dir.appendingPathComponent("gate.sock").path
+func canConnect(_ path: String) -> Bool {
+    guard let fd = try? ConnectorSocket.connect(path: path) else { return false }
+    Darwin.close(fd)
+    return true
+}
+let listenGate = ConnectorListenGate(makeHost: { ConnectorSocketHost(path: gatePath, server: hostServer, log: logged) },
+                                     start: { try $0.start() }, stop: { $0.stop() })
+try? listenGate.apply(on: fresh.on)
+gate(!listenGate.isListening && !canConnect(gatePath), "off: nothing listens, a program on the Mac can't connect")
+try? listenGate.apply(on: true)
+gate(listenGate.isListening && canConnect(gatePath), "Turn on: listening, a program can connect")
+try? listenGate.apply(on: true)
+gate(listenGate.isListening && canConnect(gatePath), "Turn on twice: still one listener")
+try? listenGate.apply(on: false)
+usleep(50_000)
+gate(!listenGate.isListening && !canConnect(gatePath), "turned off again: not listening, can't connect")
 
 let longPath = "/tmp/" + String(repeating: "x", count: 120) + "/mcp.sock"
 var pathCode = ""

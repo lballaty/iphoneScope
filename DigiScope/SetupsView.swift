@@ -189,6 +189,10 @@ struct SetupsSheet: View, Equatable {
     @State private var confirmOverwrite: String?
     @State private var confirmDeleteConfiguration: String?
     @State private var confirmDeleteFraming: String?
+    /// The configuration whose ⋯ actions are shown as rows under it (nil: none). Rows inside the sheet, not a pop-up
+    /// menu: a menu in a sheet over the live picture never let the remote go idle and cancelled the finger on its row
+    /// (the Repeat sheet's "Every" menu, build 10 run 8, fixed the same way in fe6f63f).
+    @State private var actionsFor: String?
 
     private struct ConfigurationRowID: Hashable {
         let name: String
@@ -453,6 +457,7 @@ struct SetupsSheet: View, Equatable {
     }
 
     private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
         HStack {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -492,16 +497,50 @@ struct SetupsSheet: View, Equatable {
                 .accessibilityLabel(on ? "Unpin \(config.shownName) from the quick choice" : "Pin \(config.shownName) to the quick choice")
                 .accessibilityIdentifier("pin.\(config.name)")
             }
-            Menu {
-                Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
-                Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }
-                Button("Rename…", systemImage: "pencil") { renameText = config.shownName; renaming = config.name }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteConfiguration = config.name }
+            Button {
+                let open = actionsFor != config.name
+                actionsFor = open ? config.name : nil
+                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name)")
             } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+                Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
+                    .imageScale(.large).padding(.leading, 4)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
             .accessibilityLabel("More for configuration \(config.shownName)")
+            .accessibilityIdentifier("config.more.\(config.name)")
         }
+        if actionsFor == config.name {
+            configurationActions(config)
+        }
+        }
+    }
+
+    /// The ⋯ actions as full-width rows under the configuration (fit 320 pt in Czech; the labels are the menu's).
+    @ViewBuilder
+    private func configurationActions(_ config: SetupsState.ConfigurationInfo) -> some View {
+        actionRow("Load", "arrow.down.circle", "load", config) { send(.loadConfiguration(name: config.name)) }
+        actionRow("Save current settings here…", "square.and.arrow.down", "save", config) { confirmOverwrite = config.name }
+        actionRow("Rename…", "pencil", "rename", config) { renameText = config.shownName; renaming = config.name }
+        actionRow("Delete…", "trash", "delete", config, destructive: true) { confirmDeleteConfiguration = config.name }
+    }
+
+    private func actionRow(_ title: LocalizedStringKey, _ icon: String, _ id: String, _ config: SetupsState.ConfigurationInfo,
+                           destructive: Bool = false, _ act: @escaping () -> Void) -> some View {
+        Button(role: destructive ? .destructive : nil) {
+            actionsFor = nil
+            CaptureDiagnostics.mark("settings sheet: configuration action \(id) for \(config.name)")
+            act()
+        } label: {
+            Label(title, systemImage: icon)
+                .foregroundStyle(destructive ? .themeWarning : .themeText)
+                .padding(.leading, 20)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("config.action.\(id).\(config.name)")
     }
 }
 
