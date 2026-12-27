@@ -44,7 +44,7 @@ class MenuGroupsTest {
             "menu-language", "menu-about-diagnostics"), MenuGroups.rows(MenuPage.MAIN, false, true, langs))
         // Without the per-app language (Android 12 and older) the Language row is not there.
         assertEquals(7, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
-        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-bright"),
+        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-bright"),
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
             MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))

@@ -246,7 +246,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
             else if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
                 onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true },
                 onAppearance = { appearanceOpen = true })
-            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
+            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot, screenOff,
                 moreCard = moreCard && !s.fullScreen && !ui.mounting, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen && !ui.mounting, onCloseRepeat = { repeatCard = false }, onHelp = onHelp,
                 hintHolds = if (ui.mounting) emptySet() else hintHolds)
@@ -314,6 +314,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
+    val tipsOn by c.tipsOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -408,6 +409,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // The drift arrow on the picture (where the subject drifts, and when it leaves the view).
                         tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
                             pick { c.setDriftArrow(!driftOn, "menu") }
+                        }
+                        // The "!" tips on the picture (TipBadge.kt, plan E16).
+                        tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
+                            pick { c.setTips(!tipsOn, "menu") }
                         }
                         tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
@@ -599,7 +604,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
 }
 
 @Composable
-private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
+private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean, screenOff: Boolean,
                     moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit,
                     onHelp: (String) -> Unit, hintHolds: Set<Hold>) {
     val s = ui.settings
@@ -722,7 +727,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // The More… cards are no longer drawn here, over the picture: they take the control panel's place
             // (MoreCardFrame, 2026-12-25).
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
-            if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
+            val histogram = ui.frameStats?.takeIf { s.exposureWarnings && !moreCard && !repeatCard }
+            var histogramHeight by remember { mutableStateOf(0) }
+            if (histogram != null) Histogram(histogram, Modifier.align(Alignment.TopEnd).padding(6.dp)
+                .onSizeChanged { histogramHeight = it.height })
             if (s.loupe) {
                 // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
                 // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
@@ -751,6 +759,19 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
             DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
+            // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
+            val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
+            val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
+            val tipInputs = TipInputs(singleMode = s.shootMode == ShootMode.SINGLE, videoMode = s.shootMode == ShootMode.VIDEO,
+                mounting = ui.mounting, screenDark = screenOff,
+                busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning ||
+                    ui.countdown != null || ui.waitingSteady || ui.progress != null,
+                autoExposure = s.exposureMode != ExposureMode.MANUAL, iso = ui.readout.iso ?: 100,
+                meanBrightness = ui.frameStats?.let { Tips.meanBrightness(it.histogram) },
+                clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING)
+            val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
+            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))

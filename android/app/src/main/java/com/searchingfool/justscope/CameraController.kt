@@ -1460,6 +1460,26 @@ class CameraController(private val context: Context) {
     /** ⋯ → Screen and power → Drift arrow (this phone's switch, on by default and saved, like Grid). */
     val driftArrowOn: StateFlow<Boolean> = _driftArrowOn
 
+    private val tipsPrefs = context.getSharedPreferences("tips", Context.MODE_PRIVATE)
+    private val _tipsOn = MutableStateFlow(tipsPrefs.getBoolean("on", true))
+    /** ⋯ → Screen and power → Tips (plan E16; this phone's switch, on by default and saved). */
+    val tipsOn: StateFlow<Boolean> = _tipsOn
+    private val _tipsOff = MutableStateFlow(Tips.off(tipsPrefs.getString("off", "") ?: ""))
+    /** The tips turned off one by one from their card ("Don't show this tip"). */
+    val tipsOff: StateFlow<Set<Tip>> = _tipsOff
+
+    fun setTips(on: Boolean, source: String) {
+        _tipsOn.value = on
+        tipsPrefs.edit().putBoolean("on", on).apply()
+        DiagnosticsLog.info("tips.switch", mapOf("on" to on, "source" to source, "line" to "tips switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    fun turnOffTip(tip: Tip) {
+        _tipsOff.value = _tipsOff.value + tip
+        tipsPrefs.edit().putString("off", Tips.stored(_tipsOff.value)).apply()
+        DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
+    }
+
     fun setDriftArrow(on: Boolean, source: String) {
         _driftArrowOn.value = on
         driftPrefs.edit().putBoolean("on", on).apply()

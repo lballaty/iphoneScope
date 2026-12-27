@@ -373,4 +373,12 @@
     <string name="session_log_bearing">bearing</string>
     <string name="session_log_elevation">elevation</string>
     <string name="session_log_failed">The session log couldn\'t be made. (%1$s)</string>
+    <!-- The "!" tips on the picture (plan E16, TipBadge.kt). -->
+    <string name="tips">Tips</string>
+    <string name="tip_badge">Tip</string>
+    <string name="tip_ok">OK</string>
+    <string name="tip_dont_show">Don\'t show this tip</string>
+    <string name="tip_shake">The picture is shaking. Use the Steady timer, which waits until it stops, or take the photo from a remote so you don\'t touch the phone.</string>
+    <string name="tip_highlights">Part of the picture is pure white and will have no detail. Turn on Exposure warnings to see where, and make the picture a little darker on the Exposure tab.</string>
+    <string name="tip_dark">It\'s dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo.</string>
 </resources>

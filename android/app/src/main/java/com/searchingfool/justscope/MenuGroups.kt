@@ -65,7 +65,7 @@ object MenuGroups {
             MenuPage.ABOUT_DIAGNOSTICS.tag,
         )
         // The drift arrow switch (Design/Night-and-Astro.md section 8) after the power rows, as the iPhone's.
-        MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift",
+        MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift", "menu-tips",
             MenuPage.BRIGHT.tag.takeIf { !saverOn })
         MenuPage.POWER_AUTO -> FieldPowerRules.THRESHOLDS.map(::powerAutoTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
