@@ -1615,6 +1615,10 @@ struct RepeatPanel: View, Equatable {
                 }
             }
         }
+        // The sheet's switches (Repeat, After a number of photos, …) take a tap anywhere on their row, as the panel's do:
+        // upright iPad Pro remote, build 10 run 10 (2026-12-27, UR26), the tap on the Repeat switch's knob
+        // (_UILiquidLensView) was ignored and Repeat stayed off (WholeRowSwitch.swift has the iOS 26 knob measurements).
+        .toggleStyle(.wholeRow)
         .onAppear { custom = !RepeatSettings.intervalPresets.contains(settings.interval) }
         .onDisappear { redraws.closed() }
     }
