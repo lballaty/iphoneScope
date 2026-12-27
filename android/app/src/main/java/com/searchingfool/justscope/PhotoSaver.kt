@@ -161,4 +161,35 @@ object PhotoSaver {
             throw e
         }
     }
+
+    /**
+     * Grey copy (0..255) of the [size] × [size] region at 1/[sample] centred on ([cx], [cy]) full-resolution pixels,
+     * kept inside the photo: Stack's sharpness and fine alignment inside the eyepiece circle (plan B6, 2026-12-27).
+     * Returns the grey values, their width and height, and the region's top-left corner in full-resolution pixels.
+     * Android 11 has no newInstance(byte[], int, int): the older call is used there (logged).
+     */
+    fun decodeGreyRegion(jpeg: ByteArray, sample: Int, size: Int, cx: Double, cy: Double): GreyRegion {
+        val dec = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size)
+        } else {
+            DiagnosticsLog.info("photo.region_decoder", mapOf("api" to android.os.Build.VERSION.SDK_INT, "path" to "legacy"))
+            @Suppress("DEPRECATION")
+            android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false)
+        } ?: throw IOException("could not read a frame")
+        try {
+            val s = minOf(size * sample, dec.width, dec.height)
+            val l = (cx - s / 2.0).toInt().coerceIn(0, dec.width - s); val t = (cy - s / 2.0).toInt().coerceIn(0, dec.height - s)
+            val b = dec.decodeRegion(android.graphics.Rect(l, t, l + s, t + s), BitmapFactory.Options().apply { inSampleSize = sample })
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            val out = GreyRegion(IntArray(px.size) { Stacker.grey(px[it]) }, b.width, b.height, l, t)
+            b.recycle()
+            return out
+        } finally {
+            dec.recycle()
+        }
+    }
+
+    /** A decoded grey region: [g] ([w] × [h], 0..255) whose top-left is ([left], [top]) in full-resolution pixels. */
+    class GreyRegion(val g: IntArray, val w: Int, val h: Int, val left: Int, val top: Int)
 }

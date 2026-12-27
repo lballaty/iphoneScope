@@ -2312,7 +2312,7 @@ class CameraController(private val context: Context) {
             repeat(state.gaps.arrived(image.timestamp)) { run.skipBusy() }
             try {
                 run.offer(AstroPixels.fromNv21(y, w, h, rowStride)) {
-                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed, turn = motion.turn())
+                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed, image.timestamp, turn = motion.turn())
                 }
             } catch (e: Exception) {
                 run.unusable("frame could not be read")
@@ -2377,10 +2377,16 @@ class CameraController(private val context: Context) {
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val out = LuckyCombine.run(kept, spareFrames) ?: throw java.io.IOException("the frames could not be combined")
+                val gyroAssist = AlignDiagnostics.gyroAssist(context)
+                val out = LuckyCombine.run(kept, spareFrames, gyroAssist) ?: throw java.io.IOException("the frames could not be combined")
+                val d = out.result.drift
                 DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "of" to kept.size, "rejected" to out.result.rejected.size,
-                    "fromSpares" to out.result.fromSpares, "spares" to spareFrames.size, "byMotion" to out.result.byMotion,
+                    "fromSpares" to out.result.fromSpares, "spares" to spareFrames.size, "byDrift" to out.result.byDrift,
+                    "offDrift" to out.result.offDrift, "byMotion" to out.result.byMotion, "gyroAssist" to gyroAssist,
+                    "circle" to (out.circle?.let { "%.0f,%.0f r%.0f".format(java.util.Locale.US, it.cx, it.cy, it.r) } ?: "none"),
+                    "drift" to (d?.let { "%.1f,%.1f px/s spread %.1f px (%d frames)".format(java.util.Locale.US, it.vx, it.vy, it.spread, it.samples) } ?: "none"),
                     "largestShiftPx" to "%.1f".format(java.util.Locale.US, out.largestShift), "ms" to SystemClock.elapsedRealtime() - t0))
+                DiagnosticsLog.info("lucky.align_frames", mapOf("frames" to out.result.notes.joinToString(" | ")))
                 val withTurn = (kept + spareFrames).count { it.first.turn != null }
                 val m = out.result.motion
                 DiagnosticsLog.info("lucky.motion_model", if (m != null) mapOf("samples" to m.samples,

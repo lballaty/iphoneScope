@@ -8,10 +8,11 @@
 //                from counting as detail.
 //              - Selector / LuckyRun: keep only the best N frames while frames stream in, so a run of hundreds
 //                of frames never holds more than N copies (wouldKeep is asked before a frame is copied).
-//              - combine(): aligns the kept frames to the sharpest (object centroid, or a two-step coarse search
-//                when the object fills the frame, then a +/-4 px full-resolution search with sub-pixel
-//                refinement on normalised windows); average() then averages the colour frames, each moved by
-//                its shift with bilinear sampling (edges clamped).
+//              - combine(): aligns the kept frames to the sharpest frame of the middle half of the run (object
+//                centroid then a +/-4 px search for a planet; phase correlation inside the eyepiece circle then a
+//                +/-2 px search when the object fills the frame, Registration.kt), refusing weak, edge or poorly
+//                correlated matches and matches off the drift line in time (2026-12-27 B6 rework, research note);
+//                average() then averages the colour frames, each moved by its shift with bilinear sampling.
 //              - brightness self-check, the Record text written into the photo, the run's time limit.
 //              Same tuning constants as the iPhone. Pure Kotlin (no android.*), unit-tested.
 //              Coordinates: pixels from the top-left corner, y down (the iPhone works y up in Core Image; every
@@ -206,10 +207,18 @@ object LuckyImaging {
         val shifts: List<Shift>,
         /** Spare frames (indices at or past the kept count) that stood in for kept ones that did not line up (plan B6). */
         val fromSpares: Int = 0,
-        /** Frames lined up only with the gyroscope's prediction of where their picture was. */
+        /** Frames lined up only with the gyroscope's prediction of where their picture was (diagnostics switch only). */
         val byMotion: Int = 0,
-        /** The gyroscope model learnt from the frames that lined up, when one could be made. */
+        /** The gyroscope model learnt from the frames that lined up, when one could be made (logged next to the shifts). */
         val motion: AlignmentFallback.MotionModel? = null,
+        /** Frames found by searching around the drift line's prediction after the usual search failed. */
+        val byDrift: Int = 0,
+        /** Frames whose match was refused because it was off the drift line (a wrong match). */
+        val offDrift: Int = 0,
+        /** The straight-line drift of the shifts in time, when one could be fitted. */
+        val drift: Registration.DriftModel? = null,
+        /** One compact record per frame tried (Registration.note), for the log. */
+        val notes: List<String> = emptyList(),
     )
 
     /** Long side of the small copy used to find the object. */
@@ -379,59 +388,84 @@ object LuckyImaging {
     // Combine
 
     /**
-     * frames: equal-size luma images; measures: one per frame (same order). Aligns every frame to the
-     * sharpest; null if nothing to combine. Average the colour frames with [average].
+     * frames: equal-size luma images; measures: one per frame (same order). Aligns every frame to the reference; null
+     * if nothing to combine. Average the colour frames with [average].
      *
-     * Spares (plan B6; iPhone 13 outdoors 2026-12-26: "best 2 of 200", 18 of the 20 sharpest failed to line up because
-     * the view moved): the last [spares] frames are spares, next sharpest first; only the others are meant to be
-     * combined, and a spare is tried for each that does not line up. [turns]: the phone's added-up gyroscope angles
-     * when each frame arrived (MotionMonitor.turn, same order, null where unknown); when given, the frames that lined
-     * up teach how the picture moves with the phone, and a failed frame is tried again where that predicts it to be.
+     * Reworked 2026-12-27 after RESEARCH-alignment-lucky-stacking.md (iPhone 13 outdoors 2026-12-26: "best 2 of 200",
+     * 18 of the 20 sharpest failed to line up because the view moved):
+     * - reference: the sharpest frame in the middle half of the run in time ([times], seconds, null where unknown), so
+     *   the drift to the farthest frame is halved;
+     * - a Moon close-up (the object fills the frame) is found by phase correlation inside the eyepiece [circle] (the
+     *   black ring masked out), then refined ±[Registration.REFINE_RANGE] px; a planet disc by its centroid, refined
+     *   ±[FINE_RANGE] px; both refused when the refine lands on its edge, the phase correlation is unsure
+     *   ([Registration.MIN_PSR]) or the final match is poor ([Registration.MIN_NCC]);
+     * - the matched shifts must follow a straight-line drift in time (Registration.DriftModel): matches off the line
+     *   are refused, and frames that failed are searched again around the line's prediction;
+     * - spares: the last [spares] frames are spares, next sharpest first, tried for each kept frame still missing;
+     * - [turns]: the phone's added-up gyroscope angles (MotionMonitor.turn). The gyroscope cannot see the sky drift
+     *   and is tens of pixels uncertain at 60×, so it only predicts (logged next to each measured shift); it lines up
+     *   frames only with [gyroAssist] (a diagnostics switch), and then through the same acceptance gates.
      */
-    fun combine(frames: List<LumaImage>, measures: List<Measure>, spares: Int = 0, turns: List<FloatArray?> = emptyList()): Result? {
+    fun combine(frames: List<LumaImage>, measures: List<Measure>, spares: Int = 0, turns: List<FloatArray?> = emptyList(),
+                times: List<Double?> = emptyList(), circle: Registration.Circle? = null, gyroAssist: Boolean = false): Result? {
         if (frames.isEmpty() || frames.size != measures.size || spares < 0 || spares >= frames.size) return null
         val wanted = frames.size - spares
-        val refIndex = (0 until wanted).maxByOrNull { measures[it].quality }!!
+        fun timeOf(i: Int) = times.getOrNull(i)
+        val refIndex = Registration.middleInTime((0 until wanted).toList(), (frames.indices).map { timeOf(it) })
+            .maxByOrNull { measures[it].quality }!!
         val reference = frames[refIndex]; val w = reference.w; val h = reference.h
         val refMeasure = measures[refIndex]
-        val window = windowRect(refMeasure.centreX, refMeasure.centreY, w, h, margin = FINE_RANGE + 1)
+        // The bright area is the eyepiece circle itself (a Moon close-up seen through the eyepiece): its centroid is the
+        // ring's, which never moves, so it is lined up by phase correlation as a filled frame.
+        val circleFilled = circle != null && refMeasure.objectSide >= 1.6 * circle.r
+        val filledRef = refMeasure.filled || circleFilled
+        val centreX = if (filledRef && circle != null) circle.cx else refMeasure.centreX
+        val centreY = if (filledRef && circle != null) circle.cy else refMeasure.centreY
+        val window = windowRect(centreX, centreY, w, h, margin = Registration.DRIFT_RANGE + 1)
         val refWindow = AstroPixels.normalised(AstroPixels.crop(reference, window.x, window.y, window.w, window.h))
-        val coarseScale = min(1.0, FIND_LONG_SIDE.toDouble() / max(w, h))
-        var refSmall: LumaImage? = null
-        fun small(img: LumaImage) = AstroPixels.resample(img, coarseScale).let { LumaImage(it.w, it.h, AstroPixels.normalised(it.v)) }
+        val region = Registration.region(w, h, circle)
+        var refGrid: Registration.Grid? = null
         val refTurn = turns.getOrNull(refIndex)
+        val notes = ArrayList<String>()
 
-        /**
-         * The fine search from a coarse shift: the frame's window where the reference window's content should be.
-         * [range]: pixels searched each way (wider around the gyroscope's prediction, which is less exact).
-         */
-        fun fine(frame: LumaImage, coarseX: Double, coarseY: Double, range: Int = FINE_RANGE): Shift? {
+        /** The window match from a first estimate; null with the reason when refused. */
+        class Match(val shift: Shift?, val ncc: Double?, val why: String?)
+        fun fine(frame: LumaImage, coarseX: Double, coarseY: Double, range: Int): Match {
             val cx = Math.round(coarseX).toDouble(); val cy = Math.round(coarseY).toDouble()
             val frameWindow = AstroPixels.normalised(
                 AstroPixels.crop(frame, window.x - cx.toInt(), window.y - cy.toInt(), window.w, window.h))
-            val d = bestOffset(frameWindow, refWindow, window.w, window.h, range, range)
+            val d = bestOffset(frameWindow, refWindow, window.w, window.h, range, range) ?: return Match(null, null, "edge")
             val limit = if (range == FINE_RANGE) MAX_FINE_RESIDUAL else range - 0.5
-            if (d == null || abs(d.dx) > limit || abs(d.dy) > limit) return null
+            if (abs(d.dx) > limit || abs(d.dy) > limit) return Match(null, null, "edge")
             val shift = Shift(cx - d.dx, cy - d.dy)
-            if (abs(shift.dx) >= w / 2.0 || abs(shift.dy) >= h / 2.0) return null
-            return shift
-        }
-
-        /** The usual way: object centroids, or a search on small copies when the object fills the frame. */
-        fun lineUp(i: Int): Shift? {
-            val frame = frames[i]
-            if (frame.w != w || frame.h != h) return null
-            if (refMeasure.filled || measures[i].filled) {
-                val refS = refSmall ?: small(reference).also { refSmall = it }
-                val s = small(frame)
-                val d = coarseOffset(s.v, refS.v, s.w, s.h, max(8, min(s.w, s.h) / 6)) ?: return null
-                // frame(x + d) matches reference(x) on the small copies -> translation onto the reference.
-                return fine(frame, -d.dx / coarseScale, -d.dy / coarseScale)
-            }
-            return fine(frame, refMeasure.centreX - measures[i].centreX, refMeasure.centreY - measures[i].centreY)
+            if (abs(shift.dx) >= w / 2.0 || abs(shift.dy) >= h / 2.0) return Match(null, null, "too far")
+            val at = AstroPixels.normalised(AstroPixels.crop(frame, window.x - Math.round(shift.dx).toInt(),
+                window.y - Math.round(shift.dy).toInt(), window.w, window.h))
+            val c = Registration.ncc(refWindow, at)
+            return if (c < Registration.MIN_NCC) Match(null, c, "ncc") else Match(shift, c, null)
         }
 
         fun turnOf(i: Int) = AlignmentFallback.turn(refTurn, turns.getOrNull(i))
+        var model: AlignmentFallback.MotionModel? = null
+        fun gyroGuess(i: Int) = model?.let { m -> turnOf(i)?.let { m.predict(it) } }
+
+        /** The usual way: phase correlation for a Moon close-up, the object's centroid for a planet. */
+        fun lineUp(i: Int): Shift? {
+            val frame = frames[i]
+            if (frame.w != w || frame.h != h) { notes += Registration.note(i, null, null, null, "size", timeOf(i), null); return null }
+            val m: Match; var psr: Double? = null
+            if (refMeasure.filled || measures[i].filled || circleFilled) {
+                val rg = refGrid ?: Registration.grid(reference.v, w, h, region, circle).also { refGrid = it }
+                val p = Registration.phaseShift(rg, Registration.grid(frame.v, w, h, region, circle))
+                psr = p?.psr
+                m = if (p == null || p.psr < Registration.MIN_PSR) Match(null, null, "psr")
+                    else fine(frame, p.shift.dx, p.shift.dy, Registration.REFINE_RANGE)
+            } else {
+                m = fine(frame, refMeasure.centreX - measures[i].centreX, refMeasure.centreY - measures[i].centreY, FINE_RANGE)
+            }
+            notes += Registration.note(i, m.shift, psr, m.ncc, m.why, timeOf(i), gyroGuess(i), turnOf(i))
+            return m.shift
+        }
 
         val shiftOf = LinkedHashMap<Int, Shift>().apply { put(refIndex, Shift.ZERO) }
         val failed = ArrayList<Int>()
@@ -441,37 +475,70 @@ object LuckyImaging {
             val s = lineUp(i)
             if (s != null) shiftOf[i] = s else failed += i
         }
-        // 2. The gyroscope's model from the frames that lined up, and the failed kept frames tried again with it, the
-        //    smallest turns first; each frame lined up this way joins the model, so larger turns are predicted better.
-        fun samples() = shiftOf.entries.mapNotNull { (i, s) -> if (i == refIndex) null else turnOf(i)?.let { it to s } }
-        var model = AlignmentFallback.MotionModel.fit(samples())
+        // 2. The drift line through the matched shifts (the reference at zero): matches far off it are wrong and
+        //    refused; then the failed frames are searched around the line's prediction, through the same gates.
+        fun driftSamples() = shiftOf.entries.mapNotNull { (i, s) -> timeOf(i)?.let { it to s } }
+        var drift = Registration.DriftModel.fit(driftSamples())
+        var offDrift = 0
+        drift?.let { d ->
+            for ((i, s) in shiftOf.entries.toList()) {
+                val t = timeOf(i) ?: continue
+                if (i != refIndex && d.miss(t, s) > d.tolerance) {
+                    shiftOf.remove(i); failed += i; offDrift++
+                    notes += Registration.note(i, s, null, null, String.format(java.util.Locale.US, "off drift by %.1f px", d.miss(t, s)), t, null)
+                }
+            }
+            if (offDrift > 0) drift = Registration.DriftModel.fit(driftSamples()) ?: d
+        }
+        var byDrift = 0
+        fun lineUpByDrift(i: Int): Shift? {
+            val d = drift ?: return null
+            val t = timeOf(i) ?: return null
+            if (frames[i].w != w || frames[i].h != h) return null
+            val p = d.predict(t)
+            val m = fine(frames[i], p.dx, p.dy, Registration.DRIFT_RANGE)
+            notes += Registration.note(i, m.shift, null, m.ncc, m.why?.let { "drift: $it" } ?: "drift", t, gyroGuess(i))
+            val s = m.shift ?: return null
+            if (d.miss(t, s) > d.tolerance) return null
+            shiftOf[i] = s; byDrift++
+            return s
+        }
+        // 3. The gyroscope model, from the frames that lined up: logged; used only with the diagnostics switch.
+        fun gyroSamples() = shiftOf.entries.mapNotNull { (i, s) -> if (i == refIndex) null else turnOf(i)?.let { it to s } }
+        model = AlignmentFallback.MotionModel.fit(gyroSamples())
         var byMotion = 0
         fun lineUpByMotion(i: Int): Shift? {
+            if (!gyroAssist) return null
             val m = model ?: return null
             val a = turnOf(i) ?: return null
             if (frames[i].w != w || frames[i].h != h) return null
             val p = m.predict(a)
-            val s = fine(frames[i], p.dx, p.dy, MOTION_RANGE) ?: return null
+            val r = fine(frames[i], p.dx, p.dy, MOTION_RANGE)
+            notes += Registration.note(i, r.shift, null, r.ncc, r.why?.let { "gyro: $it" } ?: "gyro", timeOf(i), p)
+            val s = r.shift ?: return null
+            drift?.let { d -> timeOf(i)?.let { t -> if (d.miss(t, s) > d.tolerance) return null } }
             shiftOf[i] = s; byMotion++
-            model = AlignmentFallback.MotionModel.fit(samples()) ?: model
+            model = AlignmentFallback.MotionModel.fit(gyroSamples()) ?: model
             return s
         }
         val rejected = ArrayList<Int>()
-        for (i in failed.sortedBy { turnOf(it)?.let { a -> a[0] * a[0] + a[1] * a[1] } ?: Double.MAX_VALUE }) {
-            if (lineUpByMotion(i) == null) rejected += i
+        for (i in failed.distinct()) {
+            if (lineUpByDrift(i) == null && lineUpByMotion(i) == null) rejected += i
         }
-        // 3. Spares, next sharpest first, for the kept frames still missing.
+        // 4. Spares, next sharpest first, for the kept frames still missing.
         var fromSpares = 0
         val missing = wanted - shiftOf.size
         if (missing > 0 && spares > 0) {
             fromSpares = AlignmentFallback.fill((wanted until frames.size).toList(), missing) { i ->
-                val s = lineUp(i)
-                if (s != null) shiftOf[i] = s
-                s != null || lineUpByMotion(i) != null
+                var s = lineUp(i)
+                if (s != null) drift?.let { d -> timeOf(i)?.let { t -> if (d.miss(t, s!!) > d.tolerance) s = null } }
+                if (s != null) shiftOf[i] = s!!
+                s != null || lineUpByDrift(i) != null || lineUpByMotion(i) != null
             }.first.size
         }
         val used = listOf(refIndex) + shiftOf.keys.filter { it != refIndex }.sorted()
-        return Result(refIndex, used, rejected.filter { it !in shiftOf }, used.map { shiftOf[it]!! }, fromSpares, byMotion, model)
+        return Result(refIndex, used, rejected.filter { it !in shiftOf }, used.map { shiftOf[it]!! }, fromSpares, byMotion, model,
+            byDrift, offDrift, drift, notes)
     }
 
     /**

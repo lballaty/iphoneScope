@@ -27,6 +27,8 @@ object LuckyCombine {
         /** Mean brightness (0..1) over the centre window: of the stack, and of the frames it used (each moved). */
         val stackBrightness: Double,
         val framesBrightness: Double,
+        /** The eyepiece circle the frames were lined up inside, or null (whole frame). */
+        val circle: Registration.Circle? = null,
     ) {
         val brightnessOk get() = LuckyImaging.brightnessOk(stackBrightness, framesBrightness)
         val largestShift get() = result.shifts.maxOfOrNull { hypot(it.dx, it.dy) } ?: 0.0
@@ -37,14 +39,19 @@ object LuckyCombine {
      * (LuckyImaging.Run.spareFrames) stand in for kept frames that don't line up, and each frame's gyroscope turn helps
      * line up frames the picture alone can't (plan B6).
      */
-    fun run(kept: List<Pair<LiveFrame, LuckyImaging.Measure>>, spares: List<Pair<LiveFrame, LuckyImaging.Measure>> = emptyList()): Outcome? {
+    fun run(kept: List<Pair<LiveFrame, LuckyImaging.Measure>>, spares: List<Pair<LiveFrame, LuckyImaging.Measure>> = emptyList(),
+            gyroAssist: Boolean = false): Outcome? {
         if (kept.isEmpty()) return null
         val w = kept[0].first.w; val h = kept[0].first.h
         val usableKept = kept.filter { it.first.w == w && it.first.h == h }
         val usableSpares = spares.filter { it.first.w == w && it.first.h == h }
         val usable = usableKept + usableSpares
+        // Line up inside the eyepiece circle (the black ring masked out): found once, on the sharpest frame's brightness.
+        val circle = eyepieceCircle(usable[0].first)
+        // Frame times in seconds from the camera's own stamps (when the light was taken), else when the frame was copied.
+        val times = usable.map { f -> if (f.first.sensorNs > 0) f.first.sensorNs / 1e9 else f.first.atMs / 1000.0 }
         val result = LuckyImaging.combine(usable.map { AstroPixels.fromNv21(it.first.nv21, w, h) }, usable.map { it.second },
-            spares = usableSpares.size, turns = usable.map { it.first.turn })
+            spares = usableSpares.size, turns = usable.map { it.first.turn }, times = times, circle = circle, gyroAssist = gyroAssist)
             ?: return null
         val mean = RunningMean(w, h)
         val window = LuckyImaging.windowRect(w / 2.0, h / 2.0, w, h)
@@ -58,7 +65,15 @@ object LuckyCombine {
             framesSum += LuckyImaging.brightnessCheck(colour, listOf(colour), w, h, one)?.second ?: 0.0
         }
         val stack = mean.toArgb()
-        return Outcome(stack, w, h, result, AstroPixels.meanLuma(stack, w, window), framesSum / result.used.size)
+        return Outcome(stack, w, h, result, AstroPixels.meanLuma(stack, w, window), framesSum / result.used.size, circle)
+    }
+
+    /** The eyepiece circle in [frame]'s pixels (EyepieceRing on its brightness plane), or null when none is seen. */
+    fun eyepieceCircle(frame: LiveFrame): Registration.Circle? {
+        val (small, sh) = EyepieceRing.downsample(frame.nv21, frame.w, frame.h, frame.w)
+        val found = EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, sh) as? EyepieceRing.Result.Found ?: return null
+        val r = found.ring
+        return Registration.Circle(r.centreX * frame.w, r.centreY * frame.h, r.radius * frame.h)
     }
 }
 

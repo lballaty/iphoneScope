@@ -5,6 +5,10 @@
 //              turn between two frames comes from the gyroscope readings added up (MotionMonitor.turn); how a turn
 //              moves the picture (zoom, lens, scope magnification) is learnt from the frames that did line up, so
 //              nothing about the optics has to be known. Pure Kotlin, unit-tested (AlignmentFallbackTest).
+//              2026-12-27 (research note RESEARCH-alignment-lucky-stacking.md): the gyroscope model now only predicts
+//              (logged next to each measured shift) and lines frames up only behind a diagnostics switch: it cannot see
+//              the sky drift on an untracked scope and is tens of pixels uncertain at 60×. The drift line in time
+//              (Registration.DriftModel) does that job. Stack's "still, so add it unshifted" step is removed.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, alignfallback)
 // Created: 2026-12-27
 
@@ -76,15 +80,4 @@ object AlignmentFallback {
 
     /** Spares a Lucky run keeps besides its best [keep]: as many again, at most 30 (each is one live frame in memory). */
     fun spareCount(keep: Int) = minOf(keep, 30)
-
-    /** Stack: still frames are combined unshifted only while the frames that lined up moved at most this much (median). */
-    const val STILL_SHIFT_LIMIT = 2.0
-    /** Stack: a frame counts as still when the gyroscope's smoothed speed was below this (rad/s) while it was taken. */
-    const val STILL_ROTATION = 0.02f
-
-    /** Median length of [shifts] (0 when there are none). */
-    fun medianShift(shifts: List<Pair<Int, Int>>): Double {
-        val l = shifts.map { sqrt((it.first * it.first + it.second * it.second).toDouble()) }.sorted()
-        return if (l.isEmpty()) 0.0 else l[l.size / 2]
-    }
 }
