@@ -5674,6 +5674,17 @@
         }
       }
     },
+    "Don't show this tip" : {
+      "comment" : "Tip card: turn this one tip off for good",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento tip už neukazovat"
+          }
+        }
+      }
+    },
     "Done" : {
       "comment" : "Assistant request result: done.",
       "localizations" : {
@@ -8525,6 +8536,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Informações"
+          }
+        }
+      }
+    },
+    "It's dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo." : {
+      "comment" : "Tip card: dark scene in Single mode, suggests Stack",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je tma, takže jedna fotka bude zrnitá. Zkuste Skládání: spojí několik fotek do jedné čistší."
           }
         }
       }
@@ -12770,6 +12792,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Painel"
+          }
+        }
+      }
+    },
+    "Part of the picture is pure white and will have no detail. Turn on Exposure warnings to see where, and make the picture a little darker on the Exposure tab." : {
+      "comment" : "Tip card: highlights are blown out",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Část obrazu je úplně bílá a nebude mít žádnou kresbu. Zapněte Upozornění na expozici, ať vidíte kde, a na kartě Expoz. obraz trochu ztmavte."
           }
         }
       }
@@ -20006,6 +20039,17 @@
         }
       }
     },
+    "The picture is shaking. Use the Steady timer, which waits until it stops, or take the photo from a remote so you don't touch the phone." : {
+      "comment" : "Tip card: the camera is shaking",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obraz se třese. Použijte časovač Klid, který počká, až se uklidní, nebo foťte z ovladače, ať se telefonu nedotýkáte."
+          }
+        }
+      }
+    },
     "The scope focus assistant could not lock the lens" : {
       "localizations" : {
         "cs" : {
@@ -20447,6 +20491,17 @@
         }
       }
     },
+    "Tip" : {
+      "comment" : "VoiceOver: the ! button on the picture that opens a tip",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rada"
+          }
+        }
+      }
+    },
     "Tip: hold 1× to fit the eyepiece." : {
       "localizations" : {
         "cs" : {
@@ -20685,6 +20740,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dica: mantenha ⋯ premido para ligar ou desligar o modo noturno."
+          }
+        }
+      }
+    },
+    "Tips" : {
+      "comment" : "⋯ menu switch: the small ! on the picture that offers a tip (e.g. try Stack when it is dark)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipy"
           }
         }
       }

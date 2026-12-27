@@ -1,0 +1,64 @@
+//
+// File: Tools/Tips/TipsCheck/main.swift
+// Description: Mac check of the "!" tips (DigiScope/Tips.swift, plan E16): which tip applies, the order, never in
+//              mounting mode or Video, turned-off tips, the 3 s settle, the histogram's average and the stored form.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
+// Created: 2026-12-27
+//
+
+import Foundation
+
+var failures = 0
+func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+    if ok { print("PASS \(label)") } else { print("FAIL \(label): \(detail())"); failures += 1 }
+}
+
+let calm = TipInputs(singleMode: true, iso: 200, meanBrightness: 0.4, clippedFraction: 0.0)
+check("nothing applies in a calm, bright scene", Tips.applicable(calm, enabled: true, off: []) == nil)
+var dark = calm; dark.iso = 2000
+check("high ISO in Single: dark → Stack", Tips.applicable(dark, enabled: true, off: []) == .dark)
+var dim = calm; dim.meanBrightness = 0.05
+check("a dark picture in Single: dark", Tips.applicable(dim, enabled: true, off: []) == .dark)
+var stack = dark; stack.singleMode = false
+check("not in Stack already", Tips.applicable(stack, enabled: true, off: []) == nil)
+var manual = dark; manual.autoExposure = false
+check("not with manual exposure (the user chose it)", Tips.applicable(manual, enabled: true, off: []) == nil)
+var blown = calm; blown.clippedFraction = 0.05
+check("blown highlights", Tips.applicable(blown, enabled: true, off: []) == .highlights)
+var all = dark; all.clippedFraction = 0.05; all.shaking = true
+check("most urgent first: shake", Tips.applicable(all, enabled: true, off: []) == .shake)
+check("a turned-off tip gives way to the next", Tips.applicable(all, enabled: true, off: [.shake]) == .highlights)
+check("all turned off: none", Tips.applicable(all, enabled: true, off: Set(Tip.allCases)) == nil)
+check("tips off: none", Tips.applicable(all, enabled: false, off: []) == nil)
+var mounting = all; mounting.mounting = true
+check("never in mounting mode", Tips.applicable(mounting, enabled: true, off: []) == nil)
+var video = all; video.videoMode = true
+check("never in Video", Tips.applicable(video, enabled: true, off: []) == nil)
+var busy = all; busy.busy = true
+check("never while shooting", Tips.applicable(busy, enabled: true, off: []) == nil)
+var remote = TipInputs(singleMode: true, iso: 1600, meanBrightness: nil, clippedFraction: nil)
+check("remote (no measures): ISO alone decides dark", Tips.applicable(remote, enabled: true, off: []) == .dark)
+remote.iso = 400
+check("remote at low ISO: nothing", Tips.applicable(remote, enabled: true, off: []) == nil)
+
+let t0 = Date(timeIntervalSince1970: 1000)
+var s = Tips.settle(now: t0, applies: .dark, candidate: nil, since: nil)
+check("settle: not shown at once", s.shown == nil && s.candidate == .dark)
+s = Tips.settle(now: t0.addingTimeInterval(2), applies: .dark, candidate: s.candidate, since: s.since)
+check("settle: not shown at 2 s", s.shown == nil)
+s = Tips.settle(now: t0.addingTimeInterval(3.1), applies: .dark, candidate: s.candidate, since: s.since)
+check("settle: shown after 3 s", s.shown == .dark)
+s = Tips.settle(now: t0.addingTimeInterval(4), applies: .shake, candidate: s.candidate, since: s.since)
+check("settle: a different tip starts again", s.shown == nil && s.candidate == .shake)
+s = Tips.settle(now: t0.addingTimeInterval(5), applies: nil, candidate: s.candidate, since: s.since)
+check("settle: gone when nothing applies", s.shown == nil && s.candidate == nil)
+
+check("histogram mean: all dark", Tips.meanBrightness(histogram: [1, 0, 0, 0]) == 0)
+check("histogram mean: all bright", Tips.meanBrightness(histogram: [0, 0, 0, 1]) == 1)
+check("histogram mean: middle", abs((Tips.meanBrightness(histogram: [1, 0, 0, 1]) ?? -1) - 0.5) < 1e-9)
+check("histogram mean: empty", Tips.meanBrightness(histogram: [0, 0]) == nil)
+check("stored form round trip", Tips.off(from: Tips.stored([.dark, .shake])) == [.dark, .shake] && Tips.stored([.dark, .shake]) == "dark,shake")
+check("unknown stored names dropped", Tips.off(from: "dark,comet") == [.dark])
+
+print(failures == 0 ? "TipsCheck: all passed" : "TipsCheck: \(failures) failed")
+exit(failures == 0 ? 0 : 1)

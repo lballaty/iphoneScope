@@ -1,0 +1,32 @@
+# The "!" tips (plan E16, build 12)
+
+**File:** Design/Tips.md
+**Description:** How the small "!" on the live picture offers one short tip when it applies (dark scene in Single → Stack, blown highlights, shaking), on the camera phone, the iPhone/iPad/Mac remote and Android. Source of truth for both implementations.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
+**Created:** 2026-12-27
+**Last Updated:** 2026-12-27
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, E16)
+
+## What the user sees
+
+- A small "!" in a round chip at the **top right of the photo**, once a tip has applied for **3 seconds** (no flicker). It goes when the tip no longer applies.
+- A tap opens a small card: the tip, **Don't show this tip** (turns that one off for good), **OK**.
+- **⋯ → Screen and power → Tips** switches all tips on or off (each phone its own; on by default).
+
+## The tips (most urgent first; a turned-off one gives way to the next)
+
+| Tip | When | Text (EN) |
+|---|---|---|
+| shake | the shake dot says shaking | The picture is shaking. Use the Steady timer, which waits until it stops, or take the photo from a remote so you don't touch the phone. |
+| highlights | over 2 % of the picture blown out | Part of the picture is pure white and will have no detail. Turn on Exposure warnings to see where, and make the picture a little darker on the Exposure tab. |
+| dark | Single mode, auto exposure, and ISO 1600 or more or a picture darker than 12 % on average | It's dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo. |
+
+- **Never** in mounting mode, while the screen is dark, while shooting (capture, Repeat, recording) or in Video.
+- **Manual exposure** gets no dark tip: the user chose the settings.
+- **The remote** judges from the camera phone's state (mode, ISO, shake, mounting) and the exposure measure of the picture it receives (only while that is measured, i.e. with Exposure warnings on); without the measure, ISO alone decides the dark tip.
+
+## Logging and tests
+
+- **Always-on log:** `tip shown: <id> (<phone>; ISO, single, shaking)`, `tip gone`, `tip card opened`, `tip turned off: <id>; off now: …`, `tips switched on/off`.
+- **Mac check:** `Tools/Tips/TipsCheck` (which tip applies and in what order, exclusions, turned-off tips, the 3 s settle, histogram average, stored form). Android: `TipsTest`.
+- **Still to do at the build 12 regression:** the layout of the card at 320 × 693 pt in Czech and on iPad and Mac, and a device check that a dark scene shows the "!" after 3 s.

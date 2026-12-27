@@ -54,6 +54,7 @@ struct CameraScreen: View {
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
+    @AppStorage(Tips.enabledKey) private var tipsOn = true
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var savedLoupe = false
     @Environment(\.scenePhase) private var scenePhase
@@ -519,6 +520,17 @@ struct CameraScreen: View {
         }
     }
 
+    /// What the "!" tips judge on this phone (Tips.swift).
+    private var tipInputs: TipInputs {
+        TipInputs(singleMode: camera.captureMode == .single, videoMode: camera.captureMode == .video,
+                  mounting: camera.mounting.isOn, screenDark: camera.screenDark,
+                  busy: camera.isCapturing || camera.isRepeating || camera.isRecording,
+                  autoExposure: !camera.isManualExposure, iso: camera.iso,
+                  meanBrightness: camera.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
+                  clippedFraction: camera.exposure.map { Double($0.clippedFraction) },
+                  shaking: camera.shake == .shaking)
+    }
+
     @ViewBuilder
     private var cameraScreen: some View {
         let _ = registerProbe()
@@ -600,6 +612,8 @@ struct CameraScreen: View {
                                   bottomInset: fullScreen ? 96 : 8,
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
                                   phone: "camera phone")
+                // The "!" tips (TipsView.swift, plan E16): top right of the photo.
+                TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize), phone: "camera phone")
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {
@@ -914,6 +928,7 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
+                               screen.append(TipsSetting.menuRow(isOn: $tipsOn))
                                done([
                                    .toggle(String(localized: "Grid"), isOn: $showGrid),
                                    .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),

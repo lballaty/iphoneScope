@@ -47,6 +47,8 @@ struct RemotePreview: View {
     var aeafLabel: String? = nil
     /// The drift arrow to show (the camera phone's measurement, this device's switch on); nil: none.
     var driftArrow: DriftArrowReading? = nil
+    /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
+    var tipInputs: TipInputs? = nil
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
@@ -110,6 +112,9 @@ struct RemotePreview: View {
                         .allowsHitTesting(false)
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
+                if image != nil, let tipInputs {
+                    TipOverlay(inputs: tipInputs, pictureRect: rect, phone: "remote")
+                }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset,
                                   lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : 0, phone: "remote")
