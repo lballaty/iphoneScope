@@ -4,8 +4,8 @@
 **Description:** Mounting mode on the iPhone, iPad and Mac app: what it does, every capture path it blocks, how it is turned on and off, what is logged, how it is tested, and what Android needs for parity.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 **Created:** 2026-12-26
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
+**Last Updated:** 2026-12-27
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 regression fixes): one shared preview layer (the 9 s freeze), switch timing, test and run-all guards against mounting mode left on
 
 ## Why
 
@@ -49,12 +49,14 @@ Commands that would change the camera (zoom, focus, exposure, white balance, mod
 
 ## Log (always on)
 
-`MOUNTING_ON` / `MOUNTING_ALREADY_ON` / `MOUNTING_OFF` / `MOUNTING_NOT_ON` (who asked: camera phone, its Done hold, the remote, a launch), `MOUNTING_SAVED` and `MOUNTING_SET` (both settings), `MOUNTING_READBACK`, `MOUNTING_RESTORED`, `MOUNTING_RESTORE_CHECK`, `MOUNTING_CAPTURE_BLOCKED` (path and source), `MOUNTING_COMMAND_REFUSED`, `MOUNTING_SCREEN`, `MOUNTING_TOUCH_IGNORED`, `MOUNTING_DONE_SHORT`, `SIDE_BUTTON_EVENT`. Every command that takes a picture now logs `command … (asked by …) source=<on-screen shutter | side button (volume or Camera Control) | remote | Siri/Shortcuts | Mac connector | test>`.
+`MOUNTING_ON` / `MOUNTING_ALREADY_ON` / `MOUNTING_OFF` / `MOUNTING_NOT_ON` (who asked: camera phone, its Done hold, the remote, a launch), `MOUNTING_SAVED` and `MOUNTING_SET` (both settings), `MOUNTING_READBACK`, `MOUNTING_RESTORED`, `MOUNTING_RESTORE_CHECK`, `MOUNTING_CAPTURE_BLOCKED` (path and source), `MOUNTING_COMMAND_REFUSED`, `MOUNTING_SCREEN`, `MOUNTING_TOUCH_IGNORED`, `MOUNTING_DONE_SHORT`, `MOUNTING_SWITCH_TIME` (each screen switch timed: a call asked for 0.1 s later; over 1 s late is `SELF-CHECK FAIL`, an error), `SIDE_BUTTON_EVENT`.
+
+Build 10 regression (2026-12-26): every switch to or from the mounting screen froze the camera phone for 8.4–9.2 s, because each screen connected its own preview layer to the running session; the remote's Mounting button then seemed to do nothing. The live picture now has one preview layer for the app's life, moved between screens (`SharedPreview` in CameraPreview.swift; connecting it is timed, `PREVIEW_LAYER_SLOW` over 1 s). A launch with mounting on keeps who first asked (`mountingMode.by`) instead of wrapping it again at each launch. Every command that takes a picture now logs `command … (asked by …) source=<on-screen shutter | side button (volume or Camera Control) | remote | Siri/Shortcuts | Mac connector | test>`.
 
 ## Tests
 
 - Mac: `Tools/MountingMode/MountingModeCheck` (in `run-mac-checks.sh`): state machine, save/restore comparison, command lists, source names, and a scan of the app's source that fails when a capture entry or any function starting a capture does not consult mounting mode, when a `RemoteCommand` case is not listed, or when the side buttons, `handle`, the settings save or Siri/Shortcuts skip it. Proven by running it on copies of single files with a guard removed (exit 1, one FAIL per removed guard).
-- Device: `Tools/DeviceTests/mounting.sh` (selftest and touch phases, `check-mounting-logs.py`), camera phone only.
+- Device: `Tools/DeviceTests/mounting.sh` (selftest and touch phases, `check-mounting-logs.py`, which also fails a slow screen switch), camera phone only. The touch test keeps its random touches clear of iOS's edge gestures (a top-edge swipe once pulled the Notification Centre over the app, the Done hold never arrived and mounting mode stayed on) and leaves mounting mode in its tearDown. After every run-all part, `mounting_left_on` (lib.sh) FAILs a part that left mounting mode on and ends it; Mac test `Tools/DeviceTests/test-mounting-left-on.sh` (in `run-mac-checks.sh`).
 - Layout: `<p>-STATE-MOUNTING` in the layout matrix (camera and remote, English and Czech).
 
 ## Android parity (not built yet)

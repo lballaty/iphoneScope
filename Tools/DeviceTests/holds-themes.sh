@@ -9,6 +9,8 @@
 #              Written 2026-12-25 without devices: not yet run.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 # Created: 2026-12-25
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 10 regression fixes): only the camera tests (-only-testing per test, testRemote… left to holds-remote.sh)
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -18,18 +20,27 @@ xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -
   -derivedDataPath "$UIDD" build-for-testing > "$OUT/holds-build.txt" 2>&1 || { result holds-themes FAIL "UI test build failed ($OUT/holds-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%S)
-say "UI tests: press and hold, themes (camera phone)"
+# The camera phone's tests only: the class also holds the remote-role tests (testRemote…, run by holds-remote.sh on the
+# remote). Build 10 regression (2026-12-26 23:03): the whole class ran here and testRemoteHoldOnLastPhotoOpensItsMenu
+# failed on the camera phone. Read from the class, so a new camera test is included without editing this script.
+tests=(${(f)"$(grep -oE '^[[:space:]]*func test[A-Za-z0-9_]*\(' "$HERE/../../DigiScopeUITests/HoldsThemesUserTests.swift" \
+  | sed -E 's/^[[:space:]]*func //; s/\($//' | grep -v '^testRemote')"})
+if [[ ${#tests} -eq 0 ]]; then
+  result holds-themes FAIL "no camera tests found in DigiScopeUITests/HoldsThemesUserTests.swift"; exit 1
+fi
+only=(); for t in $tests; do only+=("-only-testing:DigiScopeUITests/HoldsThemesUserTests/$t"); done
+say "UI tests: press and hold, themes (camera phone): ${(j:, :)tests}"
 xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$C" \
   -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-holds.xcresult" test-without-building \
-  -only-testing:DigiScopeUITests/HoldsThemesUserTests > "$OUT/ui-holds.txt" 2>&1
+  $only > "$OUT/ui-holds.txt" 2>&1
 rc=$?
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/holds-app-log.jsonl"
 python3 -I "$HERE/check-holds-themes-logs.py" "$OUT/holds-app-log.jsonl" "$since" > "$OUT/holds-logs.txt" 2>&1
 logs=$?
 passed=$(grep -c "Test Case .* passed" "$OUT/ui-holds.txt"); failed=$(grep -c "Test Case .* failed" "$OUT/ui-holds.txt")
-if [[ $rc -eq 0 && $failed -eq 0 && $logs -eq 0 ]]; then
-  result holds-themes PASS "$passed UI tests passed; $(tail -1 "$OUT/holds-logs.txt")"
+if [[ $rc -eq 0 && $failed -eq 0 && $logs -eq 0 && $passed -eq ${#tests} ]]; then
+  result holds-themes PASS "$passed of ${#tests} UI tests passed; $(tail -1 "$OUT/holds-logs.txt")"
 else
-  result holds-themes FAIL "UI test exit $rc, $passed passed, $failed failed; logs: $(tail -1 "$OUT/holds-logs.txt") ($OUT/ui-holds.txt)"
+  result holds-themes FAIL "UI test exit $rc, $passed of ${#tests} passed, $failed failed; logs: $(tail -1 "$OUT/holds-logs.txt") ($OUT/ui-holds.txt)"
 fi
 launch "$C" camera -isRemoteMode NO

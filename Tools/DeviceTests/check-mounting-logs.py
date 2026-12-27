@@ -11,11 +11,14 @@
 #                          capture start and no command but setMounting (no setting changed); a "touches ignored" line; a
 #                          short tap on Done logged and not leaving; off asked by "camera phone (Done held 1.5 s)"; the
 #                          restore self-check PASS.
-#              Every phase: the settings saved at "on" and restored at "off" are both logged; no "self-check FAILED".
+#              Every phase: the settings saved at "on" and restored at "off" are both logged; no "self-check FAILED"; both
+#              screen switches timed and quick ([MOUNTING_SWITCH_TIME] PASS, no [PREVIEW_LAYER_SLOW]).
 #              Usage: check-mounting-logs.py <log.jsonl> --since <UTC ISO time> --phase selftest|touch
 #              Prints one summary line first, then the details; exit 0 = PASS.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 # Created: 2026-12-26
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 10 regression fixes): screen-switch freeze checks
 import argparse
 import json
 import re
@@ -91,6 +94,13 @@ def main():
     failed_self = [e for e in ev if "self-check FAILED" in e]
     if failed_self:
         problems.append(failed_self[0])
+    # The screen switch must not freeze the app (build 10 regression 2026-12-26: 8.4–9.2 s at every switch, a new preview
+    # layer per screen). Both switches are timed by the app; a missing line means a build without the timing.
+    switches = [e for e in ev if "[MOUNTING_SWITCH_TIME]" in e]
+    problems += [e for e in switches if "SELF-CHECK FAIL" in e]
+    problems += [e for e in ev if "[PREVIEW_LAYER_SLOW]" in e][:1]
+    if len(switches) < 2:
+        problems.append(f"{len(switches)} screen-switch timing line(s) [MOUNTING_SWITCH_TIME] (on and off: 2 expected)")
     blocked = [e for e in inside if "[MOUNTING_CAPTURE_BLOCKED]" in e]
 
     if a.phase == "selftest":

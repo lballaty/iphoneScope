@@ -37,6 +37,9 @@
 #               and launched once more if not (a slow first launch left the backup and a run's key on the phone)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 #               part mounting (mounting.sh) in the default run and in camera-only runs
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 10 regression fixes): after every part, mounting_left_on (lib.sh) FAILs a part that left mounting mode on
+#               and ends it, so it cannot block the later camera tests
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -160,6 +163,9 @@ for t in ${=ONLY}; do
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
     *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
+  # No part may leave the camera phone in mounting mode (lib.sh; build 10 regression 2026-12-26): FAIL naming the part,
+  # then it is ended so the next part runs on the camera screen.
+  mounting_left_on "${${t#script:}:t:r}"
 done
 
 # Restore and compare with the found state.
