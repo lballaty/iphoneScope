@@ -2637,6 +2637,17 @@
         }
       }
     },
+    "Aurora" : {
+      "comment" : "Ready-made configuration name: short night photos every 2 s for a timelapse of the northern lights",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Polární záře"
+          }
+        }
+      }
+    },
     "Auto" : {
       "comment" : "White balance mode: the camera sets it",
       "localizations" : {
@@ -10538,6 +10549,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Médio"
+          }
+        }
+      }
+    },
+    "Meteors" : {
+      "comment" : "Ready-made configuration name: 1 s photos one after another for an hour, to catch meteors (shooting stars)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meteory"
           }
         }
       }

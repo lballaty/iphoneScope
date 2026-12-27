@@ -23,16 +23,20 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
 }
 
 // The table.
-check("five ready-made, ids unique", ReadyMade.all.count == 5 && Set(ReadyMade.all.map(\.id)).count == 5)
+check("seven ready-made, ids unique", ReadyMade.all.count == 7 && Set(ReadyMade.all.map(\.id)).count == 7)
 check("stored names are the English ones",
-      ReadyMade.all.map(\.name) == ["Action", "Moon", "Planets", "Stars", "Night scene"], "\(ReadyMade.all.map(\.name))")
+      ReadyMade.all.map(\.name) == ["Action", "Moon", "Planets", "Stars", "Night scene", "Meteors", "Aurora"], "\(ReadyMade.all.map(\.name))")
+check("Meteors and Aurora (build 12) by id and name", ReadyMade.id(forStoredName: "Meteors") == "meteors"
+      && ReadyMade.storedName(id: "aurora") == "Aurora")
 check("id by stored name", ReadyMade.id(forStoredName: "Night scene") == "nightScene" && ReadyMade.id(forStoredName: "night scene") == nil)
 check("stored name by id", ReadyMade.storedName(id: "moon") == "Moon" && ReadyMade.storedName(id: "comet") == nil)
 
 // The name shown.
-let czech = ["action": "Akce", "moon": "Měsíc", "planets": "Planety", "stars": "Hvězdy", "nightScene": "Noční scéna"]
+let czech = ["action": "Akce", "moon": "Měsíc", "planets": "Planety", "stars": "Hvězdy", "nightScene": "Noční scéna",
+             "meteors": "Meteory", "aurora": "Polární záře"]
 let cs: (String) -> String? = { czech[$0] }
 check("ready-made shown in the language", ReadyMade.shownName(stored: "Moon", readyMade: "moon", localized: cs) == "Měsíc")
+check("Aurora shown in the language", ReadyMade.shownName(stored: "Aurora", readyMade: "aurora", localized: cs) == "Polární záře")
 check("user's own shown as typed", ReadyMade.shownName(stored: "Moon", readyMade: nil, localized: cs) == "Moon")
 check("renamed ready-made (id dropped) shown as typed", ReadyMade.shownName(stored: "My moon", readyMade: nil, localized: cs) == "My moon")
 check("unknown id (newer phone) shows the stored name", ReadyMade.shownName(stored: "Comet", readyMade: "comet", localized: cs) == "Comet")
