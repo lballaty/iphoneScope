@@ -72,9 +72,11 @@ struct LoupeArea: Codable, Equatable {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// Portrait picture point to the back camera's sensor point (the sensor is landscape).
-    static func devicePoint(fromPicturePoint p: CGPoint) -> CGPoint {
-        CGPoint(x: p.y, y: 1 - p.x)
+    /// Portrait picture point (as shown, so flipped when Flip picture is on) to the back camera's sensor point (the
+    /// sensor is landscape, and never flipped: focus and exposure points are the camera's own).
+    static func devicePoint(fromPicturePoint p: CGPoint, flip: FlipMode = FlipMode.current) -> CGPoint {
+        let q = flip.unflipped(p)
+        return CGPoint(x: q.y, y: 1 - q.x)
     }
 }
 

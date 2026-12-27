@@ -140,6 +140,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
     @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    /// The flipped picture for star diagonals and refractors (FlipMode.swift). Kept between launches.
+    @Published private(set) var flipMode: FlipMode = FlipMode.current
     // Video recording
     @Published var isRecording = false
     @Published var recordingSeconds = 0
@@ -1427,6 +1429,7 @@ final class CameraModel: NSObject, ObservableObject {
             prepareCapture()
             warmUpProcessing()
             applyVideoStabilization()
+            applyFlip(FlipMode.current, reason: "camera started")
             // Losing the camera (call, another app, background) ends and saves a recording.
             interruptionObserver = NotificationCenter.default.addObserver(
                 forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
@@ -2316,6 +2319,48 @@ final class CameraModel: NSObject, ObservableObject {
         stabilizeVideo = on
         UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
         applyVideoStabilization()
+    }
+
+    /// Flip picture (E13, FlipMode.swift). The preview view, the live frames and the photos all change together.
+    func setFlipMode(_ mode: FlipMode) {
+        guard mode != flipMode else { return }
+        let old = flipMode
+        flipMode = mode
+        FlipMode.current = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: FlipMode.key)
+        CaptureDiagnostics.mark("flip: picture \(old.logName) -> \(mode.logName) (asked by \(commandSource))")
+        NotificationCenter.default.post(name: FlipMode.changed, object: nil)
+        applyFlip(mode, reason: "changed")
+    }
+
+    /// The live frames' connection (analysis, remote picture, Lucky, video): the camera pipeline mirrors and turns
+    /// them, so no feature has to. Unsupported: the frames stay unflipped and the log says so (the preview and photos
+    /// still flip, so the picture shown would disagree with what is measured: logged as an error to find on a device).
+    private func applyFlip(_ mode: FlipMode, reason: String) {
+        sessionQueue.async {
+            guard let connection = self.videoOutput.connection(with: .video) else {
+                CaptureDiagnostics.mark("flip: no live-frame connection yet (\(reason))", level: .warning)
+                return
+            }
+            let want = mode.frameConnection
+            var path: [String] = []
+            if connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = want.mirrored
+                path.append("mirrored \(want.mirrored)")
+            } else if want.mirrored {
+                path.append("mirroring NOT supported")
+            }
+            if connection.isVideoRotationAngleSupported(want.rotation) {
+                connection.videoRotationAngle = want.rotation
+                path.append("rotation \(Int(want.rotation))°")
+            } else {
+                path.append("rotation \(Int(want.rotation))° NOT supported")
+            }
+            let ok = !path.contains { $0.contains("NOT") }
+            CaptureDiagnostics.mark("flip: live frames \(mode.logName) by the camera pipeline: \(path.joined(separator: ", ")) (\(reason))",
+                                    level: ok ? .info : .error)
+        }
     }
 
     /// Video stabilization on the live frames, only in video mode (it adds a little delay and crops).
@@ -3864,7 +3909,8 @@ final class CameraModel: NSObject, ObservableObject {
             focusAutoOnly: true,
             eyepieceRing: eyepieceRing.map { r in
                 EyepieceRingInfo(fitZoom: EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)), offsetX: r.offsetX,
-                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias))
+                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias),
+                                 flip: flipMode == .off ? nil : flipMode.rawValue)
             },
             fitToEyepieceSupported: true,
             diagnosticsSupported: true,
