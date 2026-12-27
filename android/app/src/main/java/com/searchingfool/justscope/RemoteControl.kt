@@ -129,10 +129,9 @@ class RemoteControl(private val context: Context, private val controller: Camera
     /** The sheet's Forget: the computer needs the code again; if it is the one connected, its session ends now. */
     fun forget(computer: RememberedComputers.Computer) {
         val had = remembered.forget(computer.hash)
-        val s = pairing.connected()
-        val endedSession = s?.remembered == computer.hash
+        val endedSession = pairing.revokeRemembered(computer.hash)
         if (endedSession) {
-            pairing.revoke(); frames.stop()
+            frames.stop()
             lastConnected = null
             controller.powerSaver.setRemoteWatching(false)
             _ui.update { it.copy(client = null, clientIp = null) }
@@ -396,12 +395,13 @@ class RemoteControl(private val context: Context, private val controller: Camera
         if (pairing.check(cookies[COOKIE]) != null) return null
         val name = RemoteAccess.browserName(req.header("user-agent"))
         val ip = from.hostAddress ?: "?"
-        val computer = remembered.match(pairedToken)
-        if (computer == null) {
-            DiagnosticsLog.info("remote.remembered", mapOf("result" to "not remembered (forgotten or another phone's)", "client" to name, "ip" to ip))
+        val result = remembered.resume(pairing, pairedToken, name, ip, req.header("user-agent"))
+        if (result == null) {
+            DiagnosticsLog.info("remote.remembered", mapOf("result" to "cookie or browser address / User-Agent mismatch", "client" to name, "ip" to ip))
             return null
         }
-        return when (val r = pairing.resume(name, ip, computer.hash)) {
+        val r = result
+        return when (r) {
             is RemotePairing.PairResult.Ok -> {
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "by" to "remembered computer"))
                 main.post { _ui.update { it.copy(client = name, clientIp = ip) }; publishRemembered() }
@@ -410,11 +410,11 @@ class RemoteControl(private val context: Context, private val controller: Camera
             }
             is RemotePairing.PairResult.Busy -> {
                 DiagnosticsLog.info("remote.remembered", mapOf("result" to "another computer connected", "client" to name, "ip" to ip, "other" to r.otherName))
-                null
+                r.reply()
             }
             is RemotePairing.PairResult.Locked -> {
                 DiagnosticsLog.warn("remote.remembered", mapOf("result" to "locked", "client" to name, "ip" to ip, "seconds" to r.secondsLeft))
-                null
+                r.reply()
             }
             is RemotePairing.PairResult.Wrong -> null
         }
@@ -427,7 +427,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         return when (val r = pairing.pair(code, name, ip)) {
             is RemotePairing.PairResult.Ok -> {
                 // Remembered from now on: the next visit (also after the remote is switched off) needs no code.
-                val (pairedToken, entry) = remembered.add(name)
+                val (pairedToken, entry) = remembered.add(name, ip, req.header("user-agent"))
                 pairing.setRemembered(r.token, entry.hash)
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "remembered" to true,
                     "rememberedCount" to remembered.all().size))
@@ -442,11 +442,11 @@ class RemoteControl(private val context: Context, private val controller: Camera
             }
             is RemotePairing.PairResult.Locked -> {
                 DiagnosticsLog.warn("remote.pair", mapOf("result" to "locked", "client" to name, "ip" to ip, "seconds" to r.secondsLeft))
-                HttpResponse.json(429, """{"error":"LOCKED","seconds":${r.secondsLeft}}""", listOf("Retry-After" to "${r.secondsLeft}"))
+                r.reply()
             }
             is RemotePairing.PairResult.Busy -> {
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "another computer connected", "client" to name, "ip" to ip, "other" to r.otherName))
-                HttpResponse.json(409, JSONObject().put("error", "BUSY").put("other", r.otherName).toString())
+                r.reply()
             }
         }
     }
