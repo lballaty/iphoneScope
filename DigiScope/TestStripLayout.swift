@@ -8,6 +8,8 @@
 //              screen's safe area inside the small window a second time; the self-check [TEST_STRIP_OUTSIDE] uses this.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents)
 // Created: 2026-12-27
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               strip and keyboard): avoidingKeyboard (the strip above the keyboard on the upright iPad remote)
 //
 
 import CoreGraphics
@@ -24,6 +26,17 @@ enum TestStripLayout {
     static func contentOutside(_ content: CGRect, windowFrame: CGRect) -> Bool {
         guard !content.isNull, content.width > 0, content.height > 0 else { return false }
         return !windowFrame.insetBy(dx: -0.5, dy: -0.5).contains(content)
+    }
+
+    /// The strip's frame with the keyboard up (both in screen coordinates): a strip the keyboard overlaps sits just
+    /// above it, but not above the safe area's top (then it stays at the top). No keyboard, or no overlap: unchanged.
+    /// Upright iPad remote 2026-12-27: the screen ignores the keyboard (7cb4046), so the keyboard opened by diag.set
+    /// covered the strip's Check button at the bottom ("diag.check covered for 10 s at (52, 1296)").
+    static func avoidingKeyboard(_ frame: CGRect, keyboard: CGRect?, safeTop: CGFloat) -> CGRect {
+        guard let keyboard, !keyboard.isNull, keyboard.height > 0, keyboard.intersects(frame) else { return frame }
+        var moved = frame
+        moved.origin.y = max(safeTop, keyboard.minY - frame.height)
+        return moved
     }
 
     /// The error line's text, or nil when the contents fit.

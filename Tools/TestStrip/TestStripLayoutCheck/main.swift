@@ -6,6 +6,8 @@
 //              Run: zsh Tools/run-mac-checks.sh TestStripLayoutCheck (the repo root is the first argument).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents)
 // Created: 2026-12-27
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               strip and keyboard): the strip above the keyboard, and diag.set dismissing it on Return
 
 import CoreGraphics
 import Foundation
@@ -44,11 +46,25 @@ check(!TestStripLayout.contentOutside(edge, windowFrame: topWindow), "within hal
 check(!TestStripLayout.contentOutside(.null, windowFrame: topWindow), "a field not laid out yet is not reported")
 check(!TestStripLayout.contentOutside(.zero, windowFrame: topWindow), "an empty field is not reported")
 
+// The keyboard (upright iPad remote 2026-12-27: Check covered at (52, 1296)): the strip moves just above it.
+let padStrip = CGRect(x: 0, y: 1286, width: 140, height: 60)   // bottom left of a 1366 pt tall screen
+let padKeyboard = CGRect(x: 0, y: 1000, width: 1024, height: 366)
+check(TestStripLayout.avoidingKeyboard(padStrip, keyboard: padKeyboard, safeTop: 24) == CGRect(x: 0, y: 940, width: 140, height: 60),
+      "a strip under the keyboard sits just above it")
+check(TestStripLayout.avoidingKeyboard(padStrip, keyboard: nil, safeTop: 24) == padStrip, "no keyboard: the strip stays")
+check(TestStripLayout.avoidingKeyboard(topWindow, keyboard: padKeyboard, safeTop: 68) == topWindow, "a strip clear of the keyboard stays")
+check(TestStripLayout.avoidingKeyboard(padStrip, keyboard: CGRect(x: 0, y: 10, width: 1024, height: 1356), safeTop: 24).minY == 24,
+      "a keyboard taller than the room: the strip stops at the safe area's top")
+check(TestStripLayout.avoidingKeyboard(padStrip, keyboard: .zero, safeTop: 24) == padStrip, "an empty keyboard frame is no keyboard")
+
 // Source: the strip's hosting view must not add the safe area inside its own window, and the field reports its frame.
 let root = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath
 let source = (try? String(contentsOfFile: root + "/DigiScope/UITestSupport.swift", encoding: .utf8)) ?? ""
 check(source.contains("host.safeAreaRegions = []"), "UITestSupport.swift: the strip's hosting controller ignores the safe area")
 check(source.contains("model.fieldLaidOut("), "UITestSupport.swift: the diag.set field reports its frame for TEST_STRIP_OUTSIDE")
+check(source.contains("keyboardWillChangeFrameNotification") && source.contains("TestStripLayout.avoidingKeyboard("),
+      "UITestSupport.swift: the strip follows the keyboard and is placed above it")
+check(source.contains("w.endEditing(true)"), "UITestSupport.swift: a submitted diag.set dismisses the keyboard")
 
 print(failures == 0 ? "TestStripLayoutCheck: all passed" : "TestStripLayoutCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)
