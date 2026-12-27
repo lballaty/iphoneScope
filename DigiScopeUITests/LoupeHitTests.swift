@@ -17,7 +17,8 @@
 // Created: 2026-12-15
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): ⋯ menu proved open by its first item and always closed (in main-window coordinates),
-//               Settings sheet reached through the quick choice's "All settings…", English launch
+//               Settings sheet reached through the quick choice's "All settings…", English launch;
+//               2026-12-27 (lead-f11abb worker): shutter check sets mode Single first and is guarded by requireMode
 //
 import XCTest
 
@@ -53,6 +54,7 @@ final class LoupeHitTests: XCTestCase {
         app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-isRemoteMode", "NO", "-diagPutBackKeys", json]
         app.launch()
+        modeSet = nil
         XCTAssertTrue(app.buttons["Shutter"].waitForExistence(timeout: 20), "camera screen")
     }
 
@@ -80,6 +82,32 @@ final class LoupeHitTests: XCTestCase {
         print("UISIM LoupeHit \(step.replacingOccurrences(of: " ", with: "_")) \(ok ? "PASS" : "FAIL") – \(detail)")
         if !ok { print("UISIM LoupeHit screen after the failure:\n\(app.debugDescription)") }
         XCTAssertTrue(ok, "\(step): \(detail)")
+    }
+
+    /// Mode set by `setMode` since the last launch; nil after every launch. A check that depends on the shooting mode
+    /// reads it through `requireMode`, so it can never again run on whatever mode the previous test left behind
+    /// (2026-12-27: RandomSession left Lucky Moon, which starts no countdown, and all 4 shutter checks failed).
+    private var modeSet: String?
+
+    /// Sets the shooting mode by tapping its segment on the Shoot tab (as the user would; the mode is camera state,
+    /// not a launch setting), logs what was found and done, and checks the screen now shows it.
+    private func setMode(_ mode: String, _ step: String) {
+        let before = state()["shown.mode"] ?? "?"
+        let row = app.segmentRow("panelTabs")
+        if row.buttons["Shoot"].waitForExistence(timeout: 3) { row.buttons["Shoot"].tap() }
+        let modes = app.allSegmentRows.first { $0.buttons["Burst"].exists }
+        if before != mode, let b = modes?.buttons[mode], b.exists { b.tap() }
+        let ok = waitState("shown.mode", mode)
+        print("UISIM LoupeHit mode \(step.replacingOccurrences(of: " ", with: "_")): found \(before), set \(mode)\(modes == nil ? " (mode row not on screen)" : "")")
+        report("\(step) mode \(mode)", ok, "shooting mode \(mode) (was \(before), now \(state()["shown.mode"] ?? "?"))")
+        modeSet = ok ? mode : nil
+    }
+
+    /// Guard for checks that only hold in one mode: FAILs, with the mode found, when the test did not set it.
+    private func requireMode(_ mode: String, _ step: String) -> Bool {
+        let ok = modeSet == mode
+        if !ok { report("\(step) mode guard", false, "check needs mode \(mode) set by the test; set \(modeSet ?? "none"), screen shows \(state()["shown.mode"] ?? "?")") }
+        return ok
     }
 
     /// Taps a control after logging where it is, so a tap that lands elsewhere can be traced to the layout.
@@ -144,7 +172,10 @@ final class LoupeHitTests: XCTestCase {
 
             // Shutter: with a 5 s timer a press starts the countdown (a real reaction, no photo needed). Read from the
             // screen's own state (shown.countdown), not the button's text: the countdown is drawn over the photo.
+            // Single first: Lucky, Video and the others start no countdown (2026-12-27).
             launch(area: area, timer: 5)
+            setMode("Single", "\(name) shutter")
+            guard requireMode("Single", "\(name) shutter") else { continue }
             tapLogged(app.buttons["Shutter"].firstMatch, "\(name) shutter")
             let end = Date().addingTimeInterval(3)
             var counting = false
