@@ -42,6 +42,8 @@
 //               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per state change)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
 //               the pairing Allow card above everything (mounting screen included); ⋯ → About and diagnostics → Paired phones…
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): the preview stops drawing while the screen is dark
 //
 
 import AVKit
@@ -146,6 +148,7 @@ struct CameraScreen: View {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
                 }
                 ScreenOffOverlay.setPowerSaverDim(camera.fieldPowerSaver, reason: "camera screen shown")
+                SharedPreview.setRendering(!camera.screenDark, session: camera.session, reason: "camera screen shown")
                 LoupeSelfTest.runIfRequested()
                 // -diagCameraControlsTest: the all-controls (or fast-shutter) sweep from this phone's
                 // own controls. Was never called before 2026-12-11 21:40: the camera-side sweep did not run.
@@ -230,7 +233,10 @@ struct CameraScreen: View {
                 camera.setScopeFocusCameraArea(area)
             }
             .onChange(of: camera.nightMode) { _, _ in updatePeaking() }
-            .onChange(of: camera.screenDark) { _, _ in updatePeaking() }
+            .onChange(of: camera.screenDark) { _, dark in
+                updatePeaking()
+                SharedPreview.setRendering(!dark, session: camera.session, reason: dark ? "screen dark" : "screen on")
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { camera.stopScopeFocus(source: "camera backgrounded") }
             }

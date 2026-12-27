@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
 //               worker, build 10 regression fixes): one preview layer per session for the app's life (SharedPreview),
 //               moved between screens instead of a new layer each time; connecting a layer is timed and logged
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): SharedPreview.setRendering (screen dark: preview not drawn)
 //
 
 import AVFoundation
@@ -151,6 +153,21 @@ enum SharedPreview {
         CaptureDiagnostics.mark(PreviewLayerLog.connected(ms: ms, sessionRunning: session.isRunning),
                                 level: ms > PreviewLayerLog.slowMs ? .error : .info)
         return view
+    }
+
+    /// The screen is dark (Screen off, or the power saver with a remote): the preview layer stops drawing, not just
+    /// hidden under a black cover (battery research 2026-12-27, recommendation 1: the hidden picture kept the display
+    /// pipeline compositing). Photos, the remote's live picture and every check keep working: they read the video data
+    /// output, a separate connection. Main thread; logged when it changes.
+    static func setRendering(_ on: Bool, session: AVCaptureSession, reason: String) {
+        let view = view(for: session)
+        guard let connection = view.previewLayer.connection else {
+            CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "off") not applied: no connection yet (\(reason))")
+            return
+        }
+        guard connection.isEnabled != on else { return }
+        connection.isEnabled = on
+        CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "OFF (screen dark, picture not drawn)") (\(reason)) [PREVIEW_RENDERING]")
     }
 }
 
