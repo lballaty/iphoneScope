@@ -42,12 +42,12 @@ D=DigiScope
 # name | sources besides the check's own folder (app files) | extra arguments for the run
 CHECKS=(
   "AstroMeasurements/DriftArrowCheck|$D/DriftArrow.swift $D/ImageMotionMeter.swift|"
-  "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/NightViewCheck|$D/BrightView.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/StarStackCheck|$D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
-  "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift|"
+  "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/NightViewCheck|$D/BrightView.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/StarStackCheck|$D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
+  "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
   "EdgeProtectionCheck|$D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/PhotoTools.swift|$OUT/edge-out"
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
