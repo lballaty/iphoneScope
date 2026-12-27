@@ -42,7 +42,7 @@ SHARED=("$APP/NWLink.swift" "$APP/AssistantControl.swift" "$APP/AssistantText.sw
 CONNECTOR=("$HERE/WireMirror.swift" "$HERE/LinkSupport.swift" "$HERE/ConnectorLink.swift" "$HERE/ConnectorTools.swift" "$HERE/LogTools.swift" "$HERE/PhotoReviewTools.swift" "$HERE/MCPServer.swift")
 cp "$HERE/Tests/LoopbackTests.swift" "$DIR/main.swift"
 if xcrun swiftc -O -swift-version 5 $SHARED $CONNECTOR "$DIR/main.swift" -o "$DIR/loopback" > "$DIR/loopback-build.txt" 2>&1; then
-  if "$DIR/loopback" > "$DIR/loopback.txt" 2>&1; then
+  if python3 -I "$HERE/../MacTests/camera-lock.py" "$DIR/loopback" > "$DIR/loopback.txt"; then
     echo "loopback: $(tail -1 "$DIR/loopback.txt") ($(grep -c '^PASS' "$DIR/loopback.txt") checks)"
   else
     echo "loopback: FAIL"; grep -v '^PASS' "$DIR/loopback.txt"; rc=1
