@@ -47,6 +47,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): batteryPercent kept current at all times for the remote's battery ring (E5)
 //               mounting mode (MountingCapture.swift): every capture path asks mountingBlocks first; commands that change
 //               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): battery package: adaptive stream rate, camera pressure, Lucky/Stack stream pause and cool-down, still scene at 10 fps, Low Power Mode, the power: load line
 //
 
 import AVFoundation
@@ -261,15 +263,47 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     private var automaticallySavesPower: Bool {
-        guard fieldPowerThreshold > 0, let unpluggedBatteryLevel else { return false }
-        return unpluggedBatteryLevel <= fieldPowerThreshold
+        PowerSaverPolicy.automatic(lowPowerMode: lowPowerMode, battery: unpluggedBatteryLevel, threshold: fieldPowerThreshold)
+    }
+    /// iOS Low Power Mode, followed (main): it turns the power saver on by itself (battery package 2026-12-27).
+    private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private var lowPowerObserver: NSObjectProtocol?
+
+    /// Starts following Low Power Mode (main, once).
+    func startLowPowerWatch() {
+        guard lowPowerObserver == nil else { return }
+        lowPowerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil,
+                                                                  queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lowPowerModeChanged() }
+        }
+        if lowPowerMode {
+            CaptureDiagnostics.mark("Low Power Mode is on: field power saver on by itself")
+            refreshFieldPowerSaver()
+        }
+    }
+
+    private func lowPowerModeChanged() {
+        let on = ProcessInfo.processInfo.isLowPowerModeEnabled
+        guard on != lowPowerMode else { return }
+        lowPowerMode = on
+        CaptureDiagnostics.mark("Low Power Mode \(on ? "on: field power saver on by itself" : "off: field power saver follows the battery threshold again")")
+        if on, manualFieldPowerSaver == false { manualFieldPowerSaver = nil }
+        let before = fieldPowerSaver
+        refreshFieldPowerSaver()
+        if on, !before, fieldPowerSaver { show("Low Power Mode is on, so Field power saver is on too") }
     }
 
     private func refreshFieldPowerSaver() {
         let enabled = manualFieldPowerSaver ?? automaticallySavesPower
         guard enabled != fieldPowerSaver else { return }
         fieldPowerSaver = enabled
-        frameQueue.async { self.framePowerSaver = enabled }
+        sceneStill = false
+        frameQueue.async {
+            self.framePowerSaver = enabled
+            self.stillTracker = StaticScene()
+            self.stillGrid = nil
+            self.stillReported = false
+        }
         CaptureDiagnostics.mark("field power saver \(PowerSaverPolicy.summary(enabled))")
         motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: enabled))
         applyCameraFrameCap(reason: enabled ? "power saver on" : "power saver off")
@@ -279,6 +313,13 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// The frame-rate cap last applied (main); nil: full rate.
     private var appliedFrameCap: Double?
+    /// The picture and the phone have been still and untouched for 10 s (main; StaticScene), so the power saver runs
+    /// the camera at 10 frames a second instead of 15.
+    private var sceneStill = false
+    /// StaticScene and its last grid (frameQueue).
+    private var stillTracker = StaticScene()
+    private var stillGrid: [Float]?
+    private var stillReported = false
     private var frameCapWatch: AnyCancellable?
 
     /// Starts following shots and recordings, so a shot always gets the full frame rate back (main, once).
@@ -296,7 +337,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
     /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
     func applyCameraFrameCap(reason: String, force: Bool = false) {
-        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording)
+        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording,
+                                                still: sceneStill)
         guard force || cap != appliedFrameCap else { return }
         appliedFrameCap = cap
         withDevice { d in
@@ -470,6 +512,18 @@ final class CameraModel: NSObject, ObservableObject {
     private let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
+    /// The camera's pressure level (main), and when the last Lucky or Stack run ended (main).
+    @Published private(set) var cameraPressure = CameraPressure.nominal
+    private var lastHeavyRunEnded: Date?
+    /// Live pictures a second the connected remote asked for (frameQueue; nil: an older remote that asks nothing, so the
+    /// camera's own caps apply). Battery package 2026-12-27 (StreamRate).
+    private var streamRequestedFPS: Double?
+    /// A Lucky or Stack run is taking its frames: the stream to the remote pauses (frameQueue).
+    private var heavyRunActive = false
+    /// The camera's own pressure level (AVCaptureDevice.systemPressureState), mirrored for frameQueue.
+    private var framePressure = CameraPressure.nominal
+    /// The stream rate last logged (frameQueue), so each change is logged once with why.
+    private var loggedStreamRate = -1.0
     private var framePowerSaver = false
     private var streamLoupe = false
     /// Where the remote's loupe is (frameQueue); the centre for a remote on an older build.
@@ -533,6 +587,8 @@ final class CameraModel: NSObject, ObservableObject {
     struct FrameWork {
         var local = 0.0, localFrames = 0
         var stream = 0.0, streamFrames = 0
+        /// Bytes of live pictures sent to the remote (radio airtime; battery research 2026-12-27).
+        var streamBytes = 0
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
@@ -1162,6 +1218,9 @@ final class CameraModel: NSObject, ObservableObject {
         let battery = UIDevice.current.batteryLevel
         let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
         let haze = picture.haze.rawValue, neutral = picture.isNeutral
+        let screenText = screenDark ? "dark (preview not drawn)" : "on"
+        let locationText = captureGeo.powerSummary
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         frameQueue.async {
             let w = self.frameWork
             self.frameWork = FrameWork()
@@ -1177,6 +1236,15 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.pictureCount, ms(w.picture, w.pictureCount), ms(w.pictureCPU, w.pictureCount),
                                            w.pictureSlowPath, self.liveFrameRate,
                                            w.peakingCount, ms(w.peaking, w.peakingCount)))
+            // Battery package (2026-12-27): what each power lever is doing, for the measurement protocol (powersaver.sh).
+            let window = max(now.timeIntervalSince(last.wall), 1)
+            CaptureDiagnostics.mark(String(format: "power: screen %@, location %@, low power mode %@, camera %@, still scene %@, power saver %@, camera pressure %@, live picture asked %@ sent %.1f/s %.0f KB/s%@",
+                                           screenText, locationText, lowPower ? "on" : "off",
+                                           self.framePowerSaver ? "capped" : "full rate", self.stillReported ? "yes" : "no",
+                                           self.framePowerSaver ? "on" : "off", self.framePressure.name,
+                                           self.streamRequestedFPS.map { String(format: "%.0f/s", $0) } ?? "nothing",
+                                           Double(w.streamFrames) / window, Double(w.streamBytes) / window / 1024,
+                                           self.heavyRunActive ? ", paused for a Lucky or Stack run" : ""))
             // Self-check (build 4): the picture check must stay a small part of a core. Once per launch.
             let share = w.pictureCPU / max(now.timeIntervalSince(last.wall), 1) * 100
             if share > PictureSteadiness.cpuBudgetPercent, !self.pictureBudgetLogged {
@@ -1488,6 +1556,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("camera running")
                 // A (re)started camera is back at its full rate: put the power saver's cap back if it is on.
                 self.startFrameCapWatch()
+                self.startLowPowerWatch()
                 if self.fieldPowerSaver { self.applyCameraFrameCap(reason: "camera started", force: true) }
                 self.motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: self.fieldPowerSaver))
                 self.scheduleLensNudgeTestIfRequested()
@@ -1572,7 +1641,79 @@ final class CameraModel: NSObject, ObservableObject {
                     $0.tint = tt.tint
                 }
             },
+            // The camera's own pressure (heat, power, sensor): Apple's camera-specific signal (battery research
+            // 2026-12-27, recommendation 6). Caps the stream and, when serious, spaces Lucky and Stack runs.
+            device.observe(\.systemPressureState, options: [.initial, .new]) { [weak self] dev, _ in
+                let level = CameraPressure.from(name: dev.systemPressureState.level.rawValue)
+                let factors = dev.systemPressureState.factors
+                self?.frameQueue.async { self?.framePressure = level }
+                onMain {
+                    guard $0.cameraPressure != level else { return }
+                    let before = $0.cameraPressure
+                    $0.cameraPressure = level
+                    var why: [String] = []
+                    if factors.contains(.systemTemperature) { why.append("temperature") }
+                    if factors.contains(.peakPower) { why.append("peak power") }
+                    if factors.contains(.depthModuleTemperature) { why.append("depth module") }
+                    if factors.contains(.cameraTemperature) { why.append("camera temperature") }
+                    CaptureDiagnostics.mark("camera pressure: \(before.name) -> \(level.name)\(why.isEmpty ? "" : " (\(why.joined(separator: ", ")))")",
+                                            level: level >= .serious ? .warning : .info)
+                }
+            },
         ]
+    }
+
+    // MARK: Still scene (power saver at 10 fps, battery package 2026-12-27)
+
+    /// frameQueue: one still-scene reading from a 48 × 64 grid of the frame against the last one (no shift) and the
+    /// phone's own steadiness. When the verdict changes the camera's cap is re-applied on main and logged.
+    private func updateStillScene(_ grid: [Float], now: Date) {
+        let changed = stillGrid.map { SceneMotionDetector.changedFraction(grid, against: $0, shift: (0, 0)) } ?? 1
+        stillGrid = grid
+        stillTracker.feed(changed: changed, phoneStill: frameShakeStill, at: now)
+        let still = stillTracker.isStatic(at: now)
+        guard still != stillReported else { return }
+        stillReported = still
+        DispatchQueue.main.async {
+            self.sceneStill = still
+            self.applyCameraFrameCap(reason: still ? "scene still for 10 s" : "scene changed or touched")
+        }
+    }
+
+    /// Main: someone used the phone or the remote: the still-scene count starts again.
+    private func noteStillSceneTouch() {
+        frameQueue.async {
+            self.stillTracker.touched(at: Date())
+            if self.stillReported {
+                self.stillReported = false
+                DispatchQueue.main.async {
+                    self.sceneStill = false
+                    self.applyCameraFrameCap(reason: "touched")
+                }
+            }
+        }
+    }
+
+    // MARK: Lucky and Stack runs on a hot phone (battery package 2026-12-27)
+
+    /// Runs a Lucky or Stack capture with the stream to the remote paused (the frames go to the run), after a cool-down
+    /// pause when the phone is hot and the last such run ended less than HeavyRunCooldown.pause ago. Main.
+    func heavyRun<T>(_ name: String, _ body: () async throws -> T) async rethrows -> T {
+        let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
+        let hot = thermal == .serious || thermal == .critical || cameraPressure >= .serious
+        let wait = HeavyRunCooldown.wait(hot: hot, lastEnded: lastHeavyRunEnded, now: Date())
+        if wait > 0 {
+            CaptureDiagnostics.mark(String(format: "%@ waits %.0f s to cool down first (heat %@, camera pressure %@)", name, wait,
+                                           Self.thermalName(thermal), cameraPressure.name), level: .warning)
+            show("Phone hot – waiting a moment before the next run to let it cool")
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+        frameQueue.async { self.heavyRunActive = true }
+        defer {
+            frameQueue.async { self.heavyRunActive = false }
+            lastHeavyRunEnded = Date()
+        }
+        return try await body()
     }
 
     /// Temperature and tint for the camera's gains, never crashing: AVFoundation raises an uncatchable exception for any
@@ -2957,6 +3098,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        if recordLocation { captureGeo.wantFreshFix() }
         if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
             pendingTriggerOverride = nil
             return
@@ -3155,11 +3297,11 @@ final class CameraModel: NSObject, ObservableObject {
                 // Recording is started by shutter(), not here.
                 break
             case .stack:
-                try await runStack(trigger: trigger)
+                try await heavyRun("Stack") { try await runStack(trigger: trigger) }
             case .burst where highSpeed:
                 try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup, geo: frameGeo)
             case .lucky:
-                await runLucky(trigger: trigger)
+                await heavyRun("Lucky") { await runLucky(trigger: trigger) }
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -3866,6 +4008,9 @@ final class CameraModel: NSObject, ObservableObject {
 
     func handle(_ command: RemoteCommand, from source: String = "camera phone") {
         commandSource = source
+        if command.countsAsRemoteUse, fieldPowerSaver { noteStillSceneTouch() }
+        // When I move: someone is using the phone or the remote, a photo may follow: a fresh precise fix for 15 s.
+        if command.countsAsRemoteUse, recordLocation { captureGeo.wantFreshFix() }
         // An exact repeat within half a second is ignored, whatever its source (remote, this
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
@@ -3955,6 +4100,13 @@ final class CameraModel: NSObject, ObservableObject {
             setStreamLoupe(nil, area: LoupeArea(x: x, y: y))
         case .frameAck:
             frameQueue.async { self.awaitingAck = false }
+        case .setStreamRate(let fps):
+            let wanted = min(max(fps.isFinite ? fps : Self.streamMaxFPS, 0), Self.streamMaxFPS)
+            frameQueue.async {
+                guard self.streamRequestedFPS != wanted else { return }
+                self.streamRequestedFPS = wanted
+                CaptureDiagnostics.mark(String(format: "live picture: the remote asks for %.0f a second", wanted))
+            }
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setLuckyTarget(let target): setLuckyTarget(target)
@@ -4071,10 +4223,19 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Start or stop streaming the live picture to a connected remote.
     func setStreaming(_ on: Bool) {
+        let wasStreaming = hasRemotePreview
         if hasRemotePreview != on { hasRemotePreview = on }
         if !on, scopeFocusOwner == .remote { stopScopeFocus(source: "remote disconnected") }
+        // The remote went away while the camera phone's screen was off: wake it, since nothing else shows the picture
+        // now (battery package 2026-12-27). The power saver's own darkening ends by itself (screenDark needs a remote).
+        if !on, wasStreaming, prefersDarkScreen {
+            prefersDarkScreen = false
+            UserDefaults.standard.set(false, forKey: "cameraScreenDark")
+            CaptureDiagnostics.mark("camera phone screen on: the remote disconnected while it was dark")
+        }
         frameQueue.async {
             self.streamEnabled = on
+            self.streamRequestedFPS = nil
             self.awaitingAck = false
             if !on {
                 self.streamLoupe = false
@@ -4227,9 +4388,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantLocal = localEnhanced && !framePowerSaver && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
-        let wantStream = streamEnabled && frameSink != nil
+        // The remote's request under heat, camera pressure and the power saver; nothing during a Lucky or Stack run
+        // (battery package 2026-12-27, StreamRate). An older remote asks nothing: build 11's caps apply.
+        let streamRate = StreamRate.camera(requested: streamRequestedFPS, thermalCap: streamFPS,
+                                           pressureCap: StreamRate.pressureCap(framePressure),
+                                           saverCap: framePowerSaver ? 6 : nil, heavyRun: heavyRunActive)
+        if streamEnabled, streamRate != loggedStreamRate {
+            loggedStreamRate = streamRate
+            CaptureDiagnostics.mark(String(format: "live picture to the remote: %.0f a second (asked %@, heat %@, camera pressure %@%@%@)",
+                                           streamRate, streamRequestedFPS.map { String(format: "%.0f", $0) } ?? "nothing (older remote)",
+                                           Self.thermalName(frameThermal), framePressure.name,
+                                           framePowerSaver ? ", power saver" : "", heavyRunActive ? ", paused for a Lucky or Stack run" : ""))
+        }
+        let wantStream = streamEnabled && frameSink != nil && streamRate > 0
             && !(awaitingAck && sinceLast < 1.0)
-            && sinceLast >= 1.0 / streamFPS
+            && sinceLast >= 1.0 / streamRate
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         let wantPicture = pictureCadence.take(frameTime, rate: PictureSteadiness.rate(hot: hot))
         let focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
@@ -4250,6 +4423,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        // Power saver: is the scene still (StaticScene)? Twice a second, with the ring check: a 48 x 64 grid of this
+        // frame (build 11 has no shared grey copy, so the grid is its own small Core Image render, only while the saver is on).
+        if framePowerSaver, wantRing { updateStillScene(SceneMotionDetector.grid(from: frame, context: ciContext), now: now) }
 
         if wantPicture {
             let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
@@ -4451,6 +4628,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         else { return }
         awaitingAck = true
         lastFrameSent = now
+        frameWork.streamBytes += jpeg.count
         sink(jpeg)
     }
 

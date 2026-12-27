@@ -20,6 +20,13 @@ check("power saver off: full camera rate", PowerSaverPolicy.cameraFPSCap(saver: 
 check("power saver on, idle: 15 fps", PowerSaverPolicy.cameraFPSCap(saver: true, capturing: false, recording: false) == 15)
 check("power saver on, a shot (Lucky needs 30 fps): full rate", PowerSaverPolicy.cameraFPSCap(saver: true, capturing: true, recording: false) == nil)
 check("power saver on, recording: full rate", PowerSaverPolicy.cameraFPSCap(saver: true, capturing: false, recording: true) == nil)
+check("power saver on, still scene: 10 fps", PowerSaverPolicy.cameraFPSCap(saver: true, capturing: false, recording: false, still: true) == 10)
+check("power saver on, still scene but a shot: full rate", PowerSaverPolicy.cameraFPSCap(saver: true, capturing: true, recording: false, still: true) == nil)
+check("power saver off, still scene: full rate", PowerSaverPolicy.cameraFPSCap(saver: false, capturing: false, recording: false, still: true) == nil)
+check("Low Power Mode turns the power saver on", PowerSaverPolicy.automatic(lowPowerMode: true, battery: 90, threshold: 0))
+check("battery at the threshold turns it on", PowerSaverPolicy.automatic(lowPowerMode: false, battery: 20, threshold: 20))
+check("neither: off", !PowerSaverPolicy.automatic(lowPowerMode: false, battery: 80, threshold: 20)
+      && !PowerSaverPolicy.automatic(lowPowerMode: false, battery: nil, threshold: 20))
 check("motion 30 Hz normally, 15 Hz with the power saver",
       PowerSaverPolicy.motionRate(saver: false) == 30 && PowerSaverPolicy.motionRate(saver: true) == 15)
 check("full brightness dims to 60 %", near(PowerSaverPolicy.dimmedBrightness(user: 1), 0.6))
