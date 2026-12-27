@@ -17,6 +17,7 @@
 //              Every start, stop (with the reason), pairing, refusal and command is logged; codes and tokens never.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebatteryandroid): fresh battery reading for the page's Scope phone ring, logged with gaps (E5)
 
 package com.searchingfool.justscope
 
@@ -368,9 +369,24 @@ class RemoteControl(private val context: Context, private val controller: Camera
         }
     }
 
+    /** The battery reading last served to the page, and when the page last asked for the state (E5, RemoteBattery.kt). */
+    @Volatile private var servedBattery: Int? = null
+    @Volatile private var lastStateAtMs: Long? = null
+
     private fun stateResponse(status: Int, extra: JSONObject? = null): HttpResponse {
         val w = controller.warnings
-        val json = JSONObject(bridge.state(w.warnings.value, w.batteryPercent))
+        // Read fresh each time (the page's Scope phone ring), falling back to the warnings' last broadcast.
+        val battery = RemoteBattery.read(context, w.batteryPercent)
+        val now = SystemClock.elapsedRealtime()
+        RemoteBattery.gapSeconds(lastStateAtMs, now)?.let { s ->
+            DiagnosticsLog.info("remote.state_gap", mapOf("seconds" to s, "battery" to "page showed the reading as unavailable"))
+        }
+        lastStateAtMs = now
+        if (battery != servedBattery) {
+            DiagnosticsLog.info("remote.battery", RemoteBattery.logFields(battery, servedBattery))
+            servedBattery = battery
+        }
+        val json = JSONObject(bridge.state(w.warnings.value, battery))
         json.put("lang", AppLanguage.current(context))
         extra?.keys()?.forEach { k -> json.put(k, extra.get(k)) }
         return HttpResponse.json(status, json.toString())
