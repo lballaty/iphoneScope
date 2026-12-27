@@ -6,6 +6,9 @@
 //              (getThermalHeadroom above 0.85), movement and peaking are measured half as often, mirroring the
 //              iPhone's halving of peaking and steadiness when warm; the histogram, blown areas and Haze's dark level
 //              keep their rate. Headroom is read at most every 10 s (the platform's advice when it returns NaN).
+//              Back to cool only at MODERATE or lower with the forecast at 0.75 or below, and a state is held 20 s at
+//              least (review 2026-12-27: no flapping). Each camera session has its own buffer and token (no sharing
+//              between an old and a new analysis thread across a pause and reopen).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, androidanalysis)
 // Created: 2026-12-27
 
@@ -38,10 +41,59 @@ object AnalysisRates {
     fun isWarm(thermalStatus: Int, headroom: Float?): Boolean =
         thermalStatus >= THERMAL_SEVERE || (headroom != null && !headroom.isNaN() && headroom > HEADROOM_WARM)
 
+    /** Back to cool only below this forecast (and the status below SEVERE): the gap stops the rates flapping. */
+    const val HEADROOM_COOL = 0.75f
+    /** PowerManager.THERMAL_STATUS_MODERATE: the status must fall below SEVERE to this or lower to count as cool. */
+    const val THERMAL_MODERATE = 2
+    /** A heat state is held at least this long before it may change back (two heat checks). */
+    const val MIN_HOLD_MS = 20_000L
+
+    /** Cool again: status MODERATE or lower and the forecast at or below [HEADROOM_COOL] (NaN counts as cool). */
+    fun isCool(thermalStatus: Int, headroom: Float?): Boolean =
+        thermalStatus <= THERMAL_MODERATE && (headroom == null || headroom.isNaN() || headroom <= HEADROOM_COOL)
+
+    /**
+     * Two-level heat rule with a minimum hold (review 2026-12-27: one threshold flapped near the boundary): goes warm
+     * at SEVERE or forecast > [HEADROOM_WARM], back to cool only at MODERATE-or-lower and forecast <= [HEADROOM_COOL],
+     * and never changes within [MIN_HOLD_MS] of the last change. Analysis thread only.
+     */
+    class HeatState {
+        var warm = false
+            private set
+        private var changedMs = Long.MIN_VALUE / 2
+
+        /** Feeds one heat reading; returns true when the state changed. */
+        fun update(nowMs: Long, thermalStatus: Int, headroom: Float?): Boolean {
+            if (nowMs - changedMs < MIN_HOLD_MS) return false
+            val next = if (warm) !isCool(thermalStatus, headroom) else isWarm(thermalStatus, headroom)
+            if (next == warm) return false
+            warm = next; changedMs = nowMs
+            return true
+        }
+    }
+
     fun forHeat(warm: Boolean): Rates = if (warm) WARM else COOL
 
     /** True when an analysis last run at [lastMs] is due again at [nowMs] every [everyMs]. */
     fun due(nowMs: Long, lastMs: Long, everyMs: Long): Boolean = nowMs - lastMs >= everyMs
+}
+
+/**
+ * One camera session's analysis (review 2026-12-27): each session gets its own brightness buffer and a token. A pause and
+ * reopen starts a new analysis thread while the old one may still be finishing a frame (quitSafely does not wait), so
+ * the old reader checks [isCurrent] before touching the controller's shared analysis state and never shares a buffer.
+ */
+class AnalysisSessions {
+    @Volatile var current = 0
+        private set
+
+    class Session(val token: Int) { val luma = LumaBuffer() }
+
+    /** A new session; any older one stops being current. */
+    @Synchronized fun begin(): Session { current += 1; return Session(current) }
+    /** The camera closed: no session is current. */
+    @Synchronized fun end() { current += 1 }
+    fun isCurrent(s: Session): Boolean = s.token == current
 }
 
 /** A reused buffer for the frame's brightness plane: grows when the frame size changes, never per frame. */

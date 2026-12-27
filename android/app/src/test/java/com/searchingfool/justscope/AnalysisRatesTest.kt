@@ -2,7 +2,8 @@
 // Description: The analysis-rate rules (research items 2 and 4): movement 10 a second (was every frame), halved with
 //              peaking when the phone is hot or forecast hot, histogram rate kept; NaN headroom ignored; the reused
 //              brightness buffer allocates only when the frame size changes. Prints the per-frame allocation and the
-//              motion-grid work per second before and after as a JVM proxy.
+//              motion-grid work per second before and after as a JVM proxy. Two-level heat rule with a 20 s hold
+//              (no flapping at the boundary) and one buffer per camera session (review 2026-12-27).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, androidanalysis)
 // Created: 2026-12-27
 
@@ -38,6 +39,52 @@ class AnalysisRatesTest {
         assertTrue(AnalysisRates.isWarm(1, 0.9f))             // forecast above 0.85
         assertFalse(AnalysisRates.isWarm(1, Float.NaN))       // unknown forecast ignored
         assertFalse(AnalysisRates.isWarm(0, null))
+    }
+
+    @Test fun heatNeedsTwoLevelsAndAHoldBeforeChanging() {
+        val h = AnalysisRates.HeatState()
+        assertFalse(h.update(0, 1, 0.80f))              // below the warm level: stays cool
+        assertTrue(h.update(10_000, 1, 0.90f))          // forecast above 0.85: warm
+        assertTrue(h.warm)
+        assertFalse(h.update(20_000, 1, 0.70f))         // cool reading inside the 20 s hold: no change
+        assertTrue(h.warm)
+        assertFalse(h.update(40_000, 1, 0.80f))         // past the hold, but 0.80 is between the levels: stays warm
+        assertTrue(h.warm)
+        assertTrue(h.update(50_000, 1, 0.70f))          // at or below 0.75: cool
+        assertFalse(h.warm)
+        assertFalse(h.update(60_000, 1, 0.90f))         // warm again inside the hold: waits
+        assertTrue(h.update(70_000, 1, 0.90f))          // then warm
+    }
+
+    @Test fun warmCoolWarmAtTheBoundaryDoesNotFlap() {
+        val h = AnalysisRates.HeatState()
+        var changes = 0
+        // Readings every 10 s hovering around the old single threshold (0.85): 0.84, 0.86, 0.84, 0.86 ...
+        for (i in 0 until 20) if (h.update(i * 10_000L, 1, if (i % 2 == 0) 0.84f else 0.86f)) changes++
+        assertEquals(1, changes)                        // goes warm once and stays (cool needs <= 0.75)
+        assertTrue(h.warm)
+    }
+
+    @Test fun severeStatusStaysWarmUntilModerate() {
+        val h = AnalysisRates.HeatState()
+        assertTrue(h.update(0, 3, Float.NaN))           // SEVERE
+        assertFalse(h.update(30_000, 3, 0.1f))          // still SEVERE: warm
+        assertTrue(h.update(40_000, 2, Float.NaN))      // MODERATE with unknown forecast: cool
+        assertFalse(h.warm)
+    }
+
+    @Test fun eachCameraSessionHasItsOwnBufferAndAnEndedOneIsNotCurrent() {
+        val s = AnalysisSessions()
+        val old = s.begin()
+        val a = old.luma.fill(100) { it.fill(1) }
+        val new = s.begin()                             // pause and reopen: a new analysis thread
+        assertFalse(s.isCurrent(old))                   // the old thread's late frame stops before shared state
+        assertTrue(s.isCurrent(new))
+        val b = new.luma.fill(100) { it.fill(2) }
+        assertFalse(a === b)                            // never the same array across sessions
+        assertEquals(1, a[0].toInt())                   // the old frame's data is untouched by the new session
+        s.end()                                         // camera closed
+        assertFalse(s.isCurrent(new))
     }
 
     @Test fun due() {
