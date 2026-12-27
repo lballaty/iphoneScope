@@ -22,6 +22,7 @@
 | dark | Single mode, auto exposure, and ISO 1600 or more or a picture darker than 12 % on average | It's dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo. |
 
 - **Never** in mounting mode, while the screen is dark, while shooting (capture, Repeat, recording) or in Video.
+- A lit remote continues to show tips when the camera phone's own screen is off.
 - **Manual exposure** gets no dark tip: the user chose the settings.
 - **The remote** judges from the camera phone's state (mode, ISO, shake, mounting) and the exposure measure of the picture it receives (only while that is measured, i.e. with Exposure warnings on); without the measure, ISO alone decides the dark tip.
 
