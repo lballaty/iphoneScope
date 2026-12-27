@@ -418,7 +418,8 @@ def run(d):
     sl = d.find("slider-detail")
     if sl:
         x0, y0, x1, y1 = sl["bounds"]
-        s = d.last_seq(); d.shell(f"input tap {x0 + (x1 - x0) * 6 // 10} {(y0 + y1) // 2}")
+        # A drag, not a plain tap (a tap was ignored under load, 2026-12-27; tap_slider's note from 2026-12-25).
+        s = d.last_seq(); tap_slider(d, "slider-detail", 0.6)
         d.check("Detail slider sets a value", d.wait_event("settings.change", 5, lambda x: x.get("detail", 0) >= 4, s))
     d.screenshot("12-adjust-card")
     d.tap("adjust-done")
@@ -1782,9 +1783,9 @@ def photos_power_checks(d):
     rev = d.find("about-revision")
     d.check("About shows the build revision", rev and _re.search(r"[0-9a-f]{7,}", rev["text"]), rev["text"] if rev else "")
     d.tap("about-release-notes"); time.sleep(0.6)
-    d.check("Release notes list 0.2.1, 0.2.0 and 0.1.0", d.find("release-0.2.1") and d.find("release-0.2.0") and d.find("release-0.1.0")
-            or d.has_text("0.2.1"))
     d.screenshot("54-about-release-notes")
+    # Scrolled to each in turn: the newer entries (0.4.0) push the old ones below the screen.
+    d.check("Release notes list 0.2.1, 0.2.0 and 0.1.0", all(scroll_to(d, f"release-{v}", tries=10) for v in ("0.2.1", "0.2.0", "0.1.0")))
     d.tap("about-done")
     # Field power saver on the phone: chip, Bright view hidden, log; then the battery switch.
     d.tap("menu"); s = d.last_seq(); d.tap("menu-power-saver"); time.sleep(0.6)
