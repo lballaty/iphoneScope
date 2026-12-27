@@ -363,7 +363,23 @@ final class GeoPositionCache {
             return false
         }
         position = fix
+        arrived.lock(); arrived.broadcast(); arrived.unlock()
         return true
+    }
+
+    /// Signalled when a new fix is cached, for waitForFix (a photo waiting for the fix its press asked for).
+    private let arrived = NSCondition()
+
+    /// Waits (never on the main thread: the caller checks) until `deadline` for a cached fix `accept` takes; returns it,
+    /// or nil when none came in time or a precise position is not allowed (battery package review 2026-12-27).
+    func waitForFix(until deadline: Date, accept: (CaptureGeo.Position) -> Bool) -> CaptureGeo.Position? {
+        while true {
+            if let p = current().position, accept(p) { return p }
+            if Date() >= deadline { return nil }
+            arrived.lock()
+            _ = arrived.wait(until: min(deadline, Date().addingTimeInterval(0.25)))
+            arrived.unlock()
+        }
     }
 
     /// Clears the cached fix (setting turned off).

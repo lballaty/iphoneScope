@@ -160,14 +160,38 @@ enum SharedPreview {
     /// pipeline compositing). Photos, the remote's live picture and every check keep working: they read the video data
     /// output, a separate connection. Main thread; logged when it changes.
     static func setRendering(_ on: Bool, session: AVCaptureSession, reason: String) {
+        let key = ObjectIdentifier(session)
+        wantedRendering[key] = on
         let view = view(for: session)
         guard let connection = view.previewLayer.connection else {
-            CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "off") not applied: no connection yet (\(reason))")
+            // At launch with Screen off saved, the camera's input is still being added: the connection appears later
+            // enabled, and nothing else re-applies (review 2026-12-27). Tried again every 0.5 s for 15 s with the latest
+            // wish, logged once.
+            CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "off") waiting: no connection yet (\(reason))")
+            retryRendering(session: session, attempt: 0)
             return
         }
         guard connection.isEnabled != on else { return }
         connection.isEnabled = on
         CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "OFF (screen dark, picture not drawn)") (\(reason)) [PREVIEW_RENDERING]")
+    }
+
+    /// The last drawing wish per session (main), for the retry.
+    private static var wantedRendering: [ObjectIdentifier: Bool] = [:]
+
+    private static func retryRendering(session: AVCaptureSession, attempt: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak session] in MainActor.assumeIsolated {
+            guard let session, let on = wantedRendering[ObjectIdentifier(session)] else { return }
+            guard let connection = view(for: session).previewLayer.connection else {
+                if attempt < 30 { retryRendering(session: session, attempt: attempt + 1) } else {
+                    CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "off") never applied: no connection after 15 s", level: .warning)
+                }
+                return
+            }
+            guard connection.isEnabled != on else { return }
+            connection.isEnabled = on
+            CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "OFF (screen dark, picture not drawn)") (applied once the camera connected, after \(String(format: "%.1f", Double(attempt + 1) * 0.5)) s) [PREVIEW_RENDERING]")
+        } }
     }
 }
 

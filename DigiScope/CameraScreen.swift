@@ -233,10 +233,7 @@ struct CameraScreen: View {
                 camera.setScopeFocusCameraArea(area)
             }
             .onChange(of: camera.nightMode) { _, _ in updatePeaking() }
-            .onChange(of: camera.screenDark) { _, dark in
-                updatePeaking()
-                SharedPreview.setRendering(!dark, session: camera.session, reason: dark ? "screen dark" : "screen on")
-            }
+            .onChange(of: camera.screenDark) { _, _ in updatePeaking() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { camera.stopScopeFocus(source: "camera backgrounded") }
             }
@@ -379,6 +376,11 @@ struct CameraScreen: View {
         .themeColorScheme()
         .statusBarHidden()
         .nightMode(camera.nightMode)
+        // On the whole screen, mounting mode included (review 2026-12-27: on the camera screen only, a Screen off or the
+        // power saver darkening during mounting never stopped the preview drawing).
+        .onChange(of: camera.screenDark) { _, dark in
+            SharedPreview.setRendering(!dark, session: camera.session, reason: dark ? "screen dark" : "screen on")
+        }
         .overlay(alignment: .topLeading) {
             UITestBridge(prefix: "UC", readback: camera.controlsReadback, shown: camera.snapshot,
                          extra: "screen.loupe=\(loupe);screen.loupeX=\(String(format: "%.3f", loupeArea.x));screen.loupeY=\(String(format: "%.3f", loupeArea.y));screen.fullScreen=\(fullScreen)") { id, check in

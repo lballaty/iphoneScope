@@ -14,6 +14,9 @@
 //              calibration (calibrateAim, clear, restore, dropped when the phone is handled), port of Android's GeoSource
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/batterypackage): location modes (LocationPlan): When I move (default), Once per session, Always precise
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              battery review fixes): stale seed fixes refused, a photo's position bound to its press (shotGeo/resolve),
+//              stationary fix kept, session generations, late callbacks dropped, positions cleared on a mode change
 //
 
 import CoreLocation
@@ -34,9 +37,15 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     private let lock = NSLock()
     // Guarded by lock (read from the capture queues).
     private var enabledLocked = false
-    /// How old a fix a photo may carry now (positionMaxAge, kept for snapshot() on any queue).
-    private var maxAgeLocked = CaptureGeo.maxPositionAge
     private var statusLocked: CLAuthorizationStatus
+    /// Copies of the main-thread session state for snapshot() and the photo binding on any queue (review 2026-12-27).
+    private var modeLocked = LocationMode.standard
+    private var sessionStartLocked = Date()
+    /// Since when location updates have run without a gap (nil: not running): a "When I move" fix made after this and
+    /// not replaced is where the phone still is (it has moved less than the filter).
+    private var trackingSinceLocked: Date?
+    /// Moves on with each start, stop, mode change and opt-out; logged, and a late callback after a stop is dropped.
+    private var generationLocked = 0
     /// The fix, handed out only while the permission in force allows a precise position (own lock).
     let positions: GeoPositionCache
     /// Main only.
@@ -64,6 +73,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         statusLocked = manager.authorizationStatus
         positions = GeoPositionCache(permission: Self.permission(manager.authorizationStatus, manager.accuracyAuthorization))
         super.init()
+        modeLocked = mode
         manager.delegate = self
         // Accuracy and distance filter follow the location mode (LocationPlan, applied in update()).
         manager.desiredAccuracy = kCLLocationAccuracyBest
@@ -85,7 +95,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     /// Turns the setting on or off (main). `ask`: the user turned it on now, so iOS may show its permission
     /// question (only if never asked). At launch the saved setting is applied without asking.
     func setEnabled(_ on: Bool, ask: Bool) {
-        lock.lock(); enabledLocked = on; lock.unlock()
+        lock.lock(); enabledLocked = on; generationLocked += 1; lock.unlock()
         if !on { positions.clear() }
         if on, ask, manager.authorizationStatus == .notDetermined {
             CaptureDiagnostics.mark("location: asking for permission (while using the app)")
@@ -112,10 +122,12 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         let wanted = on && authorised
         let now = Date()
         if wanted && !wantedBefore {
-            // A new location session: the camera started or the setting was turned on.
+            // A new location session: the camera started, the setting was turned on or the mode changed.
             sessionStart = now
             bestAccuracyM = nil
             boostUntil = nil
+            lock.lock(); sessionStartLocked = now; generationLocked += 1; let g = generationLocked; lock.unlock()
+            CaptureDiagnostics.mark("location: session \(g) started (\(mode.logName))")
         }
         wantedBefore = wanted
         let plan = LocationPlan.plan(mode: mode, wanted: wanted, now: now, startedAt: sessionStart,
@@ -128,11 +140,13 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         }
         if plan.run != updating {
             updating = plan.run
+            lock.lock()
+            trackingSinceLocked = plan.run ? now : nil
+            if !plan.run { generationLocked += 1 }
+            lock.unlock()
             if plan.run { manager.startUpdatingLocation() } else { manager.stopUpdatingLocation() }
             CaptureDiagnostics.mark("location updates \(plan.run ? "started" : wanted ? "stopped (\(mode.logName): fix kept)" : "stopped")")
         }
-        let maxAge = positionMaxAge
-        lock.lock(); maxAgeLocked = maxAge; lock.unlock()
         // Re-checked every 5 s while wanted (a timeout, the end of a photo's precise spell).
         if wanted, planTimer == nil {
             planTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.update() }
@@ -156,16 +170,21 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         CaptureDiagnostics.mark("location mode: \(mode.logName) -> \(new.logName), from the \(source)")
         mode = new
         UserDefaults.standard.set(new.rawValue, forKey: LocationMode.settingKey)
+        // A fresh session (review 2026-12-27): the old mode's fix is not carried over (it could be a coarse one that the
+        // new mode would keep for the whole session), and its late callbacks are dropped.
+        lock.lock(); modeLocked = new; generationLocked += 1; lock.unlock()
+        positions.clear()
         wantedBefore = false
         update()
     }
 
     /// A photo is about to be taken, or the person is using the phone or the remote (main): When I move asks for the best
     /// fix for 15 s, so the position is fresh around the photos without keeping GPS precise all the time.
-    func wantFreshFix() {
+    /// `force`: a press without a fix good for a photo (shotGeo) renews the precise spell even within its first half.
+    func wantFreshFix(force: Bool = false) {
         guard mode == .whenMoving, isEnabled, cameraRunning else { return }
         let now = Date()
-        if let boostUntil, now < boostUntil.addingTimeInterval(-LocationPlan.photoBoost / 2) { return }
+        if !force, let boostUntil, now < boostUntil.addingTimeInterval(-LocationPlan.photoBoost / 2) { return }
         boostUntil = now.addingTimeInterval(LocationPlan.photoBoost)
         update()
     }
@@ -176,15 +195,80 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         return "\(mode.logName), \(updating ? (applied?.logText ?? "running") : "not running")"
     }
 
-    /// positionMaxAge for snapshot() (any queue).
-    private func positionMaxAgeNow() -> TimeInterval { lock.lock(); defer { lock.unlock() }; return maxAgeLocked }
+    /// How old a fix a photo may carry (any queue): unlimited for this session's fix in Once per session (the person chose
+    /// one fix) and for a "When I move" fix the phone has not moved away from (updates ran without a gap since it was
+    /// made, during a photo's precise spell too, so it is never dropped right at the shutter: review 2026-12-27);
+    /// otherwise CaptureGeo.maxPositionAge.
+    private func positionMaxAge(for fix: CaptureGeo.Position?) -> TimeInterval {
+        guard let fix else { return CaptureGeo.maxPositionAge }
+        lock.lock(); let mode = modeLocked, start = sessionStartLocked, since = trackingSinceLocked; lock.unlock()
+        switch mode {
+        case .alwaysPrecise: return CaptureGeo.maxPositionAge
+        case .oncePerSession: return fix.time >= start.addingTimeInterval(-1) ? .infinity : CaptureGeo.maxPositionAge
+        case .whenMoving:
+            return LocationPlan.stationaryFixGood(fixTime: fix.time, trackingSince: since, accuracyM: fix.horizontalAccuracyM)
+                ? .infinity : CaptureGeo.maxPositionAge
+        }
+    }
 
-    /// How old a fix a photo may carry: unlimited for Once per session (the person chose one fix) and while tracking with a
-    /// distance filter (no update means the phone hasn't moved that far); otherwise CaptureGeo.maxPositionAge.
-    private var positionMaxAge: TimeInterval {
-        if mode == .oncePerSession { return .infinity }
-        if updating, let applied, applied.distanceFilterM > 0 { return .infinity }
-        return CaptureGeo.maxPositionAge
+    // MARK: - A photo's position (review 2026-12-27; Android: GeoSource.snapshotForShot / refineForShot)
+
+    /// Where and which way at a press, and whether the photo's position still waits for the fix the press asked for.
+    struct ShotGeo {
+        var geo: CaptureGeo?
+        let press: Date
+        /// "When I move" and no fix good for a photo at the press: bind a late fix (resolve).
+        let pending: Bool
+    }
+
+    /// The snapshot for a photo, a Lucky or Stack run, a video or a timelapse pressed now (any queue). In "When I move" a
+    /// press without a fix good for a photo (at most 60 s old and 50 m accurate, or one the phone has not moved away
+    /// from) asks for a precise fix and marks the shot pending, so resolve() can bind the fix that arrives just after.
+    func shotGeo(now: Date = Date()) -> ShotGeo {
+        guard let geo = snapshot(now: now) else { return ShotGeo(geo: nil, press: now, pending: false) }
+        lock.lock(); let mode = modeLocked, since = trackingSinceLocked; lock.unlock()
+        guard mode == .whenMoving else { return ShotGeo(geo: geo, press: now, pending: false) }
+        let cached = positions.current().position
+        let good = cached.map { LocationPlan.shotFixGood(age: now.timeIntervalSince($0.time), accuracyM: $0.horizontalAccuracyM)
+            || LocationPlan.stationaryFixGood(fixTime: $0.time, trackingSince: since, accuracyM: $0.horizontalAccuracyM) } ?? false
+        if good { return ShotGeo(geo: geo, press: now, pending: false) }
+        DispatchQueue.main.async { [weak self] in self?.wantFreshFix(force: true) }
+        CaptureDiagnostics.mark(String(format: "location for a shot: no fix good for a photo at the press (%@); a precise fix asked for, the position waits up to %.1f s",
+                                       cached.map { String(format: "last %.0f s old, ±%.0f m", now.timeIntervalSince($0.time), $0.horizontalAccuracyM) } ?? "none",
+                                       LocationPlan.shotWait))
+        return ShotGeo(geo: geo, press: now, pending: true)
+    }
+
+    /// The shot's position bound to the press (any queue; waits only off the main thread, until 1.5 s after the press):
+    /// a fix made within 60 s before and 1.5 s after the press, at least 50 m accurate, else the press snapshot's fix if
+    /// it is good for a photo, else no position (logged). Not pending: the press snapshot as it is.
+    func resolve(_ shot: ShotGeo) -> CaptureGeo? {
+        guard shot.pending, var geo = shot.geo else { return shot.geo }
+        guard isEnabled else { return nil }
+        let deadline = shot.press.addingTimeInterval(LocationPlan.shotWait)
+        let mayWait = !Thread.isMainThread
+        let accept: (CaptureGeo.Position) -> Bool = {
+            $0 != shot.geo?.position && LocationPlan.lateFixForShot(press: shot.press, fixTime: $0.time, accuracyM: $0.horizontalAccuracyM)
+        }
+        let late = mayWait ? positions.waitForFix(until: deadline, accept: accept) : positions.current().position.flatMap { accept($0) ? $0 : nil }
+        let waited = Date().timeIntervalSince(shot.press)
+        if let late {
+            geo.position = late
+            geo.omitted.removeAll { $0.hasPrefix("location") }
+            CaptureDiagnostics.mark(String(format: "location for a shot: fresh fix used (±%.0f m, made %.1f s after the press)",
+                                           late.horizontalAccuracyM, late.time.timeIntervalSince(shot.press)))
+            return geo
+        }
+        if let p = geo.position, LocationPlan.shotFixGood(age: shot.press.timeIntervalSince(p.time), accuracyM: p.horizontalAccuracyM) {
+            CaptureDiagnostics.mark(String(format: "location for a shot: press fix kept (waited %.1f s%@)", waited, mayWait ? "" : ", main thread: no wait"))
+            return geo
+        }
+        geo.position = nil
+        geo.omitted.removeAll { $0.hasPrefix("location") }
+        geo.omitted.append("location: no fix within 1 min and 50 m of the photo")
+        CaptureDiagnostics.mark(String(format: "location for a shot: position left out, no fix within 1 min and 50 m (waited %.1f s%@)",
+                                       waited, mayWait ? "" : ", main thread: no wait"), level: .warning)
+        return geo
     }
 
     /// `statusText` on screen, in the camera phone's language (sent to the remote as text).
@@ -289,7 +373,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         } else {
             geo.omitted.append("temperature: no approved source")
         }
-        return geo.validated(now: now, positionMaxAge: positionMaxAgeNow())
+        return geo.validated(now: now, positionMaxAge: positionMaxAge(for: cached.position))
     }
 
     // MARK: - CLLocationManagerDelegate (main)
@@ -308,6 +392,21 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let newest = locations.last, newest.horizontalAccuracy >= 0 else { return }
+        // A callback queued before the setting was turned off or updates stopped (opt-out, mode change, Once per
+        // session done) is dropped, so it can't refill the cache (review 2026-12-27).
+        lock.lock(); let generation = generationLocked; lock.unlock()
+        guard isEnabled, updating else {
+            CaptureDiagnostics.mark("location: late update dropped (session \(generation) ended, setting \(isEnabled ? "on" : "off"))")
+            return
+        }
+        // Core Location hands its cached last-known fix first, possibly hours old and elsewhere: in Once per session and
+        // When I move such a seed is neither kept nor counted (Always precise keeps CaptureGeo's 10-minute limit).
+        if mode != .alwaysPrecise,
+           !LocationPlan.fixCountsForSession(fixTime: newest.timestamp, now: Date(), sessionStart: sessionStart) {
+            CaptureDiagnostics.mark(String(format: "location: fix %.0f s old (from before this session or over %.0f s) not used (%@)",
+                                           Date().timeIntervalSince(newest.timestamp), LocationPlan.seedMaxAge, mode.logName))
+            return
+        }
         // The permission as it is now, in case this update arrives before the change callback.
         syncPermission(from: manager)
         let first = !positions.hasFix
@@ -324,7 +423,9 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
             CaptureDiagnostics.mark(String(format: "location: first fix ±%.0f m (coordinates not logged)", newest.horizontalAccuracy))
             onChange?()
         }
-        if bestAccuracyM.map({ newest.horizontalAccuracy < $0 }) ?? true {
+        // Only a fix a photo could carry counts as the session's best (CaptureGeo.maxHorizontalAccuracyM, the validated
+        // limit), so Once per session never stops on an unusable one.
+        if newest.horizontalAccuracy <= CaptureGeo.maxHorizontalAccuracyM, bestAccuracyM.map({ newest.horizontalAccuracy < $0 }) ?? true {
             bestAccuracyM = newest.horizontalAccuracy
             if mode != .alwaysPrecise { update() }
         }

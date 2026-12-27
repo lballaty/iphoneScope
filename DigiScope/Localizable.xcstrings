@@ -16123,6 +16123,17 @@
         }
       }
     },
+    "Run cancelled" : {
+      "comment" : "Message (2 s): a Lucky or Stack run waiting for the phone to cool was cancelled (the shutter pressed again, or Repeat stopped)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímání zrušeno"
+          }
+        }
+      }
+    },
     "Run this in Terminal." : {
       "comment" : "Connector setup step for Claude Code.",
       "localizations" : {
