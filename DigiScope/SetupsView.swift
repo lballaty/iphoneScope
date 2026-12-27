@@ -290,6 +290,9 @@ struct SetupsSheet: View, Equatable {
 
     private func list(_ s: SetupsState) -> some View {
         ThemedList {
+            // This iPhone's own start-up procedure (StartupRole.swift), first so it is easy to find (operator 2026-12-27).
+            // Not on iPad (remote only) or Mac (its own Remote/Review choice).
+            if !DeviceKind.isPad, !DeviceKind.isMac { StartupRoleSetting() }
             Section("In use") {
                 LabeledContent {
                     if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }

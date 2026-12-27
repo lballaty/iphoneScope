@@ -891,14 +891,19 @@ struct CameraScreen: View {
                                    .action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"), image: "square.and.arrow.down.on.square") {
                                        showPhotoDestination = true
                                    },
+                                   // On the top level (operator 2026-12-27: an iPhone left as remote "seems unable to
+                                   // change that" while this row was inside About and diagnostics). Eight rows still fit
+                                   // a 320 x 693 pt phone in Czech (thirteen did not, build 9).
+                                   .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right",
+                                           id: "menu.switchRole") {
+                                       CaptureDiagnostics.mark("role: camera → remote (⋯ menu, camera phone)")
+                                       switchToRemote()
+                                   },
                                    .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
                                        .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
                                        .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
                                        .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "camera phone") },
                                        .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
-                                       .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right") {
-                                           switchToRemote()
-                                       },
                                    ]),
                                ])
                            },

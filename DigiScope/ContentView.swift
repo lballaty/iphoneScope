@@ -30,6 +30,27 @@ enum DeviceKind {
 struct ContentView: View {
     @AppStorage("isRemoteMode") private var isRemoteMode = false
     @StateObject private var link = RemoteLink()
+    /// Ask each time: the start screen shows until a choice is made (StartupRole.swift). Decided once per launch, before
+    /// the first screen, so the camera never starts when the user is about to choose Remote.
+    @State private var askingRole = ContentView.applyStartupRole()
+
+    /// iPhone only, once per launch: applies "When justScope starts" (sets isRemoteMode for Use my default and Use the
+    /// last one) and returns true when the start screen should ask. Logged with the procedure and the result.
+    private static var startupApplied = false
+    static func applyStartupRole() -> Bool {
+        guard !startupApplied, !DeviceKind.isPad, !DeviceKind.isMac, !ReviewModule.isRoot else { return false }
+        startupApplied = true
+        let defaults = UserDefaults.standard
+        let hasStored = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["isRemoteMode"] != nil
+        let (decision, why) = StartupRole.decide(lastRoleWasRemote: defaults.bool(forKey: "isRemoteMode"), hasStoredRole: hasStored)
+        CaptureDiagnostics.mark("startup: \(why) [STARTUP_ROLE]")
+        switch decision {
+        case .ask: return true
+        case .open(let remote):
+            if !StartupRole.roleSetByLaunch { defaults.set(remote, forKey: "isRemoteMode") }
+            return false
+        }
+    }
 
     var body: some View {
         if let size = Self.testFrame {
@@ -63,6 +84,12 @@ struct ContentView: View {
                 ReviewEntryView()
             } else if DeviceKind.isPad {
                 RemoteScreen(link: link) {}
+            } else if askingRole {
+                StartupChooserView { remote in
+                    CaptureDiagnostics.mark("startup: chose \(remote ? "remote" : "camera") on the start screen [STARTUP_CHOSEN]")
+                    isRemoteMode = remote
+                    askingRole = false
+                }
             } else if isRemoteMode {
                 RemoteScreen(link: link) { isRemoteMode = false }
             } else {

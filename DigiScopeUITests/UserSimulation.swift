@@ -775,14 +775,15 @@ extension XCUIApplication {
 
     /// The ⋯ menu's submenus (DigiScope/HoldMenuButton.swift MenuGroups, build9-fixes) and the rows behind each, in
     /// English and Czech: the top level is Grid, Exposure warnings, Night mode, Appearance…, Screen and power ›,
-    /// Save photos on, About and diagnostics ›, so the whole menu fits a 320 x 693 pt phone.
+    /// Save photos on, Use this phone as camera/remote, About and diagnostics ›, so the whole menu fits a 320 x 693 pt
+    /// phone. The role switch moved to the top level on 2026-12-27 (operator: it could not be found in About).
     static let menuSubmenus: [(group: [String], rows: [String])] = [
         (["Screen and power", "Displej a napájení"],
          ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Auto power saver at", "Bright view (screen only)",
           "Drift arrow",
           "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Šipka pohybu"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
-         ["About justScope", "Send diagnostics", "Send feedback", "View the log", "Use this phone as remote", "Use this phone as camera",
+         ["About justScope", "Send diagnostics", "Send feedback", "View the log",
           "O aplikaci justScope", "Odeslat diagnostiku", "Odeslat zpětnou vazbu", "Zobrazit protokol"]),
     ]
 
