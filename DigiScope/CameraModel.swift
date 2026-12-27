@@ -50,6 +50,8 @@
 //               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): battery package: adaptive stream rate, camera pressure, Lucky/Stack stream pause and cool-down, still scene at 10 fps, Low Power Mode, the power: load line
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               motiondrift): the motion trigger gets the eyepiece circle; its log lines carry the fractional shift, score, threshold and fired
 //
 
 import AVFoundation
@@ -4631,25 +4633,35 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 let t0 = CACurrentMediaTime()
                 let grid = sharedLuma.map { SceneMotionDetector.grid(from: $0) } ?? SceneMotionDetector.grid(from: frame, context: ciContext)
                 let t1 = CACurrentMediaTime()
-                let result = detector.feed(grid, sensitivity: detectSensitivity)
+                // Only inside the eyepiece circle when one is seen (its edge stays put while the scene drifts). The ring
+                // is in the upright frame: centre as fractions, radius as a fraction of the height.
+                let aspect = sharedLuma.map { Float($0.width) / Float(max($0.height, 1)) }
+                    ?? Float(frame.extent.width / max(frame.extent.height, 1))
+                let circle = frameRing.map { SceneMotionDetector.Circle(centreX: Float($0.centreX), centreY: Float($0.centreY),
+                                                                       radius: Float($0.radius), aspect: aspect) }
+                let result = detector.feed(grid, sensitivity: detectSensitivity, circle: circle)
                 frameWork.detectGrid += t1 - t0
                 frameWork.detectFeed += CACurrentMediaTime() - t1
                 frameWork.detectCount += 1
                 if result.pictureMoved {
                     setTriggerStatus(.pausedPictureMoved)
-                    CaptureDiagnostics.mark("detect: whole picture shifted \(result.shift.dx),\(result.shift.dy) cells — phone/scope moved, starting afresh")
+                    CaptureDiagnostics.mark(String(format: "detect: whole picture shifted %.2f,%.2f cells — phone/scope moved or light changed, starting afresh",
+                                                   result.shift.dx, result.shift.dy))
                 } else {
                     setTriggerStatus(.watching)
                 }
+                // Always-on (drift fix 2026-12-27): the whole-picture shift taken out (cells; one cell is 1/48 of 70% of
+                // the picture's width), the change left after it, the threshold, and whether it fired.
                 if now.timeIntervalSince(lastDetectTick) >= 1 {
                     lastDetectTick = now
-                    CaptureDiagnostics.mark(String(format: "detect tick: score %.4f (threshold %.4f), shift %d,%d",
-                                                   result.score, detectSensitivity.threshold ?? -1,
-                                                   result.shift.dx, result.shift.dy))
+                    CaptureDiagnostics.mark(String(format: "detect tick: shift %.2f,%.2f cells, score %.4f (threshold %.4f), fired %@, circle %@",
+                                                   result.shift.dx, result.shift.dy, result.score, detectSensitivity.threshold ?? -1,
+                                                   result.fire ? "yes" : "no", circle == nil ? "none" : "\(result.insideCells) cells"))
                 }
                 if let threshold = detectSensitivity.threshold, result.score > threshold / 2 || result.fire {
-                    CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f), shift %d,%d%@",
+                    CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f), shift %.2f,%.2f cells, change at %@%@",
                                                    result.score, threshold, result.shift.dx, result.shift.dy,
+                                                   result.change.map { String(format: "%.2f,%.2f of the picture", $0.x, $0.y) } ?? "none",
                                                    result.fire ? " FIRE" : ""))
                 }
                 if result.fire {
