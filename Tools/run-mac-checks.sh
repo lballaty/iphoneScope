@@ -22,6 +22,7 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, send-feedback): FeedbackMailCheck
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): MountingModeCheck (fails when a capture path does not consult mounting mode)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): QuickSettingsCheck covers the shutter hold's presets (needs ReadyMadeConfigurations.swift)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): RemoteBatteryCheck (battery rings on the remote, E5)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -63,6 +64,7 @@ CHECKS=(
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
   "StabilizeMeasurements/ImageMotionMeterCheck|$D/ImageMotionMeter.swift|"
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
+  "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
 )
 WANT=("$@")

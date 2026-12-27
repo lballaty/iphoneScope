@@ -15102,6 +15102,28 @@
         }
       }
     },
+    "Remote battery: %lld%%" : {
+      "comment" : "VoiceOver: the remote's own battery",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie ovladače: %lld %%"
+          }
+        }
+      }
+    },
+    "Remote battery: unavailable" : {
+      "comment" : "VoiceOver: the remote's own battery reading is not available",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie ovladače: údaj není k dispozici"
+          }
+        }
+      }
+    },
     "Remote connected: %@" : {
       "localizations" : {
         "cs" : {
@@ -16775,6 +16797,39 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A Focagem do telescópio precisa da câmara ativa e livre"
+          }
+        }
+      }
+    },
+    "Scope phone" : {
+      "comment" : "Caption under the scope (camera) phone's battery ring on the remote (keep short)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
+          }
+        }
+      }
+    },
+    "Scope phone battery: %lld%%" : {
+      "comment" : "VoiceOver: the scope (camera) phone's battery on the remote",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie iPhonu s kamerou: %lld %%"
+          }
+        }
+      }
+    },
+    "Scope phone battery: unavailable" : {
+      "comment" : "VoiceOver: the scope phone's battery reading is not available on the remote",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie iPhonu s kamerou: údaj není k dispozici"
           }
         }
       }

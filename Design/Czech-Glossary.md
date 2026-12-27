@@ -4,8 +4,8 @@
 **Description:** The fixed Czech words and the form of address for every justScope surface (iPhone, iPad and Mac string catalogs, Android `values-cs`, the browser remote's `T.cs`, the Android manual). Reviewers and new texts follow this list; a term changes here first and then everywhere at once. The wider three-language background is in `Design/Translation-Glossary.md`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated:** 2026-12-27
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -56,6 +56,8 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | Settings (the iOS / Android Settings app) | Nastavení | Path segments as the system shows them: Nastavení › Soukromí a zabezpečení › Polohové služby. |
 | remote (the iPhone/iPad/browser that controls the camera phone) | ovladač | "na ovladači", "ovladač připojen". |
 | camera phone | iPhone s kamerou / telefon s kamerou (Android) | |
+| Scope phone / Remote (captions under the battery rings on the remote, E5) | Kamera / Ovladač | Short captions only; the spoken (VoiceOver / screen reader) text names them in full: "Baterie iPhonu s kamerou: 82 %" (browser remote: "Baterie telefonu s kamerou: 82 %"), "Baterie ovladače: 82 %". |
+| (reading) unavailable | údaj není k dispozici | "Baterie ovladače: údaj není k dispozici". |
 | phone (generic) | iPhone (iOS texts), telefon (Android texts) | |
 | Mac | Mac | "na tomto Macu". |
 | Single (mode) | Jeden | |

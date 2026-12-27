@@ -38,6 +38,7 @@
 //               build10-verify): every sheet page-sized on the iPad (roomySheet), the Photos explanation too; the
 //               connected camera's label is remote.camera (the device tests check the bench's own camera)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): the Scope phone and Remote battery rings on the top bar (E5)
 //               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
 //
 
@@ -646,11 +647,21 @@ struct RemoteScreen: View {
             topBarRow(withSetups: true)
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false)
-                setupsButton(maxWidth: 280)
-                    .padding(.horizontal)
+                HStack(spacing: 8) {
+                    setupsButton(maxWidth: 280)
+                    Spacer(minLength: 4)
+                    batteryRings
+                }
+                .padding(.horizontal)
             }
         }
         .padding(.top, 6)
+    }
+
+    /// The Scope phone and Remote battery rings (RemoteBatteryRings.swift, E5): on the one-row bar beside Settings, on
+    /// a narrow phone in the second row with it. Always shown (a dash when unavailable), so the bar never changes height.
+    private var batteryRings: some View {
+        RemoteBatteryRings(link: link, own: battery.reading)
     }
 
     private func setupsButton(maxWidth: CGFloat) -> some View {
@@ -684,7 +695,10 @@ struct RemoteScreen: View {
                 Text("justScope Remote").font(.headline)
             }
             Spacer(minLength: 4)
-            if withSetups { setupsButton(maxWidth: DeviceKind.isLargeRemote ? 260 : 120) }
+            if withSetups {
+                batteryRings
+                setupsButton(maxWidth: DeviceKind.isLargeRemote ? 260 : 120)
+            }
             FullScreenButton { fullScreenChoice = true }
                 .disabled(link.connectedPeer == nil)
             Button(action: ControlProbe.action("Loupe", enabled: link.connectedPeer != nil) { loupe.toggle() }) {

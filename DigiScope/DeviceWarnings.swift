@@ -11,6 +11,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): very dark picture and slow live picture notes
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): no start question when the shutter stops a long stack
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): OwnBatteryMonitor publishes the Remote battery ring's reading (E5)
 //               the Mac remote's own battery from macOS (no warning on mains power or without a battery)
 //
 
@@ -104,6 +105,10 @@ extension DeviceWarning {
 @MainActor
 final class OwnBatteryMonitor: ObservableObject {
     @Published private(set) var warning: DeviceWarning?
+    /// The Remote battery ring's reading (RemoteBattery.swift, E5); nil on a Mac without a battery (no Remote ring).
+    /// A Mac reads it from the start, so a Mac without a battery never shows the ring for a moment.
+    @Published private(set) var reading: RemoteBattery.Reading? =
+        DeviceKind.isMac ? RemoteBattery.mac(MacPower.reading()) : .unavailable(.unknown)
     private var observers: [NSObjectProtocol] = []
     /// Mac: macOS's power source, read once a minute (UIDevice reports a Mac as "1%, full"); the last reading logged.
     private var macTimer: Timer?
@@ -142,6 +147,8 @@ final class OwnBatteryMonitor: ObservableObject {
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
+        let ring = RemoteBattery.own(level: level)
+        if ring != reading { reading = ring }
         let next = DeviceWarning.battery(id: "remoteBattery", label: LocalizedStringResource("This phone's battery", comment: "Battery warning on the remote: its own battery"), level: level,
                                          charging: charging, tips: DeviceWarning.remoteBatteryTips)
         guard next != warning else { return }
@@ -160,6 +167,8 @@ final class OwnBatteryMonitor: ObservableObject {
             CaptureDiagnostics.mark(MacPowerRule.logText(reading) + (lastMacReading == nil ? " (remote opened)" : " (changed)"))
             lastMacReading = reading
         }
+        let ring = RemoteBattery.mac(reading)
+        if ring != self.reading { self.reading = ring }
         let next = MacPowerRule.warningInput(reading).flatMap { input in
             DeviceWarning.battery(id: "remoteBattery", label: LocalizedStringResource("This Mac's battery", comment: "Battery warning on the Mac remote: its own battery"),
                                   level: input.level, charging: input.charging, tips: DeviceWarning.macBatteryTips)

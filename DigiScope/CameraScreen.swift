@@ -36,6 +36,7 @@
 //               mounting mode shows MountingScreen instead of this screen (sheets closed); every side-button capture event
 //               logged with its phase and outcome (CameraModel.sideButtonEvent); "Side buttons take a photo" (Shoot → More…)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): keep-alive: battery re-read and state re-sent every 30 s while a remote is connected (E5)
 //               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
 //
 
@@ -244,6 +245,17 @@ struct CameraScreen: View {
             .onChange(of: link.connectedPeer) { _, peer in
                 camera.setStreaming(peer != nil)
                 link.publish(camera.snapshot, force: true)
+            }
+            // Keep-alive while a remote is connected: the battery re-read and the state sent at least every
+            // RemoteBattery.keepAliveSeconds, so the remote can tell a live reading from a stale one (E5).
+            .task(id: link.connectedPeer) {
+                guard link.connectedPeer != nil else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(RemoteBattery.keepAliveSeconds))
+                    guard !Task.isCancelled, link.connectedPeer != nil else { return }
+                    camera.updateBattery()
+                    link.publish(camera.snapshot, force: true)
+                }
             }
             // Every event is logged with its phase and outcome, and its shutter command names the side button as source
             // (the iPhone 13's unwanted photos read only "asked by camera phone", 2026-12-26).

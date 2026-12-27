@@ -44,6 +44,7 @@
 //               the drift arrow (DriftArrow.swift): evaluated once a second from pictureDrift, logged, published and sent
 //               to the remote; -diagFakeDrift for tests
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): batteryPercent kept current at all times for the remote's battery ring (E5)
 //               mounting mode (MountingCapture.swift): every capture path asks mountingBlocks first; commands that change
 //               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
 //
@@ -153,7 +154,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var repeatNextIn: Int?
     /// Seconds since the run's first shot was due.
     @Published var repeatElapsed = 0
-    /// Camera phone's battery during a run (nil when unknown or not running).
+    /// Camera phone's battery (nil when unknown). Kept current at all times (battery rings on the remote, E5: the remote
+    /// shows it while connected); until 2026-12-27 it was set only during a Repeat run or a long stack.
     @Published var batteryPercent: Int?
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
@@ -348,6 +350,8 @@ final class CameraModel: NSObject, ObservableObject {
     }, onUnpluggedBattery: { [weak self] level in
         guard let self else { return }
         self.unpluggedBatteryLevel = level
+        // Every battery change, plugged in or not: the remote's Scope phone ring (RemoteBattery.swift).
+        self.updateBattery()
         if self.manualFieldPowerSaver == false && !self.automaticallySavesPower {
             self.manualFieldPowerSaver = nil
         }
@@ -2798,8 +2802,7 @@ final class CameraModel: NSObject, ObservableObject {
         repeatNextIn = nil
         repeatStopReason = nil
         repeatFrames = []
-        batteryPercent = nil
-        // Battery monitoring stays on: the on-screen battery warning needs it.
+        // The battery reading stays (the remote's Scope phone ring shows it); monitoring stays on for the warning too.
         let photos: LocalizedStringResource = "\(shots) photos"
         if let trail = trailRun {
             trailRun = nil

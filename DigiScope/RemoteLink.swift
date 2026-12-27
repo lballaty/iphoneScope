@@ -28,6 +28,7 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): test only: waits up to 8 s for the -diagLinkPreferCamera camera (LinkTuning.waitForPreferred)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): stateReceivedAt / stateAgeSeconds for the Scope phone battery ring's staleness (E5)
 //               setMounting and RemoteState.mounting / mountingSupported (Design/Mounting-Mode.md)
 //
 
@@ -410,7 +411,17 @@ final class RemoteLink: NSObject, ObservableObject {
     static var serviceType: String { LinkTuning.serviceType }
 
     @Published private(set) var connectedPeer: String?
-    @Published var remoteState: RemoteState?
+    @Published var remoteState: RemoteState? {
+        didSet { stateReceivedAt = remoteState == nil ? nil : Date() }
+    }
+    /// Remote side: when the camera phone's state last arrived (nil: none). The camera phone sends it at least every
+    /// RemoteBattery.keepAliveSeconds; the Scope phone battery ring shows "unavailable" once it is older than
+    /// RemoteBattery.staleAfter instead of the last percentage (E5).
+    private(set) var stateReceivedAt: Date?
+    /// Seconds since the camera phone's state last arrived (nil: none). A diagnostics sample stays fresh.
+    var stateAgeSeconds: TimeInterval? {
+        showingDiagnosticsSample ? 0 : stateReceivedAt.map { Date().timeIntervalSince($0) }
+    }
     /// Last camera-controls summary logged by the remote (only changes are logged).
     private var lastControlsSummary = ""
 
