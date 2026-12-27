@@ -91,6 +91,12 @@ def menu_openers(tag):
         tag = page
 
 
+def unplug_battery(d):
+    """Unplugged and discharging. `dumpsys battery unplug` alone leaves the status CHARGING on the API 36 emulator
+    (2026-12-27), and the app treats a charging phone as having no battery warning."""
+    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set status 3")
+
+
 class Device:
     def __init__(self, serial, out):
         self.serial, self.out = serial, out
@@ -231,6 +237,9 @@ class Device:
 
 
 def run(d):
+    # A run stopped part-way can leave the emulator on a forced battery (3 %) or heat level: every later run then
+    # stopped its long stack and Repeat for the battery (2026-12-27). Start from the emulator's own readings.
+    d.shell("dumpsys battery reset"); d.shell("cmd thermalservice reset")
     ready = d.launch(clear=True)
     d.check("camera starts", ready)
     if not ready:
@@ -432,7 +441,7 @@ def run(d):
     d.check("review closes", not d.find("review-root"))
 
     # Phone warnings: forced low battery and heat, then restored.
-    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 8"); time.sleep(1.5)
+    unplug_battery(d); d.shell("dumpsys battery set level 8"); time.sleep(1.5)
     d.check("battery warning (red under 10 %)", d.find("warn-BATTERY"))
     d.shell("cmd thermalservice override-status 2"); time.sleep(1.5)
     d.check("heat warning", d.find("warn-HEAT"))
@@ -584,6 +593,13 @@ def tap_slider(d, tag, fraction):
     # A drag from the middle (a plain tap near the end was ignored, found 2026-12-25).
     d.shell(f"input swipe {(x0 + x1) // 2} {y} {int(x0 + (x1 - x0) * fraction)} {y} 300")
     time.sleep(0.6)
+    # At an end, drag once more along that end: under load the last move events of the first drag can be dropped and
+    # the slider stopped one step short (2026-12-27: Detail, Highlights and Edge protection stayed at 1, not 0).
+    if fraction <= 0.02 or fraction >= 0.98:
+        end = int(x0 + (x1 - x0) * fraction)
+        start = int(x0 + (x1 - x0) * (0.2 if fraction <= 0.02 else 0.8))
+        d.shell(f"input swipe {start} {y} {end} {y} 300")
+        time.sleep(0.6)
 
 
 def tap_text(d, *texts):
@@ -707,7 +723,7 @@ def parity_checks(d):
 
     # "… start anyway?" before a video while the battery warning is red.
     d.tap("tab-Shoot"); d.tap("mode-3"); time.sleep(0.4)
-    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 3"); time.sleep(1.5)
+    unplug_battery(d); d.shell("dumpsys battery set level 3"); time.sleep(1.5)
     s = d.last_seq(); d.tap("shutter"); time.sleep(1.0)
     d.check("start anyway? asked before a video on a red battery", d.find("preflight-question") and d.wait_event("preflight.asked", 3, after_seq=s))
     d.screenshot("35-start-anyway")
@@ -1246,6 +1262,7 @@ def remote_checks(d):
     remote_theme_checks(d, post, get)
     remote_remembered_checks(d, jar, base)
     st, _ = post("/api/logout", {})
+    remote_sheet_top(d)
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
     d.tap("remote-done"); time.sleep(0.4)
@@ -1273,15 +1290,8 @@ def remote_remembered_checks(d, jar, base):
         except urllib.error.HTTPError as e:
             return e.code, []
 
-    def sheet_top():
-        # The sheet may be scrolled down by earlier checks (seen frame): back to its top, where the switch is.
-        for _ in range(3):
-            if d.find("remote-switch"):
-                return
-            d.shell("input swipe 540 900 540 1700 900"); time.sleep(0.6)
-
     s = d.last_seq()
-    sheet_top()
+    remote_sheet_top(d)
     d.tap("remote-switch"); time.sleep(1.0); d.tap("remote-switch"); time.sleep(2.0)
     d.check("remote back on after off/on", d.wait_event("remote.listening", 5, after_seq=s))
     st, cookies = state_with(f"js_paired={paired}")
@@ -1302,7 +1312,7 @@ def remote_remembered_checks(d, jar, base):
             break
         d.tap("remote-forget-0"); time.sleep(0.6)
     d.check("sheet shows no remembered computer", scroll_to(d, "remote-remembered-none"))
-    sheet_top()
+    remote_sheet_top(d)
 
 
 def hold(d, tag, ms=800):
@@ -1788,7 +1798,7 @@ def photos_power_checks(d):
     d.check("tap on the chip switches it off", not d.find("power-saver-chip") and d.wait_event("power_saver.change", 3, lambda x: x.get("on") is False, s))
     d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-auto-20"); time.sleep(0.4)
     s = d.last_seq()
-    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 15"); time.sleep(2.0)
+    unplug_battery(d); d.shell("dumpsys battery set level 15"); time.sleep(2.0)
     d.check("battery 15 % unplugged with Auto at 20 %: power saver switches on",
             d.wait_event("power_saver.change", 5, lambda x: x.get("on") is True, s) and d.find("power-saver-chip"))
     s = d.last_seq(); d.shell("dumpsys battery set level 60"); d.shell("dumpsys battery set ac 1"); time.sleep(2.0)
@@ -1851,6 +1861,20 @@ def language_checks(d):
     d.tap("remote-switch"); time.sleep(0.6); d.tap("remote-done"); time.sleep(0.4)
     d.tap("menu"); d.tap("menu-language"); d.tap("language-en"); time.sleep(2.5)
     d.check("Language → English turns the app back", d.has_text("Focus") and not d.has_text("Ostření"))
+
+
+def remote_sheet_top(d):
+    """Scrolls the remote sheet back to its top, where the on/off switch is. The sheet is longer since the remembered
+    computers list (2026-12-27): three drags did not reach the top, and a switch clipped under the status bar was found
+    but not tappable, so the off/on and switch-off steps tapped nothing."""
+    def visible():
+        n = d.find("remote-switch")
+        return n and n["bounds"][1] > 150 and n["bounds"][3] - n["bounds"][1] > 30
+    for _ in range(8):
+        if visible():
+            return True
+        d.shell("input swipe 540 900 540 1700 900"); time.sleep(0.6)
+    return bool(visible())
 
 
 def scroll_to(d, tag, tries=6):
@@ -1991,7 +2015,9 @@ def location_checks(d):
     saved = d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
     text = snap["details"].get("recorded", "") if snap else ""
     d.check("photo records the location", "location recorded" in text, text)
-    d.check("coordinates never in the log", str(TEST_LAT)[:5] not in json.dumps(d.events()) and str(TEST_LON)[:5] not in json.dumps(d.events()))
+    # Without the time stamps: a log time such as 15:54:14.437 contains "14.43" (false FAIL 2026-12-27).
+    logged = json.dumps([{k: v for k, v in e.items() if k != "time"} for e in d.events()])
+    d.check("coordinates never in the log", str(TEST_LAT)[:5] not in logged and str(TEST_LON)[:5] not in logged)
     exif = latest_photo_exif(d, "location-photo.jpg") if saved else {}
     lat, lon = exif.get("GPSLatitude"), exif.get("GPSLongitude")
     d.check("photo's EXIF GPS is the emulator's position",
