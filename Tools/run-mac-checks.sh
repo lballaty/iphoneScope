@@ -67,6 +67,7 @@ CHECKS=(
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "Pairing/PairingCryptoCheck|$D/PairingCrypto.swift|"
   "Pairing/PairingHandshakeCheck|$D/PairingHandshake.swift $D/PairingCrypto.swift|"
+  "Pairing/PairGroupCheck|$D/PairGroup.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"
   "StabilizeMeasurements/FocusPeakingCheck|$D/FocusPeaking.swift|"
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
@@ -94,7 +95,8 @@ for entry in $CHECKS; do
 done
 for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh" \
              "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
-             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh"; do
+             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
+             "DeviceLocks|Tools/DeviceTests/test-device-locks.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done

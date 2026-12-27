@@ -21,6 +21,11 @@
 #               putback_json includes mounting mode's saved on/off and "Side buttons take a photo"
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 10 regression fixes): mounting_on / mounting_left_on (a part that leaves mounting mode on is a FAIL)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/pairgroups): two runs at once (operator 2026-12-27: "testing simultaneous devices in parallel"): each run
+#               has its own pair group (JUSTSCOPE_TEST_PAIR_GROUP, -diagPairGroup and the app's test-pair-group.txt), its own
+#               build folder (JUSTSCOPE_TEST_DERIVED_DATA) and devices (JUSTSCOPE_TEST_CAMERA_ID / _REMOTE_ID), and a lock per
+#               device: a run stops if another live run holds one of its devices
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -31,12 +36,54 @@ source "$HERE/config.local.sh"
 C="${JUSTSCOPE_TEST_CAMERA_ID:-$CAMERA_ID}"
 R="${JUSTSCOPE_TEST_REMOTE_ID:-$REMOTE_ID}"
 B="$BUNDLE_ID"
+# Two runs at once: each needs its own build folder (they would rebuild over each other) and results folder. Exported, so
+# the parts run-all.sh starts (they source this file again) keep the run's choice.
+DERIVED_DATA="${JUSTSCOPE_TEST_DERIVED_DATA:-$DERIVED_DATA}"
+export JUSTSCOPE_TEST_CAMERA_ID="$C" JUSTSCOPE_TEST_REMOTE_ID="$R" JUSTSCOPE_TEST_DERIVED_DATA="$DERIVED_DATA"
 APP="$DERIVED_DATA/Build/Products/Release-iphoneos/DigiScope.app"
-OUT="${OUT:-$RESULTS_DIR/run-$(date -u +%Y%m%d-%H%M%S)}"
+OUT="${OUT:-$RESULTS_DIR/run-$(date -u +%Y%m%d-%H%M%S)-$$}"
 mkdir -p "$OUT"
 export OUT
 
 say() { echo "== $* $(date -u +%H:%M:%S)" | tee -a "$OUT/run.log"; }
+
+# The run's pair group (PairGroup.swift): a random token both of its devices get, so they connect only with each other
+# and never with another run's devices on the same network. Made once per run (exported to its parts); only its short
+# tag reaches the logs. JUSTSCOPE_TEST_PAIR_GROUP may be set to reuse one (for example, a rerun of a single part).
+export JUSTSCOPE_TEST_PAIR_GROUP="${JUSTSCOPE_TEST_PAIR_GROUP:-run-$(openssl rand -hex 8)}"
+
+# One run per device (2026-12-27): a lock file per device ID in /tmp holds the run's process ID. A run stops (exit 4) if a
+# device is held by another run that is still alive; a lock whose process has ended is taken over. The parts run-all.sh
+# starts share its locks (JUSTSCOPE_TEST_LOCK_OWNER). Released when the run that took them ends.
+JS_DEVICE_LOCKS=()
+claim_device() {
+  local dev=$1 name=$2 lock="/tmp/justscope-devicetest-$1.lock" holder
+  [[ -z $dev ]] && return 0
+  if ! ( set -o noclobber; echo $$ > "$lock" ) 2>/dev/null; then
+    holder=$(cat "$lock" 2>/dev/null)
+    if [[ -n $holder && $holder == ${JUSTSCOPE_TEST_LOCK_OWNER:-none} ]]; then return 0; fi
+    if [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null; then
+      say "STOP: the $name device is in use by another test run (process $holder, lock $lock). Choose other devices with JUSTSCOPE_TEST_CAMERA_ID / JUSTSCOPE_TEST_REMOTE_ID, or wait"
+      exit 4
+    fi
+    say "the $name device's lock was left by an ended run (process ${holder:-unknown}); taking it over"
+    rm -f "$lock"
+    ( set -o noclobber; echo $$ > "$lock" ) 2>/dev/null || { say "STOP: could not lock the $name device ($lock)"; exit 4; }
+  fi
+  JS_DEVICE_LOCKS+=("$lock")
+}
+release_device_locks() {
+  local lock
+  for lock in $JS_DEVICE_LOCKS; do [[ $(cat "$lock" 2>/dev/null) == $$ ]] && rm -f "$lock"; done
+}
+if [[ ${JS_NO_DEVICE_LOCKS:-0} != 1 ]]; then
+  claim_device "$C" camera
+  [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]] || claim_device "$R" remote
+  if (( ${#JS_DEVICE_LOCKS} )); then
+    zshexit_functions+=(release_device_locks)
+    export JUSTSCOPE_TEST_LOCK_OWNER=${JUSTSCOPE_TEST_LOCK_OWNER:-$$}
+  fi
+fi
 
 # result <test> PASS|FAIL|SKIP <note>
 result() { echo "$1 $2 ${3:-}" | tee -a "$OUT/results.txt"; }
@@ -69,10 +116,12 @@ require_unlocked() {
 # is kept, so the two devices connect without the code, and only with each other: a test camera never lets in the
 # operator's own remote, and a test remote never reaches the operator's camera. It is the default in a test run anyway;
 # said here so the scripts state it. A pairing test launches with devicectl itself and -diagPairWithAny NO.
+# -diagPairGroup: the run's pair group (above), so a second run on the same network stays apart from this one.
 launch() {
   local dev=$1 name=$2; shift 2
   local out
-  out=$(xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -diagPairWithAny YES "$@" 2>&1) && return 0
+  out=$(xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -diagPairWithAny YES \
+    -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" "$@" 2>&1) && return 0
   say "STOP: $name launch failed: $(echo "$out" | grep -m1 -o 'NSLocalizedFailureReason = .*')"
   exit 2
 }
@@ -107,11 +156,25 @@ rem() {
 install_app() {
   say "install $(basename "$(dirname "$(dirname "$2")")") on $3"
   xcrun devicectl device install app --device "$1" "$2" >/dev/null 2>&1 || { say "STOP: install on $3 failed"; exit 2; }
+  # The run's pair group also as a file, for the UI tests, which launch the app without the scripts' arguments; emptied at
+  # the hand-back (an empty file is no group, and the app ignores it whenever diagnostics are off).
+  push_pair_group "$1" "$3" "$([[ ${4:-} == closed ]] || echo "$JUSTSCOPE_TEST_PAIR_GROUP")"
   # A 4th argument "closed" (the final hand-back) leaves the app installed but not running: an app left open as camera or
   # remote joined other benches' runs on 2026-12-26 (the iPad Air held the iPhone 12 another bench needed). Installing
   # replaces the running copy, so nothing is left open.
   if [[ ${4:-} == closed ]]; then say "$3: left closed after the hand-back"; return 0; fi
   if [[ $3 == camera ]]; then launch "$1" camera -isRemoteMode NO; else launch "$1" remote -isRemoteMode YES; fi
+}
+
+# push_pair_group <device> <role> <token or empty>: writes Documents/Diagnostics/test-pair-group.txt in the app's container.
+# A failed copy is said in run.log; the scripts' own launches still pass -diagPairGroup.
+push_pair_group() {
+  local file="$OUT/pair-group-$2.txt" err
+  print -rn -- "$3" > "$file"
+  err=$(xcrun devicectl device copy to --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
+    --source "$file" --destination Documents/Diagnostics/test-pair-group.txt 2>&1) \
+    || say "pair group file not copied to the $2 device: $(echo "$err" | grep -m1 -iE 'error|fail|reason' | cut -c1-160)"
+  rm -f "$file"
 }
 
 # pull <device> <source in the app container> <destination>: copies a file from the device, up to 3 tries.
@@ -268,7 +331,8 @@ xcui_test() {
   rc=$?
   grep -q "enabling automation mode" "$out" || return $rc
   say "UI automation did not start for $test; opening the app and trying once more"
-  xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -isRemoteMode NO >/dev/null 2>&1
+  xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -isRemoteMode NO \
+    -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" >/dev/null 2>&1
   sleep 15
   env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
     -derivedDataPath "$UIDD" -resultBundlePath "$bundle-retry" test-without-building -only-testing:"DigiScopeUITests/$test" > "$out" 2>&1
