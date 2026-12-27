@@ -28,6 +28,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote): LightRemoteCheck (older phones as the remote, E6)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16): TipsCheck (the "!" tips' rules)
@@ -81,6 +82,7 @@ CHECKS=(
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
+  "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
 )

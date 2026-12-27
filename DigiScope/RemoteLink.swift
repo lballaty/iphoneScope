@@ -476,6 +476,8 @@ final class RemoteLink: NSObject, ObservableObject {
     }
     private let analysisContext = CIContext()
     private var lastAnalysis = Date.distantPast
+    /// When the last live picture was acknowledged (link queue; a light remote paces its acknowledgements, LightRemote).
+    private var lastFrameAck = Date.distantPast
 
     /// Message kinds on the wire: first byte of every message.
     private enum Kind: UInt8 {
@@ -1149,12 +1151,20 @@ extension RemoteLink: MCSessionDelegate {
         let payload = data.dropFirst()
         switch kind {
         case .jpegFrame:
-            // Acknowledge straight away so the camera can send the next frame.
-            send(.frameAck)
+            // Acknowledge straight away so the camera can send the next frame; a light remote (older phone) waits so
+            // pictures come at most LightRemote.framesPerSecond a second (the camera waits for the acknowledgement).
+            let now = Date()
+            let light = LightRemote.isOn
+            let delay = LightRemote.ackDelay(light: light, sinceLastAck: now.timeIntervalSince(lastFrameAck))
+            lastFrameAck = now.addingTimeInterval(delay)
+            if delay > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.send(.frameAck) }
+            } else {
+                send(.frameAck)
+            }
             let image = UIImage(data: payload)
             var analysis: ExposureAnalysis?
-            let now = Date()
-            if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= 0.2,
+            if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= LightRemote.analysisInterval(light: light),
                let ciImage = CIImage(data: payload) {
                 lastAnalysis = now
                 analysis = ExposureAnalysis.analyze(ciImage, context: analysisContext)
