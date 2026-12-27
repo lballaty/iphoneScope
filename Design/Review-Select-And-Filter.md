@@ -4,8 +4,8 @@
 **Description:** One behaviour for the iPhone and Android Review modules: multi-select (delete, flag, reject, share, compare) and a slide-out search-and-filter panel over each photo's recorded setup. Source of truth for both implementations.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review-filter)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated:** 2026-12-27
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, E18): section 1b, the session log
 
 Operator, 2026-12-25: "for the photo review when i look at the justscope tab which is photos taken with just scope I should be able to choose those I want to delete - also I should be able to search and filter based on the metadata perhaps using a slideout to configure that".
 
@@ -21,6 +21,16 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 - **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.
 - Leaving select mode or opening a photo keeps the selection only while in the grid. Selection survives scrolling and filter changes (hidden items stay selected; the bar says "N selected, M hidden by the filter").
 - Logged: select mode on/off, counts per action, deletions requested/confirmed/refused (counts only, no names).
+
+## 1b. Session log (plan E18, build 12)
+
+- **Where:** in select mode, **Share** opens a small menu: **Photos** (as before) or **Session log**. One button, so the bar keeps five places and fits 320 pt in Czech. To log a whole outing, filter (for example by session), select all, then Share → Session log.
+- **What it makes:** two files shared together, `justScope-log-<first photo's UTC date>-<time>.csv` and `.txt`.
+  - **CSV** (one row per photo, oldest first; English column names; UTF-8; RFC 4180 quoting; numbers always with a point): Time (UTC, ISO 8601), File, Session, Framing, Configuration, Mode, Marked (flagged / rejected), Latitude, Longitude, Elevation angle (deg), Bearing (deg).
+  - **Text summary** in the phone's language: the number of photos, the time span (local time), how many are flagged, how many places (closer than about 100 m count as one), then one line per photo.
+- **Privacy:** only what is already in each photo. A photo without a location has empty place cells; if none has one, the summary says the place is only recorded with Record location and direction on.
+- **Logged:** counts only (photos, with a place, flagged); a failure to write is an error with code `SESSION_LOG_NOT_WRITTEN` and a message on screen.
+- **Tests:** `Tools/ReviewMeasurements/SessionLogCheck` (Mac check: columns, quoting, numbers, order, privacy, summary counts, file name); Android `SessionLogTest`.
 
 ## 2. Search and filter (slide-out panel)
 

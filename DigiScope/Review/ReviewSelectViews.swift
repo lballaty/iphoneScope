@@ -28,6 +28,8 @@ struct ReviewSelectBar: View {
     var onFlag: () -> Void
     var onReject: () -> Void
     var onShare: () -> Void
+    /// The session log of the chosen photos (plan E18, SessionLog.swift): a CSV and a text summary.
+    var onShareLog: () -> Void
     var onCompare: () -> Void
 
     var body: some View {
@@ -50,8 +52,25 @@ struct ReviewSelectBar: View {
                 item(allRejected ? "Keep" : "Reject", allRejected ? "arrow.uturn.backward.circle" : "xmark.circle",
                      id: "review.select.reject", action: onReject)
                     .disabled(count == 0)
-                item("Share", "square.and.arrow.up", id: "review.select.share", action: onShare)
-                    .disabled(count == 0)
+                // Share offers the photos or their session log (plan E18): one button, so the bar keeps five places
+                // and fits 320 pt in Czech.
+                Menu {
+                    Button(action: onShare) {
+                        Label { Text("Photos", comment: "Review select bar, Share menu: share the chosen photos") }
+                            icon: { Image(systemName: "photo.on.rectangle") }
+                    }
+                    .accessibilityIdentifier("review.select.share.photos")
+                    Button(action: onShareLog) {
+                        Label { Text("Session log", comment: "Review select bar, Share menu: a table and a text summary of the chosen photos (time, place, direction, setup)") }
+                            icon: { Image(systemName: "list.bullet.rectangle") }
+                    }
+                    .accessibilityIdentifier("review.select.share.log")
+                } label: {
+                    itemLabel("Share", "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("review.select.share")
+                .accessibilityLabel(Text("Share"))
+                .disabled(count == 0)
                 item("Compare", "rectangle.split.2x1", id: "review.select.compare", action: onCompare)
                     .disabled(!canCompare)
             }
@@ -62,15 +81,18 @@ struct ReviewSelectBar: View {
     }
 
     private func item(_ label: LocalizedStringResource, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: symbol).font(.title3)
-                Text(label).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-        }
+        Button(action: action) { itemLabel(label, symbol) }
         .accessibilityIdentifier(id)
         .accessibilityLabel(Text(label))
+    }
+
+    private func itemLabel(_ label: LocalizedStringResource, _ symbol: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.title3)
+            Text(label).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 

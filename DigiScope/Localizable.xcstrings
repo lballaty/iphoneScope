@@ -13584,6 +13584,17 @@
         }
       }
     },
+    "Photos with a place: none (the place is only in photos taken with Record location and direction on)" : {
+      "comment" : "Session log text file: no photo has a location",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky s místem: žádné (místo mají jen fotky pořízené se zapnutým Zaznamenat polohu a směr)"
+          }
+        }
+      }
+    },
     "Photos, stacks and bursts are always sent (each about 1–6 MB). Anything not sent stays on the camera phone." : {
       "localizations" : {
         "cs" : {
@@ -13892,6 +13903,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Afixada: %@"
+          }
+        }
+      }
+    },
+    "Places: %lld" : {
+      "comment" : "Session log text file: how many different places (closer than about 100 m count as one)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Míst: %lld"
           }
         }
       }
@@ -17218,6 +17240,17 @@
         }
       }
     },
+    "Session log" : {
+      "comment" : "Review select bar, Share menu: a table and a text summary of the chosen photos (time, place, direction, setup)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záznam relace"
+          }
+        }
+      }
+    },
     "Session name, e.g. Jupiter 17 Dec" : {
       "localizations" : {
         "cs" : {
@@ -20094,6 +20127,17 @@
         }
       }
     },
+    "The session log couldn't be made." : {
+      "comment" : "Review: writing the session log files failed",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záznam relace se nepodařilo vytvořit."
+          }
+        }
+      }
+    },
     "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly." : {
       "localizations" : {
         "cs" : {
@@ -22579,6 +22623,17 @@
         }
       }
     },
+    "bearing" : {
+      "comment" : "Session log text file: compass direction the phone pointed, e.g. 'bearing 271°'",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "směr"
+          }
+        }
+      }
+    },
     "begin" : {
       "localizations" : {
         "cs" : {
@@ -22911,6 +22966,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "tmavší"
+          }
+        }
+      }
+    },
+    "elevation" : {
+      "comment" : "Session log text file: how far above the horizon the phone pointed, e.g. 'elevation 12°'",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "výška"
           }
         }
       }
@@ -23516,6 +23582,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O justScope só lhe dá o texto para copiar. Nunca altera as definições de outra app."
+          }
+        }
+      }
+    },
+    "justScope session log" : {
+      "comment" : "Session log text file: its first line",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záznam relace justScope"
           }
         }
       }
@@ -25079,6 +25156,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "temporizador %@"
+          }
+        }
+      }
+    },
+    "to" : {
+      "comment" : "Session log text file: 'From <time> to <time>'",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "do"
           }
         }
       }
