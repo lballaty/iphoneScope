@@ -246,7 +246,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
             else if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
                 onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true },
                 onAppearance = { appearanceOpen = true })
-            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
+            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot, screenOff,
                 moreCard = moreCard && !s.fullScreen && !ui.mounting, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen && !ui.mounting, onCloseRepeat = { repeatCard = false }, onHelp = onHelp,
                 hintHolds = if (ui.mounting) emptySet() else hintHolds)
@@ -604,7 +604,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
 }
 
 @Composable
-private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
+private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean, screenOff: Boolean,
                     moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit,
                     onHelp: (String) -> Unit, hintHolds: Set<Hold>) {
     val s = ui.settings
@@ -727,7 +727,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // The More… cards are no longer drawn here, over the picture: they take the control panel's place
             // (MoreCardFrame, 2026-12-25).
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
-            if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
+            val histogram = ui.frameStats?.takeIf { s.exposureWarnings && !moreCard && !repeatCard }
+            var histogramHeight by remember { mutableStateOf(0) }
+            if (histogram != null) Histogram(histogram, Modifier.align(Alignment.TopEnd).padding(6.dp)
+                .onSizeChanged { histogramHeight = it.height })
             if (s.loupe) {
                 // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
                 // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
@@ -760,11 +763,15 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
             val tipInputs = TipInputs(singleMode = s.shootMode == ShootMode.SINGLE, videoMode = s.shootMode == ShootMode.VIDEO,
-                mounting = ui.mounting, busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning,
+                mounting = ui.mounting, screenDark = screenOff,
+                busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning ||
+                    ui.countdown != null || ui.waitingSteady || ui.progress != null,
                 autoExposure = s.exposureMode != ExposureMode.MANUAL, iso = ui.readout.iso ?: 100,
                 meanBrightness = ui.frameStats?.let { Tips.meanBrightness(it.histogram) },
                 clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING)
-            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+            val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
+            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))

@@ -26,7 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,26 +48,20 @@ fun tipText(tip: Tip): Int = when (tip) {
 
 @Composable
 fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip) -> Unit, modifier: Modifier = Modifier) {
-    var candidate by remember { mutableStateOf<Tip?>(null) }
-    var sinceMs by remember { mutableStateOf<Long?>(null) }
-    var shown by remember { mutableStateOf<Tip?>(null) }
-    var card by remember { mutableStateOf(false) }
-    val now by rememberUpdatedState(Triple(inputs, enabled, off))
-    LaunchedEffect(Unit) {
-        while (true) {
-            val (i, e, o) = now
-            val next = Tips.settle(System.currentTimeMillis(), Tips.applicable(i, e, o), candidate, sinceMs)
-            candidate = next.candidate; sinceMs = next.sinceMs
-            if (next.shown != shown) {
-                if (next.shown != null) DiagnosticsLog.info("tips.shown", mapOf("tip" to next.shown.key, "iso" to i.iso,
-                    "single" to i.singleMode, "shaking" to i.shaking))
-                else shown?.let { DiagnosticsLog.info("tips.gone", mapOf("tip" to it.key)); card = false }
-                shown = next.shown
-            }
-            delay(500)
-        }
+    // Removing the candidate cancels the hold and drops the open card even for a short capture.
+    val tip = Tips.applicable(inputs, enabled, off) ?: return
+    var ready by remember(tip) { mutableStateOf(false) }
+    var card by remember(tip) { mutableStateOf(false) }
+    LaunchedEffect(tip) {
+        delay(Tips.HOLD_MS)
+        ready = true
     }
-    val tip = shown ?: return
+    if (!ready) return
+    DisposableEffect(tip) {
+        DiagnosticsLog.info("tips.shown", mapOf("tip" to tip.key, "iso" to inputs.iso,
+            "single" to inputs.singleMode, "shaking" to inputs.shaking))
+        onDispose { DiagnosticsLog.info("tips.gone", mapOf("tip" to tip.key)) }
+    }
     val label = stringResource(R.string.tip_badge)
     Box(modifier) {
         Box(Modifier.size(44.dp).clickable {

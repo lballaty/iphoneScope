@@ -30,6 +30,19 @@ class TipsTest {
         assertNull(Tips.applicable(all.copy(screenDark = true), true, emptySet()))
     }
 
+    @Test fun briefCaptureRestartsHold() {
+        val scene = TipInputs(singleMode = true, iso = 2000)
+        val tip = Tips.applicable(scene, true, emptySet())
+        var state = Tips.settle(0, tip, null, null)
+        state = Tips.settle(3000, tip, state.candidate, state.sinceMs)
+        assertEquals(Tip.DARK, state.shown)
+        state = Tips.settle(3100, Tips.applicable(scene.copy(busy = true), true, emptySet()), state.candidate, state.sinceMs)
+        assertNull(state.shown)
+        state = Tips.settle(3200, tip, state.candidate, state.sinceMs)
+        assertNull(Tips.settle(6100, tip, state.candidate, state.sinceMs).shown)
+        assertEquals(Tip.DARK, Tips.settle(6200, tip, state.candidate, state.sinceMs).shown)
+    }
+
     @Test fun settleAndStore() {
         var s = Tips.settle(1000, Tip.DARK, null, null)
         assertNull(s.shown); assertEquals(Tip.DARK, s.candidate)
