@@ -490,10 +490,16 @@ final class UserSimulation {
     /// finger drags near its left edge (on row titles, never on a slider or switch). FAIL with the reason if not.
     @discardableResult
     func reveal(_ e: XCUIElement, in container: XCUIElement, what: String, swipes: Int = 6) -> Bool {
+        // The frame first, hittability only for an element wholly in view: asking isHittable of a row scrolled out of a
+        // sheet's list raises an error instead of returning false (build 10 run 9, sideways iPad Pro remote, UR30: "Failed
+        // to determine hittability of "10 s" Button: Activation point invalid", after the battery rows had scrolled the
+        // Every rows above the top).
         func shown() -> Bool {
-            guard e.exists, e.isHittable else { return false }
-            guard container.exists else { return true }
-            return container.frame.insetBy(dx: -1, dy: -1).contains(e.frame)
+            guard e.exists else { return false }
+            let f = e.frame
+            guard !f.isEmpty, f.width > 0, f.height > 0 else { return false }
+            if container.exists, !container.frame.insetBy(dx: -1, dy: -1).contains(f) { return false }
+            return e.isHittable
         }
         if shown() { return true }
         guard container.exists else {
