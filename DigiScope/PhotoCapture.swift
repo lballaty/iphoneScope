@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo save hands the new items to JustTakenCheck
 //              (EXIF GPS via the photo customiser, RAW untouched) and as the Photos item's location, photos and videos
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 10 final
+//               regression): an interrupted Photos save (3301, or 3142/3143) is tried again up to 3 times, logged
 //
 
 import AVFoundation
@@ -276,8 +278,52 @@ enum PhotoLibrary {
             rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
         }
         // The new items' identifiers, for "a photo just taken must already be there" (JustTakenCheck.swift).
-        let newIDs = JustTakenCheck.IDBox()
+        var newIDs = JustTakenCheck.IDBox()
         do {
+            // An interrupted change is tried again (up to 3 times in all): with 8 photos in half a second one save in
+            // eight came back PHPhotosErrorDomain 3301 "operation interrupted" and the photo was lost with a "Photo not
+            // saved" warning (build 10 run 13, iPhone 12, remote fast Single). Every other error ends as before.
+            var attempt = 1
+            while true {
+                let box = JustTakenCheck.IDBox()
+                do {
+                    try await saveChange(shots, rawFiles, ids: box)
+                    newIDs = box
+                    break
+                } catch where attempt < 3 && isTransientPhotosError(error) {
+                    let nsError = error as NSError
+                    CaptureDiagnostics.mark("photo save interrupted (\(nsError.domain) \(nsError.code)), trying again: attempt \(attempt + 1) of 3; \(shots.count) item(s)",
+                                            level: .warning, capture: capture)
+                    try? await Task.sleep(nanoseconds: UInt64(attempt) * 300_000_000)
+                    attempt += 1
+                }
+            }
+            if attempt > 1 {
+                CaptureDiagnostics.mark("photo save succeeded on attempt \(attempt) of 3", capture: capture)
+            }
+            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
+            recordTestPhotos(newIDs.values, capture: capture)
+            // Album (2026-12-17) after the save, so an album problem can never cost the photo.
+            await PhotoAlbums.file(newIDs.values, name: shots.first?.photoName, settings: settings, capture: capture)
+            return nil
+        } catch {
+            let nsError = error as NSError
+            CaptureDiagnostics.mark("photo save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription); \(shots.count) item(s), \(rawCount) with RAW, raw type \(shots.compactMap(\.raw).first.flatMap(imageType) ?? "-")", capture: capture)
+            return "Save failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Photos errors that mean "try again", not "this cannot be saved": operation interrupted (3301) and the library
+    /// being handed between processes (3142 relinquishing to writer, 3143 switching library).
+    nonisolated static func isTransientPhotosError(_ error: Error) -> Bool {
+        let e = error as NSError
+        return e.domain == PHPhotosErrorDomain && [3301, 3142, 3143].contains(e.code)
+    }
+
+    /// One Photos change adding every shot (RAW attached as the alternate when present); the new items' identifiers
+    /// go into `ids`.
+    private static func saveChange(_ shots: [CapturedPhoto], _ rawFiles: [URL?], ids newIDs: JustTakenCheck.IDBox) async throws {
             try await PHPhotoLibrary.shared().performChanges {
                 for (shot, rawFile) in zip(shots, rawFiles) {
                     let request = PHAssetCreationRequest.forAsset()
@@ -301,17 +347,6 @@ enum PhotoLibrary {
                     }
                 }
             }
-            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
-            JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
-            recordTestPhotos(newIDs.values, capture: capture)
-            // Album (2026-12-17) after the save, so an album problem can never cost the photo.
-            await PhotoAlbums.file(newIDs.values, name: shots.first?.photoName, settings: settings, capture: capture)
-            return nil
-        } catch {
-            let nsError = error as NSError
-            CaptureDiagnostics.mark("photo save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription); \(shots.count) item(s), \(rawCount) with RAW, raw type \(shots.compactMap(\.raw).first.flatMap(imageType) ?? "-")", capture: capture)
-            return "Save failed: \(error.localizedDescription)"
-        }
     }
 
     /// Photos add-only access, asking if not asked yet. A change (e.g. the user just tapped
