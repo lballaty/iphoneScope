@@ -32,12 +32,19 @@ object LuckyCombine {
         val largestShift get() = result.shifts.maxOfOrNull { hypot(it.dx, it.dy) } ?: 0.0
     }
 
-    /** Lines up and averages the kept frames (best first, as LuckyImaging.Run.kept gives them); null if none. */
-    fun run(kept: List<Pair<LiveFrame, LuckyImaging.Measure>>): Outcome? {
+    /**
+     * Lines up and averages the kept frames (best first, as LuckyImaging.Run.kept gives them); null if none. [spares]
+     * (LuckyImaging.Run.spareFrames) stand in for kept frames that don't line up, and each frame's gyroscope turn helps
+     * line up frames the picture alone can't (plan B6).
+     */
+    fun run(kept: List<Pair<LiveFrame, LuckyImaging.Measure>>, spares: List<Pair<LiveFrame, LuckyImaging.Measure>> = emptyList()): Outcome? {
         if (kept.isEmpty()) return null
         val w = kept[0].first.w; val h = kept[0].first.h
-        val usable = kept.filter { it.first.w == w && it.first.h == h }
-        val result = LuckyImaging.combine(usable.map { AstroPixels.fromNv21(it.first.nv21, w, h) }, usable.map { it.second })
+        val usableKept = kept.filter { it.first.w == w && it.first.h == h }
+        val usableSpares = spares.filter { it.first.w == w && it.first.h == h }
+        val usable = usableKept + usableSpares
+        val result = LuckyImaging.combine(usable.map { AstroPixels.fromNv21(it.first.nv21, w, h) }, usable.map { it.second },
+            spares = usableSpares.size, turns = usable.map { it.first.turn })
             ?: return null
         val mean = RunningMean(w, h)
         val window = LuckyImaging.windowRect(w / 2.0, h / 2.0, w, h)

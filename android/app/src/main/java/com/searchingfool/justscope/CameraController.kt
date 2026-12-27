@@ -2256,7 +2256,7 @@ class CameraController(private val context: Context) {
             repeat(state.gaps.arrived(image.timestamp)) { run.skipBusy() }
             try {
                 run.offer(AstroPixels.fromNv21(y, w, h, rowStride)) {
-                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed)
+                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed, turn = motion.turn())
                 }
             } catch (e: Exception) {
                 run.unusable("frame could not be read")
@@ -2281,6 +2281,7 @@ class CameraController(private val context: Context) {
         lucky = null
         val run = state.run
         val (q, kept) = synchronized(run) { run.finish(reason); Pair(run.qualities.sorted(), run.kept) }
+        val spareFrames = synchronized(run) { run.spareFrames }
         releaseCameraSettings()
         val seconds = maxOf(0.001, (SystemClock.elapsedRealtime() - state.startMs) / 1000.0)
         DiagnosticsLog.info("lucky.frames", mapOf("stop" to run.stopReason, "seconds" to "%.1f".format(java.util.Locale.US, seconds),
@@ -2313,9 +2314,16 @@ class CameraController(private val context: Context) {
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val out = LuckyCombine.run(kept) ?: throw java.io.IOException("the frames could not be combined")
-                DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "rejected" to out.result.rejected.size,
+                val out = LuckyCombine.run(kept, spareFrames) ?: throw java.io.IOException("the frames could not be combined")
+                DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "of" to kept.size, "rejected" to out.result.rejected.size,
+                    "fromSpares" to out.result.fromSpares, "spares" to spareFrames.size, "byMotion" to out.result.byMotion,
                     "largestShiftPx" to "%.1f".format(java.util.Locale.US, out.largestShift), "ms" to SystemClock.elapsedRealtime() - t0))
+                val withTurn = (kept + spareFrames).count { it.first.turn != null }
+                val m = out.result.motion
+                DiagnosticsLog.info("lucky.motion_model", if (m != null) mapOf("samples" to m.samples,
+                    "fitPx" to "%.1f".format(java.util.Locale.US, m.residual), "framesWithTurn" to withTurn)
+                    else mapOf("model" to "none", "framesWithTurn" to withTurn,
+                        "needs" to "${AlignmentFallback.MotionModel.MINIMUM_SAMPLES} lined-up frames that turned, fit within ${AlignmentFallback.MotionModel.MAX_RESIDUAL.toInt()} px"))
                 val level = if (out.brightnessOk) "PASS" else "FAIL"
                 val details = mapOf("result" to level, "stack" to "%.4f".format(java.util.Locale.US, out.stackBrightness),
                     "frames" to "%.4f".format(java.util.Locale.US, out.framesBrightness))

@@ -20,7 +20,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** One copied live frame. [sensorNs]: the camera's own time stamp (Image.timestamp), 0 when not known. */
-class LiveFrame(val nv21: ByteArray, val w: Int, val h: Int, val atMs: Long, val rotation: Float, val sensorNs: Long = 0L)
+class LiveFrame(val nv21: ByteArray, val w: Int, val h: Int, val atMs: Long, val rotation: Float, val sensorNs: Long = 0L,
+                /** The phone's added-up gyroscope angles when the frame arrived (MotionMonitor.turn), for Lucky's line-up. */
+                val turn: FloatArray? = null)
 
 object Yuv {
     /**

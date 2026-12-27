@@ -61,8 +61,11 @@ object ShotProcessing {
         val refCentre = PhotoSaver.decodeGreyCentre(frames[ref].jpeg, 2, 384)
         val shifts = HashMap<Int, Pair<Int, Int>>()
         val skipped = ArrayList<Int>()
-        for (i in kept) {
-            if (i == ref) { shifts[i] = 0 to 0; continue }
+        shifts[ref] = 0 to 0
+        // A frame that moved too far is replaced by the next sharpest, the dropped ones included (plan B6: stacks
+        // merged 1–6 of 9 when the sharpest failed, though spare frames were in memory).
+        val order = frames.indices.filter { it != ref }.sortedByDescending { sharp[it] }
+        val filled = AlignmentFallback.fill(order, kept.size - 1) { i ->
             val (cx, cy) = Stacker.align(rg, small[i].first, rw, rh, 6)
             val c = PhotoSaver.decodeGreyCentre(frames[i].jpeg, 2, 384)
             // Move the frame's centre crop by the coarse shift (in 1/2-scale pixels) before refining.
@@ -76,11 +79,22 @@ object ShotProcessing {
             DiagnosticsLog.info("stack.frame_shift", mapOf("frame" to i, "coarse" to "%.2f,%.2f".format(cx, cy),
                 "fine" to "%.2f,%.2f".format(fx, fy), "full" to "$dx,$dy", "errorAtZero" to "%.2f".format(atZero),
                 "errorAtShift" to "%.2f".format(atShift)))
-            if (Stacker.tooFar(dx.toFloat(), dy.toFloat(), rw * 8)) skipped += i else shifts[i] = dx to dy
+            if (Stacker.tooFar(dx.toFloat(), dy.toFloat(), rw * 8)) { skipped += i; false } else { shifts[i] = dx to dy; true }
+        }
+        val fromSpares = filled.first.count { it !in kept }
+        // Too little detail to line up, but the gyroscope saw the phone still and the frames that did line up barely
+        // moved: still frames are combined where they are.
+        var unshifted = 0
+        if (shifts.size < kept.size && AlignmentFallback.medianShift(shifts.filterKeys { it != ref }.values.toList()) <= AlignmentFallback.STILL_SHIFT_LIMIT) {
+            for (i in order) {
+                if (shifts.size >= kept.size) break
+                if (i in shifts || frames[i].rotation >= AlignmentFallback.STILL_ROTATION) continue
+                shifts[i] = 0 to 0; unshifted++
+            }
         }
         DiagnosticsLog.info("stack.aligned", mapOf("frames" to frames.size, "kept" to kept.joinToString(), "reference" to ref,
             "shifts" to shifts.entries.sortedBy { it.key }.joinToString { "${it.key}:${it.value.first},${it.value.second}" },
-            "movedTooFar" to skipped.joinToString()))
+            "movedTooFar" to skipped.joinToString(), "fromSpares" to fromSpares, "unshiftedStill" to unshifted))
         // Average at full resolution, a band of rows at a time.
         var acc: StackAccumulator? = null
         var useDark: Boolean? = null

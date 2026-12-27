@@ -22,6 +22,14 @@ class MotionMonitor(context: Context) : SensorEventListener {
     @Volatile var rotationSpeed = 0f
         private set
 
+    /** The phone's turn about its x and y axes (radians), the gyroscope readings added up since start (plan B6). */
+    @Volatile private var turnX = 0.0
+    @Volatile private var turnY = 0.0
+    private var lastNs = 0L
+
+    /** The added-up turn now (any thread): Lucky records it with each frame; differences between frames are what count. */
+    fun turn(): FloatArray? = if (gyro == null || !running) null else floatArrayOf(turnX.toFloat(), turnY.toFloat())
+
     /** Readings per second (PowerSaverPolicy: half with Field power saver); the fade per reading follows it. */
     @Volatile private var hz = PowerSaverPolicy.MOTION_HZ
     @Volatile private var decay = PowerSaverPolicy.motionDecay(hz)
@@ -57,6 +65,10 @@ class MotionMonitor(context: Context) : SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         val v = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
         rotationSpeed = maxOf(v, rotationSpeed * decay)
+        // Added up for Lucky's line-up: a gap over 0.5 s (paused, re-registered) is not bridged.
+        val dt = if (lastNs == 0L) 0.0 else (e.timestamp - lastNs) / 1e9
+        lastNs = e.timestamp
+        if (dt in 0.0..0.5) { turnX += e.values[0] * dt; turnY += e.values[1] * dt }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
