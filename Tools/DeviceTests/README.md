@@ -37,6 +37,21 @@ Options:
 - `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes layoutmatrix ui`, or your `--only` list; the layout matrix then checks the camera role only), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
 - `--only peaking` runs the focus-peaking performance check and the usual settings restore and hand-back steps. It is part of the default run.
 
+### Two runs at once (two device pairs on one network)
+
+Each run gets its own pair group (a random token in `JUSTSCOPE_TEST_PAIR_GROUP`, passed as `-diagPairGroup` and copied into
+the app as `Documents/Diagnostics/test-pair-group.txt` for the UI tests), so its remote only connects to its own camera.
+Give each run its own devices, build folder and results folder:
+
+```
+JUSTSCOPE_TEST_CAMERA_ID=<iPhone 12> JUSTSCOPE_TEST_REMOTE_ID=<iPad Pro> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-a OUT=/tmp/js-run-a-results Tools/DeviceTests/run-all.sh
+JUSTSCOPE_TEST_CAMERA_ID=<iPhone 13> JUSTSCOPE_TEST_REMOTE_ID=<iPad Air> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-b OUT=/tmp/js-run-b-results Tools/DeviceTests/run-all.sh
+```
+
+A run locks its devices (`/tmp/justscope-devicetest-<device ID>.lock`, with its process ID) and stops with exit 4 if
+another live run holds one of them; a lock left by an ended run is taken over. Checked by `test-device-locks.sh`
+(in `Tools/run-mac-checks.sh`).
+
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 
@@ -138,6 +153,7 @@ Peaking itself costs about 6 % of a core, so one 10 s reading swings with whatev
 | Argument | Effect |
 |---|---|
 | `-diagCapture YES` | Diagnostics log `Documents/Diagnostics/log.jsonl` (all tests) |
+| `-diagPairGroup <token>` | The run's pair group: only devices with the same token connect (two runs at once); also read from `Documents/Diagnostics/test-pair-group.txt` |
 | `-diagRemoteControlsTest YES` / `-diagCameraControlsTest YES` | The in-app all-controls sweep |
 | `-diagUITest YES` | The UI-test bridge (step marks, the camera's readback for the test) |
 | `-diagFakeRemote YES` | The remote with a sample camera on the same device (checks the tests themselves; readback says "no camera") |

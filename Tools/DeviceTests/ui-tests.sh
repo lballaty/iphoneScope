@@ -88,7 +88,7 @@ uitest() {
     say "UI automation did not start on $name; opening the app and trying once more"
     # Not launch(): a locked device refuses the launch, and that must not end the other device's tests.
     xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES \
-      -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1 || say "the app did not open on $name"
+      -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1 || say "the app did not open on $name"
     sleep 15
     since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     run_uitest "$dev" "$name" "ui-$name-retry" "$test" "$@"

@@ -66,7 +66,7 @@ lm_run() {
   if grep -q "enabling automation mode" "$LM/$name.txt"; then
     say "UI automation did not start for $name; opening the app and trying once more"
     xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES \
-      -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1
+      -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1
     sleep 15
     bundle="$LM/$name-retry.xcresult"
     env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
