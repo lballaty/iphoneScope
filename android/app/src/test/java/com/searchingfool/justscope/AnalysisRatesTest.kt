@@ -73,5 +73,14 @@ class AnalysisRatesTest {
                 "luma allocation %.1f MB/s -> 0 (one %d-byte array reused)",
             gridMs + shiftMs, perSecondOld, perSecondNew, 30.0 * w * h / 1e6, w * h))
         prev = IntArray(0)
+        // The other readers of the same frame, to judge a shared downscaled copy (research item 3): each runs on
+        // its own schedule (ring 2/s, trigger 5/s, stats ~6/s, focus 5/s), so they rarely read the same frame.
+        fun avg(block: () -> Unit): Double { repeat(5) { block() }; val t = System.nanoTime(); repeat(30) { block() }; return (System.nanoTime() - t) / 1e6 / 30 }
+        val ring = avg { EyepieceRing.downsample(frame.data, w, h, w) }
+        val stats = avg { FrameAnalyzer.stats(frame, 90) }
+        val trig = avg { SceneMotionDetector.grid(frame, 90) }
+        println(String.format(java.util.Locale.US,
+            "ANALYSIS COST (JVM) ring copy %.2f ms x2/s, stats %.2f ms x6/s, trigger grid %.3f ms x5/s: %.1f ms CPU per second together",
+            ring, stats, trig, ring * 2 + stats * 6 + trig * 5))
     }
 }
