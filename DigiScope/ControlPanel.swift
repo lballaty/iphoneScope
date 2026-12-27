@@ -41,6 +41,8 @@
 //               are disabled and the shutter shows a lock (MountingScreen.swift); "Side buttons take a photo" (Shoot More…)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): ValueSlider's value on one line (a wrapped "1/2499" grew the panel and the photo)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 Repeat idle): RepeatPanel Equatable, drawn only when its values change; redraw self-check
 //
 
 import SwiftUI
@@ -196,7 +198,10 @@ struct ControlPanel: View {
         // its note drew over the timer and shutter row.
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showRepeat) {
+            // .equatable(): drawn again only when the Repeat settings or the lock change, never with each live
+            // picture or camera state packet (RepeatPanel's comment, build 10 regression 2026-12-27).
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
+                .equatable()
                 .roomySheet()
         }
         // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
@@ -1433,13 +1438,47 @@ struct ShutterButton: View {
 
 /// Repeat settings (sheet from the Shoot tab). Shows the camera's current settings and sends
 /// each change as a whole (set-style, so repeats are harmless). Read-only while a run is going.
-struct RepeatPanel: View {
+/// Equatable (used with .equatable()): drawn again only when the settings or the lock change. The screen around it
+/// redraws with every live picture and camera state packet; on the iPad remote that rebuilt the open Every menu about
+/// ten times a second, the app never went idle (each XCUITest action waited its full 60 s), the "30 s" choice never
+/// landed and Repeat was left on (build 10 regression run 2, 2026-12-27; StableMenu.swift has the same reason for the
+/// top-bar menus). `send` is not compared: it calls into the same camera or link every time. The self-check counts
+/// redraws with nothing changed and logs an error when they keep coming (RedrawRateWatch.swift).
+struct RepeatPanel: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.settings == b.settings && a.locked == b.locked
+    }
+
     let settings: RepeatSettings
     let locked: Bool
     let send: (RemoteCommand) -> Void
     @Environment(\.dismiss) private var dismiss
     /// The interval is a custom value rather than a preset (or the user chose Custom).
     @State private var custom = false
+    @State private var redraws = RedrawMeter()
+
+    /// Holds the redraw count across drawings without itself causing one (a class, not observed).
+    final class RedrawMeter {
+        var watch = RedrawRateWatch()
+        var lastKey: String?
+        let opened = Date()
+
+        func note(_ key: String) {
+            let changed = key != lastKey
+            lastKey = key
+            if let r = watch.redraw(at: Date().timeIntervalSinceReferenceDate, changed: changed) {
+                DispatchQueue.main.async {
+                    CaptureDiagnostics.mark("Repeat sheet SELF-CHECK FAIL [REPEAT_SHEET_REDRAWS]: drawn again \(r.perSecond) times a second with nothing changed, \(r.consecutive) s in a row (an open menu in it is rebuilt each time; the app never idles)", level: .error)
+                }
+            }
+        }
+
+        func closed() {
+            let verdict = watch.passed ? "PASS" : "FAIL"
+            CaptureDiagnostics.mark("Repeat sheet closed: SELF-CHECK \(verdict) [REPEAT_SHEET_REDRAWS]: \(watch.summary(openSeconds: Date().timeIntervalSince(opened)))",
+                                    level: watch.passed ? .info : .error)
+        }
+    }
 
     private func update(_ change: (inout RepeatSettings) -> Void) {
         var next = settings
@@ -1456,6 +1495,8 @@ struct RepeatPanel: View {
     }
 
     var body: some View {
+        // Self-check: every drawing, with what it shows (RedrawMeter above).
+        let _ = redraws.note("\(settings)|\(locked)|\(custom)")
         NavigationStack {
             ThemedForm {
                 Section {
@@ -1564,6 +1605,7 @@ struct RepeatPanel: View {
             }
         }
         .onAppear { custom = !RepeatSettings.intervalPresets.contains(settings.interval) }
+        .onDisappear { redraws.closed() }
     }
 }
 
