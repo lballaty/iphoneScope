@@ -6,12 +6,15 @@
 //              locked phone on a scope still reconnects). Any thread.
 //              Test runs (-diagCapture YES) use a separate Keychain service, so a test never sees, changes or removes
 //              the user's own pairings; -diagPairingForgetTests YES empties it at launch (device tests, before and
-//              after). -diagPairWithAny YES makes every device count as paired with one fixed test key, for the
-//              two-device tests that are not about pairing (test runs only; such a launch keeps nothing).
+//              after). -diagPairWithAny (default YES in a test run; NO for a pairing test) makes every device count as
+//              paired with one fixed test key, for the two-device tests that are not about pairing (such a launch keeps
+//              nothing).
 //              Logged: kept, forgotten, and Keychain failures with their status; names only (no device IDs, no keys;
 //              a 6-character key label shows that both sides hold the same key).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 // Created: 2026-12-18
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/pairing): -diagPairWithAny on by default in a test run
 //
 
 import CryptoKit
@@ -33,8 +36,13 @@ enum PairingStore {
     private static let testService = "justScope pairing (tests)"
     private static var activeService: String { CaptureDiagnostics.isEnabled ? testService : service }
 
-    /// Test runs only: every device counts as paired with this key (two-device tests not about pairing).
-    static var pairsWithAnyForTests: Bool { CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagPairWithAny") }
+    /// Test runs only: every device counts as paired with this key (two-device tests not about pairing). On by default in
+    /// a test run (-diagCapture YES), so the device and UI tests, which all launch with diagnostics, connect as before
+    /// pairing, and only with other test devices (2026-12-27); -diagPairWithAny NO turns real pairing on for a pairing test.
+    static var pairsWithAnyForTests: Bool {
+        guard CaptureDiagnostics.isEnabled else { return false }
+        return UserDefaults.standard.object(forKey: "diagPairWithAny") == nil || UserDefaults.standard.bool(forKey: "diagPairWithAny")
+    }
     private static let anyTestKey = SymmetricKey(data: SHA256.hash(data: Data("justScope test pairing, test runs only".utf8)))
 
     /// The kept key for a device, if paired.

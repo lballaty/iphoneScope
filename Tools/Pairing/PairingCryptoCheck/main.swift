@@ -34,6 +34,13 @@ let t = PairingCrypto.transcript(remoteID: remoteID, cameraID: cameraID, remoteP
                                  remoteNonce: rNonce, cameraNonce: cNonce)
 let code = PairingCrypto.code(transcript: t)
 check("code is 4 digits", code.count == 4 && code.allSatisfy(\.isNumber), code)
+// Fixed test vector (Design/Pairing.md), for the Android build to match: IDs BEEF0002 / CAFE0001, public keys 04 then 64 x 11
+// (remote) and 04 then 64 x 22 (camera), nonces 32 x 33 (remote) and 32 x 44 (camera).
+let vector = PairingCrypto.transcript(remoteID: "BEEF0002", cameraID: "CAFE0001",
+                                      remotePublicKey: Data([4] + [UInt8](repeating: 0x11, count: 64)),
+                                      cameraPublicKey: Data([4] + [UInt8](repeating: 0x22, count: 64)),
+                                      remoteNonce: Data(repeating: 0x33, count: 32), cameraNonce: Data(repeating: 0x44, count: 32))
+check("test vector code is 5817", PairingCrypto.code(transcript: vector) == "5817", PairingCrypto.code(transcript: vector))
 let remoteSide = PairingCrypto.pairingKey(own: rKey, otherPublicKey: cPub, transcript: t)
 let cameraSide = PairingCrypto.pairingKey(own: cKey, otherPublicKey: rPub, transcript: t)
 check("both sides derive a key", remoteSide != nil && cameraSide != nil)
