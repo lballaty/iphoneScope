@@ -19,6 +19,7 @@
 //
 
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import os
@@ -76,6 +77,21 @@ enum FlipMode: String, CaseIterable, Sendable {
     /// A direction on the camera's own picture (dx right, dy down) as shown.
     func shownDirection(dx: Double, dy: Double) -> (dx: Double, dy: Double) {
         (swapsLeftRight ? -dx : dx, swapsTopBottom ? -dy : dy)
+    }
+
+    // MARK: Images
+
+    /// An upright picture (as decoded, Core Image y-up coordinates) with this flip applied, in place over its own extent.
+    /// The flips are their own inverse, so the same call undoes it. Used for dark frames, which must be kept in the
+    /// camera's own orientation (hot pixels sit on the sensor, not on the shown picture): review E13 2026-12-27.
+    /// Cost: a transform on the image description, no pixel work until it is rendered with the stack.
+    func applied(to image: CIImage) -> CIImage {
+        guard self != .off else { return image }
+        let e = image.extent
+        let sx: CGFloat = swapsLeftRight ? -1 : 1, sy: CGFloat = swapsTopBottom ? -1 : 1
+        // Scale about the extent's centre: x' = sx·(x − cx) + cx, so the image stays over the same rectangle.
+        let t = CGAffineTransform(translationX: e.midX, y: e.midY).scaledBy(x: sx, y: sy).translatedBy(x: -e.midX, y: -e.midY)
+        return image.transformed(by: t).cropped(to: e)
     }
 
     // MARK: Where the flip is applied
@@ -141,6 +157,17 @@ enum FlipMode: String, CaseIterable, Sendable {
         case .blackRight: return swapsLeftRight ? .blackLeft : .blackRight
         case .blackTop: return swapsTopBottom ? .blackBottom : .blackTop
         case .blackBottom: return swapsTopBottom ? .blackTop : .blackBottom
+        }
+    }
+
+    /// The ring hint in English as the screen shows it (ControlPanel.ringHint's rule), for the log: the side named as
+    /// shown, the turn chosen on the camera's own picture. Review E13 2026-12-27: the log gave the unflipped turn.
+    func ringHintEnglish(_ s: EyepieceRing.Side) -> String {
+        switch s {
+        case .blackLeft, .blackRight:
+            let clockwise = physicalSide(ofShown: s) == .blackRight
+            return "Black on the \(s == .blackLeft ? "left" : "right"): turn the phone a little \(clockwise ? "clockwise" : "anticlockwise")"
+        case .blackTop, .blackBottom: return EyepieceRing.hintEnglish(s)
         }
     }
 }

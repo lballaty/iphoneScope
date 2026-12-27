@@ -48,9 +48,14 @@ struct CameraPreview: UIViewRepresentable {
         init(parent: CameraPreview) { self.parent = parent }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let view = (gesture.view as? PreviewHost)?.preview else { return }
-            let point = gesture.location(in: view)
-            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            guard let host = gesture.view as? PreviewHost else { return }
+            let view = host.preview
+            // The camera point comes from the preview's own (un-flipped) coordinates: the view carries the flip
+            // transform, so location(in: view) is the point in the camera's picture. The point drawn on screen (the
+            // focus box) is where the finger is: the host's coordinates, which match the preview's shown frame
+            // (review E13 2026-12-27: the box was drawn on the opposite side with Flip picture on).
+            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: gesture.location(in: view))
+            let point = gesture.location(in: host)
             // Touch log: where the finger was and what it does (the preview is the whole frame).
             // The screen position too: with the loupe's 4x scale the local point says nothing about where the finger was
             // (field report 2026-12-15: taps on the top bar arrived here as "outside the photo").
@@ -66,9 +71,11 @@ struct CameraPreview: UIViewRepresentable {
         }
 
         @objc func handleHold(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let view = (gesture.view as? PreviewHost)?.preview, let onHold = parent.onHold else { return }
-            let point = gesture.location(in: view)
-            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            guard gesture.state == .began, let host = gesture.view as? PreviewHost, let onHold = parent.onHold else { return }
+            let view = host.preview
+            // As handleTap: camera point from the un-flipped preview, drawn point where the finger is.
+            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: gesture.location(in: view))
+            let point = gesture.location(in: host)
             let screen = gesture.location(in: nil)
             CaptureDiagnostics.mark(String(format: "touch: camera preview hold at %.0f,%.0f pt of %.0fx%.0f, screen %.0f,%.0f (camera point %.2f,%.2f)",
                                            point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,

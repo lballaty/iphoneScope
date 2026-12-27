@@ -37,7 +37,10 @@
 The photo output connection isn't mirrored. Mirroring a connection that is also turned 90° (portrait photos) has an order that isn't documented. The orientation tag has exact, documented meaning, and costs nothing.
 
 **What needed changing:**
-- **A picture point to a camera point** (`LoupeArea.devicePoint`): it un-flips first. It's used by loupe taps and by the remote's taps. Focus and exposure points are the camera's own, and are never flipped.
+- **A picture point to a camera point** (`LoupeArea.devicePoint`): it un-flips first. It's used by loupe taps and, on the camera phone, by the remote's taps and holds (`CameraModel.handle` `.focusAt` / `.lockAEAFAt`, which until review E13 2026-12-27 used the plain quarter turn and focused the opposite side). Focus and exposure points are the camera's own, and are never flipped.
+- **The camera phone's own tap and hold** (`CameraPreview`): the camera point comes from the preview's un-flipped coordinates, and the focus box is drawn where the finger is (the host view's coordinates).
+- **Dark frames** are kept in the camera's own orientation: the shots' flip is undone before the master is made, and `darkForStack()` gives the master the current flip before it is subtracted (`FlipMode.applied(to:)`, a transform with no pixel work of its own). A master then fits a stack taken with any flip.
+- **No change mid-run:** `setFlipMode` refuses while recording video or taking photos (a stack, Lucky or dark frames would otherwise mix two flips), with a message and a log line.
 - **The Fit to eyepiece hint** (`ControlPanel.ringHint`): it names the side of the black edge **as shown**, because the ring is measured on the flipped frames. It picks the **turn on the unflipped picture**, because turning the phone moves the real image (clockwise moves it right, measured 2026-12-25). Mirror and Turned round therefore swap clockwise and anticlockwise, and the new texts are "Black on the left: … clockwise" and "Black on the right: … anticlockwise". The camera sends its mode in `EyepieceRingInfo.flip`, so a remote picks the same turn. A camera without the field means Off.
 
 **Unchanged, because it reads the flipped frames and agrees by construction:**
@@ -59,15 +62,17 @@ The photo output connection isn't mirrored. Mirroring a connection that is also 
 
 ### Android (`FlipMode.kt`)
 
-CameraX mirrors only the preview and video, not image capture or analysis, so Android flips at its own single sources:
+Camera2 mirrors no capture, so Android flips where the picture is shown or saved, and its analysis frames stay the camera's own (as built in `78f2d51`):
 
 | Output | How | Cost |
 |---|---|---|
-| **Live preview** | A scale transform on the `PreviewView` (scaleX / scaleY −1) | Zero per frame |
-| **Analysis frames** (ring, peaking, motion, tips, browser remote) | The luma copy is taken flipped: the index mapping is reversed during the copy the analyser already makes | Close to zero (same copy, different index order) |
-| **Photos** | The EXIF orientation tag is composed with the flip (`ExifInterface`) | Zero pixel cost |
+| **Live preview and overlays** | One `graphicsLayer` scale (−1 on the flipped axis) on the preview and on the overlay canvas; taps come back through it. The loupe's mini-map takes the same flip | Zero per frame |
+| **Analysis frames** (ring, peaking, motion, tips) | Unflipped; the ring hint and the drift arrow are mapped to the side shown | None |
+| **Photos and RAW** | The EXIF orientation tag is composed with the flip (`ExifInterface`, `DngCreator.setOrientation`) | Zero pixel cost |
+| **Browser remote** | CSS scale on the picture, overlay and mini-map; taps un-flipped in the page | None |
+| **Review, edit, thumbnails, timelapse** | One helper honours all eight EXIF orientations, mirrored ones included (`ReviewLoader.orientationMatrix`); an edit is saved as upright pixels with orientation 1 | One matrix per decode |
 
-Taps on the preview un-flip before the focus point is set. The eyepiece hint picks its turn the same way as on the iPhone.
+Android video is not flipped (MediaRecorder takes a rotation hint only); the iPhone's video is. Dark frames are decoded without the EXIF tag, so the master is in the camera's own orientation, as on the iPhone.
 
 ## Checks
 
@@ -79,7 +84,8 @@ Taps on the preview un-flip before the focus point is set. The eyepiece hint pic
   - all eight EXIF orientations compose correctly;
   - drift direction;
   - the hint's side and turn.
-- **Android:** `FlipModeTest` with the same cases, plus the flipped luma copy.
+- **Mac, added after review E13 (2026-12-27):** a remote tap on a star focuses on that star in every mode; the image flip moves a hot pixel to its mirrored place and undoes itself; a dark master taken with any flip lines up with a stack taken with any flip (16 pairs); the logged ring hint names the screen's turn.
+- **Android:** `FlipModeTest` with the same cases plus the loupe mini-map; `ReviewModelTest` checks all eight EXIF orientations against their definition and the 100 % view's region for each.
 
 ## Needs a real-scope check (star diagonal on the operator's scope)
 

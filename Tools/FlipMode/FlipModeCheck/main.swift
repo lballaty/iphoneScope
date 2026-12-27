@@ -16,6 +16,7 @@
 //
 
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 
@@ -98,6 +99,65 @@ check("mirror of a portrait photo (6) is 5", FlipMode.mirror.composed(.right) ==
 // Menu values round-trip.
 check("menu values round-trip", FlipMode.allCases.allSatisfy { FlipMode.at($0.index) == $0 })
 check("an unknown menu value is Off", FlipMode.at(99) == .off)
+
+// Review E13 2026-12-27, finding 1: a remote tap arrives as a point of the shown (flipped) picture; the camera must
+// un-flip it (it used (y, 1 - x) whatever the flip). The shown point of a star at camera point c is flip(c), and its
+// device point must be c's, in every mode.
+for mode in FlipMode.allCases {
+    let star = CGPoint(x: 0.2, y: 0.3)
+    let shown = mode.flipped(star)
+    let viaRemote = devicePoint(shown, mode)
+    let truth = CGPoint(x: star.y, y: 1 - star.x)
+    check("\(mode.logName): remote tap on a star focuses on that star", near(viaRemote, truth), "\(viaRemote) vs \(truth)")
+}
+
+// Finding 5: dark frames are kept in the camera's own orientation. A frame decoded with a flip, undone with the same
+// flip, equals the unflipped frame; a master kept that way, flipped with the stack's flip, lines up with its frames.
+let ctx = CIContext(options: [.workingColorSpace: NSNull()])
+func pattern() -> CIImage {
+    // 8×6, one white pixel at (1, 4) in Core Image coordinates (y up): a hot pixel off every axis of symmetry.
+    let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 6))
+    return CIImage(color: .white).cropped(to: CGRect(x: 1, y: 4, width: 1, height: 1)).composited(over: black)
+}
+func hotPixel(_ image: CIImage) -> (Int, Int)? {
+    let e = image.extent.integral, w = Int(e.width), h = Int(e.height)
+    var px = [UInt8](repeating: 0, count: w * h * 4)
+    ctx.render(image, toBitmap: &px, rowBytes: w * 4, bounds: e, format: .RGBA8, colorSpace: nil)
+    // Rendered rows run top to bottom; Core Image y runs bottom to top.
+    for row in 0..<h { for col in 0..<w where px[(row * w + col) * 4] > 128 { return (col, h - 1 - row) } }
+    return nil
+}
+for mode in FlipMode.allCases {
+    let p = pattern()
+    let flipped = mode.applied(to: p)
+    let want = (mode.swapsLeftRight ? 8 - 1 - 1 : 1, mode.swapsTopBottom ? 6 - 1 - 4 : 4)
+    let got = hotPixel(flipped)
+    check("\(mode.logName): image flip moves the hot pixel to the mirrored place", got.map { $0 == want } ?? false, "\(String(describing: got)) vs \(want)")
+    check("\(mode.logName): image flip keeps the extent", flipped.extent == p.extent, "\(flipped.extent)")
+    check("\(mode.logName): image flip undone by itself (dark master back to the camera's orientation)",
+          hotPixel(mode.applied(to: flipped)).map { $0 == (1, 4) } ?? false)
+    // A master made from frames taken with flip A, kept flip-free, then flipped for a stack taken with flip B,
+    // lands on the hot pixel of the stack's frames.
+    var pairsOK = true
+    for stackMode in FlipMode.allCases {
+        let darkShot = mode.applied(to: p)                    // as decoded with flip A
+        let kept = mode.applied(to: darkShot)                 // undone: camera orientation
+        let forStack = stackMode.applied(to: kept)            // darkForStack(): the stack's flip
+        let stackFrame = stackMode.applied(to: p)             // a light frame decoded with flip B
+        let a = hotPixel(forStack), b = hotPixel(stackFrame)
+        if let a, let b, a == b {} else { pairsOK = false }
+    }
+    check("dark taken \(mode.logName): hot pixels line up with a stack in every flip", pairsOK)
+}
+
+// Low finding: the logged ring hint uses the same turn as the screen's hint.
+for mode in FlipMode.allCases {
+    for side in [EyepieceRing.Side.blackLeft, .blackRight] {
+        let text = mode.ringHintEnglish(side)
+        let clockwise = mode.physicalSide(ofShown: side) == .blackRight
+        check("\(mode.logName) \(side): logged hint names the screen's turn", text.hasSuffix(clockwise ? " clockwise" : " anticlockwise"), text)
+    }
+}
 
 print(failures == 0 ? "FLIPMODE: PASS" : "FLIPMODE: FAIL (\(failures))")
 exit(failures == 0 ? 0 : 1)

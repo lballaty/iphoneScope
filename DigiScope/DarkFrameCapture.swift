@@ -40,6 +40,9 @@ extension CameraModel {
         isCapturing = true
         defer { isCapturing = false; darkProgress = nil }
         let held = await holdCameraSettings()
+        // Each shot's file carries the current Flip picture in its orientation; the master is undone back to the
+        // camera's own orientation below, so it fits a stack taken with any flip (review E13 2026-12-27).
+        let shotFlip = FlipMode.current
         var shots: [Data] = []
         do {
             for i in 1...DarkFrames.frameCount {
@@ -55,7 +58,7 @@ extension CameraModel {
         restoreCameraSettings(held)
         let context = luckyContext
         let made = await Task.detached(priority: .userInitiated) { () -> (CIImage, Double, Int, Int, Int)? in
-            let images = shots.compactMap { PhotoTools.uprightImage($0) }
+            let images = shots.compactMap { PhotoTools.uprightImage($0) }.map { shotFlip.applied(to: $0) }
             guard images.count == shots.count, let master = DarkFrames.master(images) else { return nil }
             let m = DarkFrames.measure(master, context: context)
             return (master, m.mean, m.hotPixels, Int(master.extent.width), Int(master.extent.height))
@@ -96,8 +99,12 @@ extension CameraModel {
 
     /// The kept master and its description, for a Stack about to be combined (main).
     func darkForStack() -> (master: CIImage, info: DarkFrameInfo)? {
-        guard darkFrame != nil, let dir = try? DarkFrames.folder() else { return nil }
-        return DarkFrames.load(from: dir)
+        guard darkFrame != nil, let dir = try? DarkFrames.folder(), let kept = DarkFrames.load(from: dir) else { return nil }
+        // The master is kept in the camera's own orientation (no flip); the stack's frames are taken now, with the
+        // current Flip picture, so the master gets the same flip before it is subtracted (review E13 2026-12-27).
+        let flip = FlipMode.current
+        if flip != .off { CaptureDiagnostics.mark("dark frames: master flipped to match the stack (\(flip.logName))") }
+        return (flip.applied(to: kept.master), kept.info)
     }
 
     /// Stack frames with the master subtracted when it matches; the log line says what was done.
