@@ -489,10 +489,17 @@ final class RemoteLink: NSObject, ObservableObject {
     var frame: UIImage? {
         get { live.image }
         set {
-            if let newValue { live.publish(newValue) } else { live.clear() }
+            if let newValue { live.publish(newValue) } else {
+                // Cleared (stop, disconnect): a picture still being decoded for the old connection is not shown after
+                // this (battery package review 2026-12-27: it republished the old camera's picture after a disconnect).
+                frameGeneration.withLock { $0 += 1 }
+                live.clear()
+            }
             if hasFrame != (newValue != nil) { hasFrame = newValue != nil }
         }
     }
+    /// Moves on each time the live picture is cleared; a decode started before that is dropped (any thread).
+    private let frameGeneration = OSAllocatedUnfairLock(initialState: 0)
     /// Remote side: the last photo taken (overview + full-resolution centre).
     @Published private(set) var review: ReviewImages?
     /// Remote side: exposure warnings computed from the live picture (when enabled), kept with the picture (E21).
@@ -502,9 +509,10 @@ final class RemoteLink: NSObject, ObservableObject {
         didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.live.setExposure(nil) } } }
     }
     private let analysisContext = CIContext()
-    private var lastAnalysis = Date.distantPast
-    /// When the last live picture was acknowledged (link queue; a light remote paces its acknowledgements, LightRemote).
-    private var lastFrameAck = Date.distantPast
+    /// When the last exposure analysis ran and the last live picture was acknowledged (a light remote paces its
+    /// acknowledgements, LightRemote). Locked: Multipeer calls back on its own queues, not one serial queue (review
+    /// 2026-12-27).
+    private let frameTimes = OSAllocatedUnfairLock(initialState: (analysis: Date.distantPast, ack: Date.distantPast))
 
     /// Message kinds on the wire: first byte of every message.
     private enum Kind: UInt8 {
@@ -1196,8 +1204,13 @@ extension RemoteLink: MCSessionDelegate {
             let now = Date()
             let light = LightRemote.isOn
             let requested = streamRater.ackRate.withLock { $0 }
-            if let delay = StreamRate.ackDelay(requested: requested, sinceLastAck: now.timeIntervalSince(lastFrameAck)) {
-                lastFrameAck = now.addingTimeInterval(delay)
+            let generation = frameGeneration.withLock { $0 }
+            let ackDelay: TimeInterval? = frameTimes.withLock { times in
+                guard let delay = StreamRate.ackDelay(requested: requested, sinceLastAck: now.timeIntervalSince(times.ack)) else { return nil }
+                times.ack = now.addingTimeInterval(delay)
+                return delay
+            }
+            if let delay = ackDelay {
                 if delay > 0 {
                     DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay) { [weak self] in self?.send(.frameAck) }
                 } else {
@@ -1211,12 +1224,20 @@ extension RemoteLink: MCSessionDelegate {
                 return
             }
             var analysis: ExposureAnalysis?
-            if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= LightRemote.analysisInterval(light: light),
-               let cg = picture.image.cgImage {
-                lastAnalysis = now
+            let analyseNow = exposureAnalysisEnabled && frameTimes.withLock { times in
+                guard now.timeIntervalSince(times.analysis) >= LightRemote.analysisInterval(light: light) else { return false }
+                times.analysis = now
+                return true
+            }
+            if analyseNow, let cg = picture.image.cgImage {
                 analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
             }
             DispatchQueue.main.async {
+                // Cleared since this picture arrived (stop, disconnect): not shown (review 2026-12-27).
+                guard self.frameGeneration.withLock({ $0 }) == generation else {
+                    CaptureDiagnostics.mark("link: live picture from \(peerName) dropped, it arrived before the picture was cleared (stop or disconnect)")
+                    return
+                }
                 self.live.publish(picture.image, decodeSeconds: picture.seconds)
                 if !self.hasFrame { self.hasFrame = true }
                 if let analysis, self.exposureAnalysisEnabled { self.live.setExposure(analysis) }

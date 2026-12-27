@@ -37,6 +37,9 @@ final class StreamRateRequester {
     private var lastUse = Date()
     private var loupeOn = false
     private var inBackground = false
+    /// The live picture is covered by a full-screen view on this remote (Review): nobody sees it, so none is asked for
+    /// (battery package review 2026-12-27: it went on asking for 4 or 1 a second under Review).
+    private var pictureCovered = false
     private var sent: Double?
     private var sentAt = Date.distantPast
 
@@ -79,6 +82,14 @@ final class StreamRateRequester {
         update(reason: "the remote was used")
     }
 
+    /// A full-screen view (Review) covers the live picture, or is closed (main).
+    func setPictureCovered(_ covered: Bool) {
+        guard covered != pictureCovered else { return }
+        pictureCovered = covered
+        if !covered { lastUse = Date() }
+        update(reason: covered ? "live picture covered (Review open)" : "live picture shown again")
+    }
+
     /// A new connection: ask afresh (main).
     func connectionChanged() {
         sent = nil
@@ -90,14 +101,15 @@ final class StreamRateRequester {
         guard let link, link.connectedPeer != nil, let state = link.remoteState else { return }
         let focusHere = state.scopeFocus?.owner == .remote
         let now = Date()
-        let rate = StreamRate.requested(screenOn: !inBackground, inUse: loupeOn || focusHere,
+        let rate = StreamRate.requested(screenOn: !inBackground && !pictureCovered, inUse: loupeOn || focusHere,
                                         sinceTouch: now.timeIntervalSince(lastUse), light: LightRemote.isOn,
                                         lightCap: LightRemote.framesPerSecond)
         ackRate.withLock { $0 = rate }
         let changed = rate != sent
         guard changed || now.timeIntervalSince(sentAt) >= StreamRate.resendEvery else { return }
         if changed {
-            let why = reason ?? (inBackground ? "app in the background" : loupeOn ? "loupe on" : focusHere ? "focus helper"
+            let why = reason ?? (inBackground ? "app in the background" : pictureCovered ? "live picture covered"
+                : loupeOn ? "loupe on" : focusHere ? "focus helper"
                 : now.timeIntervalSince(lastUse) >= StreamRate.longIdleAfter ? "no touch for 2 min" : "idle")
             CaptureDiagnostics.mark(String(format: "live picture: asking the camera phone for %.0f a second (%@%@)", rate, why,
                                            LightRemote.isOn ? ", light remote" : ""))
