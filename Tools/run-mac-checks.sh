@@ -23,6 +23,7 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): MountingModeCheck (fails when a capture path does not consult mounting mode)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 regression fixes): DeviceTestScripts (lib.sh mounting_left_on)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 Repeat idle): RedrawRateWatchCheck (Repeat sheet drawn only when its values change)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -82,7 +83,8 @@ for entry in $CHECKS; do
   if "$bin" ${=parts[3]} > "$OUT/$name.log" 2>&1; then report $name 1; else report $name 0 "exit $? ($OUT/$name.log)"; fi
 done
 for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh" \
-             "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh"; do
+             "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
+             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
