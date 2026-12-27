@@ -60,7 +60,7 @@ CHECKS=(
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
-  "Tips/TipsCheck|$D/Tips.swift|"
+  "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"
   "Themes/ThemesCheck|$D/Themes.swift|"
   "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"

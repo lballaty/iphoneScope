@@ -314,6 +314,9 @@ struct RemoteState: Codable, Equatable {
     /// an older build, which also has no mountingSupported: the remote then offers no Mounting button.
     var mounting: Bool? = nil
     var mountingSupported: Bool? = nil
+    // Optional for compatibility with camera phones that only send ISO.
+    var tipMean: Double? = nil
+    var tipClipped: Double? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

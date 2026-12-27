@@ -25,19 +25,37 @@ enum PictureChecks {
     static func meanLuma(base: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int,
                          bytesPerSample: Int = 1, sampleOffset: Int = 0, fullRange: Bool = true,
                          columns: Int = 16, rows: Int = 12) -> Double? {
+        sampleLight(base: base, width: width, height: height, bytesPerRow: bytesPerRow,
+                    bytesPerSample: bytesPerSample, sampleOffset: sampleOffset, fullRange: fullRange,
+                    columns: columns, rows: rows)?.mean
+    }
+
+    struct Light: Equatable, Sendable {
+        let mean: Double
+        let clipped: Double
+    }
+
+    /// Count samples at 250/255 or above in the same pass. Video-range white is 235, black is 16.
+    static func sampleLight(base: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int,
+                         bytesPerSample: Int = 1, sampleOffset: Int = 0, fullRange: Bool = true,
+                         columns: Int = 16, rows: Int = 12) -> Light? {
         guard width > 0, height > 0, columns > 0, rows > 0 else { return nil }
+        let threshold = fullRange ? 250 : 231
+        var clipped = 0
         var total = 0
         for r in 0..<rows {
             let y = (r * 2 + 1) * height / (rows * 2)
             let row = base + y * bytesPerRow
             for c in 0..<columns {
                 let x = (c * 2 + 1) * width / (columns * 2)
-                total += Int(row.load(fromByteOffset: x * bytesPerSample + sampleOffset, as: UInt8.self))
+                let sample = Int(row.load(fromByteOffset: x * bytesPerSample + sampleOffset, as: UInt8.self))
+                total += sample
+                if sample >= threshold { clipped += 1 }
             }
         }
         let mean = Double(total) / Double(columns * rows)
         let value = fullRange ? mean / 255 : (mean - 16) / 219
-        return min(1, max(0, value))
+        return Light(mean: min(1, max(0, value)), clipped: Double(clipped) / Double(columns * rows))
     }
 
     /// The settings that explain a very dark picture, in the user's words ("EV −3, exposure locked").

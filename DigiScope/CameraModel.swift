@@ -359,6 +359,8 @@ final class CameraModel: NSObject, ObservableObject {
     })
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
+    /// Last sample at a tip threshold change. Avoid publishing noise to SwiftUI and the remote.
+    @Published var tipLight: PictureChecks.Light?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
     /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
@@ -649,6 +651,7 @@ final class CameraModel: NSObject, ObservableObject {
     // that extension; frameQueue unless noted.
     var darkWatch = DarkPictureWatch()
     var lastLumaCheck = 0.0
+    var lastTipLight: PictureChecks.Light?
     var lastLuma: Double?
     var frameRateWatch = FrameRateWatch()
     /// Live frame rate over the last second, for the load line.
@@ -3857,7 +3860,9 @@ final class CameraModel: NSObject, ObservableObject {
             driftArrow: driftArrow,
             driftArrowSupported: true,
             mounting: mounting.isOn,
-            mountingSupported: true
+            mountingSupported: true,
+            tipMean: tipLight?.mean,
+            tipClipped: tipLight?.clipped
         )
     }
 

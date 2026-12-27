@@ -3,7 +3,7 @@
 // Description: The "!" tips (plan E16, operator 2026-12-27): when one applies, a small "!" shows on the live picture;
 //              a tap shows one short tip. Three tips, the most urgent first:
 //                shake:      the picture is shaking (camera phone's shake dot) → use Steady or the remote;
-//                highlights: over 2 % of the picture is blown out (camera phone only; the remote has no measure) →
+//                highlights: over 2 % of the camera's brightness grid is blown out →
 //                            exposure warnings / turn the brightness down;
 //                dark:       Single mode in a dark scene (auto exposure at ISO 1600 or more, or a picture darker than
 //                            12 % on average) → try Stack.
@@ -31,9 +31,9 @@ struct TipInputs: Equatable {
     var busy = false
     var autoExposure = true
     var iso: Float = 100
-    /// Average brightness of the picture 0...1; nil = not measured (the remote).
+    /// Mean at the last threshold change, or nil before the first measurement.
     var meanBrightness: Double?
-    /// Share of blown-out pixels 0...1; nil = not measured (the remote).
+    /// Fraction of clipped samples at the last threshold change.
     var clippedFraction: Double?
     var shaking = false
 
@@ -54,6 +54,13 @@ enum Tips {
     static let darkISO: Float = 1600
     static let darkMean = 0.12
     static let clippedShare = 0.02
+
+    /// Only the two threshold decisions affect tips. Keep the two measurements together.
+    static func lightChanged(from old: PictureChecks.Light?, to new: PictureChecks.Light) -> Bool {
+        guard let old else { return true }
+        return (old.mean < darkMean) != (new.mean < darkMean)
+            || (old.clipped > clippedShare) != (new.clipped > clippedShare)
+    }
 
     /// The tip that applies now, most urgent first, leaving out the ones turned off; nil when none or tips are off.
     static func applicable(_ s: TipInputs, enabled: Bool, off: Set<Tip>) -> Tip? {

@@ -525,15 +525,15 @@ struct RemoteScreen: View {
         link.send(.setPreviewEnhanced(!state.viewEnhanced))
     }
 
-    /// What the "!" tips judge on the remote (Tips.swift): the camera phone's state and the picture's exposure measure.
+    /// Use the camera's grid readings. Older peers can still use the remote's optional histogram.
     private func remoteTipInputs(_ s: RemoteState) -> TipInputs {
         TipInputs(singleMode: s.captureMode == .single, videoMode: s.captureMode == .video, mounting: s.mounting == true,
                   // The camera phone may turn its own screen off while the remote stays lit.
                   // The person looking at this remote still needs its tips.
                   screenDark: false, busy: s.isCapturing || s.isRepeating || s.isRecording,
                   autoExposure: !s.isManualExposure, iso: s.iso,
-                  meanBrightness: link.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
-                  clippedFraction: link.exposure.map { Double($0.clippedFraction) },
+                  meanBrightness: s.tipMean ?? link.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
+                  clippedFraction: s.tipClipped ?? link.exposure.map { Double($0.clippedFraction) },
                   shaking: s.shake == .shaking)
     }
 

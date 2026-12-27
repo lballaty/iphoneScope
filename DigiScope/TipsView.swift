@@ -89,7 +89,9 @@ struct TipOverlay: View {
         since = next.since
         guard next.shown != shown else { return }
         if let tip = next.shown {
-            CaptureDiagnostics.mark("tip shown: \(tip.rawValue) (\(phone); ISO \(Int(inputs.iso)), single \(inputs.singleMode), shaking \(inputs.shaking))")
+            let mean = inputs.meanBrightness.map { String(format: "%.3f", $0) } ?? "unknown"
+            let clipped = inputs.clippedFraction.map { String(format: "%.3f", $0) } ?? "unknown"
+            CaptureDiagnostics.mark("tip shown: \(tip.rawValue) (\(phone); ISO \(Int(inputs.iso)), single \(inputs.singleMode), shaking \(inputs.shaking), mean \(mean), clipped \(clipped))")
         } else if let old = shown {
             CaptureDiagnostics.mark("tip gone: \(old.rawValue) (\(phone))")
             card = false

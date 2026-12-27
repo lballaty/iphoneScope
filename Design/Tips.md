@@ -24,7 +24,8 @@
 - **Never** in mounting mode, while the screen is dark, while shooting (capture, Repeat, recording) or in Video.
 - A lit remote continues to show tips when the camera phone's own screen is off.
 - **Manual exposure** gets no dark tip: the user chose the settings.
-- **The remote** judges from the camera phone's state (mode, ISO, shake, mounting) and the exposure measure of the picture it receives (only while that is measured, i.e. with Exposure warnings on); without the measure, ISO alone decides the dark tip.
+- **Camera and remote:** With Exposure warnings off or on, use the existing 16 × 12 brightness grid twice a second. Count values at least 250/255 (231 in video range) in that pass. Four of 192 samples exceed 2%. A tiny bright spot between samples can be missed. The remote receives both values in the existing state message on threshold changes. For an older camera it falls back to the remote histogram when available, then ISO alone.
+- **Cost:** 192 extra comparisons per sampled frame, no extra pixel reads, render, mask or timer. Threshold changes alone trigger UI updates for this measurement. The expected battery cost is small and has not been measured.
 
 ## Logging and tests
 

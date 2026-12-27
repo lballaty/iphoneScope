@@ -527,8 +527,8 @@ struct CameraScreen: View {
                   mounting: camera.mounting.isOn, screenDark: camera.screenDark,
                   busy: camera.isCapturing || camera.isRepeating || camera.isRecording,
                   autoExposure: !camera.isManualExposure, iso: camera.iso,
-                  meanBrightness: camera.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
-                  clippedFraction: camera.exposure.map { Double($0.clippedFraction) },
+                  meanBrightness: camera.tipLight?.mean,
+                  clippedFraction: camera.tipLight?.clipped,
                   shaking: camera.shake == .shaking)
     }
 

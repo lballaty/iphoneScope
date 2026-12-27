@@ -41,8 +41,13 @@ extension CameraModel {
             }
         }
         guard t - lastLumaCheck >= Self.lumaInterval, let pb = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let mean = Self.meanLuma(pb) else { return }
+              let light = Self.sampleLight(pb) else { return }
+        let mean = light.mean
         lastLumaCheck = t
+        if Tips.lightChanged(from: lastTipLight, to: light) {
+            lastTipLight = light
+            DispatchQueue.main.async { self.tipLight = light }
+        }
         lastLuma = mean
         liveLuma.withLock { $0 = mean }
         if let dark = darkWatch.update(mean: mean, at: t) {
@@ -56,19 +61,19 @@ extension CameraModel {
 
     /// Mean brightness of a pixel buffer (0–1), from a 16 × 12 grid: the Y plane of the camera's
     /// 4:2:0 frames, or the green of BGRA.
-    static func meanLuma(_ pb: CVPixelBuffer) -> Double? {
+    static func sampleLight(_ pb: CVPixelBuffer) -> PictureChecks.Light? {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         let format = CVPixelBufferGetPixelFormatType(pb)
         if CVPixelBufferIsPlanar(pb) {
             guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return nil }
-            return PictureChecks.meanLuma(base: base, width: CVPixelBufferGetWidthOfPlane(pb, 0),
+            return PictureChecks.sampleLight(base: base, width: CVPixelBufferGetWidthOfPlane(pb, 0),
                                           height: CVPixelBufferGetHeightOfPlane(pb, 0),
                                           bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(pb, 0),
                                           fullRange: format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
         }
         guard format == kCVPixelFormatType_32BGRA, let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
-        return PictureChecks.meanLuma(base: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb),
+        return PictureChecks.sampleLight(base: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb),
                                       bytesPerRow: CVPixelBufferGetBytesPerRow(pb), bytesPerSample: 4, sampleOffset: 1)
     }
 

@@ -14,6 +14,28 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
     if ok { print("PASS \(label)") } else { print("FAIL \(label): \(detail())"); failures += 1 }
 }
 
+// Fresh install: no warnings, histogram or mask, ISO below the dark override.
+func grid(_ value: UInt8, bright: Int = 0, fullRange: Bool = true) -> PictureChecks.Light {
+    let bytes = [UInt8](repeating: fullRange ? 250 : 231, count: bright)
+        + [UInt8](repeating: value, count: 192 - bright)
+    return bytes.withUnsafeBytes {
+        PictureChecks.sampleLight(base: $0.baseAddress!, width: 16, height: 12, bytesPerRow: 16, fullRange: fullRange)!
+    }
+}
+func gridTip(_ light: PictureChecks.Light) -> Tip? {
+    let inputs = TipInputs(singleMode: true, iso: 100, meanBrightness: light.mean, clippedFraction: light.clipped)
+    return Tips.applicable(inputs, enabled: true, off: [])
+}
+let normal = grid(120)
+check("first grid published", Tips.lightChanged(from: nil, to: normal))
+check("no update for small changes", !Tips.lightChanged(from: normal, to: grid(121, bright: 3)))
+check("warnings off: four clipped points trigger highlights", gridTip(grid(120, bright: 4)) == .highlights)
+check("warnings off: low ISO still detects dark", gridTip(grid(20)) == .dark)
+check("video range: 230 below clipping", gridTip(grid(230, fullRange: false)) == nil)
+check("video range: 231 clipped", gridTip(grid(120, bright: 4, fullRange: false)) == .highlights)
+check("both threshold transitions publish", Tips.lightChanged(from: normal, to: grid(20))
+      && Tips.lightChanged(from: grid(120, bright: 4), to: normal))
+
 let calm = TipInputs(singleMode: true, iso: 200, meanBrightness: 0.4, clippedFraction: 0.0)
 check("nothing applies in a calm, bright scene", Tips.applicable(calm, enabled: true, off: []) == nil)
 var dark = calm; dark.iso = 2000
