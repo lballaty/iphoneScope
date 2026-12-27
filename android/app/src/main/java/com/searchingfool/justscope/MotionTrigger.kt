@@ -41,13 +41,13 @@ class SceneMotionDetector {
         fun grid(f: LumaFrame, orientation: Int): FloatArray {
             val g = FloatArray(W * H)
             val x0 = (1 - CENTRE) / 2; val y0 = (1 - CENTRE) / 2
+            val up = UprightSampler(orientation)   // no Pair per sample (UprightSampler.kt)
             for (r in 0 until H) for (c in 0 until W) {
                 var sum = 0
                 for (j in 0..1) for (i in 0..1) {
                     val nx = x0 + CENTRE * (c + (i + 0.5f) / 2) / W
                     val ny = y0 + CENTRE * (r + (j + 0.5f) / 2) / H
-                    val (sx, sy) = CameraMath.viewToSensor(nx, ny, orientation)
-                    sum += f.at((sx * (f.w - 1)).toInt().coerceIn(0, f.w - 1), (sy * (f.h - 1)).toInt().coerceIn(0, f.h - 1))
+                    sum += up.sample(f, nx, ny)
                 }
                 g[r * W + c] = sum / 4f / 255f
             }

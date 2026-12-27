@@ -207,6 +207,15 @@ class CameraController(private val context: Context) {
     private var analysisThread: HandlerThread? = null
     private var analysisHandler: Handler? = null
     private var lastStatsMs = 0L
+    private var lastPeakingMs = 0L
+    /** Each camera session's analysis buffer and token (AnalysisRates.kt): never shared across a pause and reopen. */
+    private val analysisSessions = AnalysisSessions()
+    private var lumaAllocsLogged = 0
+    /** Analysis rates for the phone's heat (AnalysisRates.kt), read every 10 s on the analysis thread. */
+    private var analysisRates = AnalysisRates.COOL
+    private val heatState = AnalysisRates.HeatState()
+    private var lastHeatCheckMs = -AnalysisRates.HEAT_CHECK_MS
+    private val powerManager by lazy { context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager }
     private var prevGrid: IntArray? = null
     private var prevGridMs = 0L
     @Volatile private var imageShiftPxPerS: Float? = null
@@ -323,7 +332,8 @@ class CameraController(private val context: Context) {
         analysisThread = at
         analysisHandler = Handler(at.looper)
         val analysis = ImageReader.newInstance(caps.analysisSize.width, caps.analysisSize.height, ImageFormat.YUV_420_888, 3)
-        analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, analysisHandler)
+        val analysisSession = analysisSessions.begin()
+        analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps, analysisSession) }, analysisHandler)
         analysisReader = analysis
         if (caps.raw && caps.rawSize != null) {
             rawReader = ImageReader.newInstance(caps.rawSize.width, caps.rawSize.height, ImageFormat.RAW_SENSOR, 2).also {
@@ -501,6 +511,7 @@ class CameraController(private val context: Context) {
         motion.stop()
         warnings.stop()
         geo.setCameraRunning(false)
+        analysisSessions.end()   // an analysis frame still finishing on the old thread stops touching shared state
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
@@ -1914,18 +1925,30 @@ class CameraController(private val context: Context) {
 
     // ---- live-picture analysis -------------------------------------------------------------------
 
-    private fun onAnalysisFrame(r: ImageReader, caps: CameraCaps) {
+    private fun onAnalysisFrame(r: ImageReader, caps: CameraCaps, session: AnalysisSessions.Session) {
         val image = try { r.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return
         try {
+            // A frame from a session that has ended (pause and reopen): drop it before touching any shared state.
+            if (!analysisSessions.isCurrent(session)) return
             val plane = image.planes[0]
             val now = SystemClock.elapsedRealtime()
             val buf = plane.buffer
-            val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
+            // One reused array (AnalysisRates.kt): a new ~1.2 MB array per frame, up to 30 a second, kept the GC busy.
+            // Every reader below uses it synchronously on this thread, before the next frame. The buffer belongs to
+            // this camera session only, so an old session's late frame can never overwrite it.
+            val bytes = session.luma.fill(buf.remaining()) { buf.get(it, 0, it.size) }
+            if (session.luma.allocations != lumaAllocsLogged) {
+                lumaAllocsLogged = session.luma.allocations
+                DiagnosticsLog.info("analysis.luma_buffer", mapOf("bytes" to bytes.size, "allocations" to lumaAllocsLogged))
+            }
             val frame = LumaFrame(bytes, image.width, image.height, plane.rowStride)
-            // Picture movement, every frame (up to ~30 a second).
-            val grid = FrameAnalyzer.motionGrid(frame)
+            if (!analysisSessions.isCurrent(session)) return   // checked again before each block that writes shared state
+            checkHeat(now)
+            val rates = analysisRates
+            // Picture movement, 10 times a second as on the iPhone (5 when the phone is hot); it ran on every frame.
             val prev = prevGrid
-            if (prev != null && now > prevGridMs) {
+            val grid = if (prev == null || AnalysisRates.due(now, prevGridMs, rates.motionMs)) FrameAnalyzer.motionGrid(frame) else null
+            if (grid != null && prev != null && now > prevGridMs) {
                 val match = FrameAnalyzer.shiftVector(prev, grid)
                 val cells = kotlin.math.sqrt(match[0] * match[0] + match[1] * match[1])
                 val photoPxPerCell = caps.jpegSize.width.toFloat() / FrameAnalyzer.MOTION_GRID_W
@@ -1936,7 +1959,8 @@ class CameraController(private val context: Context) {
                     else cells * photoPxPerCell * swZoom * 1000f / (now - prevGridMs)
                 driftFrame(match, detailed, (now - prevGridMs) / 1000f, now, caps, swZoom)
             }
-            prevGrid = grid; prevGridMs = now
+            if (!analysisSessions.isCurrent(session)) return   // the camera closed during this frame
+            if (grid != null) { prevGrid = grid; prevGridMs = now }
             // Lucky: every live frame is scored; only frames that will be kept are copied.
             lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
             // Browser remote: ~10 frames a second, copied only while a paired browser is watching.
@@ -1978,15 +2002,24 @@ class CameraController(private val context: Context) {
                 checkTrigger(frame, caps, now)
             }
             // Histogram, blown areas, overview and peaking: about 6 times a second is enough to look live.
-            if (now - lastStatsMs >= 160) {
+            if (!analysisSessions.isCurrent(session)) return
+            if (AnalysisRates.due(now, lastStatsMs, rates.statsMs)) {
                 lastStatsMs = now
                 // Always measured: Haze needs the picture's dark level, for the live view and the photo.
                 // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
                 val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation, circle = frameRing?.let {
                     FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) })
-                val area = visibleArea
-                val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
-                _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
+                // Peaking at its own rate (halved when the phone is hot); between passes the last mask stays shown.
+                if (!ui.settings.peaking) {
+                    _state.update { it.copy(frameStats = stats, peakMask = null, peakArea = null) }
+                } else if (AnalysisRates.due(now, lastPeakingMs, rates.peakingMs)) {
+                    lastPeakingMs = now
+                    val area = visibleArea
+                    val peaks = FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3])
+                    _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = area.copyOf()) }
+                } else {
+                    _state.update { it.copy(frameStats = stats) }
+                }
             }
             focusAid(frame, caps, now)
         } catch (e: Exception) {
@@ -2415,6 +2448,24 @@ class CameraController(private val context: Context) {
     }
 
     private fun thermalStatus(): Int = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+
+    /**
+     * Analysis thread, every 10 s: reads the thermal status and the 10 s headroom forecast and sets the analysis rates
+     * (AnalysisRates.kt). A change is logged with both readings, so a slow live picture on a hot phone is explained.
+     */
+    private fun checkHeat(now: Long) {
+        if (!AnalysisRates.due(now, lastHeatCheckMs, AnalysisRates.HEAT_CHECK_MS)) return
+        lastHeatCheckMs = now
+        val status = try { powerManager.currentThermalStatus } catch (e: Exception) { 0 }
+        val headroom = try { powerManager.getThermalHeadroom(10) } catch (e: Exception) { Float.NaN }
+        if (!heatState.update(now, status, headroom)) return
+        val rates = AnalysisRates.forHeat(heatState.warm)
+        if (rates != analysisRates) {
+            analysisRates = rates
+            DiagnosticsLog.info("analysis.rates", mapOf("line" to rates.summary, "thermalStatus" to status,
+                "headroom10s" to if (headroom.isNaN()) "unknown" else "%.2f".format(java.util.Locale.US, headroom)))
+        }
+    }
 
     /** Camera thread: stop, wait for the combining to catch up, or take the next frame. */
     private fun longNext(run: LongRun) {

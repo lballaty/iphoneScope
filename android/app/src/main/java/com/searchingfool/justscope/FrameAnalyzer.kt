@@ -43,14 +43,6 @@ object FrameAnalyzer {
     const val MOTION_GRID_W = 96
     const val MOTION_GRID_H = 72
 
-    /** Samples the frame at an upright-picture point (0..1) for a sensor with the given orientation. */
-    private fun sampleUpright(f: LumaFrame, nx: Float, ny: Float, orientation: Int): Int {
-        val (sx, sy) = CameraMath.viewToSensor(nx, ny, orientation)
-        val x = (sx * (f.w - 1)).toInt().coerceIn(0, f.w - 1)
-        val y = (sy * (f.h - 1)).toInt().coerceIn(0, f.h - 1)
-        return f.at(x, y)
-    }
-
     /**
      * The eyepiece's image circle (EyepieceRing.kt), in the frame's sensor layout: centre as fractions of the frame,
      * radius as a fraction of its height. Pixels outside it are not counted (the black edge is not part of the picture).
@@ -83,10 +75,11 @@ object FrameAnalyzer {
         }
         val cells = BooleanArray(maskCols * maskRows)
         val thumb = IntArray(maskCols * maskRows)
+        val up = UprightSampler(orientation)
         for (r in 0 until maskRows) for (c in 0 until maskCols) {
             val nx = (c + 0.5f) / maskCols; val ny = (r + 0.5f) / maskRows
-            val v = sampleUpright(f, nx, ny, orientation)
-            val inside = circle == null || CameraMath.viewToSensor(nx, ny, orientation).let { (sx, sy) -> circle.contains(sx, sy, f.w, f.h) }
+            val v = up.sample(f, nx, ny)
+            val inside = circle == null || circle.contains(up.sensorX(nx, ny), up.sensorY(nx, ny), f.w, f.h)
             cells[r * maskCols + c] = inside && v >= BLOWN_LEVEL
             thumb[r * maskCols + c] = v
         }
@@ -171,12 +164,14 @@ object FrameAnalyzer {
         val px = minOf(spanX, spanY)
         val subX = ((dx / (2 * spanX)).toInt()).coerceIn(1, 6)
         val subY = ((dy / (2 * spanY)).toInt()).coerceIn(1, 6)
+        // Orientation resolved once (UprightSampler): no Pair per sample (up to ~2.7 M boxed pairs per pass before).
+        val up = UprightSampler(orientation)
         for (r in 0 until rows) for (c in 0 until cols) {
             var best = 0
             for (j in 0 until subY) for (i in 0 until subX) {
                 val nx = x0 + (c + (i + 0.5f) / subX) * dx; val ny = y0 + (r + (j + 0.5f) / subY) * dy
-                val l = sampleUpright(f, nx - px, ny, orientation); val rr = sampleUpright(f, nx + px, ny, orientation)
-                val u = sampleUpright(f, nx, ny - px, orientation); val d = sampleUpright(f, nx, ny + px, orientation)
+                val l = up.sample(f, nx - px, ny); val rr = up.sample(f, nx + px, ny)
+                val u = up.sample(f, nx, ny - px); val d = up.sample(f, nx, ny + px)
                 best = maxOf(best, abs(rr - l) + abs(d - u))
             }
             g[r * cols + c] = best.toFloat()
