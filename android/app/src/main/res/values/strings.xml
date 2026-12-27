@@ -357,4 +357,20 @@
         <item quantity="one">Saved %1$d photo from before the press</item>
         <item quantity="other">Saved %1$d photos from before the press</item>
     </plurals>
+    <!-- Review's session log (plan E18, SessionLog.kt). -->
+    <string name="session_log">Session log</string>
+    <string name="session_log_share_photos">Photos</string>
+    <string name="session_log_title">justScope session log</string>
+    <plurals name="session_log_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <string name="session_log_from">From</string>
+    <string name="session_log_to">to</string>
+    <string name="session_log_flagged">Flagged: %d</string>
+    <string name="session_log_places">Estimated places (0.001° grid): %d</string>
+    <string name="session_log_no_place">Photos with a place: none (the place is only in photos taken with Record location and direction on)</string>
+    <string name="session_log_bearing">bearing</string>
+    <string name="session_log_elevation">elevation</string>
+    <string name="session_log_failed">The session log couldn\'t be made. (%1$s)</string>
 </resources>
