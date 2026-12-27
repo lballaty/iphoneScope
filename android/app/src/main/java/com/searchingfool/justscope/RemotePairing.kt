@@ -326,16 +326,23 @@ class RememberedComputers(
     private fun boundHash(token: String, ip: String, userAgent: String?): String =
         hashOf("$token\u0000$ip\u0000${userAgent.orEmpty()}")
 
-    /** The remembered computer this cookie token belongs to (and marks it used), or null. */
+    /** Lookup alone does not count as a successful visit. */
     @Synchronized fun match(token: String?, ip: String, userAgent: String?): Computer? {
         if (token.isNullOrEmpty()) return null
         prune()
         val h = boundHash(token, ip, userAgent).toByteArray()
-        val found = list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) } ?: return null
+        return list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) }
+    }
+
+    @Synchronized fun resume(pairing: RemotePairing, token: String, name: String, ip: String,
+                             userAgent: String?): RemotePairing.PairResult? {
+        val found = match(token, ip, userAgent) ?: return null
+        val result = pairing.resume(name, ip, found.hash)
+        if (result !is RemotePairing.PairResult.Ok) return result
         val used = found.copy(lastUsedMs = wallClock())
         list = list.map { if (it.hash == found.hash) used else it }
         save(encode(list))
-        return used
+        return result
     }
 
     /** Forgets one computer; true when it was remembered. */
@@ -359,3 +366,10 @@ class RememberedComputers(
         if (kept.size != list.size) { list = kept; save(encode(list)) }
     }
 }
+
+internal fun RemotePairing.PairResult.Locked.reply() =
+    HttpResponse.json(429, """{"error":"LOCKED","seconds":$secondsLeft}""", listOf("Retry-After" to secondsLeft.toString()))
+
+// otherName comes from RemoteAccess.browserName's fixed list of browser and OS labels.
+internal fun RemotePairing.PairResult.Busy.reply() =
+    HttpResponse.json(409, """{"error":"BUSY","other":"$otherName"}""")

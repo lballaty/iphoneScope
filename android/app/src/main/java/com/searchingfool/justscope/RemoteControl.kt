@@ -395,12 +395,13 @@ class RemoteControl(private val context: Context, private val controller: Camera
         if (pairing.check(cookies[COOKIE]) != null) return null
         val name = RemoteAccess.browserName(req.header("user-agent"))
         val ip = from.hostAddress ?: "?"
-        val computer = remembered.match(pairedToken, ip, req.header("user-agent"))
-        if (computer == null) {
+        val result = remembered.resume(pairing, pairedToken, name, ip, req.header("user-agent"))
+        if (result == null) {
             DiagnosticsLog.info("remote.remembered", mapOf("result" to "cookie or browser address / User-Agent mismatch", "client" to name, "ip" to ip))
             return null
         }
-        return when (val r = pairing.resume(name, ip, computer.hash)) {
+        val r = result
+        return when (r) {
             is RemotePairing.PairResult.Ok -> {
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "by" to "remembered computer"))
                 main.post { _ui.update { it.copy(client = name, clientIp = ip) }; publishRemembered() }
@@ -409,11 +410,11 @@ class RemoteControl(private val context: Context, private val controller: Camera
             }
             is RemotePairing.PairResult.Busy -> {
                 DiagnosticsLog.info("remote.remembered", mapOf("result" to "another computer connected", "client" to name, "ip" to ip, "other" to r.otherName))
-                null
+                r.reply()
             }
             is RemotePairing.PairResult.Locked -> {
                 DiagnosticsLog.warn("remote.remembered", mapOf("result" to "locked", "client" to name, "ip" to ip, "seconds" to r.secondsLeft))
-                null
+                r.reply()
             }
             is RemotePairing.PairResult.Wrong -> null
         }
@@ -441,11 +442,11 @@ class RemoteControl(private val context: Context, private val controller: Camera
             }
             is RemotePairing.PairResult.Locked -> {
                 DiagnosticsLog.warn("remote.pair", mapOf("result" to "locked", "client" to name, "ip" to ip, "seconds" to r.secondsLeft))
-                HttpResponse.json(429, """{"error":"LOCKED","seconds":${r.secondsLeft}}""", listOf("Retry-After" to "${r.secondsLeft}"))
+                r.reply()
             }
             is RemotePairing.PairResult.Busy -> {
                 DiagnosticsLog.info("remote.pair", mapOf("result" to "another computer connected", "client" to name, "ip" to ip, "other" to r.otherName))
-                HttpResponse.json(409, JSONObject().put("error", "BUSY").put("other", r.otherName).toString())
+                r.reply()
             }
         }
     }

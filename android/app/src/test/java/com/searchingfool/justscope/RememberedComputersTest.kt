@@ -18,6 +18,26 @@ import org.junit.Test
 import java.util.Random
 
 class RememberedComputersTest {
+    @Test fun refusedResumesReturnTheReasonWithoutRefreshingExpiry() {
+        val r = store()
+        val (token, entry) = r.add("Edge", ip, ua)
+        wall += 5000
+        val p = pairing()
+        p.pair(p.code, "Chrome", "192.168.1.30")
+        val busy = (r.resume(p, token, "Edge", ip, ua) as RemotePairing.PairResult.Busy).reply()
+        assertEquals(409, busy.status)
+        assertEquals("""{"error":"BUSY","other":"Chrome"}""", busy.body.decodeToString())
+        assertEquals(entry, store().all().single())
+        val bad = if (p.code == "000000") "000001" else "000000"
+        repeat(RemotePairing.MAX_WRONG) { p.pair(bad, "x", ip) }
+        val locked = r.resume(p, token, "Edge", ip, ua) as RemotePairing.PairResult.Locked
+        val response = locked.reply()
+        assertEquals(429, response.status)
+        assertEquals("""{"error":"LOCKED","seconds":${locked.secondsLeft}}""", response.body.decodeToString())
+        assertTrue("Retry-After" to locked.secondsLeft.toString() in response.headers)
+        assertEquals(entry, store().all().single())
+    }
+
     @Test fun forgettingRevokesOnlyTheMatchingIdleSession() {
         val p = pairing()
         val ok = p.resume("Edge", "192.168.1.20", "mine") as RemotePairing.PairResult.Ok
@@ -116,7 +136,7 @@ class RememberedComputersTest {
         val (old, _) = r.add("Old PC", ip, ua)
         wall += 100L * 24 * 3600_000L
         val (recent, _) = r.add("New PC", ip, ua)
-        assertNotNull(r.match(old, ip, ua))   // used now: its clock restarts
+        assertTrue(r.resume(pairing(), old, "Old PC", ip, ua) is RemotePairing.PairResult.Ok)   // used now: its clock restarts
         wall += 179L * 24 * 3600_000L
         assertNotNull(r.match(recent, ip, ua))
         wall += 181L * 24 * 3600_000L
@@ -124,11 +144,12 @@ class RememberedComputersTest {
         assertTrue(r.all().isEmpty())
     }
 
-    @Test fun matchMarksUsed() {
+    @Test fun successfulResumeMarksUsed() {
         val r = store()
         val (token, e) = r.add("A", ip, ua)
         wall += 5000
-        assertEquals(e.pairedAtMs + 5000, r.match(token, ip, ua)?.lastUsedMs)
+        assertTrue(r.resume(pairing(), token, "A", ip, ua) is RemotePairing.PairResult.Ok)
+        assertEquals(e.pairedAtMs + 5000, r.all().single().lastUsedMs)
         assertEquals(e.pairedAtMs, r.all()[0].pairedAtMs)
     }
 
