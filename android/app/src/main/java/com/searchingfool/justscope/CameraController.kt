@@ -2368,7 +2368,10 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.warn("lucky.frame_size_unsupported", mapOf("size" to "${size.width}x${size.height}", "why" to why))
             return false
         }
-        reader.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, h)
+        // A new analysis session for the new reader (feat/androidanalysis): frames still finishing on the old reader
+        // stop touching the shared analysis state, and this reader gets its own brightness buffer.
+        val analysisSession = analysisSessions.begin()
+        reader.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps, analysisSession) }, h)
         analysisReader = reader
         prevGrid = null
         val started = SystemClock.elapsedRealtime()
