@@ -120,6 +120,12 @@ if wanted RepeatGuard; then
   if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
   else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
 fi
+# LayoutCheckSettle: the device layout oracle compares only settled layouts and still fails a real picture change
+# (build 10 run 12: the panel and More… state reach the log ~30 ms after the picture; test-check-layout-logs.py).
+if wanted LayoutCheckSettle; then
+  if python3 -I Tools/DeviceTests/test-check-layout-logs.py "$ROOT" > "$OUT/LayoutCheckSettle.log" 2>&1; then report LayoutCheckSettle 1
+  else report LayoutCheckSettle 0 "$(tail -1 "$OUT/LayoutCheckSettle.log") ($OUT/LayoutCheckSettle.log)"; fi
+fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).
 if wanted ShownText; then

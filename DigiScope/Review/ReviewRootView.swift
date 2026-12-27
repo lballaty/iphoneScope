@@ -30,6 +30,8 @@
 //               device evidence): the top bar check leaves the Mac's title-bar toolbar items out (false overlaps)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the quick check sheet page-sized on the iPad and the Mac (roomySheet)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): ⋯ → "Assistants… (Off)" while off; the one-time Assistants tip on the Mac
 //
 
 import Photos
@@ -317,6 +319,7 @@ struct ReviewRootView: View {
         }
         .accessibilityIdentifier("review.grid")
         .holdHints([.reviewSelect])
+        .assistantsTip()
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -382,8 +385,14 @@ struct ReviewRootView: View {
                     }
                     .accessibilityIdentifier("review.rebuildIndex")
                     if DeviceKind.isMac {
-                        Button("Assistants…", systemImage: "sparkles") { connector.openScreen(from: "the review menu") }
-                            .accessibilityIdentifier("review.assistants")
+                        // Off by default (ConnectorSwitch): the item says so, so it is found and turned on here.
+                        Button { connector.openScreen(from: "the review menu") } label: {
+                            Label {
+                                connector.enabled ? Text("Assistants…")
+                                                  : Text("Assistants… (Off)", comment: "Mac menu item (Review's ⋯ menu and the Photo menu) while Assistants is off.")
+                            } icon: { Image(systemName: "sparkles") }
+                        }
+                        .accessibilityIdentifier("review.assistants")
                         // The Mac in Review: back to the remote (MacRemote.swift; also View › Remote, ⌘1).
                         if MacMode.shared.mode == .review {
                             Button("Use this Mac as remote", systemImage: "iphone.gen3.radiowaves.left.and.right") {
