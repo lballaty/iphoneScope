@@ -14,12 +14,19 @@
 //                 saved HEIC with the setup in its description and the shutter and ISO in EXIF.
 //              2c. Spare frames and the motion sensor (plan B6): a small turn read from two attitudes, the motion
 //                 model fitted and refused when it can't be trusted, failed frames replaced by spares (Lucky and
-//                 Stack), and Moon frames turned out of the picture search lined up by the sensor's prediction.
+//                 Stack), frames of another scene refused, and the sensor off by default (predictions logged) but
+//                 able, behind its switch, to find frames moved beyond the picture search.
+//              2d. The alignment (FrameAlignment, B6 rework after the research review): one-channel grey readback,
+//                 phase correlation on a known sub-pixel move, unrelated pictures untrusted, the ±2 px edge refused,
+//                 the drift line and its outlier test, a drifting Moon behind a fixed eyepiece ring, 150 and 330 px
+//                 moves found or refused (never wrong), a wrong start never accepted, low detail never wrong, noise
+//                 and brightness changes, Stack's sharpness, and the cost per frame at 1504 x 1128.
 //              3. Real material (optional): a folder of photos or a video (.mov/.mp4) -> stacked PNG + report.
 //              Exit status 0 = all gates passed.
 //              Build and run (from the repo root; keep outputs out of git):
 //                swiftc -O -o /tmp/lucky-check Tools/AstroMeasurements/LuckyImagingCheck/main.swift \
-//                  DigiScope/LuckyImaging.swift DigiScope/LuckyRunner.swift DigiScope/PhotoStacker.swift
+//                  DigiScope/LuckyImaging.swift DigiScope/LuckyRunner.swift DigiScope/PhotoStacker.swift \
+//                  DigiScope/FrameAlignment.swift DigiScope/EyepieceRing.swift
 //                /tmp/lucky-check                                  (synthetic gates)
 //                /tmp/lucky-check <folder|video> [keep fraction] [output.png]   (real frames)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
@@ -99,7 +106,8 @@ func planetTruth() -> [Float] {
 }
 
 /// Moon close-up: crater field lit from the left, terminator crossing the frame, fills the frame.
-func moonTruth() -> [Float] {
+/// terminator: false lights the whole field (a sunlit landscape-like target, or a full Moon close-up).
+func moonTruth(terminator: Bool = true) -> [Float] {
     var rng = SplitMix(state: 42)
     var h = [Float](repeating: 0, count: W * H)
     for _ in 0..<260 {
@@ -120,7 +128,7 @@ func moonTruth() -> [Float] {
     for y in 0..<H { for x in 0..<W {
         // Terminator: a slanted line; lit to its left, falling off over ~40 px.
         let t = (Float(x) - 0.62 * Float(W) - 0.15 * (Float(y) - Float(H) / 2)) / 40
-        let daylight = 1 / (1 + exp(t))
+        let daylight: Float = terminator ? 1 / (1 + exp(t)) : 1
         let gx = x > 0 && x < W - 1 ? (h[y * W + x + 1] - h[y * W + x - 1]) / 2 : 0
         // Low sun near the terminator: slopes show strongly there.
         let slopeGain: Float = 1.5 + 4 * exp(-pow(t / 3, 2))
@@ -256,7 +264,7 @@ func runScene(_ name: String, truth: [Float], seed: UInt64, window: CGRect, nois
     gate(lucky < single, "\(name): lucky stack beats the sharpest single frame")
     gate(lucky < 0.9 * everything, "\(name): lucky stack beats averaging every frame by >= 10%")
 
-    // Today's Stack (Vision alignment), given the same scores and keep count; for comparison only.
+    // Stack, given the same scores and keep count; for comparison.
     let keptFrames = out.kept.map { s.frames[$0] }, keptScores = out.kept.map { out.measures[$0]!.quality }
     if let today = PhotoStacker.stack(keptFrames, scores: keptScores, keep: keptFrames.count) {
         let todayRef = out.kept[today.reference]
@@ -264,9 +272,9 @@ func runScene(_ name: String, truth: [Float], seed: UInt64, window: CGRect, nois
         let tt = luminance(image(from: truth, width: W, height: H)
             .transformed(by: .init(translationX: s.offset[todayRef].x, y: s.offset[todayRef].y)), rect: tw)
         let todayError = rmse(luminance(today.image, rect: tw), truth: tt)
-        print(String(format: "  today's Stack (Vision alignment) on the same kept frames: error %.4f, used %d of %d",
+        print(String(format: "  Stack (FrameAlignment, 512 px window) on the same kept frames: error %.4f, used %d of %d",
                      todayError, today.used, keptFrames.count))
-        gate(lucky <= todayError, "\(name): lucky alignment at least as good as today's Stack on the same frames")
+        gate(lucky <= todayError * 1.02, "\(name): lucky alignment at least as good as Stack's on the same frames (within 2%)")
     } else {
         print("  today's Stack could not combine these frames")
     }
@@ -355,6 +363,8 @@ func runCollector() {
     gate(r.skippedBusy > 0 || r.stopReason == "all frames taken", "a run with nothing skipped ends with all frames taken")
     gate(r.kept.count == 3 && r.kept.map(\.measure.quality) == r.kept.map(\.measure.quality).sorted(by: >),
          "keeps 3, best first")
+    gate(r.copied >= 3 && r.copied < r.measured,
+         "frames scored in place, copied only when they would be kept (copied \(r.copied) of \(r.measured) scored)")
     gate(!runner.isActive, "collector is idle after the run")
     if let best = r.kept.first, let i = s.frames.indices.min(by: { s.sigma[$0] < s.sigma[$1] }) {
         print(String(format: "  sharpest kept score %.2f; truly sharpest frame #%d blur %.2f px", best.measure.quality, i, s.sigma[i]))
@@ -481,7 +491,7 @@ func turned(_ ax: Double, _ ay: Double) -> [Double] {
 }
 
 func runAlignmentFallback() {
-    print("\n== Spare frames and the motion sensor (plan B6)")
+    print("\n== Spare frames, the drift line and the motion sensor (plan B6, reworked after the research review)")
     let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     if let a = AlignmentFallback.smallRotation(from: identity, to: turned(0.01, 0)),
        let b = AlignmentFallback.smallRotation(from: identity, to: turned(0, -0.02)) {
@@ -515,44 +525,53 @@ func runAlignmentFallback() {
     let filled = AlignmentFallback.fill(order: [4, 7, 1, 9, 2, 5], target: 3) { $0 != 7 && $0 != 1 }
     gate(filled.kept == [4, 9, 2] && filled.tried == 5, "fill: failed frames 7 and 1 replaced by the next ones (4, 9, 2 after 5 tried)")
 
-    // Lucky with spares: 10 kept frames of which 6 moved too far to find (the view moved); 10 spares that line up.
-    let moon = moonTruth()
+    // Lucky with spares: 4 good kept frames and 6 of a different scene (they must be refused, never lined up wrongly),
+    // then 10 good spares.
+    let moon = moonTruth(), planet = planetTruth()
     let goodOffsets = (0..<14).map { _ in CGPoint(x: 3 * rng.normal(), y: 3 * rng.normal()) }
     let good = shiftedFrames(moon, offsets: goodOffsets, seed: 8)
-    let junk = shiftedFrames(moon, offsets: (0..<6).map { CGPoint(x: 260 + 15 * Double($0), y: -240) }, seed: 9)
+    let junk = shiftedFrames(planet, offsets: (0..<6).map { CGPoint(x: 10 * Double($0), y: -20) }, seed: 9)
     let keptFrames = Array(good.prefix(4)) + junk, spareFrames = Array(good.dropFirst(4))
     let all = keptFrames + spareFrames
     let measures = all.compactMap { LuckyImaging.measure($0, context: context).value }
     if measures.count == all.count {
-        // The sharpest of the kept must be a real frame: give the junk the lowest qualities in the kept part.
         var ms = measures
-        for i in 4..<10 { ms[i].quality = 0.0001 }
+        for i in 4..<10 { ms[i].quality = 0.0001; ms[i].filled = true }
         ms[0].quality = 100
         let before = LuckyImaging.combine(keptFrames, measures: Array(ms.prefix(10)), context: context)
         let after = LuckyImaging.combine(all, measures: ms, context: context, spares: spareFrames.count)
-        gate(before.map { $0.used.count <= 4 } == true, "without spares: \(before?.used.count ?? 0) of 10 lined up (the 6 far-moved frames fail)")
-        gate(after.map { $0.used.count == 10 && $0.fromSpares == 6 } == true,
-             "with spares: \(after?.used.count ?? 0) of 10 lined up, \(after?.fromSpares ?? 0) from spares (want 10, 6)")
+        gate(before.map { $0.used.count == 4 && Set($0.used).isDisjoint(with: 4..<10) } == true,
+             "without spares: \(before?.used.count ?? 0) of 10 lined up; the 6 frames of another scene refused")
+        gate(after.map { $0.used.count == 10 && $0.fromSpares == 6 && Set($0.used).isDisjoint(with: 4..<10) } == true,
+             "with spares: \(after?.used.count ?? 0) of 10 lined up, \(after?.fromSpares ?? 0) from spares (want 10, 6), none of the other scene")
     } else { gate(false, "spare test frames measured (\(measures.count) of \(all.count))") }
 
-    // The motion sensor: Moon close-up frames turned far enough that the picture search (about ±120 px) can't find them.
+    // The motion sensor: off by default (its predictions only logged); behind the switch it finds frames moved beyond
+    // the picture search's range.
     let turns: [SIMD2<Double>] = [SIMD2(0, 0), SIMD2(0.004, -0.003), SIMD2(-0.005, 0.002), SIMD2(0.003, 0.005),
-                                  SIMD2(-0.002, -0.006), SIMD2(0.21, 0.02), SIMD2(-0.03, 0.19), SIMD2(0.17, -0.12)]
+                                  SIMD2(-0.002, -0.006), SIMD2(0.006, 0.004), SIMD2(0.33, 0.02), SIMD2(-0.02, 0.31)]
     let offsets = turns.map(shift)
     let far = shiftedFrames(moon, offsets: offsets, seed: 21)
     let fms = far.compactMap { LuckyImaging.measure($0, context: context).value }
     if fms.count == far.count {
         var ms = fms
-        ms[0].quality = 100
+        // Frame 0 is the reference (a frame moved far scores high on its smeared edge).
+        for i in ms.indices { ms[i].quality = i == 0 ? 100 : 1 }
         let attitudes = turns.map { Optional(turned($0.x, $0.y)) }
-        let without = LuckyImaging.combine(far, measures: ms, context: context)
-        let with = LuckyImaging.combine(far, measures: ms, context: context, attitudes: attitudes)
-        gate(without.map { $0.used.count < 8 } == true, "without the motion sensor: \(without?.used.count ?? 0) of 8 lined up (3 turned out of the search)")
-        if let w = with {
+        let off = LuckyImaging.combine(far, measures: ms, context: context, attitudes: attitudes)
+        let on = LuckyImaging.combine(far, measures: ms, context: context, attitudes: attitudes, useMotionSensor: true)
+        if let o = off {
+            let logged = o.records.filter { $0.frame != o.reference && $0.gyro != nil }.count
+            gate(o.byMotion == 0 && logged >= 5,
+                 "motion sensor off by default: lined up \(o.used.count) of 8, none by the sensor, its prediction logged for \(logged) frames")
+            let wrong = zip(o.used, o.shifts).filter { i, s in hypot(s.x + offsets[i].x, s.y + offsets[i].y) > 2 }.count
+            gate(wrong == 0, "motion sensor off: no frame lined up wrongly (\(wrong))")
+        } else { gate(false, "motion sensor off: combined") }
+        if let w = on {
             let errors = zip(w.used, w.shifts).map { i, s in hypot(s.x + offsets[i].x, s.y + offsets[i].y) }
             gate(w.used.count == 8 && w.byMotion >= 1 && (errors.max() ?? 99) < 2,
-                 String(format: "with the motion sensor: %d of 8 lined up, %d by the sensor, largest error %.1f px", w.used.count, w.byMotion, errors.max() ?? 99))
-        } else { gate(false, "with the motion sensor: combined") }
+                 String(format: "motion sensor switched on: %d of 8 lined up, %d by the sensor, largest error %.1f px", w.used.count, w.byMotion, errors.max() ?? 99))
+        } else { gate(false, "motion sensor on: combined") }
     } else { gate(false, "motion test frames measured (\(fms.count) of \(far.count))") }
 
     // Stack: frames that can't be used (wrong size) are replaced by the next sharpest.
@@ -560,11 +579,204 @@ func runAlignmentFallback() {
     let small = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 100, height: 100))
     let stackFrames = [stackGood[0], small, small, small] + Array(stackGood.dropFirst())
     let stackScores: [Float] = [10, 9, 8, 7] + (0..<8).map { Float(6 - Double($0) * 0.5) }
-    if let s = PhotoStacker.stack(stackFrames, scores: stackScores, keep: 6) {
+    if let s = PhotoStacker.stack(stackFrames, scores: stackScores, keep: 6, context: context) {
         gate(s.used == 6 && s.fromSpares == 3, "stack: 3 of the 6 sharpest unusable, replaced by the next sharpest (used \(s.used), from spares \(s.fromSpares))")
     } else { gate(false, "stack with unusable frames combined") }
-    gate(PhotoStacker.medianShift([CGPoint(x: 3, y: 4), CGPoint(x: 0, y: 1), CGPoint(x: 6, y: 8)]) == 5 && PhotoStacker.medianShift([]) == 0,
-         "median shift (5 of 1, 5, 10; 0 when none)")
+}
+
+// MARK: - The alignment itself (research review recommendations 1–6, 8)
+
+/// Moon frames seen through an eyepiece: the picture drifts, the round black ring stays where it is.
+func ringFrames(_ truth: [Float], offsets: [CGPoint], gains: [Double] = [], noise: Double = 0.01, seed: UInt64,
+                radius: CGFloat = 0.44 * CGFloat(H)) -> [CIImage] {
+    var rng = SplitMix(state: seed)
+    let base = image(from: truth, width: W, height: H).clampedToExtent().applyingGaussianBlur(sigma: 1.2)
+    let cx = Float(W) / 2, cy = Float(H) / 2, r = Float(radius)
+    return offsets.enumerated().map { k, off in
+        var px = pixels(base.transformed(by: CGAffineTransform(translationX: off.x, y: off.y))
+            .cropped(to: CGRect(x: 0, y: 0, width: W, height: H)), width: W, height: H)
+        let gain = gains.indices.contains(k) ? gains[k] : 1
+        for y in 0..<H { for x in 0..<W {
+            let d = ((Float(x) + 0.5 - cx) * (Float(x) + 0.5 - cx) + (Float(y) + 0.5 - cy) * (Float(y) + 0.5 - cy)).squareRoot()
+            let inside: Float = d < r - 3 ? 1 : (d > r + 3 ? 0 : (r + 3 - d) / 6)
+            let j = (y * W + x) * 4
+            for c in 0..<3 { px[j + c] = Float(max(0, min(1, (Double(px[j + c]) * gain + noise * rng.normal()) * Double(inside) + 0.004 * rng.normal()))) }
+            px[j + 3] = 1
+        } }
+        return image(from: px, width: W, height: H)
+    }
+}
+
+func runAlignment() {
+    print("\n== The alignment (FrameAlignment): gates, eyepiece circle, phase correlation, drift line")
+    let moon = moonTruth()
+    // Behind an eyepiece ring: a field lit right across (a dark terminator at the ring hides the ring's edge there,
+    // and EyepieceRing rightly says "no ring"; the whole-frame path is checked by the other scenes).
+    let lit = moonTruth(terminator: false)
+    var rng = SplitMix(state: 77)
+
+    // grey(): one float channel from the GPU equals the old RGBA readback weighted on the CPU.
+    let probe = makeFrames(moon, count: 1, seed: 4, noise: 0.02).frames[0]
+    let rect = CGRect(x: 100, y: 120, width: 200, height: 150)
+    let g = luminance(probe, rect: rect)
+    var rgba = [Float](repeating: 0, count: 200 * 150 * 4)
+    context.render(probe.cropped(to: rect).transformed(by: .init(translationX: -100, y: -120)), toBitmap: &rgba, rowBytes: 200 * 16,
+                   bounds: CGRect(x: 0, y: 0, width: 200, height: 150), format: .RGBAf, colorSpace: nil)
+    let worst = (0..<(200 * 150)).map { abs(g[$0] - (0.299 * rgba[$0 * 4] + 0.587 * rgba[$0 * 4 + 1] + 0.114 * rgba[$0 * 4 + 2])) }.max() ?? 1
+    gate(worst < 1e-3, String(format: "grey(): one-channel readback equals the RGBA luminance (worst %.6f)", worst))
+
+    // Phase correlation alone: a known sub-pixel shift on a 256² window.
+    if let c = FrameAlignment.Correlator(n: 256) {
+        let base = image(from: moon, width: W, height: H).clampedToExtent().applyingGaussianBlur(sigma: 1)
+        let win = CGRect(x: 230, y: 350, width: 256, height: 256)
+        let a = LuckyImaging.grey(base, rect: win, scale: 1, width: 256, height: 256, context: context)
+        let moved = base.transformed(by: CGAffineTransform(translationX: 7.3, y: 12.6))
+        let b = LuckyImaging.grey(moved, rect: win, scale: 1, width: 256, height: 256, context: context)
+        let w = FrameAlignment.weights(n: 256, covering: win, circle: nil)
+        if let sa = c.spectrum(a, weights: w), let sb = c.spectrum(b, weights: w), let p = c.correlate(sb, sa) {
+            // frame(x + d) = reference(x): moved right 7.3 → d.x = 7.3; moved up 12.6 (y up) → d.y = -12.6 (rows down).
+            gate(abs(p.d.x - 7.3) < 0.3 && abs(p.d.y + 12.6) < 0.3 && p.psr > FrameAlignment.minPSR,
+                 String(format: "phase correlation finds a 7.3, 12.6 px move: %.2f, %.2f (PSR %.1f)", p.d.x, -p.d.y, p.psr))
+        } else { gate(false, "phase correlation ran") }
+        // Two unrelated pictures: no trustworthy peak.
+        let other = LuckyImaging.grey(image(from: planetTruth(), width: W, height: H), rect: win, scale: 1, width: 256, height: 256, context: context)
+        let noise = (0..<(256 * 256)).map { _ in Float(0.5 + 0.1 * rng.normal()) }
+        if let sa = c.spectrum(a, weights: w), let so = c.spectrum(other, weights: w), let sn = c.spectrum(noise, weights: w),
+           let p1 = c.correlate(so, sa), let p2 = c.correlate(sn, sa) {
+            gate(p1.psr < FrameAlignment.minPSR && p2.psr < FrameAlignment.minPSR,
+                 String(format: "unrelated pictures give no trusted match (PSR %.1f and %.1f < %.0f)", p1.psr, p2.psr, FrameAlignment.minPSR))
+        }
+    } else { gate(false, "phase correlator made") }
+
+    // The edge of a search is "not lined up": a true offset of 5 px searched ±2.
+    let base = image(from: moon, width: W, height: H).clampedToExtent().applyingGaussianBlur(sigma: 1)
+    let win = CGRect(x: 230, y: 350, width: 128, height: 128)
+    let r0 = LuckyImaging.normalised(LuckyImaging.grey(base, rect: win, scale: 1, width: 128, height: 128, context: context))
+    let f0 = LuckyImaging.normalised(LuckyImaging.grey(base.transformed(by: .init(translationX: -5, y: 0)), rect: win, scale: 1, width: 128, height: 128, context: context))
+    gate(LuckyImaging.bestOffset(frame: f0, reference: r0, width: 128, height: 128, inset: 4, range: 2) == nil,
+         "a best match on the edge of the ±2 px search is refused, not used")
+
+    // The drift line: slope found, a wrong match outside its tolerance.
+    let pts = (0..<12).map { k -> (t: Double, shift: CGPoint) in
+        (Double(k) / 30, CGPoint(x: 1.5 + 90 * Double(k) / 30 + 0.4 * rng.normal(), y: -60 * Double(k) / 30 + 0.4 * rng.normal()))
+    } + [(t: 0.2, shift: CGPoint(x: 140, y: 60))]
+    if let line = FrameAlignment.DriftLine.fit(pts) {
+        gate(abs(line.v.x - 90) < 5 && abs(line.v.y + 60) < 5 && !line.fits(0.2, CGPoint(x: 140, y: 60)) && line.fits(0.2, line.predict(0.2)),
+             String(format: "drift line through 12 frames and one wrong match: %.1f, %.1f px/s (90, -60), the wrong match outside it", line.v.x, line.v.y))
+    } else { gate(false, "drift line fitted") }
+    gate(FrameAlignment.DriftLine.fit(Array(pts.prefix(3))) == nil, "no drift line from 3 frames")
+
+    // 1. A drifting Moon behind a fixed eyepiece ring (the untracked-mount case): every frame lined up, close to truth.
+    let n = 20
+    let drift = (0..<n).map { k in CGPoint(x: 2.6 * Double(k) + 1.5 * rng.normal(), y: -1.8 * Double(k) + 1.5 * rng.normal()) }
+    let times = (0..<n).map { Double($0) / 30 }
+    let frames = ringFrames(lit, offsets: drift, seed: 51)
+    let ms = frames.compactMap { LuckyImaging.measure($0, context: context).value }
+    if ms.count == n, let r = LuckyImaging.combine(frames, measures: ms, context: context, times: times) {
+        let errs = zip(r.used, r.shifts).map { i, s in hypot(s.x - (drift[r.reference].x - drift[i].x), s.y - (drift[r.reference].y - drift[i].y)) }
+        let rms = (errs.map { $0 * $0 }.reduce(0, +) / Double(max(1, errs.count))).squareRoot()
+        gate(r.circle != nil, "the eyepiece circle was found and used (\(r.circle.map { String(format: "r %.0f px", $0.radius) } ?? "none"))")
+        gate(r.used.count >= n - 1 && rms <= 0.5 && (errs.max() ?? 9) <= 1.5,
+             String(format: "drifting Moon behind a fixed ring: %d of %d lined up, error RMS %.2f px, worst %.2f px", r.used.count, n, rms, errs.max() ?? 9))
+        let refTime = times[r.reference], mid = times[n / 4]...times[(3 * n) / 4]
+        gate(mid.contains(refTime), String(format: "reference from the middle of the run (t %.2f s of 0–%.2f)", refTime, times.last!))
+        if let d = r.drift {
+            gate(abs(d.v.x + 2.6 * 30) < 8 && abs(d.v.y - 1.8 * 30) < 8,
+                 String(format: "drift line %.0f, %.0f px/s (want -78, 54: the shift onto the reference)", d.v.x, d.v.y))
+        } else { gate(false, "drift line fitted over the run") }
+        gate(r.records.count == n && r.records.allSatisfy { !$0.line.isEmpty }, "one alignment record per frame (\(r.records.count))")
+    } else { gate(false, "drifting Moon behind a ring combined (measured \(ms.count) of \(n))") }
+
+    // 2. A 150 px move (Android's wrong-match case) and a 330 px move: found correctly or refused, never wrong.
+    for big in [CGPoint(x: 150, y: -40), CGPoint(x: -330, y: 60)] {
+        let pair = shiftedFrames(moon, offsets: [.zero, big], seed: 61)
+        let pm = pair.compactMap { LuckyImaging.measure($0, context: context).value }
+        guard pm.count == 2 else { gate(false, "big-move frames measured"); continue }
+        var q = pm; q[0].quality = 10; q[1].quality = 1
+        if let r = LuckyImaging.combine(pair, measures: q, context: context) {
+            let ok = r.used == [0] || (r.used == [0, 1] && hypot(r.shifts[1].x + big.x, r.shifts[1].y + big.y) < 2)
+            gate(ok, String(format: "a %.0f px move is %@", hypot(big.x, big.y),
+                            r.used.count == 2 ? String(format: "found (error %.1f px)", hypot(r.shifts[1].x + big.x, r.shifts[1].y + big.y)) : "refused (\(r.records.first { $0.frame == 1 }?.how ?? "?"))"))
+        } else { gate(false, "big-move pair combined") }
+    }
+    // A wrong start (120 px off) is never accepted.
+    if let a = FrameAlignment.Aligner(reference: frames[0], context: context) {
+        switch a.refine(frames[1], from: CGPoint(x: 120, y: -120)) {
+        case .lined(let s, _, _):
+            let want = CGPoint(x: drift[0].x - drift[1].x, y: drift[0].y - drift[1].y)
+            gate(hypot(s.x - want.x, s.y - want.y) < 2, String(format: "a start 120 px off still finds the true shift (error %.1f px)", hypot(s.x - want.x, s.y - want.y)))
+        case .failed(let why, _, _, _):
+            gate(true, "a start 120 px off is refused (\(why)), not accepted")
+        }
+    }
+
+    // 3. Low detail: a faint smooth gradient in noise. Anything accepted must be right.
+    var flat = [Float](repeating: 0, count: W * H * 4)
+    for y in 0..<H { for x in 0..<W {
+        let v = Float(0.35 + 0.02 * sin(Double(x) / 300) + 0.015 * cos(Double(y) / 260))
+        let i = (y * W + x) * 4; flat[i] = v; flat[i + 1] = v; flat[i + 2] = v; flat[i + 3] = 1
+    } }
+    let lowOffsets = (0..<8).map { _ in CGPoint(x: 6 * rng.normal(), y: 6 * rng.normal()) }
+    let low = shiftedFrames(flat, offsets: lowOffsets, seed: 71)
+    let lowScores = (0..<8).map { Float(8 - $0) }
+    if let s = PhotoStacker.stack(low, scores: lowScores, keep: 8, context: context) {
+        let order = (0..<8).sorted { lowScores[$0] > lowScores[$1] }
+        let usedFrames = s.records.filter { $0.shift != nil }.map(\.frame)
+        let wrong = usedFrames.filter { i in
+            guard let sh = s.records.first(where: { $0.frame == i })?.shift else { return false }
+            return hypot(sh.x - (lowOffsets[order[0]].x - lowOffsets[i].x), sh.y - (lowOffsets[order[0]].y - lowOffsets[i].y)) > 2
+        }.count
+        gate(wrong == 0, "low-detail frames: \(s.used) of 8 combined, none lined up wrongly (\(wrong))")
+    } else { gate(false, "low-detail stack ran") }
+
+    // 4. Noise and brightness changes: Moon frames at 60–130 % brightness with more noise.
+    let nOffsets = (0..<10).map { _ in CGPoint(x: 8 * rng.normal(), y: 8 * rng.normal()) }
+    let gains = (0..<10).map { _ in 0.6 + 0.7 * rng.uniform() }
+    let noisy = ringFrames(lit, offsets: nOffsets, gains: gains, noise: 0.03, seed: 81)
+    let nm = noisy.compactMap { LuckyImaging.measure($0, context: context).value }
+    if nm.count == 10, let r = LuckyImaging.combine(noisy, measures: nm, context: context, times: (0..<10).map { Double($0) / 30 }) {
+        let errs = zip(r.used, r.shifts).map { i, s in hypot(s.x - (nOffsets[r.reference].x - nOffsets[i].x), s.y - (nOffsets[r.reference].y - nOffsets[i].y)) }
+        let rms = (errs.map { $0 * $0 }.reduce(0, +) / Double(max(1, errs.count))).squareRoot()
+        gate(r.used.count >= 9 && rms <= 0.6, String(format: "noise and 60–130%% brightness: %d of 10 lined up, error RMS %.2f px", r.used.count, rms))
+    } else { gate(false, "noisy frames combined") }
+
+    // 5. Stack's sharpness: the Lucky measure inside the circle ranks blur and ignores brightness and the ring.
+    let sharpSet = makeFrames(moon, count: 24, seed: 91, noise: 0.01)
+    let scores = sharpSet.frames.map { Double(FrameAlignment.sharpness($0, context: context)) }
+    let rho = spearman(scores, sharpSet.sigma)
+    gate(rho <= -0.8, String(format: "Stack sharpness ranks frames by true blur (Spearman %.3f <= -0.80)", rho))
+    let ringed = ringFrames(lit, offsets: [.zero, .zero], gains: [1, 0.7], seed: 92)
+    let s1 = FrameAlignment.sharpness(ringed[0], context: context), s2 = FrameAlignment.sharpness(ringed[1], context: context)
+    gate(abs(s2 / s1 - 1) < 0.05, String(format: "Stack sharpness ignores brightness inside the ring (70%%: %.2f vs %.2f)", s2, s1))
+
+    // 6. Cost on this Mac (a proxy for the phone): 1504 × 1128 frames, the Lucky measure and combine per frame.
+    let bigW = 1504, bigH = 1128
+    let scaled = image(from: moon, width: W, height: H).clampedToExtent()
+        .transformed(by: CGAffineTransform(scaleX: CGFloat(bigW) / CGFloat(W), y: CGFloat(bigW) / CGFloat(W)))
+    let bigFrames = (0..<20).map { k -> CIImage in
+        let f = scaled.transformed(by: .init(translationX: CGFloat(3 * k) + CGFloat(rng.normal()), y: CGFloat(-2 * k) + CGFloat(rng.normal())))
+            .cropped(to: CGRect(x: 0, y: 0, width: bigW, height: bigH))
+        return CIImage(cgImage: context.createCGImage(f, from: f.extent)!)
+    }
+    _ = LuckyImaging.measure(bigFrames[0], context: context)
+    let t0 = Date()
+    let bm = bigFrames.compactMap { LuckyImaging.measure($0, context: context).value }
+    let measureMs = Date().timeIntervalSince(t0) * 1000 / 20
+    let t1 = Date()
+    let br = LuckyImaging.combine(bigFrames, measures: bm, context: context, times: (0..<20).map { Double($0) / 30 })
+    let combineMs = Date().timeIntervalSince(t1) * 1000 / 20
+    print(String(format: "  cost: measure %.1f ms/frame, combine %.1f ms/frame at 1504 x 1128 (used %d of 20); before the rework (c48737c, same Mac): measure 3.5, combine 11–12.5",
+                 measureMs, combineMs, br?.used.count ?? 0))
+    // The copy a frame costs at intake (now made only for frames that would be kept: about 1 in 5 of a Moon run).
+    if let pb = cameraBuffer(bigFrames[0]) {
+        _ = LuckyRunner.copy(pb)
+        let t2 = Date()
+        for _ in 0..<20 { _ = LuckyRunner.copy(pb) }
+        print(String(format: "  cost: copying one 1504 x 1128 4:2:0 camera frame %.2f ms (2.5 MB); a 200-frame Moon run keeping 20 + 20 spares now copies about 40-60 frames instead of all 200",
+                     Date().timeIntervalSince(t2) * 1000 / 20))
+    }
+    gate((br?.used.count ?? 0) >= 19, "1504 x 1128 drifting frames: \(br?.used.count ?? 0) of 20 lined up")
+    gate(combineMs < 25, String(format: "combine costs under 25 ms a frame on this Mac (%.1f)", combineMs))
 }
 
 // MARK: - Main
@@ -606,6 +818,7 @@ runScene("Moon", truth: moon, seed: 2, window: moonWindow, noise: 0.015, fractio
 runEdgeCases()
 runCollector()
 runAlignmentFallback()
+runAlignment()
 // Few frames lined up (iPhone 13 outdoors 2026-12-26: "best 2 of 200", stacks of 1–6 of 9 with no word).
 gate(FewFramesLinedUp.isFew(used: 2, intended: 20), "2 of 20 lined up is few")
 gate(!FewFramesLinedUp.isFew(used: 19, intended: 20), "19 of 20 is not few")

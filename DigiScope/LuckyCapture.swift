@@ -80,11 +80,13 @@ extension CameraModel {
         let record = luckyRecord(summary)
         let context = luckyContext
         let combineStarted = Date()
+        let gyroAlign = CaptureDiagnostics.luckyGyroAlign
         let made = await Task.detached(priority: .userInitiated) { () -> (data: Data?, result: LuckyImaging.Result?, brightness: (Double, Double)?) in
             // The kept frames, then the spares that may stand in for kept ones that don't line up (plan B6).
             let all = summary.kept + summary.spares
             guard let result = LuckyImaging.combine(all.map(\.image), measures: all.map(\.measure), context: context,
-                                                    spares: summary.spares.count, attitudes: all.map(\.attitude))
+                                                    spares: summary.spares.count, attitudes: all.map(\.attitude),
+                                                    times: all.map(\.time), useMotionSensor: gyroAlign)
             else { return (nil, nil, nil) }
             let brightness = LuckyImaging.brightnessCheck(result, frames: all.map(\.image), context: context)
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
@@ -100,9 +102,19 @@ extension CameraModel {
             return
         }
         let shifts = result.shifts.map { hypot($0.x, $0.y) }
-        CaptureDiagnostics.mark(String(format: "lucky combined: used %d of %d, rejected %d (alignment), from spares %d of %d, lined up by motion sensor %d, largest shift %.1f px, %.1f s",
+        CaptureDiagnostics.mark(String(format: "lucky combined: used %d of %d, rejected %d (alignment), from spares %d of %d, by drift line %d, off the drift line %d, by motion sensor %d%@, largest shift %.1f px, %@, %.1f s",
                                        result.used.count, summary.kept.count, result.rejected.count, result.fromSpares,
-                                       summary.spares.count, result.byMotion, shifts.max() ?? 0, combineSeconds))
+                                       summary.spares.count, result.byDrift, result.offLine, result.byMotion,
+                                       gyroAlign ? " (switch on)" : " (off)", shifts.max() ?? 0,
+                                       result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)",
+                                       combineSeconds))
+        if let d = result.drift {
+            CaptureDiagnostics.mark(String(format: "lucky drift line: %.1f, %.1f px/s from %d frames, spread %.1f px",
+                                           d.v.x, d.v.y, d.samples, d.spread))
+        }
+        // One line per frame tried, for Tools/AstroMeasurements/plot-alignment-log.py (shift against time; the drift
+        // line and the motion sensor's prediction beside each measured shift).
+        for r in result.records { CaptureDiagnostics.mark("lucky align \(r.line)") }
         let withAttitude = (summary.kept + summary.spares).filter { $0.attitude != nil }.count
         if let m = result.motion {
             CaptureDiagnostics.mark(String(format: "lucky motion model: from %d lined-up frames, fit within %.1f px (frames with attitude %d)",
@@ -144,9 +156,9 @@ extension CameraModel {
         let spread = q.isEmpty ? "none" : String(format: "best %.2f, median %.2f, worst %.2f, kept down to %.2f",
                                                   q.last!, q[q.count / 2], q.first!, s.kept.last?.measure.quality ?? 0)
         let unmeasured = s.unmeasured.isEmpty ? "none" : s.unmeasured.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
-        CaptureDiagnostics.mark(String(format: "lucky frames: %@ after %.1f s; received %d (%.1f/s), scored %d (%.1f/s usable), skipped while scoring %d, unusable: %@; scores %@; object %.0f px%@",
+        CaptureDiagnostics.mark(String(format: "lucky frames: %@ after %.1f s; received %d (%.1f/s), scored %d (%.1f/s usable), copied %d (only frames that would be kept), skipped while scoring %d, unusable: %@; scores %@; object %.0f px%@",
                                        s.stopReason, s.seconds, s.received, s.receivedPerSecond, s.measured, s.usablePerSecond,
-                                       s.skippedBusy, unmeasured, spread, s.kept.first?.measure.objectSide ?? 0,
+                                       s.copied, s.skippedBusy, unmeasured, spread, s.kept.first?.measure.objectSide ?? 0,
                                        s.kept.first?.measure.filled == true ? " (fills the frame)" : ""))
         let reached = s.stopReason == "all frames taken"
         CaptureDiagnostics.mark("lucky SELF-CHECK \(reached ? "PASS" : "FAIL"): \(s.plan.frames) frames handled (\(s.stopReason))",
@@ -168,6 +180,10 @@ extension CaptureDiagnostics {
         guard isEnabled, let v = UserDefaults.standard.string(forKey: "diagLuckyTarget") else { return nil }
         return LuckyImaging.Target(rawValue: v.capitalized)
     }
+
+    /// -diagLuckyGyroAlign YES (test mode only): the motion sensor's predictions may line frames up (off by default:
+    /// research review 2026-12-27). Its predictions are logged either way.
+    static var luckyGyroAlign: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagLuckyGyroAlign") }
 
     /// -diagLuckyFrames N (test mode only; 10...2000).
     static var luckyFrames: Int? {

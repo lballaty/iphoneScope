@@ -1,12 +1,13 @@
 //
 // File: DigiScope/LuckyRunner.swift
-// Description: Lucky mode's frame collector. The camera's frame queue hands it each live-stream frame; it copies
-//              the frame out of the camera's buffer pool, scores it on its own queue (LuckyImaging.measure), keeps
-//              only the best N in memory (LuckyImaging.Selector), and counts what it received, scored, skipped
-//              while busy and could not use. No camera or UI code, so the Mac check drives it with synthetic frames
-//              (Tools/AstroMeasurements/LuckyImagingCheck).
+// Description: Lucky mode's frame collector. The camera's frame queue hands it each live-stream frame; it scores the
+//              frame on its own queue (LuckyImaging.measure) straight from the camera's buffer, copies it out of the
+//              pool only if it would be kept, keeps only the best N (plus spares) in memory (LuckyImaging.Selector),
+//              and counts what it received, scored, copied, skipped while busy and could not use. No camera or UI
+//              code, so the Mac check drives it with synthetic frames (Tools/AstroMeasurements/LuckyImagingCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-27 by Claude Opus 5.5 (iphonescope lead-f11abb, B6 rework): score before copying; frame times
 //
 
 import CoreImage
@@ -45,6 +46,8 @@ final class LuckyRunner {
         var spares: [Frame] = []
         /// Every score, in arrival order (for the log's spread).
         var qualities: [Float] = []
+        /// Frames copied out of the camera's pool (only those that would be kept; the rest were scored in place).
+        var copied = 0
         var started = Date()
         var ended = Date()
         var stopReason = ""
@@ -54,8 +57,9 @@ final class LuckyRunner {
         var usablePerSecond: Double { Double(measured) / seconds }
     }
 
-    /// A scored frame and the phone's attitude when it arrived (MotionMonitor matrix; nil when not known).
-    typealias Frame = (image: CIImage, measure: LuckyImaging.Measure, attitude: [Double]?)
+    /// A scored frame, the phone's attitude when it arrived (MotionMonitor matrix; nil when not known) and when it was
+    /// exposed (seconds).
+    typealias Frame = (image: CIImage, measure: LuckyImaging.Measure, attitude: [Double]?, time: Double)
 
     /// Spares kept for a run that keeps `keep`: as many again, at most 30 (each is one camera frame in memory,
     /// about 2.5 MB at 1504 × 1128 in 4:2:0).
@@ -91,9 +95,13 @@ final class LuckyRunner {
         queue.async { self.complete(reason: reason) }
     }
 
-    /// Camera frame queue: copies the frame (the camera's buffers must go back at once) and scores it.
-    /// attitude: the phone's attitude now (MotionMonitor.latestMatrix), for lining up by the motion sensor.
-    func offer(_ pixelBuffer: CVPixelBuffer, attitude: [Double]? = nil) {
+    /// Camera frame queue: hands the frame to the scoring queue. time: when it was exposed (sample presentation time,
+    /// seconds); attitude: the phone's attitude now (MotionMonitor.latestMatrix), logged beside the measured shifts.
+    /// The frame is scored straight from the camera's buffer and copied only if it would be kept (research review
+    /// recommendation 7, as Android already does): a 200-frame Moon run keeps 20 + 20 spares, so about four in five
+    /// frames are never copied (each copy is ~2.5 MB at 1504 x 1128). At most `maxPending` camera buffers are held
+    /// while being scored, a few milliseconds each.
+    func offer(_ pixelBuffer: CVPixelBuffer, time: Double = 0, attitude: [Double]? = nil) {
         let accepted = run.withLock { r -> (CGImagePropertyOrientation, Bool)? in
             guard var current = r, !current.finished else { return nil }
             current.summary.received += 1
@@ -106,32 +114,56 @@ final class LuckyRunner {
             return (current.summary.plan.orientation, current.summary.plan.testDisc)
         }
         guard let (orientation, testDisc) = accepted else { return }
-        guard let copy = Self.copy(pixelBuffer) else {
-            run.withLock { r in
-                r?.pending -= 1
-                r?.summary.unmeasured["frame could not be copied", default: 0] += 1
+        if testDisc {
+            // The test disc is drawn at random: score and keep the same drawn picture, so copy first.
+            guard let copy = Self.copy(pixelBuffer) else {
+                run.withLock { r in
+                    r?.pending -= 1
+                    r?.summary.unmeasured["frame could not be copied", default: 0] += 1
+                }
+                return
             }
+            queue.async { self.score(copy, orientation: orientation, testDisc: true, time: time, attitude: attitude, copied: true) }
             return
         }
-        queue.async { self.score(copy, orientation: orientation, testDisc: testDisc, attitude: attitude) }
+        queue.async { self.score(pixelBuffer, orientation: orientation, testDisc: false, time: time, attitude: attitude, copied: false) }
     }
 
-    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, testDisc: Bool, attitude: [Double]?) {
+    private static func upright(_ buffer: CVPixelBuffer, _ orientation: CGImagePropertyOrientation) -> CIImage {
         let oriented = CIImage(cvPixelBuffer: buffer).oriented(orientation)
         let e = oriented.extent
-        let base = oriented.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+        return oriented.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+    }
+
+    /// Lucky queue (serial): scores the frame; a frame from the camera's pool is copied only when it would be kept.
+    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, testDisc: Bool, time: Double,
+                       attitude: [Double]?, copied: Bool) {
+        let base = Self.upright(buffer, orientation)
         let image = testDisc ? Self.withTestDisc(base) : base
         let outcome = LuckyImaging.measure(image, context: context)
+        // Only this queue changes the selector, so "would keep" still holds when the frame is offered below.
+        var keptImage: CIImage? = copied ? image : nil
+        var failedCopy = false
+        if !copied, let m = outcome.value, run.withLock({ $0?.selector.wouldKeep(m.quality) ?? false }) {
+            if let copy = Self.copy(buffer) { keptImage = Self.upright(copy, orientation) } else { failedCopy = true }
+        }
+        let kept = keptImage, copyFailed = failedCopy
         let (handled, done, progress) = run.withLock { r -> (Int, Bool, ((Int) -> Void)?) in
             guard var current = r else { return (0, false, nil) }
             current.pending -= 1
             defer { r = current }
             guard !current.finished else { return (0, false, nil) }
             switch outcome {
+            case .success(let m) where copyFailed:
+                _ = m
+                current.summary.unmeasured["frame could not be copied", default: 0] += 1
             case .success(let m):
                 current.summary.measured += 1
                 current.summary.qualities.append(m.quality)
-                current.selector.offer((image, m, attitude), quality: m.quality)
+                if let kept {
+                    if !copied { current.summary.copied += 1 }
+                    current.selector.offer((kept, m, attitude, time), quality: m.quality)
+                }
             case .failure(let f):
                 current.summary.unmeasured[f.rawValue, default: 0] += 1
             }

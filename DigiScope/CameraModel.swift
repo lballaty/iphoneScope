@@ -3297,9 +3297,12 @@ final class CameraModel: NSObject, ObservableObject {
             guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil) }
             // Dark frames (build 5) subtracted when shutter, ISO and size match.
             let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
-            let scored = withData.map { shot in
-                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+            // The Lucky measure inside the eyepiece circle (brightness-normalised; research review recommendation 8),
+            // on the decoded frames the stack combines. The circle is found once, on the first frame.
+            let circle = images.first.flatMap { FrameAlignment.circle(in: $0, context: context) }
+            let scored = withData.indices.map { k in
+                let sharpness = FrameAlignment.sharpness(images[k], context: context, circle: .some(circle))
+                return (shot: withData[k], sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: withData[k].moved))
             }
             Self.logRanking("stack", scored, keep: Self.stackKeep)
             let scores = scored.map(\.score)
@@ -3308,11 +3311,12 @@ final class CameraModel: NSObject, ObservableObject {
             ShotHistory.shared.frames(
                 scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
                 thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
-            // A frame that does not line up is replaced by the next sharpest; still frames (motion sensor) may be
-            // combined unshifted when the picture has too little detail to line up (plan B6).
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, still: moved.map { !$0 })
+            // A frame that does not line up is replaced by the next sharpest (plan B6); matches off the drift line
+            // through the others are left out.
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, context: context)
             else { return (nil, 0, 0, nil, nil) }
-            CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), unshifted (sensor still, too little detail) \(result.unshifted), dropped \(result.dropped)")
+            CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
+            for r in result.records { CaptureDiagnostics.mark("stack align \(r.line)") }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             // One place, before saving: every save path gets the stamped bytes.
@@ -3643,7 +3647,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Runs the picture adjustments, stacking and encoding once on tiny images, so Core Image and
-    /// Vision set themselves up before the first real shot (measured: +0.4 s on the first Stack).
+    /// the alignment set themselves up before the first real shot (measured: +0.4 s on the first Stack).
     private func warmUpProcessing() {
         let context = processingContext
         Task.detached(priority: .utility) {
@@ -3652,7 +3656,7 @@ final class CameraModel: NSObject, ObservableObject {
             let warm = PictureSettings(haze: .low, detail: 3, contrast: 1, shadows: 2, highlights: 2)
             let adjusted = PictureFilter.apply(tiny, settings: warm, context: context)
             _ = context.createCGImage(adjusted, from: tiny.extent)
-            if let stacked = PhotoStacker.stack([tiny, tiny, tiny], scores: [1, 1, 1], keep: 3) {
+            if let stacked = PhotoStacker.stack([tiny, tiny, tiny], scores: [1, 1, 1], keep: 3, context: context) {
                 _ = context.createCGImage(stacked.image, from: tiny.extent)
             }
             CaptureDiagnostics.mark("processing warmed up")
@@ -4157,7 +4161,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         checkPicture(sampleBuffer)
         // Lucky mode (build 5) takes its frames straight from the live stream.
         if lucky.isActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            lucky.offer(pixelBuffer, attitude: motionMonitor.latestMatrix)
+            lucky.offer(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds,
+                        attitude: motionMonitor.latestMatrix)
         }
         // Pre-capture ring and high-speed burst (not while recording a video).
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
