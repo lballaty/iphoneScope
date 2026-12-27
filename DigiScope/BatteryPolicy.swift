@@ -18,6 +18,9 @@
 //              - CameraPressure: AVCaptureDevice.SystemPressureState levels as plain values.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage)
 // Created: 2026-12-27
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              battery review fixes): Once per session deadline without a fix; seed, shot, stationary and late-fix rules
+//              (the same limits as Android's LocationPlan in feat/batterypackageandroid 73da93a)
 //
 
 import Foundation
@@ -79,7 +82,9 @@ struct LocationPlan: Equatable {
             return LocationPlan(run: true, accuracyM: 0, distanceFilterM: preciseDistanceM)
         case .oncePerSession:
             let good = (bestAccuracyM ?? .infinity) <= goodEnoughM
-            let timedOut = now.timeIntervalSince(startedAt) >= onceTimeout && bestAccuracyM != nil
+            // A deadline even with no fix at all (review 2026-12-27: indoors or in a canyon GPS ran at best accuracy
+            // for ever): after 60 s location stops; photos then carry the best fix if it is usable, else none.
+            let timedOut = now.timeIntervalSince(startedAt) >= onceTimeout
             return LocationPlan(run: !(good || timedOut), accuracyM: 0, distanceFilterM: 0)
         case .whenMoving:
             if let boostUntil, now < boostUntil {
@@ -91,6 +96,46 @@ struct LocationPlan: Equatable {
             }
             return LocationPlan(run: true, accuracyM: movingAccuracyM, distanceFilterM: movingDistanceM)
         }
+    }
+
+    // MARK: A fix's place in a session, and a photo's position (independent review 2026-12-27, the same rules as
+    // Android's LocationPlan in feat/batterypackageandroid 73da93a)
+
+    /// A fix older than this never counts for "Once per session" or "When I move" (Core Location hands its cached
+    /// last-known fix first, possibly hours old and from another place).
+    static let seedMaxAge: TimeInterval = 120
+    /// A fix is good for a photo as it is when it is at most this old at the press ...
+    static let shotFixMaxAge: TimeInterval = 60
+    /// ... and at least this accurate.
+    static let shotFixMaxAccuracyM = 50.0
+    /// Without a good fix at the press, the photo's position waits this long after the press for the precise fix the
+    /// press asked for (on the save path, never the shutter, never the main thread).
+    static let shotWait: TimeInterval = 1.5
+
+    /// A fix made at `fixTime` belongs to this session (Once per session, When I move): at most `seedMaxAge` old now,
+    /// and made after the session started (1 s slack for clock rounding).
+    static func fixCountsForSession(fixTime: Date, now: Date, sessionStart: Date) -> Bool {
+        now.timeIntervalSince(fixTime) <= seedMaxAge && fixTime >= sessionStart.addingTimeInterval(-1)
+    }
+
+    /// A fix `age` seconds old at the press with `accuracyM` is good enough to go into a photo as it is.
+    static func shotFixGood(age: TimeInterval?, accuracyM: Double?) -> Bool {
+        guard let age, let accuracyM else { return false }
+        return age >= -60 && age <= shotFixMaxAge && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    /// "When I move" also keeps a fix the phone has not moved away from: the movement-filtered updates have run without
+    /// a gap since it was made (no update means the phone moved less than the filter), and it is accurate enough. Fixes
+    /// the iPhone review's "a valid stationary fix dropped right at the shutter".
+    static func stationaryFixGood(fixTime: Date, trackingSince: Date?, accuracyM: Double) -> Bool {
+        guard let trackingSince else { return false }
+        return fixTime >= trackingSince && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    /// A fix made at `fixTime` that arrived after a press at `press` may replace the photo's position.
+    static func lateFixForShot(press: Date, fixTime: Date, accuracyM: Double) -> Bool {
+        fixTime >= press.addingTimeInterval(-shotFixMaxAge) && fixTime <= press.addingTimeInterval(shotWait)
+            && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
     }
 
     var logText: String {

@@ -231,7 +231,11 @@ final class CameraModel: NSObject, ObservableObject {
     /// see it again. Saved like the other settings. The camera, trigger and remote keep working.
     @Published private var prefersDarkScreen = UserDefaults.standard.bool(forKey: "cameraScreenDark")
     @Published private var hasRemotePreview = false
-    var screenDark: Bool { prefersDarkScreen || (fieldPowerSaver && hasRemotePreview) }
+    /// The connected remote is actually showing the picture (it asks for more than 0 a second; an older remote that
+    /// asks nothing counts as showing). The power saver darkens this phone only then (battery package review 2026-12-27:
+    /// a remote in the background or under Review kept this phone dark with nobody watching). Main.
+    @Published private var remoteWatching = true
+    var screenDark: Bool { prefersDarkScreen || (fieldPowerSaver && hasRemotePreview && remoteWatching) }
 
     func setScreenDark(_ on: Bool) {
         if !on && hasRemotePreview && fieldPowerSaver { setFieldPowerSaver(false) }
@@ -466,6 +470,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var locationStatus = ""
     /// The location snapshot of the recording being started (main), for the Photos item's location.
     private var recordingGeo: CaptureGeo?
+    /// The recording's press, for binding a late fix at the end ("When I move", review 2026-12-27). Main.
+    private var recordingShot: CaptureGeoSource.ShotGeo?
     /// Recent motion samples (main only): time, rotation rad/s.
     private var recentRotation: [(Date, Double)] = []
     /// Since when the phone has been still (main only).
@@ -1698,7 +1704,23 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Runs a Lucky or Stack capture with the stream to the remote paused (the frames go to the run), after a cool-down
     /// pause when the phone is hot and the last such run ended less than HeavyRunCooldown.pause ago. Main.
-    func heavyRun<T>(_ name: String, _ body: () async throws -> T) async rethrows -> T {
+    /// The cool-down wait was cancelled (the shutter pressed again, or Repeat stopped): the run is not started.
+    struct HeavyRunCancelled: Error {}
+
+    /// A Lucky or Stack run is waiting out its cool-down (main), and a press or Repeat stop asked to cancel it.
+    private(set) var heavyRunCoolingDown = false
+    private var heavyRunCancelRequested = false
+
+    /// Cancels a cool-down wait (main): the run waiting for it is not started. Returns false when nothing waits.
+    @discardableResult
+    func cancelHeavyRunCooldown(_ why: String) -> Bool {
+        guard heavyRunCoolingDown else { return false }
+        heavyRunCancelRequested = true
+        CaptureDiagnostics.mark("cool-down wait cancelled (\(why)): the run will not start")
+        return true
+    }
+
+    func heavyRun<T>(_ name: String, _ body: () async throws -> T) async throws -> T {
         let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
         let hot = thermal == .serious || thermal == .critical || cameraPressure >= .serious
         let wait = HeavyRunCooldown.wait(hot: hot, lastEnded: lastHeavyRunEnded, now: Date())
@@ -1706,7 +1728,20 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark(String(format: "%@ waits %.0f s to cool down first (heat %@, camera pressure %@)", name, wait,
                                            Self.thermalName(thermal), cameraPressure.name), level: .warning)
             show("Phone hot – waiting a moment before the next run to let it cool")
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            // In quarter-second steps, so the shutter or a Repeat stop can cancel it (review 2026-12-27: a 60 s sleep
+            // that nothing could interrupt, after which a stopped Repeat still started another run).
+            heavyRunCoolingDown = true
+            heavyRunCancelRequested = false
+            defer { heavyRunCoolingDown = false }
+            let end = Date().addingTimeInterval(wait)
+            while Date() < end {
+                if heavyRunCancelRequested || Task.isCancelled || (isRepeating && repeatStopReason != nil) {
+                    heavyRunCancelRequested = false
+                    CaptureDiagnostics.mark("\(name) not started: its cool-down wait was cancelled")
+                    throw HeavyRunCancelled()
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
         }
         frameQueue.async { self.heavyRunActive = true }
         defer {
@@ -2549,8 +2584,13 @@ final class CameraModel: NSObject, ObservableObject {
         recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video, trigger: trigger).quickTimeMetadata : []
         CaptureDiagnostics.mark(recordSetupInPhotos
             ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
-        // Where and which way, at the start of the recording; independent of the setup record.
-        recordingGeo = captureGeo.snapshot()
+        // Where and which way, at the start of the recording; independent of the setup record. Every capture path asks
+        // for a fresh fix ("When I move"), the motion trigger's video too (review 2026-12-27). Main: no waiting; the file
+        // gets the start's fix only if it is good for a photo, the Photos item the fix bound at the end (finishRecording).
+        if recordLocation { captureGeo.wantFreshFix() }
+        let shot = captureGeo.shotGeo()
+        recordingShot = shot
+        recordingGeo = captureGeo.resolve(shot)
         if let geo = recordingGeo {
             recordingMetadata += geo.quickTimeMetadata
             CaptureDiagnostics.mark("location for the video: \(geo.logText)")
@@ -2657,8 +2697,9 @@ final class CameraModel: NSObject, ObservableObject {
             log.error("Video adjustments were too slow; part of the recording is unadjusted")
         }
         let seconds = Int(recorder.duration.rounded())
-        // Set on main before this recording started (like recordingMetadata); read before a new one can begin.
-        let geo = recordingGeo
+        // Set on main before this recording started (like recordingMetadata); read before a new one can begin. A start
+        // that waited for a fresh fix ("When I move") binds it now for the Photos item (review 2026-12-27).
+        let geo = recordingShot.map { captureGeo.resolve($0) } ?? recordingGeo
         recorder.finish { result in
             switch result {
             case .success(let url):
@@ -3116,6 +3157,8 @@ final class CameraModel: NSObject, ObservableObject {
             MainActor.assumeIsolated { stopLongStack(reason: "stopped from the \(commandSource)") }
             return
         }
+        // The shutter during a Lucky or Stack cool-down wait cancels that run (review 2026-12-27).
+        if cancelHeavyRunCooldown("shutter from the \(commandSource)") { return }
         if isRepeating {
             // A run is started and stopped only by explicit repeat commands.
             CaptureDiagnostics.mark("shutter ignored: repeat running")
@@ -3229,6 +3272,9 @@ final class CameraModel: NSObject, ObservableObject {
             show("Camera paused – shot not taken")
             return
         }
+        // Every capture path asks "When I move" for a fresh fix, Repeat and the motion trigger too, not only the shutter
+        // (review 2026-12-27); a press without a fix good for a photo also waits for it when saved (shotGeo/resolve).
+        if recordLocation { captureGeo.wantFreshFix() }
         isCapturing = true
         // "fired by": what started it (Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat), so a photo
         // nobody meant to take can be traced (the iPhone 13 while being mounted, 2026-12-26).
@@ -3268,9 +3314,13 @@ final class CameraModel: NSObject, ObservableObject {
             : nil
         // Where and which way at the press, for photos made from the live picture (pre-capture, high-speed
         // burst). Camera photos take their own snapshot when the camera is asked (takePhoto).
-        let frameGeo = (captureMode == .single || captureMode == .burst) && (fast.preCapture > 0 || highSpeed)
-            ? captureGeo.snapshot() : nil
-        if let frameGeo { CaptureDiagnostics.mark("location for live-picture photos: \(frameGeo.logText)") }
+        // "When I move" without a fix good for a photo at the press: bound when the photos are saved (resolve; no wait
+        // on the main thread), review 2026-12-27.
+        let frameShot = (captureMode == .single || captureMode == .burst) && (fast.preCapture > 0 || highSpeed)
+            ? captureGeo.shotGeo() : nil
+        if let frameGeo = frameShot?.geo {
+            CaptureDiagnostics.mark("location for live-picture photos: \(frameGeo.logText)\(frameShot?.pending == true ? " (waiting for a fresh fix)" : "")")
+        }
         // Pre-capture: the frames kept from just before now (the press, or the motion trigger firing),
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
@@ -3287,7 +3337,8 @@ final class CameraModel: NSObject, ObservableObject {
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {
-                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup, geo: frameGeo)
+                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup,
+                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) })
                 }
             }
         }
@@ -3299,9 +3350,10 @@ final class CameraModel: NSObject, ObservableObject {
             case .stack:
                 try await heavyRun("Stack") { try await runStack(trigger: trigger) }
             case .burst where highSpeed:
-                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup, geo: frameGeo)
+                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup,
+                                            geo: frameShot.flatMap { captureGeo.resolve($0) })
             case .lucky:
-                await heavyRun("Lucky") { await runLucky(trigger: trigger) }
+                try await heavyRun("Lucky") { await runLucky(trigger: trigger) }
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -3385,6 +3437,9 @@ final class CameraModel: NSObject, ObservableObject {
                                              ? "Moved during the shot – may be blurred" : success)
                 }
             }
+        } catch is HeavyRunCancelled {
+            outcome = "cancelled during its cool-down wait"
+            show("Run cancelled")
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
             let nsError = error as NSError
@@ -3862,9 +3917,13 @@ final class CameraModel: NSObject, ObservableObject {
                 let exposure = self.device?.exposureDuration.seconds ?? 0
                 // Where and which way when the camera is asked (written by the camera's own file writer,
                 // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
-                let geo = self.captureGeo.snapshot()
-                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)") }
-                let processor = PhotoCaptureProcessor(geo: geo, onCaptured: onCaptured) { result in
+                // "When I move" without a fix good for a photo at the press: the position is bound when the photo
+                // arrives (a fix within 60 s and 50 m, waiting at most 1.5 s after the press on iOS's photo queue).
+                let shotGeo = self.captureGeo.shotGeo()
+                let geo = shotGeo.geo
+                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
+                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -3885,7 +3944,8 @@ final class CameraModel: NSObject, ObservableObject {
                         shot.pictureSpeed = pictureSpeed
                         shot.shimmer = fresh?.shimmer
                         shot.exposureSeconds = exposure
-                        shot.geo = geo
+                        // The position bound to the press by the processor (resolveGeo), else the press snapshot.
+                        shot.geo = shot.geo ?? geo
                         return shot
                     })
                 }
@@ -4102,6 +4162,11 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.awaitingAck = false }
         case .setStreamRate(let fps):
             let wanted = min(max(fps.isFinite ? fps : Self.streamMaxFPS, 0), Self.streamMaxFPS)
+            let watching = wanted > 0
+            if remoteWatching != watching {
+                remoteWatching = watching
+                CaptureDiagnostics.mark("remote \(watching ? "showing the live picture again" : "not showing the live picture (asks for none)")\(fieldPowerSaver ? ": power saver screen \(watching ? "dark" : "on")" : "")")
+            }
             frameQueue.async {
                 guard self.streamRequestedFPS != wanted else { return }
                 self.streamRequestedFPS = wanted
@@ -4225,6 +4290,7 @@ final class CameraModel: NSObject, ObservableObject {
     func setStreaming(_ on: Bool) {
         let wasStreaming = hasRemotePreview
         if hasRemotePreview != on { hasRemotePreview = on }
+        if !remoteWatching { remoteWatching = true }
         if !on, scopeFocusOwner == .remote { stopScopeFocus(source: "remote disconnected") }
         // The remote went away while the camera phone's screen was off: wake it, since nothing else shows the picture
         // now (battery package 2026-12-27). The power saver's own darkening ends by itself (screenDark needs a remote).

@@ -37,8 +37,35 @@ once = LocationPlan.plan(mode: .oncePerSession, wanted: true, now: at(8), starte
 gate(!once.run, "Once per session: stops after a fix of 20 m or better")
 once = LocationPlan.plan(mode: .oncePerSession, wanted: true, now: at(61), startedAt: at(0), bestAccuracyM: 48, boostUntil: nil)
 gate(!once.run, "Once per session: stops after 60 s with the best fix it got")
-once = LocationPlan.plan(mode: .oncePerSession, wanted: true, now: at(120), startedAt: at(0), bestAccuracyM: nil, boostUntil: nil)
-gate(once.run, "Once per session: keeps trying while there is no fix at all")
+once = LocationPlan.plan(mode: .oncePerSession, wanted: true, now: at(30), startedAt: at(0), bestAccuracyM: nil, boostUntil: nil)
+gate(once.run, "Once per session: keeps trying in its first 60 s while there is no fix")
+once = LocationPlan.plan(mode: .oncePerSession, wanted: true, now: at(61), startedAt: at(0), bestAccuracyM: nil, boostUntil: nil)
+gate(!once.run, "Once per session: stops at 60 s even with no fix at all (review 2026-12-27: GPS ran for ever indoors)")
+// A fix's place in the session (review 2026-12-27; Android LocationPlan.ONCE_SEED_MAX_AGE_MS).
+gate(!LocationPlan.fixCountsForSession(fixTime: at(-7200), now: at(1), sessionStart: at(0)),
+     "a 2-hour-old cached seed fix never counts for the session (never completes Once per session)")
+gate(!LocationPlan.fixCountsForSession(fixTime: at(-30), now: at(1), sessionStart: at(0)),
+     "a fix from before the session started does not count")
+gate(LocationPlan.fixCountsForSession(fixTime: at(5), now: at(6), sessionStart: at(0)), "a fix made in this session counts")
+gate(!LocationPlan.fixCountsForSession(fixTime: at(5), now: at(200), sessionStart: at(0)), "a fix over 2 min old at its arrival does not count")
+// A photo's position ("When I move"; Android LocationPlan.shotFixGood / lateFixForShot).
+gate(LocationPlan.shotFixGood(age: 30, accuracyM: 12), "a 30 s old, 12 m fix is good for a photo as it is")
+gate(!LocationPlan.shotFixGood(age: 30, accuracyM: 100), "a 30 s old coarse (±100 m) fix is not: the press asks for a precise one")
+gate(!LocationPlan.shotFixGood(age: 90, accuracyM: 8), "a 90 s old fix is not good for a photo as it is")
+gate(!LocationPlan.shotFixGood(age: nil, accuracyM: nil), "no fix: not good")
+gate(LocationPlan.stationaryFixGood(fixTime: at(10), trackingSince: at(0), accuracyM: 9),
+     "a precise fix the phone has not moved away from (updates ran since) is kept, however old (no drop at the shutter)")
+gate(!LocationPlan.stationaryFixGood(fixTime: at(10), trackingSince: at(20), accuracyM: 9),
+     "a fix from before updates last (re)started is not taken as stationary")
+gate(!LocationPlan.stationaryFixGood(fixTime: at(10), trackingSince: at(0), accuracyM: 100),
+     "a coarse fix is not taken as stationary")
+gate(!LocationPlan.stationaryFixGood(fixTime: at(10), trackingSince: nil, accuracyM: 9), "updates not running: not stationary")
+gate(LocationPlan.lateFixForShot(press: at(100), fixTime: at(101), accuracyM: 6), "a precise fix made 1 s after the press is bound to the photo")
+gate(!LocationPlan.lateFixForShot(press: at(100), fixTime: at(102), accuracyM: 6), "a fix made 2 s after the press is too late for it")
+gate(!LocationPlan.lateFixForShot(press: at(100), fixTime: at(30), accuracyM: 6), "a fix made 70 s before the press is too old")
+gate(!LocationPlan.lateFixForShot(press: at(100), fixTime: at(100.5), accuracyM: 80), "a late fix worse than 50 m is not bound")
+gate(LocationPlan.shotWait == 1.5 && LocationPlan.shotFixMaxAge == 60 && LocationPlan.shotFixMaxAccuracyM == 50 && LocationPlan.seedMaxAge == 120,
+     "same limits as Android (1.5 s wait, 60 s, 50 m, 2 min seed)")
 var move = LocationPlan.plan(mode: .whenMoving, wanted: true, now: at(3), startedAt: at(0), bestAccuracyM: nil, boostUntil: nil)
 gate(move.run && move.accuracyM == 0, "When I move: a precise first fix")
 move = LocationPlan.plan(mode: .whenMoving, wanted: true, now: at(30), startedAt: at(0), bestAccuracyM: 8, boostUntil: nil)

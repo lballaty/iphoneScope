@@ -73,11 +73,27 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     private var finished = false
     /// Written into the processed photo by the camera's own file writer (no re-encode); never into RAW.
     private let geo: CaptureGeo?
+    /// Binds the photo's position to its press when the press had no fix good for a photo ("When I move", battery package
+    /// review 2026-12-27): called once, on iOS's photo queue (never main), when the first part of the photo arrives; it
+    /// waits at most until 1.5 s after the press. nil: `geo` as it is.
+    private let resolveGeo: (() -> CaptureGeo?)?
+    private var resolved: CaptureGeo??
 
-    init(geo: CaptureGeo? = nil, onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, onCaptured: (() -> Void)? = nil,
+         completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
         self.geo = geo
+        self.resolveGeo = resolveGeo
         self.onCaptured = onCaptured
         self.completion = completion
+    }
+
+    /// The photo's position, bound once (iOS's photo queue).
+    private func photoGeo() -> CaptureGeo? {
+        if let resolved { return resolved }
+        let g = resolveGeo?() ?? geo
+        resolved = .some(g)
+        result.geo = g
+        return g
     }
 
     private func signalCaptured() {
@@ -124,7 +140,7 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         // RAW: the camera's bytes exactly. Processed photo: the camera's file with EXIF GPS added through
         // AVFoundation's customiser (replacement metadata), so the image is not re-encoded.
         var data: Data?
-        if !photo.isRawPhoto, let gps = geo?.gpsDictionary {
+        if !photo.isRawPhoto, let gps = photoGeo()?.gpsDictionary {
             data = photo.fileDataRepresentation(with: GPSCustomizer(gps: gps))
             if data == nil {
                 // Never lose the photo for its location: the camera's plain file, logged (the Photos item
