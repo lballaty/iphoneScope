@@ -1,8 +1,9 @@
 //
 // File: DigiScope/CameraControlMapping.swift
 // Description: The rules for the Camera Control button (iPhone 16 and later, plan E15, operator 2026-12-27): its zoom
-//              slider spans the app's zoom (1× to the camera's maximum), its focus slider moves the lens in the
-//              camera's own steps (1/255 of the travel, the scope's fine focus), and nothing it does reaches the camera
+//              slider spans the app's zoom (1× to the camera's maximum, capped at the app's 15×, the same limit as
+//              CameraModel.maxZoom), its focus slider moves the lens in the camera's own steps (1/255 of the travel,
+//              the scope's fine focus), and nothing it does reaches the camera
 //              while mounting mode is on or the scope focus assistant holds the lens. No camera code, so the Mac check
 //              (Tools/CameraControl/CameraControlCheck) drives it. The shutter press needs nothing here: iOS sends the
 //              Camera Control press as the same capture event as the volume buttons (onCameraCaptureEvent), which
@@ -17,9 +18,19 @@ enum CameraControlMapping {
     /// The lens moves in steps of 1/255 of its travel (CameraModel.setLensPosition): the focus slider uses the same.
     static let focusStep: Float = 1 / 255
 
-    /// The zoom slider's range: 1× to the camera's largest zoom (never below 1.01×, so the slider has a range).
-    static func zoomRange(maxZoom: Double) -> ClosedRange<Float> {
-        1...Float(max(1.01, maxZoom.isFinite ? maxZoom : 1.01))
+    /// The app never zooms past 15×, whatever the camera offers (CameraModel's zoom limit).
+    static let appZoomCap: Double = 15
+
+    /// The app's largest zoom on a camera whose own maximum is `deviceMax` (CameraModel.maxZoom is set from this).
+    static func appMaxZoom(deviceMax: Double) -> Double {
+        min(deviceMax, appZoomCap)
+    }
+
+    /// The zoom slider's range: 1× to the app's largest zoom, so the whole slider travel is usable and nothing past
+    /// the app's limit snaps back (never below 1.01×, so the slider has a range).
+    static func zoomRange(deviceMax: Double) -> ClosedRange<Float> {
+        let top = appMaxZoom(deviceMax: deviceMax)
+        return 1...Float(max(1.01, top.isFinite ? top : 1.01))
     }
 
     /// `value` inside `range` (a slider refuses a value outside its range).
@@ -28,8 +39,8 @@ enum CameraControlMapping {
     }
 
     /// The zoom a slider value asks for, inside the app's range.
-    static func zoom(from value: Float, maxZoom: Double) -> Double {
-        let r = zoomRange(maxZoom: maxZoom)
+    static func zoom(from value: Float, deviceMax: Double) -> Double {
+        let r = zoomRange(deviceMax: deviceMax)
         return Double(min(r.upperBound, max(r.lowerBound, value.isFinite ? value : 1)))
     }
 

@@ -1551,7 +1551,8 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
 
             let format = device.activeFormat
-            let maxZ = min(device.maxAvailableVideoZoomFactor, 15)
+            // The app's zoom limit (15×), shared with the Camera Control slider so both stop at the same place.
+            let maxZ = CGFloat(CameraControlMapping.appMaxZoom(deviceMax: Double(device.maxAvailableVideoZoomFactor)))
             let lens = device.lensPosition
             let minD = format.minExposureDuration.seconds
             let maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
@@ -1600,7 +1601,12 @@ final class CameraModel: NSObject, ObservableObject {
             device.observe(\.lensPosition, options: [.new]) { [weak self] dev, _ in
                 let v = dev.lensPosition
                 self?.lensMoved(dev)
-                onMain { $0.lensPosition = v }
+                onMain {
+                    $0.lensPosition = v
+                    // Autofocus or mounting mode's focus ∞ moved the lens: the Camera Control focus slider follows
+                    // (throttled to a few updates a second inside the bridge).
+                    $0.cameraControls.lensMovedByItself(v)
+                }
             },
             device.observe(\.focusMode, options: [.new]) { [weak self] dev, _ in
                 self?.focusModeChanged(dev)
