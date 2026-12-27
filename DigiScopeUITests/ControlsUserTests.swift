@@ -401,6 +401,15 @@ enum Sweeps {
                 let row = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", config)).firstMatch
                 if u.waitFor(row, 3) { row.tap() } else { u.report("setups load", ok: false, "row “\(config)” not found") }
             } expect: { s in [same("configuration", config, s, "cam.config")] }
+            // The ⋯ actions are rows in the sheet, not a pop-up menu (a menu in a sheet over the live picture stalled the
+            // remote: build 10 run 8, the Repeat sheet's "Every"). Open them and load from the Load row.
+            u.step("Setups: ⋯ then Load for “\(config)”", settle: 2) {
+                let more = u.app.buttons["config.more.\(config)"].firstMatch
+                guard u.waitFor(more, 3) else { return u.report("setups ⋯", ok: false, "⋯ for “\(config)” not found") }
+                more.tap()
+                let load = u.app.buttons["config.action.load.\(config)"].firstMatch
+                if u.waitFor(load, 3) { load.tap() } else { u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯") }
+            } expect: { s in [same("configuration", config, s, "cam.config")] }
         } else {
             print("UISIM \(u.role.rawValue) setups SKIP – no configuration selected on the camera phone")
         }
