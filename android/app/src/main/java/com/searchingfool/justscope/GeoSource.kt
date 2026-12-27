@@ -8,6 +8,8 @@
 //              tens of metres off and is not recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-27 (batterypackageandroid): Location updates setting (When I move / Once per session / Always
+//               precise, BatteryPolicy.kt LocationPlan) instead of high accuracy every 2 s all the time.
 
 package com.searchingfool.justscope
 
@@ -45,6 +47,67 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     private var enabled = false
     private var cameraRunning = false
     private var running = false
+
+    // ---- Battery package: how often location is read (BatteryPolicy.kt LocationPlan; operator 2026-12-27) ----
+    private val _mode = MutableStateFlow(LocationMode.fromKey(prefs.getString("locationMode", null)))
+    /** Settings → Location → Location updates: When I move (default), Once per session, Always precise. */
+    val mode: StateFlow<LocationMode> = _mode
+    /** "Once per session": when updates started this session, and whether the session fix is in. */
+    private var onceStartMs = 0L
+    private var onceDone = false
+    private val main = android.os.Handler(Looper.getMainLooper())
+    /** "When I move": a single check every 5 min, so a still phone's fix never passes the 10-minute limit. */
+    private val refreshTick = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val age = cache.current().first?.let { System.currentTimeMillis() - it.timeMs }
+            if (LocationPlan.refreshDue(_mode.value, age)) singleFix(LocationPlan.QUALITY_BALANCED, "refresh (no movement for ${(age ?: 0L) / 60_000} min)")
+            main.postDelayed(this, 60_000L)
+        }
+    }
+
+    @Synchronized fun setMode(m: LocationMode) {
+        if (m == _mode.value) return
+        val old = _mode.value
+        _mode.value = m
+        prefs.edit().putString("locationMode", m.key).apply()
+        DiagnosticsLog.info("location.mode", mapOf("from" to old.key, "to" to m.key))
+        onceDone = false
+        if (running) { stopUpdates(); startUpdates() }
+        publish()
+    }
+
+    /** A shutter press: "When I move" asks for a fresh precise fix when the last is over a minute old. */
+    fun atShutterPress() {
+        if (!running) return
+        val age = cache.current().first?.let { System.currentTimeMillis() - it.timeMs }
+        if (LocationPlan.refixAtPhoto(_mode.value, age)) singleFix(LocationPlan.QUALITY_HIGH, "shutter press (last fix ${age?.div(1000) ?: "none"} s old)")
+    }
+
+    /** One fix (Android 11+ getCurrentLocation); it lands in the cache like any other. */
+    @SuppressLint("MissingPermission")
+    private fun singleFix(quality: Int, why: String) {
+        if (cache.currentPermission !is GeoPositionCache.Permission.Allowed) return
+        try {
+            val provider = if (Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER))
+                LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
+            if (!lm.allProviders.contains(provider)) return
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            // The platform may hand null (no fix in time), so the parameter is read as nullable.
+            val onFix = java.util.function.Consumer<Location> { fix ->
+                val l: Location? = fix
+                DiagnosticsLog.info("location.single_fix", mapOf("why" to why, "got" to (l != null),
+                    "accuracyM" to l?.accuracy, "ms" to android.os.SystemClock.elapsedRealtime() - t0))
+                l?.let { onLocationChanged(it) }
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                val req = android.location.LocationRequest.Builder(0L).setQuality(quality).setDurationMillis(30_000L).build()
+                lm.getCurrentLocation(provider, req, null, context.mainExecutor, onFix)
+            } else lm.getCurrentLocation(provider, null, context.mainExecutor, onFix)
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("location.single_fix_failed", mapOf("why" to why, "exception" to e.javaClass.simpleName))
+        }
+    }
     private var loggedFirstFix = false
     private var loggedClockGap = false
 
@@ -126,25 +189,37 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         try {
             val providers = if (Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER))
                 listOf(LocationManager.FUSED_PROVIDER) else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            // Battery package: the request follows Location updates (LocationPlan). "Always precise" is the old
+            // high-accuracy request every 2 s (satellites on: the default "balanced" one uses only Wi-Fi and cell
+            // towers, vague outdoors and absent on the emulator, found 2026-12-24). "When I move" is balanced power
+            // with a 30 m step, plus a precise fix at a shutter press and a check every 5 min. "Once per session"
+            // runs precise until 20 m or 60 s, then stops.
+            val mode = _mode.value
+            if (mode == LocationMode.ONCE && onceStartMs == 0L) onceStartMs = android.os.SystemClock.elapsedRealtime()
+            val plan = LocationPlan.request(mode, onceDone)
             for (p in providers) {
                 if (!lm.allProviders.contains(p)) continue
                 lm.getLastKnownLocation(p)?.let { onLocationChanged(it) }
-                // High accuracy (satellites on), as the iPhone's best accuracy: the default "balanced" request
-                // uses only Wi-Fi and cell towers, which are vague outdoors and absent on the emulator (found
-                // 2026-12-24: no fix ever arrived there).
+                if (plan == null) continue
                 if (Build.VERSION.SDK_INT >= 31) {
-                    val req = android.location.LocationRequest.Builder(2000L)
-                        .setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY).build()
+                    val req = android.location.LocationRequest.Builder(plan.intervalMs)
+                        .setQuality(plan.quality).setMinUpdateDistanceMeters(plan.minDistanceM).build()
                     lm.requestLocationUpdates(p, req, context.mainExecutor, this)
-                } else lm.requestLocationUpdates(p, 2000L, 0f, this, Looper.getMainLooper())
+                } else lm.requestLocationUpdates(p, plan.intervalMs, plan.minDistanceM, this, Looper.getMainLooper())
             }
-            DiagnosticsLog.info("location.updates", mapOf("providers" to providers.joinToString(), "quality" to "high accuracy"))
+            if (mode == LocationMode.WHEN_MOVING) { main.removeCallbacks(refreshTick); main.postDelayed(refreshTick, 60_000L) }
+            if (mode == LocationMode.WHEN_MOVING && cache.current().first == null) singleFix(LocationPlan.QUALITY_HIGH, "start")
+            DiagnosticsLog.info("location.updates", mapOf("providers" to providers.joinToString(), "mode" to mode.key,
+                "quality" to (plan?.qualityName ?: "none (session fix in)"), "intervalMs" to plan?.intervalMs, "minDistanceM" to plan?.minDistanceM))
         } catch (e: Exception) {
             DiagnosticsLog.warn("location.updates_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         }
     }
 
-    private fun stopUpdates() { try { lm.removeUpdates(this) } catch (_: Exception) {} }
+    private fun stopUpdates() {
+        main.removeCallbacks(refreshTick)
+        try { lm.removeUpdates(this) } catch (_: Exception) {}
+    }
 
     private fun startSensors() {
         if (rotationSensor != null) sm.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME)
@@ -161,7 +236,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                 GeoPositionCache.Permission.NotAsked -> GeoStatus.WAITING_PERMISSION
                 GeoPositionCache.Permission.Denied -> GeoStatus.DENIED
                 is GeoPositionCache.Permission.Allowed -> if (!p.precise) GeoStatus.APPROXIMATE
-                    else if (cache.current().first?.let { CaptureGeo.isFresh(it, System.currentTimeMillis()) } == true) GeoStatus.RECORDING
+                    else if (cache.current().first?.let { System.currentTimeMillis() - it.timeMs in -60_000..LocationPlan.maxFixAgeMs(_mode.value) } == true) GeoStatus.RECORDING
                     else GeoStatus.WAITING_FIX
             }
         }
@@ -176,6 +251,14 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                 loggedFirstFix = true
                 DiagnosticsLog.info("location.first_fix", mapOf("accuracyM" to fix.horizontalAccuracyM, "provider" to l.provider,
                     "mslAltitude" to (fix.altitudeM != null), "ageS" to (System.currentTimeMillis() - fix.timeMs) / 1000))
+            }
+            // "Once per session": precise until 20 m or 60 s, then updates stop and the fix is kept for the session.
+            if (_mode.value == LocationMode.ONCE && !onceDone && running &&
+                LocationPlan.onceDone(fix.horizontalAccuracyM, android.os.SystemClock.elapsedRealtime() - onceStartMs)) {
+                onceDone = true
+                try { lm.removeUpdates(this) } catch (_: Exception) {}
+                DiagnosticsLog.info("location.once_done", mapOf("accuracyM" to fix.horizontalAccuracyM,
+                    "afterS" to (android.os.SystemClock.elapsedRealtime() - onceStartMs) / 1000))
             }
             publish()
         }
@@ -311,6 +394,6 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             } else magHeading to "M"
             aim = GeoAim(elev, heading, ref, calibration, axisMs, cal)
         }
-        return CaptureGeo(pos, aim, omitted).validated(nowMs)
+        return CaptureGeo(pos, aim, omitted).validated(nowMs, LocationPlan.maxFixAgeMs(_mode.value))
     }
 }

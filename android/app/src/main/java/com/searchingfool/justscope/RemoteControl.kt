@@ -489,6 +489,8 @@ class RemoteControl(private val context: Context, private val controller: Camera
 
     private fun frame(req: HttpRequest): HttpResponse {
         frames.watched()
+        // Battery package: the page says how fast it needs pictures (?rate=active|idle|rest); an older page says nothing.
+        frames.demand = StreamDemand.fromKey(req.query["rate"])
         val after = req.query["after"]?.toLongOrNull() ?: 0L
         val f = frames.await(after, FRAME_WAIT_MS) ?: return HttpResponse(204)
         return HttpResponse(200, "image/jpeg", f.jpeg, listOf("X-Frame-Seq" to "${f.seq}", "X-Region" to f.region.header()))
