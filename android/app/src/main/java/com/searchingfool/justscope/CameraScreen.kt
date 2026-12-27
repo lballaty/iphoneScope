@@ -744,12 +744,13 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
             // Drift arrow (DriftArrowBadge.kt): bottom middle, clear of the Repeat line; with the loupe, lifted above its
-            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box).
+            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box). Hidden while the More or Repeat
+            // card covers the picture (layout matrix 2026-12-27: it was drawn over the Repeat card's text on every form).
             val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
             val density = androidx.compose.ui.platform.LocalDensity.current
             val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
-            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
+            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn && !moreCard && !repeatCard) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
