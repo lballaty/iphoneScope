@@ -12,6 +12,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 Repeat idle)
 // Created: 2026-12-27
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 run 4b Every menu): Repeat, Settings and Appearance sheets presented through QuietSheet
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): panel menus in StableMenu; Settings and Appearance sheets stable
 //
 
@@ -114,6 +116,33 @@ for (sheet, file, code) in [("SetupsSheet", "SetupsView.swift", "SETTINGS_SHEET_
     }
     check("\(sheet) presented on both screens", sites >= 2, "\(sites) call sites")
 }
+
+// The presentations (build 10 run 4b, 62c4bd6): an Equatable sheet body was not enough. A .sheet on a view drawn again
+// with every live picture still handed the open sheet a new view each time, and with its Every menu open the iPad
+// remote never went idle. These sheets are presented through QuietSheet (StableMenu.swift), with its own self-check.
+for (file, flag, code) in [("ControlPanel.swift", "showRepeat", "REPEAT_SHEET_UPDATES"),
+                           ("RemoteScreen.swift", "showSetups", "SETTINGS_SHEET_UPDATES"),
+                           ("RemoteScreen.swift", "showAppearance", "APPEARANCE_SHEET_UPDATES")] {
+    guard let source = try? String(contentsOfFile: folder + "/" + file, encoding: .utf8) else {
+        check("\(file) readable", false, folder + "/" + file); continue
+    }
+    check("\(file) \(flag): not a plain .sheet on the redrawing screen", !source.contains(".sheet(isPresented: $\(flag))"))
+    check("\(file) \(flag): presented through QuietSheet with its self-check",
+          source.contains("QuietSheet(isPresented: $\(flag),") && source.contains("code: \"\(code)\""))
+}
+if let menu = try? String(contentsOfFile: folder + "/StableMenu.swift", encoding: .utf8) {
+    check("QuietSheet compares before drawing (Equatable, used as an EquatableView)",
+          menu.contains("struct QuietSheet<Key: Equatable, Content: View>: View, Equatable") && menu.contains("func quiet() -> EquatableView<Self>"))
+    check("QuietSheet counts its presentation updates", menu.contains("let _ = noteUpdate()") && menu.contains("box.meter?.closed()"))
+} else {
+    check("StableMenu.swift readable", false, folder + "/StableMenu.swift")
+}
+let quietUses = ["ControlPanel.swift", "RemoteScreen.swift"].compactMap { try? String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }
+    .map { $0.components(separatedBy: "QuietSheet(isPresented:").count - 1 }.reduce(0, +)
+let quietCalls = ["ControlPanel.swift", "RemoteScreen.swift"].compactMap { try? String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }
+    .map { $0.components(separatedBy: "}.quiet())").count - 1 }.reduce(0, +)
+check("every QuietSheet is used with .quiet() (otherwise it is redrawn with the screen)", quietUses == quietCalls && quietUses >= 3,
+      "\(quietUses) QuietSheet, \(quietCalls) .quiet()")
 
 print(failures == 0 ? "RedrawRateWatchCheck: all passed" : "RedrawRateWatchCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

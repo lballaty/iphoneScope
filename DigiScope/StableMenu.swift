@@ -11,6 +11,8 @@
 // Created: 2026-12-19
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): SheetRedrawMeter, the sheets' shared redraw self-check (was the Repeat sheet's own)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 run 4b Every menu): QuietSheet, a sheet the screen's per-picture redraws never reach
 //
 
 import SwiftUI
@@ -71,4 +73,77 @@ final class SheetRedrawMeter {
         CaptureDiagnostics.mark("\(name) closed: SELF-CHECK \(verdict) [\(code)]: \(watch.summary(openSeconds: Date().timeIntervalSince(opened)))",
                                 level: watch.passed ? .info : .error)
     }
+}
+
+extension SheetRedrawMeter {
+    /// One drawing where the caller already knows whether anything changed (QuietSheet's presentation updates).
+    func note(changed: Bool) {
+        note(changed ? UUID().uuidString : "same")
+    }
+}
+
+/// Two values as one Equatable key (nest for more): what a QuietSheet's content shows.
+struct SheetKey<A: Equatable, B: Equatable>: Equatable {
+    let a: A
+    let b: B
+    init(_ a: A, _ b: B) { self.a = a; self.b = b }
+}
+
+/// A sheet whose presentation is not touched by the screen's redraws. An Equatable content view (RepeatPanel,
+/// SetupsSheet, AppearanceSheet) stops its own body being drawn again, but a .sheet modifier on a view that redraws
+/// still runs its content closure and hands the presented sheet a new view with every redraw: on the remote that is
+/// every live picture (about 7 a second). Build 10 run 4b (62c4bd6, iPad Air remote sideways): the Repeat sheet's body
+/// was drawn twice in 655 s, yet while its Every menu was open XCUITest never saw the app idle (60 s waits from 174 s
+/// to 664 s, exactly while the menu was open), the "30 s" row tap was CANCELLED (touch trace) and UR25-UR28 failed.
+/// The camera phone, whose screen does not redraw per picture, passed the same steps. Here the .sheet sits on an
+/// empty view that SwiftUI draws again only when `isPresented` or `key` changes, so between changes the presented
+/// sheet gets no update at all. Self-check [<code>]: the content closure's runs with nothing changed are counted like
+/// a sheet's redraws (SheetRedrawMeter), an error when they keep coming, PASS/FAIL when the sheet closes.
+/// -diagUnstableMenus YES (diagnostics) turns the isolation off for an A/B run.
+struct QuietSheet<Key: Equatable, Content: View>: View, Equatable {
+    @Binding var isPresented: Bool
+    /// Everything the content shows: the presented sheet is updated only when this changes.
+    let key: Key
+    /// Log subject and code, e.g. "Repeat sheet presentation", "REPEAT_SHEET_UPDATES".
+    let name: String
+    let code: String
+    @ViewBuilder let content: () -> Content
+
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.isPresented == b.isPresented && a.key == b.key
+    }
+
+    /// The open sheet's meter and the key it last showed (a class, so counting never causes a drawing).
+    final class Box {
+        var meter: SheetRedrawMeter?
+        var lastKey: Key?
+    }
+    @State private var box = Box()
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .sheet(isPresented: $isPresented) {
+                let _ = noteUpdate()
+                content()
+                    .onDisappear {
+                        box.meter?.closed()
+                        box.meter = nil
+                        box.lastKey = nil
+                    }
+            }
+    }
+
+    private func noteUpdate() {
+        if box.meter == nil { box.meter = SheetRedrawMeter(name: name, code: code) }
+        let changed = box.lastKey != key
+        box.lastKey = key
+        box.meter?.note(changed: changed)
+    }
+}
+
+extension QuietSheet {
+    /// As an EquatableView, so SwiftUI compares before drawing it (and its sheet) again.
+    func quiet() -> EquatableView<Self> { EquatableView(content: self) }
 }

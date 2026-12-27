@@ -44,6 +44,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 Repeat idle): RepeatPanel Equatable, drawn only when its values change; redraw self-check
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 run 4b Every menu): the Repeat sheet presented through QuietSheet
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the panel's menus (Stack frames, Dark frames, Burst Keep, Pre-capture) in StableMenu; the
 //               Repeat sheet's self-check is the shared SheetRedrawMeter
 //
@@ -203,13 +205,15 @@ struct ControlPanel: View {
         // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
         // its note drew over the timer and shutter row.
         .fixedSize(horizontal: false, vertical: true)
-        .sheet(isPresented: $showRepeat) {
-            // .equatable(): drawn again only when the Repeat settings or the lock change, never with each live
-            // picture or camera state packet (RepeatPanel's comment, build 10 regression 2026-12-27).
+        // QuietSheet: the panel is drawn again with every live picture on the remote, and a .sheet here handed the
+        // open Repeat sheet a new view each time; its open Every menu kept the app from going idle (QuietSheet's
+        // comment, build 10 run 4b). .equatable(): its own body only when the settings or the lock change.
+        .background(QuietSheet(isPresented: $showRepeat, key: SheetKey(state.repeatSettings, state.isRepeating),
+                               name: "Repeat sheet presentation", code: "REPEAT_SHEET_UPDATES") {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
                 .equatable()
                 .roomySheet()
-        }
+        }.quiet())
         // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
         // test session with no record of why (2026-12-11), so every change is logged.
         .onChange(of: tab) { old, new in
