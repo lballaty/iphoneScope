@@ -18,6 +18,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the box alone is the "Loupe position" element and the "Loupe 4×" label its own text, so the
 //               layout matrix sees what is drawn over the label; the loupe picture is loupe.picture
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 10 final
+//               regression): "overlay ERROR" judged 0.35 s after a change, on the places then current (a warning measured
+//               mid-layout against the next photo: run 12, iPhone 12, full screen off)
 //
 
 import CoreGraphics
@@ -405,8 +408,23 @@ enum OverlayLog {
         guard line != lastLine else { return }
         lastLine = line
         CaptureDiagnostics.mark(line)
-        for (name, item) in sorted where !item.userOpened && Double(share(item.rect)) >= errorShare {
-            CaptureDiagnostics.mark("overlay ERROR (\(phone)): \(name) covers \(share(item.rect))% of the photo")
+        scheduleErrorCheck()
+    }
+
+    /// Main thread. The ERROR is judged once the layout has settled: during a layout change (full screen off) the
+    /// photo and an overlay report their new places in different passes, so for one moment an amber warning still at
+    /// its full-screen place was measured against the smaller photo ("warning thermal covers 5%" six times at one
+    /// instant, then 0 %; build 10 run 12, iPhone 12). Only what still covers 5 % after `settle` is an error. Every
+    /// change gets its own check of the places then current (no cancelling), so a screen that keeps changing cannot
+    /// postpone a real overlap forever.
+    static let settle: TimeInterval = 0.35
+
+    private static func scheduleErrorCheck() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
+            guard photo.width > 1 else { return }
+            for (name, item) in items.sorted(by: { $0.key < $1.key }) where !item.userOpened && Double(share(item.rect)) >= errorShare {
+                CaptureDiagnostics.mark("overlay ERROR (\(phone)): \(name) covers \(share(item.rect))% of the photo")
+            }
         }
     }
 }

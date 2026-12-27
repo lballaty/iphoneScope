@@ -2624,6 +2624,29 @@
         }
       }
     },
+    "Assistants is off until you turn it on." : {
+      "comment" : "Assistants screen, while Assistants is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistenti jsou vypnutí, dokud je nezapnete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Assistenten sind aus, bis du sie einschaltest."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Os Assistentes estão desligados até os ligar."
+          }
+        }
+      }
+    },
     "Assistants…" : {
       "localizations" : {
         "cs" : {
@@ -2642,6 +2665,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Assistentes…"
+          }
+        }
+      }
+    },
+    "Assistants… (Off)" : {
+      "comment" : "Mac menu item (Review's ⋯ menu and the Photo menu) while Assistants is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistenti… (vypnuto)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten… (Aus)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistentes… (Desligado)"
           }
         }
       }
@@ -11508,6 +11554,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Novo tema"
+          }
+        }
+      }
+    },
+    "New: let an AI assistant help sort your photos – ⋯ → Assistants…" : {
+      "comment" : "One-time tip in Review on the Mac. ⋯ is the More menu; Assistants… is its item.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novinka: nechte si s tříděním fotek pomoct AI asistentem – ⋯ → Asistenti…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu: Lass dir von einem KI-Assistenten beim Sortieren deiner Fotos helfen – ⋯ → Assistenten…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Novo: deixe um assistente de IA ajudar a organizar as suas fotografias – ⋯ → Assistentes…"
           }
         }
       }
@@ -20550,6 +20619,29 @@
         }
       }
     },
+    "Then set up your assistant app with the steps below." : {
+      "comment" : "Assistants screen, under Turn on.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potom nastavte aplikaci asistenta podle kroků níže."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richte danach deine Assistenten-App mit den Schritten unten ein."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Depois configure a app do assistente com os passos abaixo."
+          }
+        }
+      }
+    },
     "They move to Recently Deleted in Photos, where they stay for 30 days." : {
       "localizations" : {
         "cs" : {
@@ -21274,6 +21366,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapněte ho v Nastavení systému > Soukromí a zabezpečení > Místní síť > justScope, pak justScope ukončete a znovu otevřete."
+          }
+        }
+      }
+    },
+    "Turn on Assistants" : {
+      "comment" : "Button on the Assistants screen while it is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapnout Asistenty"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten einschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ligar os Assistentes"
           }
         }
       }
@@ -22302,6 +22417,29 @@
         }
       }
     },
+    "What an assistant can do" : {
+      "comment" : "Section header on the Assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Co asistent umí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was ein Assistent kann"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O que um assistente pode fazer"
+          }
+        }
+      }
+    },
     "What happened" : {
       "localizations" : {
         "cs" : {
@@ -22539,6 +22677,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia inteira"
+          }
+        }
+      }
+    },
+    "With Assistants on, an AI assistant app on this Mac (such as Claude Desktop or ChatGPT for Mac) can help you sort your photos. It can see your photo list and how each photo was taken, open a photo here, flag or reject photos, and apply edits. It can't see the pictures themselves or where they were taken, and it can never delete, share or send a photo. Undoing an edit always asks you first. Nothing leaves this Mac unless the assistant app sends it on, and that app's own privacy policy then applies." : {
+      "comment" : "Assistants screen: what an assistant can and can't do. Claude Desktop and ChatGPT for Mac are product names.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Když jsou Asistenti zapnutí, může vám aplikace s AI asistentem na tomto Macu (třeba Claude Desktop nebo ChatGPT pro Mac) pomoct třídit fotky. Vidí seznam fotek a jak byla každá pořízena, může tu fotku otevřít, fotky označit nebo odmítnout a použít úpravy. Samotné obrázky ani místo pořízení nevidí a fotku nikdy nesmaže, nesdílí ani neodešle. Vrácení úpravy se vás vždy nejdřív zeptá. Nic neopustí tento Mac, dokud to aplikace asistenta sama neodešle; pak platí její vlastní zásady ochrany soukromí."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit eingeschalteten Assistenten kann eine KI-Assistenten-App auf diesem Mac (etwa Claude Desktop oder ChatGPT für Mac) beim Sortieren deiner Fotos helfen. Sie sieht die Fotoliste und wie jedes Foto aufgenommen wurde, kann hier ein Foto öffnen, Fotos markieren oder ablehnen und Bearbeitungen anwenden. Die Bilder selbst und den Aufnahmeort sieht sie nicht, und sie kann nie ein Foto löschen, teilen oder senden. Das Rückgängigmachen einer Bearbeitung fragt dich immer zuerst. Nichts verlässt diesen Mac, außer die Assistenten-App sendet es weiter; dann gilt deren eigene Datenschutzerklärung."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Com os Assistentes ligados, uma app de assistente de IA neste Mac (como o Claude Desktop ou o ChatGPT para Mac) pode ajudar a organizar as suas fotografias. Vê a lista de fotografias e como cada uma foi tirada, pode abrir aqui uma fotografia, marcar ou rejeitar fotografias e aplicar edições. Não vê as imagens nem onde foram tiradas, e nunca pode apagar, partilhar ou enviar uma fotografia. Desfazer uma edição pergunta-lhe sempre primeiro. Nada sai deste Mac a não ser que a app do assistente o envie; aplica-se então a política de privacidade dessa app."
           }
         }
       }
