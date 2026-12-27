@@ -58,7 +58,7 @@ private fun driftDirection(degrees: Int): String = stringResource(when (DriftArr
 
 /** The badge, or nothing while [reading] is null; logs "drift arrow on screen" / "off screen" (no badge words quoted). */
 @Composable
-fun DriftArrowBadge(reading: DriftArrowReading?, short: Boolean, modifier: Modifier = Modifier) {
+fun DriftArrowBadge(reading: DriftArrowReading?, short: Boolean, flip: FlipMode = FlipMode.current, modifier: Modifier = Modifier) {
     LaunchedEffect(reading != null) {
         if (reading != null) {
             val shows = when (val l = DriftArrow.label(reading.leavesIn)) {
@@ -72,14 +72,17 @@ fun DriftArrowBadge(reading: DriftArrowReading?, short: Boolean, modifier: Modif
     }
     reading ?: return
     val name = stringResource(R.string.drift_arrow)
-    val spoken = driftDirection(FlipMode.current.shownDegrees(reading.degrees)) + ", " + driftText(reading, short = false)
+    // The observed flip (CameraController.flip state), so a change turns the arrow at once, not on the next reading
+    // (review E13 2026-12-27).
+    val shownDeg = flip.shownDegrees(reading.degrees)
+    val spoken = driftDirection(shownDeg) + ", " + driftText(reading, short = false)
     Row(modifier.background(th.chip, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
         .semantics { contentDescription = name; stateDescription = spoken }.testTag("drift-arrow"),
         verticalAlignment = Alignment.CenterVertically) {
         // The arrow points right at 0° and turns clockwise (degrees clockwise from right on the upright picture).
         @Suppress("DEPRECATION")
         // Flip picture (FlipMode.kt): the heading is measured on the camera's picture and turned to the side shown.
-        Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(FlipMode.current.shownDegrees(reading.degrees).toFloat()))
+        Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(shownDeg.toFloat()))
         Spacer(Modifier.size(6.dp))
         Text(driftText(reading, short), color = th.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }

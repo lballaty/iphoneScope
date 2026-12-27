@@ -38,6 +38,25 @@ class FlipModeTest {
         }
     }
 
+    /**
+     * Review E13 2026-12-27: the loupe's mini-map (LoupeOverview) draws in the frames' own coordinates and now takes the
+     * picture's graphicsLayer flip about its centre, so its area box sits where the shown picture's loupe area is and
+     * moves the same way when the loupe is dragged.
+     */
+    @Test fun loupeOverviewAreaFollowsTheShownPicture() {
+        val side = 54f
+        for (m in FlipMode.entries) for (cx in listOf(0.2f, 0.5f, 0.8f)) {
+            val drawn = cx * side                                        // area centre drawn unflipped
+            val onScreen = side / 2 + m.scaleX * (drawn - side / 2)      // after the mini-map's flip about its centre
+            val shown = m.unflipped(cx, 0.5f).first * side               // where the shown picture has that area
+            assertEquals("$m cx=$cx", shown, onScreen, 1e-3f)
+            // A drag that moves the camera-picture area right moves both the same way on screen.
+            val onScreen2 = side / 2 + m.scaleX * ((cx + 0.1f) * side - side / 2)
+            val shown2 = m.unflipped(cx + 0.1f, 0.5f).first * side
+            assertEquals("$m drag", shown2 - shown, onScreen2 - onScreen, 1e-3f)
+        }
+    }
+
     /** A tap at screen point S on the flipped canvas arrives at local point flip(S); the preview shows that camera point
      *  at S. */
     @Test fun tapReachesTheCameraPoint() {

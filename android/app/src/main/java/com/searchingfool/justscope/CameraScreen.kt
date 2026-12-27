@@ -451,7 +451,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                 val value = when (page) {
                                     MenuPage.BRIGHT -> if (s.brightView > 0) "+${s.brightView}" else null
                                     MenuPage.POWER_AUTO -> powerAutoValue(c)
-                                    MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipName(it) }
+                                    // Short form beside the ›: "Zrcadlit", not "Zrcadlit (vlevo–vpravo)", which squeezed
+                                    // the row's name onto several lines at 320 dp in Czech (review E13 2026-12-27).
+                                    MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipName(it).substringBefore(" (") }
                                     else -> null
                                 }
                                 MenuSubmenu(menuPageTitle(page), tag, on = page == MenuPage.BRIGHT && s.brightView > 0, value = value) {
@@ -483,7 +485,10 @@ private fun MenuSubmenu(label: String, tag: String, on: Boolean = false, value: 
     DropdownMenuItem(text = { Text((if (on) "✓  " else "     ") + label) }, onClick = onClick, modifier = Modifier.testTag(tag),
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (value != null) Text(value, color = th.dim, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                // Capped so the row's own name keeps most of the width (it never squeezes the name at 320 dp).
+                if (value != null) Text(value, color = th.dim, fontSize = 14.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 88.dp).padding(end = 6.dp))
                 Text("›", fontSize = 18.sp)
             }
         })
@@ -749,7 +754,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
                 // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
                 Box(Modifier.fillMaxSize().border(3.dp, Yellow).testTag("loupe-frame"))
-                LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
+                // Flipped like the picture: its thumbnail and area are in the frames' own (unflipped) coordinates, so
+                // the whole mini-map takes the same flip and the area moves the way the shown picture does (review E13
+                // 2026-12-27: with Mirror on, dragging the loupe left moved the box right).
+                LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp)
+                    .graphicsLayer { scaleX = flip.scaleX; scaleY = flip.scaleY })
                 Text(stringResource(R.string.loupe_badge), color = th.onOn, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp).testTag("loupe-label"))
@@ -772,7 +781,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
             DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
+                flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
