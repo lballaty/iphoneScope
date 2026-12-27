@@ -115,6 +115,7 @@ extension CameraModel {
         // One line per frame tried, for Tools/AstroMeasurements/plot-alignment-log.py (shift against time; the drift
         // line and the motion sensor's prediction beside each measured shift).
         for r in result.records { CaptureDiagnostics.mark("lucky align \(r.line)") }
+        CaptureDiagnostics.mark("lucky align summary: fine window \(result.windowPlacement); \(FrameAlignment.Record.psrMargin(result.records))")
         let withAttitude = (summary.kept + summary.spares).filter { $0.attitude != nil }.count
         if let m = result.motion {
             CaptureDiagnostics.mark(String(format: "lucky motion model: from %d lined-up frames, fit within %.1f px (frames with attitude %d)",
@@ -156,9 +157,9 @@ extension CameraModel {
         let spread = q.isEmpty ? "none" : String(format: "best %.2f, median %.2f, worst %.2f, kept down to %.2f",
                                                   q.last!, q[q.count / 2], q.first!, s.kept.last?.measure.quality ?? 0)
         let unmeasured = s.unmeasured.isEmpty ? "none" : s.unmeasured.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
-        CaptureDiagnostics.mark(String(format: "lucky frames: %@ after %.1f s; received %d (%.1f/s), scored %d (%.1f/s usable), copied %d (only frames that would be kept), skipped while scoring %d, unusable: %@; scores %@; object %.0f px%@",
+        CaptureDiagnostics.mark(String(format: "lucky frames: %@ after %.1f s; received %d (%.1f/s), scored %d (%.1f/s usable), copied %d (only frames that would be kept), skipped while scoring %d, dropped by the camera %d, unusable: %@; scores %@; object %.0f px%@",
                                        s.stopReason, s.seconds, s.received, s.receivedPerSecond, s.measured, s.usablePerSecond,
-                                       s.copied, s.skippedBusy, unmeasured, spread, s.kept.first?.measure.objectSide ?? 0,
+                                       s.copied, s.skippedBusy, s.droppedByCamera, unmeasured, spread, s.kept.first?.measure.objectSide ?? 0,
                                        s.kept.first?.measure.filled == true ? " (fills the frame)" : ""))
         let reached = s.stopReason == "all frames taken"
         CaptureDiagnostics.mark("lucky SELF-CHECK \(reached ? "PASS" : "FAIL"): \(s.plan.frames) frames handled (\(s.stopReason))",

@@ -98,6 +98,52 @@ enum FrameAlignment {
         return w
     }
 
+    // MARK: - Where the fine window goes: the most detailed part of the picture
+
+    /// Centre (full-res, y up) of the `side` × `side` window inside `rect` with the most gradient energy, counting
+    /// only pixels fully inside the circle (weight ≥ 0.9). `g`: an n × n buffer (top row first) covering `rect`.
+    /// A bird or a crescent away from the circle's centre leaves blank sky there, and every frame then failed the
+    /// gates (independent review 2026-12-27, M1). Cost: one pass over the coarse buffer plus an integral image
+    /// (n² adds, n = 256: about 0.2 ms on a Mac), once per run on the reference.
+    static func detailCentre(_ g: [Float], n: Int, covering rect: CGRect, weights w: [Float], side: CGFloat) -> CGPoint? {
+        guard g.count == n * n, w.count == n * n, n >= 8 else { return nil }
+        let step = rect.width / CGFloat(n)
+        let k = max(2, min(n, Int((side / step).rounded())))
+        // Gradient energy per pixel (central differences), zero outside the circle.
+        var energy = [Double](repeating: 0, count: n * n)
+        for y in 1..<(n - 1) {
+            for x in 1..<(n - 1) {
+                let i = y * n + x
+                guard w[i] >= 0.9 else { continue }
+                let gx = Double(g[i + 1] - g[i - 1]), gy = Double(g[i + n] - g[i - n])
+                energy[i] = gx * gx + gy * gy
+            }
+        }
+        // Integral image, then the best k × k box (stride 2 for speed).
+        var integral = [Double](repeating: 0, count: (n + 1) * (n + 1))
+        for y in 0..<n {
+            var row = 0.0
+            for x in 0..<n {
+                row += energy[y * n + x]
+                integral[(y + 1) * (n + 1) + x + 1] = integral[y * (n + 1) + x + 1] + row
+            }
+        }
+        func box(_ x: Int, _ y: Int) -> Double {
+            integral[(y + k) * (n + 1) + x + k] - integral[y * (n + 1) + x + k] - integral[(y + k) * (n + 1) + x] + integral[y * (n + 1) + x]
+        }
+        var best = -1.0, bx = 0, by = 0
+        for y in stride(from: 0, through: n - k, by: 2) {
+            for x in stride(from: 0, through: n - k, by: 2) {
+                let v = box(x, y)
+                if v > best { best = v; bx = x; by = y }
+            }
+        }
+        guard best > 0 else { return nil }
+        let cx = rect.minX + (CGFloat(bx) + CGFloat(k) / 2) * step
+        let cy = rect.maxY - (CGFloat(by) + CGFloat(k) / 2) * step
+        return CGPoint(x: cx, y: cy)
+    }
+
     // MARK: - Phase correlation
 
     struct Peak: Equatable {
@@ -286,14 +332,25 @@ enum FrameAlignment {
         /// The drift line's and the motion sensor's predictions, when there were any.
         var drift: CGPoint?
         var gyro: CGPoint?
+        /// The coarse phase-correlation shift, also for frames that then failed (L4: shows whether the ring pulled
+        /// matches towards zero).
+        var coarse: CGPoint?
 
-        /// One compact line: "frame 12 t 0.433 ok picture dx 3.10 dy -2.00 ncc 0.91 psr 24.1 edge 0 drift 3.0,-2.1 gyro -"
+        /// One compact line: "frame 12 t 0.433 ok picture dx 3.10 dy -2.00 ncc 0.91 psr 24.1 edge 0 drift 3.0,-2.1
+        /// gyro - coarse 3.0,-2.0"
         var line: String {
             func pair(_ p: CGPoint?) -> String { p.map { String(format: "%.1f,%.1f", $0.x, $0.y) } ?? "-" }
-            return String(format: "frame %d t %.3f %@ %@ dx %@ dy %@ ncc %.2f psr %.1f edge %d drift %@ gyro %@",
+            return String(format: "frame %d t %.3f %@ %@ dx %@ dy %@ ncc %.2f psr %.1f edge %d drift %@ gyro %@ coarse %@",
                           frame, time, shift == nil ? "no" : "ok", how,
                           shift.map { String(format: "%.2f", $0.x) } ?? "-", shift.map { String(format: "%.2f", $0.y) } ?? "-",
-                          ncc, psr, edge ? 1 : 0, pair(drift), pair(gyro))
+                          ncc, psr, edge ? 1 : 0, pair(drift), pair(gyro), pair(coarse))
+        }
+
+        /// The accepted frames' PSR margin over the gate (L2): "psr accepted n 18 min 9.2 median 21.4 (gate 7)".
+        static func psrMargin(_ records: [Record]) -> String {
+            let p = records.filter { $0.shift != nil && $0.how != "reference" && $0.psr > 0 }.map(\.psr).sorted()
+            guard !p.isEmpty else { return "psr accepted n 0" }
+            return String(format: "psr accepted n %d min %.1f median %.1f (gate %.0f)", p.count, p[0], p[p.count / 2], FrameAlignment.minPSR)
         }
     }
 
@@ -317,6 +374,11 @@ enum FrameAlignment {
         private let refWindow: [Float]
         /// Full-resolution pixels per coarse-buffer pixel.
         private let coarseStep: CGFloat
+        /// How the fine window was placed ("given", "most detail", "circle centre", "frame middle"), for the log.
+        let windowPlacement: String
+        /// The last coarse phase-correlation shift align() measured (also when the frame then failed), for the log
+        /// (L4). One aligner is used on one thread.
+        private(set) var lastCoarse: CGPoint?
 
         /// reference: upright frame (origin 0,0). windowCentre: where the fine window goes (the object, or the circle's
         /// centre). windowSide: power of two (256 for Lucky's live frames, 512 for Stack's photos). circle: nil = find it.
@@ -335,14 +397,19 @@ enum FrameAlignment {
             self.coarse = coarse
             self.fine = fine
             coarseStep = region.width / CGFloat(cn)
-            let centre = windowCentre ?? found?.centre ?? CGPoint(x: e.midX, y: e.midY)
             let side = CGFloat(fn)
+            coarseWeights = FrameAlignment.weights(n: cn, covering: region, circle: found)
+            let rc = LuckyImaging.grey(reference, rect: region, scale: CGFloat(cn) / region.width, width: cn, height: cn, context: context)
+            // The fine window: where the caller says (a planet disc), else on the most detailed part of the picture
+            // inside the circle (M1), else the circle's centre or the frame's middle.
+            let detail = windowCentre == nil
+                ? FrameAlignment.detailCentre(rc, n: cn, covering: region, weights: coarseWeights, side: side) : nil
+            let centre = windowCentre ?? detail ?? found?.centre ?? CGPoint(x: e.midX, y: e.midY)
+            windowPlacement = windowCentre != nil ? "given" : (detail != nil ? "most detail" : (found != nil ? "circle centre" : "frame middle"))
             let wx = min(max(e.minX, (centre.x - side / 2).rounded()), e.maxX - side)
             let wy = min(max(e.minY, (centre.y - side / 2).rounded()), e.maxY - side)
             window = CGRect(x: wx, y: wy, width: side, height: side)
-            coarseWeights = FrameAlignment.weights(n: cn, covering: region, circle: found)
             fineWeights = FrameAlignment.weights(n: fn, covering: window, circle: found)
-            let rc = LuckyImaging.grey(reference, rect: region, scale: CGFloat(cn) / region.width, width: cn, height: cn, context: context)
             let rw = LuckyImaging.grey(reference, rect: window, scale: 1, width: fn, height: fn, context: context)
             guard let sc = coarse.spectrum(rc, weights: coarseWeights), let sf = fine.spectrum(rw, weights: fineWeights) else { return nil }
             refCoarse = sc
@@ -368,20 +435,29 @@ enum FrameAlignment {
         func align(_ frame: CIImage, hint: CGPoint? = nil) -> Outcome {
             guard frame.extent.size == extent.size else { return .failed(why: "size differs", ncc: 0, psr: 0, edge: false) }
             var start: CGPoint
+            lastCoarse = nil
             if let hint {
                 start = hint
             } else {
                 guard let c = coarseShift(frame) else { return .failed(why: "coarse unreadable", ncc: 0, psr: 0, edge: false) }
+                lastCoarse = c.shift
                 if c.beyondRange { return .failed(why: "moved beyond the coarse range", ncc: 0, psr: c.psr, edge: true) }
                 if c.psr < minPSR { return .failed(why: "coarse match weak", ncc: 0, psr: c.psr, edge: false) }
                 start = c.shift
             }
-            return refine(frame, from: start)
+            return fineStep(frame, from: start)
+        }
+
+        /// The fine step alone, from a given start (the drift line's or the motion sensor's prediction): no coarse step,
+        /// so no coarse shift is logged for it.
+        func refine(_ frame: CIImage, from start: CGPoint) -> Outcome {
+            lastCoarse = nil
+            return fineStep(frame, from: start)
         }
 
         /// The fine step from a starting translation: phase correlation on the full-resolution window, then ±2 px with
         /// a sub-pixel fit, accepted only above the correlation gate.
-        func refine(_ frame: CIImage, from start: CGPoint) -> Outcome {
+        private func fineStep(_ frame: CIImage, from start: CGPoint) -> Outcome {
             let n = fine.n
             let c = CGPoint(x: start.x.rounded(), y: start.y.rounded())
             guard abs(c.x) < extent.width / 2, abs(c.y) < extent.height / 2 else {
@@ -389,7 +465,13 @@ enum FrameAlignment {
             }
             let source = window.offsetBy(dx: -c.x, dy: -c.y)
             let g = LuckyImaging.grey(frame, rect: source, scale: 1, width: n, height: n, context: context)
-            guard let s = fine.spectrum(g, weights: fineWeights), let p = fine.correlate(s, refFine) else {
+            // The circle (and its black ring) stays where it is in the frame while the window moves with the shift:
+            // the frame's own weights keep the ring out of its window (L1). Computed only when there is a circle and a
+            // shift (n² distance tests: about 0.3 ms at n = 256, 1.2 ms at 512 on a Mac).
+            let frameWeights = (circle == nil || c == .zero) ? fineWeights
+                : FrameAlignment.weights(n: n, covering: source, circle: circle)
+            let both = frameWeights == fineWeights ? fineWeights : zip(fineWeights, frameWeights).map { min($0, $1) }
+            guard let s = fine.spectrum(g, weights: frameWeights), let p = fine.correlate(s, refFine) else {
                 return .failed(why: "fine unreadable", ncc: 0, psr: 0, edge: false)
             }
             if p.beyondRange { return .failed(why: "fine match beyond range", ncc: 0, psr: p.psr, edge: true) }
@@ -402,7 +484,7 @@ enum FrameAlignment {
                 return .failed(why: "best match on the edge of the ±2 px search", ncc: 0, psr: p.psr, edge: true)
             }
             let score = ncc(frame: frameWindow, reference: refWindow, width: n, height: n, inset: inset,
-                            d: (Int(d.x.rounded()), Int(d.y.rounded())), weights: fineWeights)
+                            d: (Int(d.x.rounded()), Int(d.y.rounded())), weights: both)
             if score < minNCC { return .failed(why: "poor correlation", ncc: score, psr: p.psr, edge: false) }
             let shift = CGPoint(x: c.x - d.x, y: c.y + d.y)
             return .lined(shift: shift, ncc: score, psr: p.psr)

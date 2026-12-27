@@ -38,6 +38,8 @@ final class LuckyRunner {
         var measured = 0
         /// Frames skipped because the previous one was still being scored.
         var skippedBusy = 0
+        /// Frames the camera dropped during the run (its buffer pool ran dry or the frame queue was late).
+        var droppedByCamera = 0
         /// Frames with nothing to score, by reason.
         var unmeasured: [String: Int] = [:]
         /// The kept frames and their measurements, best first.
@@ -74,8 +76,13 @@ final class LuckyRunner {
         var completion: (Summary) -> Void
     }
 
-    /// Frames waiting to be scored at most; more are skipped (counted) rather than held.
-    static let maxPending = 2
+    /// Frames waiting to be scored at most; more are skipped (counted) rather than held. 1, not 2 (independent review
+    /// M2, 2026-12-27): frames are now scored straight from the camera's buffer, so each pending frame holds one of the
+    /// camera's few pool buffers (FrameBurst: "the camera's small pool must never run dry"). Holding at most one costs
+    /// nothing extra; copying the luma plane instead would cost ~0.2 ms and 1.7 MB per frame for every frame, about
+    /// 160 copies a Moon run that are never kept. A frame skipped while one is being scored is counted (skippedBusy),
+    /// and frames the camera itself drops during a run are counted too (droppedByCamera).
+    static let maxPending = 1
 
     private let queue = DispatchQueue(label: "DigiScope.lucky", qos: .userInitiated)
     private let context = CIContext()
@@ -88,6 +95,14 @@ final class LuckyRunner {
     func start(_ plan: Plan, progress: @escaping (Int) -> Void, completion: @escaping (Summary) -> Void) {
         let selector = LuckyImaging.Selector<Frame>(capacity: plan.keep + max(0, plan.spares))
         run.withLock { $0 = Run(summary: Summary(plan: plan), selector: selector, progress: progress, completion: completion) }
+    }
+
+    /// Camera frame queue: the camera dropped a frame while a run is collecting (counted for the log).
+    func noteDropped() {
+        run.withLock { r in
+            guard r?.finished == false else { return }
+            r?.summary.droppedByCamera += 1
+        }
     }
 
     /// Ends the run now (time limit, or the user stopped); the frames so far are used.
@@ -106,6 +121,11 @@ final class LuckyRunner {
             guard var current = r, !current.finished else { return nil }
             current.summary.received += 1
             defer { r = current }
+            // A frame without a usable time would make every frame "off the drift line" (independent review L3).
+            guard time.isFinite else {
+                current.summary.unmeasured["no frame time", default: 0] += 1
+                return nil
+            }
             guard current.pending < Self.maxPending else {
                 current.summary.skippedBusy += 1
                 return nil

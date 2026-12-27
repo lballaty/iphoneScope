@@ -72,6 +72,8 @@ enum LuckyImaging {
         var circle: FrameAlignment.Circle?
         /// One record per frame tried (logged and plotted).
         var records: [FrameAlignment.Record] = []
+        /// How the fine window was placed (FrameAlignment.Aligner.windowPlacement), for the log.
+        var windowPlacement = ""
     }
 
     /// What is being photographed: sets how many frames are taken and how many kept.
@@ -233,7 +235,8 @@ enum LuckyImaging {
                         useMotionSensor: Bool = false) -> Result? {
         guard !frames.isEmpty, frames.count == measures.count, spares >= 0, spares < frames.count else { return nil }
         let wanted = frames.count - spares
-        let timed = times.count == frames.count
+        // Times must all be finite: one NaN made every frame "off the drift line" (independent review L3).
+        let timed = times.count == frames.count && times.allSatisfy { $0.isFinite }
         func time(_ i: Int) -> Double { timed ? times[i] : Double(i) }
         // Reference: the sharpest frame in the middle half of the run's time (the sharpest overall without times).
         var candidates = Array(0..<wanted)
@@ -249,7 +252,8 @@ enum LuckyImaging {
         if frames.count == 1 {
             return Result(image: reference, reference: 0, used: [0], rejected: [], shifts: [.zero])
         }
-        // A planet disc: the fine window goes on it; a filled Moon: on the eyepiece circle (or the frame's middle).
+        // A planet disc: the fine window goes on it; a filled Moon: on the most detailed part inside the eyepiece circle
+        // (FrameAlignment.detailCentre; independent review M1: the circle's centre may be dark), else the frame's middle.
         guard let aligner = FrameAlignment.Aligner(reference: reference, context: context,
                                                    windowCentre: refMeasure.filled ? nil : refMeasure.centre,
                                                    windowSide: windowSide)
@@ -269,10 +273,12 @@ enum LuckyImaging {
             switch outcome {
             case .lined(let s, let ncc, let psr):
                 shiftOf[i] = s
-                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: s, ncc: ncc, psr: psr, how: how)
+                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: s, ncc: ncc, psr: psr, how: how,
+                                                  coarse: aligner.lastCoarse)
                 return true
             case .failed(let why, let ncc, let psr, let edge):
-                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: nil, ncc: ncc, psr: psr, edge: edge, how: why)
+                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: nil, ncc: ncc, psr: psr, edge: edge, how: why,
+                                                  coarse: aligner.lastCoarse)
                 return false
             }
         }
@@ -366,7 +372,8 @@ enum LuckyImaging {
         guard let mean = PhotoStacker.average(aligned, extent: extent) else { return nil }
         return Result(image: mean, reference: refIndex, used: used, rejected: rejected, shifts: shifts,
                       fromSpares: fromSpares, byMotion: byMotion, motion: model, byDrift: byDrift, offLine: offLine,
-                      drift: drift, circle: aligner.circle, records: record.values.sorted { $0.time < $1.time })
+                      drift: drift, circle: aligner.circle, records: record.values.sorted { $0.time < $1.time },
+                      windowPlacement: aligner.windowPlacement)
     }
 
     /// Measures every frame, keeps the best `fraction`, combines them. Frames that cannot be measured

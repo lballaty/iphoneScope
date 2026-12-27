@@ -22,8 +22,10 @@ LINE = re.compile(
     r"(?P<mode>lucky|stack) align frame (?P<frame>\d+) t (?P<t>[-\d.]+) (?P<ok>ok|no) (?P<how>.+?) "
     r"dx (?P<dx>[-\d.]+|-) dy (?P<dy>[-\d.]+|-) ncc (?P<ncc>[-\d.]+) psr (?P<psr>[-\d.]+) edge (?P<edge>[01]) "
     r"drift (?P<drift>[-\d.,]+|-) gyro (?P<gyro>[-\d.,]+|-)"
+    r"(?: coarse (?P<coarse>[-\d.,]+|-))?"
 )
-FIELDS = ["frame", "t", "ok", "how", "dx", "dy", "ncc", "psr", "edge", "drift_x", "drift_y", "gyro_x", "gyro_y"]
+FIELDS = ["frame", "t", "ok", "how", "dx", "dy", "ncc", "psr", "edge", "drift_x", "drift_y", "gyro_x", "gyro_y",
+          "coarse_x", "coarse_y"]
 
 
 def pair(text):
@@ -58,10 +60,12 @@ def runs(path):
             seen.add(frame)
             dx, dy = pair(m["drift"])
             gx, gy = pair(m["gyro"])
+            cx, cy = pair(m["coarse"] or "-")
             current.append({
                 "frame": int(m["frame"]), "t": float(m["t"]), "ok": m["ok"] == "ok", "how": m["how"],
                 "dx": number(m["dx"]), "dy": number(m["dy"]), "ncc": float(m["ncc"]), "psr": float(m["psr"]),
                 "edge": m["edge"] == "1", "drift_x": dx, "drift_y": dy, "gyro_x": gx, "gyro_y": gy,
+                "coarse_x": cx, "coarse_y": cy,
             })
     if current:
         yield mode, current

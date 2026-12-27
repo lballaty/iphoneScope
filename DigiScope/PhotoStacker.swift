@@ -126,6 +126,8 @@ enum PhotoStacker {
         var circle: FrameAlignment.Circle?
         /// One record per frame tried (logged and plotted), frame numbers into the input.
         var records: [FrameAlignment.Record] = []
+        /// How the fine window was placed (FrameAlignment.Aligner.windowPlacement), for the log.
+        var windowPlacement = ""
     }
 
     /// Side of the full-resolution window used for the fine alignment (power of two; photos are 12 MP).
@@ -141,8 +143,14 @@ enum PhotoStacker {
     /// "the motion sensor saw the phone still, so combine it unshifted" fallback is gone: it assumed the subject did not
     /// move, which is false for wildlife and for the sky on an untracked mount (research review, 2026-12-27); fewer
     /// frames and the "few frames lined up" message are the honest result.
-    static func stack(_ frames: [CIImage], scores: [Float], keep: Int, context: CIContext = CIContext()) -> Result? {
+    /// times: when each photo was taken (seconds, any origin). The drift line is fitted over them, so uneven gaps between
+    /// photos do not make a linear drift look bent (independent review M3); without (or with non-finite) times, the
+    /// order taken stands in.
+    static func stack(_ frames: [CIImage], scores: [Float], keep: Int, times: [Double] = [],
+                      context: CIContext = CIContext()) -> Result? {
         guard !frames.isEmpty, frames.count == scores.count else { return nil }
+        let timed = times.count == frames.count && times.allSatisfy { $0.isFinite }
+        func time(_ i: Int) -> Double { timed ? times[i] : Double(i) }
         let order = frames.indices.sorted { scores[$0] > scores[$1] }
         let target = min(frames.count, max(1, keep))
         let refIndex = order[0]
@@ -155,31 +163,34 @@ enum PhotoStacker {
 
         var shiftOf: [Int: CGPoint] = [refIndex: .zero]
         var record: [Int: FrameAlignment.Record] = [:]
-        record[refIndex] = FrameAlignment.Record(frame: refIndex, time: Double(refIndex), shift: .zero, ncc: 1, psr: 0, how: "reference")
+        record[refIndex] = FrameAlignment.Record(frame: refIndex, time: time(refIndex), shift: .zero, ncc: 1, psr: 0, how: "reference")
         func lineUp(_ i: Int, hint: CGPoint? = nil, how: String = "picture") -> Bool {
             let frame = frames[i]
             let outcome = hint.map { aligner.refine(frame, from: $0) } ?? aligner.align(frame)
             switch outcome {
             case .lined(let s, let ncc, let psr):
                 guard abs(s.x) <= extent.width * maxShiftFraction, abs(s.y) <= extent.width * maxShiftFraction else {
-                    record[i] = FrameAlignment.Record(frame: i, time: Double(i), shift: nil, ncc: ncc, psr: psr, how: "moved too far")
+                    record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: nil, ncc: ncc, psr: psr, how: "moved too far",
+                                                      coarse: aligner.lastCoarse)
                     return false
                 }
                 shiftOf[i] = s
-                record[i] = FrameAlignment.Record(frame: i, time: Double(i), shift: s, ncc: ncc, psr: psr, how: how)
+                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: s, ncc: ncc, psr: psr, how: how,
+                                                  coarse: aligner.lastCoarse)
                 return true
             case .failed(let why, let ncc, let psr, let edge):
-                record[i] = FrameAlignment.Record(frame: i, time: Double(i), shift: nil, ncc: ncc, psr: psr, edge: edge, how: why)
+                record[i] = FrameAlignment.Record(frame: i, time: time(i), shift: nil, ncc: ncc, psr: psr, edge: edge, how: why,
+                                                  coarse: aligner.lastCoarse)
                 return false
             }
         }
         // The sharpest `target`, then spares in sharpness order for any that failed.
         _ = AlignmentFallback.fill(order: Array(order.dropFirst()), target: target - 1) { lineUp($0) }
-        // The drift line over the frames' order (taken one after another): wrong matches out, then the gaps refilled.
+        // The drift line over the photos' times: wrong matches out, then the gaps refilled.
         var offLine = 0
-        func line() -> FrameAlignment.DriftLine? { FrameAlignment.DriftLine.fit(shiftOf.map { (t: Double($0.key), shift: $0.value) }) }
+        func line() -> FrameAlignment.DriftLine? { FrameAlignment.DriftLine.fit(shiftOf.map { (t: time($0.key), shift: $0.value) }) }
         if let l = line() {
-            for (i, s) in shiftOf where i != refIndex && !l.fits(Double(i), s) {
+            for (i, s) in shiftOf where i != refIndex && !l.fits(time(i), s) {
                 shiftOf[i] = nil
                 record[i]?.shift = nil
                 record[i]?.how = "off the drift line"
@@ -187,7 +198,7 @@ enum PhotoStacker {
             }
             if shiftOf.count < target, let l2 = line() {
                 for i in order where shiftOf[i] == nil && shiftOf.count < target {
-                    if lineUp(i, hint: l2.predict(Double(i)), how: "drift"), !l2.fits(Double(i), shiftOf[i]!) {
+                    if lineUp(i, hint: l2.predict(time(i)), how: "drift"), !l2.fits(time(i), shiftOf[i]!) {
                         shiftOf[i] = nil
                         record[i]?.shift = nil
                         record[i]?.how = "off the drift line"
@@ -205,7 +216,8 @@ enum PhotoStacker {
         guard let mean = average(aligned, extent: extent) else { return nil }
         return Result(image: mean, reference: refIndex, used: aligned.count, dropped: frames.count - aligned.count,
                       shifts: used.map { shiftOf[$0]! }, fromSpares: fromSpares, offLine: offLine,
-                      circle: aligner.circle, records: record.values.sorted { $0.frame < $1.frame })
+                      circle: aligner.circle, records: record.values.sorted { $0.frame < $1.frame },
+                      windowPlacement: aligner.windowPlacement)
     }
 
     /// Pixel-by-pixel mean of aligned images, cropped to `extent`. Also used by LuckyImaging.

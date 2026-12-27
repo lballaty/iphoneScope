@@ -779,6 +779,120 @@ func runAlignment() {
     gate(combineMs < 25, String(format: "combine costs under 25 ms a frame on this Mac (%.1f)", combineMs))
 }
 
+// MARK: - Independent review fixes (2026-12-27: M1 off-centre subject, M3 photo times, L3 frame times)
+
+func runReviewFixes() {
+    print("\n== Review fixes: off-centre subject, uneven photo times, frame times that are not numbers")
+    var rng = SplitMix(state: 404)
+    // M1: a small detailed subject (a bird) at 0.6 R from the circle's centre, blank sky everywhere else.
+    let ringR = 0.44 * Double(H)
+    let birdX = W / 2, birdY = Int(Double(H) / 2 + 0.6 * ringR), birdR = 45
+    var sky = [Float](repeating: 0, count: W * H * 4)
+    for y in 0..<H { for x in 0..<W {
+        var v: Float = 0.30
+        let d = hypot(Double(x - birdX), Double(y - birdY))
+        if d < Double(birdR) { v = Float(0.15 + 0.6 * rng.uniform()) }
+        let i = (y * W + x) * 4; sky[i] = v; sky[i + 1] = v; sky[i + 2] = v; sky[i + 3] = 1
+    } }
+    let birdOffsets = (0..<8).map { _ in CGPoint(x: 5 * rng.normal(), y: 5 * rng.normal()) }
+    let birds = ringFrames(sky, offsets: birdOffsets, noise: 0.01, seed: 405)
+    let birdScores = (0..<8).map { Float(8 - $0) }
+    if let s = PhotoStacker.stack(birds, scores: birdScores, keep: 8, context: context) {
+        let order = (0..<8).sorted { birdScores[$0] > birdScores[$1] }
+        let errs = s.records.compactMap { r -> Double? in
+            guard let sh = r.shift, r.frame != order[0] else { return nil }
+            return hypot(sh.x - (birdOffsets[order[0]].x - birdOffsets[r.frame].x), sh.y - (birdOffsets[order[0]].y - birdOffsets[r.frame].y))
+        }
+        gate(s.windowPlacement == "most detail", "off-centre bird: the fine window goes on the most detailed part (\(s.windowPlacement))")
+        gate(s.used >= 7 && (errs.max() ?? 99) < 1.5,
+             String(format: "off-centre bird at 0.6 R: %d of 8 stacked, worst error %.2f px", s.used, errs.max() ?? 99))
+        // Lucky's 256² window, where the circle's centre is surely blank sky: the new placement against the old one.
+        let ref = birds[order[0]]
+        func lined(_ a: FrameAlignment.Aligner) -> Int {
+            order.dropFirst().filter { i in
+                guard case .lined(let sh, _, _) = a.align(birds[i]) else { return false }
+                return hypot(sh.x - (birdOffsets[order[0]].x - birdOffsets[i].x), sh.y - (birdOffsets[order[0]].y - birdOffsets[i].y)) < 1.5
+            }.count
+        }
+        if let fresh = FrameAlignment.Aligner(reference: ref, context: context, windowSide: 256),
+           let old = FrameAlignment.Aligner(reference: ref, context: context, windowCentre: fresh.circle?.centre, windowSide: 256) {
+            let new = lined(fresh), before = lined(old)
+            gate(new >= 6 && new > before,
+                 "off-centre bird, 256² window: \(new) of 7 lined up on the most detailed part, \(before) of 7 with the window at the circle's centre (before the fix)")
+        } else { gate(false, "256² aligners made for the bird") }
+    } else { gate(false, "off-centre bird stack ran") }
+
+    // M3: photos taken at uneven times while the sky drifts linearly in time.
+    let lit = moonTruth(terminator: false)
+    let photoTimes: [Double] = [0, 0.05, 0.1, 1.5, 1.55, 1.6, 3.0, 3.05]
+    let v = CGPoint(x: 11, y: -7.5)
+    let uneven = photoTimes.map { t in CGPoint(x: v.x * t + 0.4 * rng.normal(), y: v.y * t + 0.4 * rng.normal()) }
+    let unevenFrames = ringFrames(lit, offsets: uneven, seed: 406)
+    let unevenScores = (0..<8).map { Float(8 - $0) }
+    if let timed = PhotoStacker.stack(unevenFrames, scores: unevenScores, keep: 8, times: photoTimes, context: context) {
+        gate(timed.used == 8 && timed.offLine == 0,
+             "uneven photo times: \(timed.used) of 8 stacked with the photos' times, off the drift line \(timed.offLine)")
+        // The same measured shifts fitted over the photos' times and over the order taken (before the fix): with times
+        // the line runs through them; over the order its spread (and so its tolerance for wrong matches) balloons.
+        let measured = timed.records.compactMap { r in r.shift.map { (i: r.frame, s: $0) } }
+        if let byTime = FrameAlignment.DriftLine.fit(measured.map { (t: photoTimes[$0.i], shift: $0.s) }),
+           let byOrder = FrameAlignment.DriftLine.fit(measured.map { (t: Double($0.i), shift: $0.s) }) {
+            gate(byTime.spread < 1.5 && byOrder.spread > 2 * byTime.spread,
+                 String(format: "drift line over photo times: spread %.1f px (tolerance %.0f); over the order taken: spread %.1f px (tolerance %.0f)",
+                        byTime.spread, byTime.tolerance, byOrder.spread, byOrder.tolerance))
+        } else { gate(false, "drift lines fitted for the uneven-times comparison") }
+    } else { gate(false, "uneven-times stack ran") }
+
+    // L3: one frame time that is not a number must not make every frame "off the drift line".
+    let n = 10
+    let drift = (0..<n).map { k in CGPoint(x: 2.0 * Double(k) + rng.normal(), y: -1.5 * Double(k) + rng.normal()) }
+    let frames = ringFrames(lit, offsets: drift, seed: 407)
+    let ms = frames.compactMap { LuckyImaging.measure($0, context: context).value }
+    var times = (0..<n).map { Double($0) / 30 }
+    times[3] = .nan
+    if ms.count == n, let r = LuckyImaging.combine(frames, measures: ms, context: context, times: times) {
+        gate(r.used.count >= n - 1 && r.offLine == 0,
+             "a NaN frame time: \(r.used.count) of \(n) lined up, off the drift line \(r.offLine) (times ignored)")
+    } else { gate(false, "NaN-time frames combined (measured \(ms.count))") }
+    // The collector refuses a frame whose time is not a number and counts it.
+    let runner = LuckyRunner()
+    var summary: LuckyRunner.Summary?
+    runner.start(LuckyRunner.Plan(target: .planet, frames: 3, keep: 1, orientation: .up), progress: { _ in }) { summary = $0 }
+    if let pb = cameraBuffer(frames[0]) {
+        for _ in 0..<3 { runner.offer(pb, time: .nan) }
+    }
+    // Refused frames are never scored, so the run ends by its time limit (as in the app).
+    if runner.isActive { runner.finish(reason: "time limit (test)") }
+    waitFor(5) { summary != nil }
+    gate(summary?.unmeasured["no frame time"] == 3, "the collector counts frames without a time (\(summary?.unmeasured["no frame time"] ?? 0) of 3)")
+    // Cost of the fixes on this Mac (a proxy for the phone): the detail search once per run, the frame's own weights
+    // once per frame with a circle and a shift.
+    let n256 = (0..<(256 * 256)).map { _ in Float(rng.uniform()) }
+    let rect256 = CGRect(x: 0, y: 0, width: 768, height: 768)
+    let circ = FrameAlignment.Circle(centre: CGPoint(x: 384, y: 384), radius: 380)
+    let w256 = FrameAlignment.weights(n: 256, covering: rect256, circle: circ)
+    let tA = Date()
+    for _ in 0..<20 { _ = FrameAlignment.detailCentre(n256, n: 256, covering: rect256, weights: w256, side: 256) }
+    let detailMs = Date().timeIntervalSince(tA) * 1000 / 20
+    let tB = Date()
+    for k in 0..<20 { _ = FrameAlignment.weights(n: 256, covering: rect256.offsetBy(dx: CGFloat(k), dy: 0), circle: circ) }
+    let w256Ms = Date().timeIntervalSince(tB) * 1000 / 20
+    let tC = Date()
+    for k in 0..<5 { _ = FrameAlignment.weights(n: 512, covering: rect256.offsetBy(dx: CGFloat(k), dy: 0), circle: circ) }
+    let w512Ms = Date().timeIntervalSince(tC) * 1000 / 5
+    print(String(format: "  cost: detail search %.2f ms once per run; frame weights %.2f ms (256²) / %.2f ms (512²) per frame with a shift", detailMs, w256Ms, w512Ms))
+
+    // L2/L4: the log shows the PSR margin and the coarse shift.
+    let rec = FrameAlignment.Record(frame: 1, time: 0.1, shift: nil, ncc: 0, psr: 5, how: "coarse match weak", coarse: CGPoint(x: 3, y: -2))
+    gate(rec.line.hasSuffix("coarse 3.0,-2.0"), "a failed frame's record logs its coarse shift (\(rec.line))")
+    let margin = FrameAlignment.Record.psrMargin([
+        FrameAlignment.Record(frame: 0, time: 0, shift: .zero, ncc: 1, psr: 0, how: "reference"),
+        FrameAlignment.Record(frame: 1, time: 0.1, shift: CGPoint(x: 1, y: 1), ncc: 0.9, psr: 12, how: "picture"),
+        FrameAlignment.Record(frame: 2, time: 0.2, shift: CGPoint(x: 2, y: 2), ncc: 0.9, psr: 20, how: "picture"),
+    ])
+    gate(margin.hasPrefix("psr accepted n 2 min 12.0"), "the accepted frames' PSR margin is summarised (\(margin))")
+}
+
 // MARK: - Main
 
 let args = CommandLine.arguments
@@ -811,6 +925,12 @@ if ProcessInfo.processInfo.environment["LUCKY_SWEEP"] != nil {
     } }
     exit(0)
 }
+if ProcessInfo.processInfo.environment["LUCKY_ONLY_REVIEW_FIXES"] != nil {
+    // Developer shortcut: only the review-fix gates (the full run is the Mac check).
+    runReviewFixes()
+    print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
+    exit(failures.isEmpty ? 0 : 1)
+}
 // Planets need short exposures at high ISO (noisy frames); the Moon is bright (quieter frames).
 // Keep fractions are the app's defaults (LuckyImaging.Target).
 runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: 0.04, fraction: LuckyImaging.Target.planet.keepFraction)
@@ -819,6 +939,7 @@ runEdgeCases()
 runCollector()
 runAlignmentFallback()
 runAlignment()
+runReviewFixes()
 // Few frames lined up (iPhone 13 outdoors 2026-12-26: "best 2 of 200", stacks of 1–6 of 9 with no word).
 gate(FewFramesLinedUp.isFew(used: 2, intended: 20), "2 of 20 lined up is few")
 gate(!FewFramesLinedUp.isFew(used: 19, intended: 20), "19 of 20 is not few")
