@@ -43,6 +43,9 @@
 //               no longer prints linkLastCamera's value (a link identifier)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): mountingMode.on / mountingMode.by put back as found (or removed)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): the strip kept inside the safe area of every window (strip:away on the iPhone Air simulator
+//               put its field in the home indicator's band); self-check TEST_STRIP_OUTSIDE
 //
 
 import SwiftUI
@@ -339,22 +342,41 @@ final class UITestBridgeModel: ObservableObject {
     /// iPhone: the top left, inside the safe area. iPad: the bottom left, just above the home indicator. Build 7 device
     /// run 2026-12-25: at the iPad's top-left corner (0,32) the strip was never hittable (the iPadOS window controls and
     /// an AssistiveTouch button sat over it), so no tap reached it and every remote test ran 0 steps.
+    ///
+    /// The safe area is the largest inset any of the scene's other windows reports, side by side: the largest window
+    /// alone could be a full-screen system window (the text effects or keyboard window) reporting no insets, which put
+    /// the strip moved to the bottom ("strip:away") into the home indicator's band on the iPhone Air simulator (its
+    /// field at y 879.7–892 of 912 pt), where XCUITest could not reach it to send "strip:home" (2026-12-27). The strip
+    /// is then kept inside the screen's safe rectangle, and a strip that still does not fit is logged as an error
+    /// [TEST_STRIP_OUTSIDE].
     fileprivate func place() {
         guard let w = window, let scene = w.windowScene else { return }
-        // The app's own window (the largest other one) gives the screen size and safe area; not this one.
-        let main = scene.windows.filter { $0 !== w }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+        // The app's own window (the largest other one) gives the screen size; not this one.
+        let others = scene.windows.filter { $0 !== w }
+        let main = others.filter { $0.windowLevel == .normal }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+            ?? others.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         let bounds = main?.frame ?? scene.coordinateSpace.bounds
-        let inset = main?.safeAreaInsets ?? .zero
+        let inset = others.reduce(main?.safeAreaInsets ?? .zero) { a, o in
+            UIEdgeInsets(top: max(a.top, o.safeAreaInsets.top), left: max(a.left, o.safeAreaInsets.left),
+                         bottom: max(a.bottom, o.safeAreaInsets.bottom), right: max(a.right, o.safeAreaInsets.right))
+        }
+        let safe = bounds.inset(by: inset)
         let size = CGSize(width: 140, height: 60)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         let bottom = pad != movedAway
-        let origin = bottom ? CGPoint(x: bounds.minX + inset.left, y: bounds.maxY - inset.bottom - size.height)
-                         : CGPoint(x: bounds.minX + inset.left, y: bounds.minY + inset.top)
+        let origin = bottom ? CGPoint(x: safe.minX, y: safe.maxY - size.height) : CGPoint(x: safe.minX, y: safe.minY)
         let frame = CGRect(origin: origin, size: size)
         guard frame != w.frame else { return }
         w.frame = frame
         CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(frame.minX)),\(Int(frame.minY))"
-                                + " (\(bottom ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)))")
+                                + " (\(bottom ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)),"
+                                + " safe area insets \(Int(inset.top)),\(Int(inset.left)),\(Int(inset.bottom)),\(Int(inset.right)))")
+        // Self-check: the whole strip (its buttons and the diag.set field) inside the screen's safe rectangle.
+        if !safe.insetBy(dx: -0.5, dy: -0.5).contains(frame) {
+            CaptureDiagnostics.mark("ui test bridge SELF-CHECK FAIL [TEST_STRIP_OUTSIDE]: strip \(Int(frame.minX)),\(Int(frame.minY))"
+                                    + " \(Int(frame.width))x\(Int(frame.height)) not inside the safe area \(Int(safe.minX)),\(Int(safe.minY))"
+                                    + " \(Int(safe.width))x\(Int(safe.height)): the UI tests may not reach its field", level: .error)
+        }
     }
 }
 
