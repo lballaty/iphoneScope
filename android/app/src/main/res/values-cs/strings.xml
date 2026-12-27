@@ -291,6 +291,8 @@
     <string name="ready_made_planets">Planety</string>
     <string name="ready_made_stars">Hvězdy</string>
     <string name="ready_made_night_scene">Noční scéna</string>
+    <string name="ready_made_meteors">Meteory</string>
+    <string name="ready_made_aurora">Polární záře</string>
     <string name="config_name_taken">Konfigurace „%1$s“ už existuje</string>
 
     <string name="slowest">Nejdelší</string>
