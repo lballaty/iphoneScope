@@ -6,6 +6,7 @@
 // Created: 2026-12-27
 //
 
+import CoreGraphics
 import Foundation
 
 var failures = 0
@@ -41,9 +42,9 @@ check("remote (no measures): ISO alone decides dark", Tips.applicable(remote, en
 remote.iso = 400
 check("remote at low ISO: nothing", Tips.applicable(remote, enabled: true, off: []) == nil)
 
-for width in [320.0, 390, 768, 1024, 1440] {
+for width: CGFloat in [320, 390, 768, 1024, 1440] {
     let photo = CGRect(x: 0, y: 0, width: width, height: width * 4 / 3)
-    for height in [56.0, 80, 120] {
+    for height: CGFloat in [56, 80, 120] {
         let badge = Tips.badgeCenter(picture: photo, histogramHeight: height)
         check("badge clears histogram at \(width) × \(height)", badge.y - 22 > 8 + height && photo.contains(badge))
     }
