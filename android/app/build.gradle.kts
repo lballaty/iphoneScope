@@ -5,8 +5,9 @@
 //              Google Pixel runs Android 11 or later.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
-// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
-//               playaab): 1.0.0 (versionCode 10000) for the Google Play closed test
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               android040): 0.4.0 (versionCode 400) for the GitHub tester APK on branch release/android040; the
+//               Google Play line (release/build11, feat/playaab) stays 1.0.0 (10000), above it
 
 import java.util.Properties
 
@@ -26,8 +27,8 @@ android {
         targetSdk = 36
         // versionCode = major × 10000 + minor × 100 + patch (1.0.0 → 10000). Google Play and the GitHub APKs share one
         // number line: every earlier GitHub APK (0.3.0 was 4) is lower, and later builds from either place stay in order.
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 400
+        versionName = "0.4.0"
         // Exact source revision for About and the log (as the iPhone's stamp-build.sh); "unknown" without git.
         buildConfigField("String", "GIT_REVISION", "\"${gitRevision()}\"")
     }
