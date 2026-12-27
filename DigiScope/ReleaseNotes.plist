@@ -11,6 +11,7 @@
         <array>
             <string>Hold the shutter for presets, on the phone, the iPad remote or the Mac remote: your pinned configurations first, then the ready-made ones and the ones used recently. One tap loads one. The hold never takes a photo.</string>
             <string>Field power saver saves more: the camera runs at 15 frames a second between shots, the motion sensors are read less often and the screen is dimmed. Every shot and video still gets the full frame rate.</string>
+            <string>The remote shows two battery rings, for the scope phone and for the remote itself, with a dash when the scope phone's reading isn't available.</string>
         </array>
     </dict>
     <dict>
