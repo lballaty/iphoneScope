@@ -12,6 +12,8 @@
 //              in force: revoking access or switching to approximate clears it, late callbacks are refused (lead review 14:22)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): scope-aim
 //              calibration (calibrateAim, clear, restore, dropped when the phone is handled), port of Android's GeoSource
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/batterypackage): location modes (LocationPlan): When I move (default), Once per session, Always precise
 //
 
 import CoreLocation
@@ -32,6 +34,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     private let lock = NSLock()
     // Guarded by lock (read from the capture queues).
     private var enabledLocked = false
+    /// How old a fix a photo may carry now (positionMaxAge, kept for snapshot() on any queue).
+    private var maxAgeLocked = CaptureGeo.maxPositionAge
     private var statusLocked: CLAuthorizationStatus
     /// The fix, handed out only while the permission in force allows a precise position (own lock).
     let positions: GeoPositionCache
@@ -43,6 +47,17 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     var temperatureSource: OutsideTemperatureSource?
     /// Called on main when what the setting can record changes (permission, a first fix), for the Setups sheet.
     var onChange: (() -> Void)?
+    /// How the position is kept (battery package 2026-12-27, LocationPlan): When I move (default), Once per session,
+    /// Always precise. Main.
+    private(set) var mode = LocationMode.from(UserDefaults.standard.string(forKey: LocationMode.settingKey))
+    /// This location session (camera start or the setting turned on): when it started, the best accuracy so far, and
+    /// until when a photo or a touch asked for the best fix. Main.
+    private var sessionStart = Date()
+    private var bestAccuracyM: Double?
+    private var boostUntil: Date?
+    private var applied: LocationPlan?
+    private var wantedBefore = false
+    private var planTimer: Timer?
 
     init(motion: MotionMonitor) {
         self.motion = motion
@@ -50,9 +65,9 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         positions = GeoPositionCache(permission: Self.permission(manager.authorizationStatus, manager.accuracyAuthorization))
         super.init()
         manager.delegate = self
+        // Accuracy and distance filter follow the location mode (LocationPlan, applied in update()).
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        // A digiscope stands still; this keeps updates (and battery use) low once the fix has settled.
-        manager.distanceFilter = 5
+        manager.distanceFilter = LocationPlan.preciseDistanceM
         manager.activityType = .other
         manager.pausesLocationUpdatesAutomatically = false
         // The phone handled (re-seated in the adapter): the scope's axis in the phone's frame is no longer known.
@@ -94,18 +109,82 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     private func update() {
         let on = isEnabled && cameraRunning
         // (Location Services off shows as "denied"; locationServicesEnabled() would block the main thread.)
-        let runLocation = on && authorised
-        if runLocation != updating {
-            updating = runLocation
-            if runLocation { manager.startUpdatingLocation() } else { manager.stopUpdatingLocation() }
-            CaptureDiagnostics.mark("location updates \(runLocation ? "started" : "stopped")")
+        let wanted = on && authorised
+        let now = Date()
+        if wanted && !wantedBefore {
+            // A new location session: the camera started or the setting was turned on.
+            sessionStart = now
+            bestAccuracyM = nil
+            boostUntil = nil
         }
+        wantedBefore = wanted
+        let plan = LocationPlan.plan(mode: mode, wanted: wanted, now: now, startedAt: sessionStart,
+                                     bestAccuracyM: bestAccuracyM, boostUntil: boostUntil)
+        if plan != applied {
+            applied = plan
+            manager.desiredAccuracy = plan.accuracyM == 0 ? kCLLocationAccuracyBest : plan.accuracyM
+            manager.distanceFilter = plan.distanceFilterM == 0 ? kCLDistanceFilterNone : plan.distanceFilterM
+            CaptureDiagnostics.mark("location (\(mode.logName)): \(plan.logText)\(bestAccuracyM.map { String(format: ", best fix ±%.0f m", $0) } ?? "")")
+        }
+        if plan.run != updating {
+            updating = plan.run
+            if plan.run { manager.startUpdatingLocation() } else { manager.stopUpdatingLocation() }
+            CaptureDiagnostics.mark("location updates \(plan.run ? "started" : wanted ? "stopped (\(mode.logName): fix kept)" : "stopped")")
+        }
+        let maxAge = positionMaxAge
+        lock.lock(); maxAgeLocked = maxAge; lock.unlock()
+        // Re-checked every 5 s while wanted (a timeout, the end of a photo's precise spell).
+        if wanted, planTimer == nil {
+            planTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.update() }
+        } else if !wanted {
+            planTimer?.invalidate()
+            planTimer = nil
+        }
+        // True north needs location access (Core Motion works out the declination from a position itself); it keeps working
+        // after these updates stop in Once per session. Without access the direction is magnetic (logged as such).
         let frame = motion.setReference(on ? (authorised ? .trueNorth : .magneticNorth) : .none)
         let summary = "setting \(isEnabled ? "on" : "off"), camera \(cameraRunning ? "running" : "stopped"), permission \(Self.name(manager.authorizationStatus))\(manager.accuracyAuthorization == .reducedAccuracy ? " (approximate)" : ""), direction \(frame)"
         if summary != lastLoggedSummary {
             lastLoggedSummary = summary
             CaptureDiagnostics.mark("location and direction: \(summary)")
         }
+    }
+
+    /// The location mode chosen (main): stored, logged, and a fresh session so a newly chosen Once per session gets its fix.
+    func setMode(_ new: LocationMode, from source: String) {
+        guard new != mode else { return }
+        CaptureDiagnostics.mark("location mode: \(mode.logName) -> \(new.logName), from the \(source)")
+        mode = new
+        UserDefaults.standard.set(new.rawValue, forKey: LocationMode.settingKey)
+        wantedBefore = false
+        update()
+    }
+
+    /// A photo is about to be taken, or the person is using the phone or the remote (main): When I move asks for the best
+    /// fix for 15 s, so the position is fresh around the photos without keeping GPS precise all the time.
+    func wantFreshFix() {
+        guard mode == .whenMoving, isEnabled, cameraRunning else { return }
+        let now = Date()
+        if let boostUntil, now < boostUntil.addingTimeInterval(-LocationPlan.photoBoost / 2) { return }
+        boostUntil = now.addingTimeInterval(LocationPlan.photoBoost)
+        update()
+    }
+
+    /// For the load line's power summary (main): the mode and what Core Location is doing.
+    var powerSummary: String {
+        guard isEnabled else { return "off" }
+        return "\(mode.logName), \(updating ? (applied?.logText ?? "running") : "not running")"
+    }
+
+    /// positionMaxAge for snapshot() (any queue).
+    private func positionMaxAgeNow() -> TimeInterval { lock.lock(); defer { lock.unlock() }; return maxAgeLocked }
+
+    /// How old a fix a photo may carry: unlimited for Once per session (the person chose one fix) and while tracking with a
+    /// distance filter (no update means the phone hasn't moved that far); otherwise CaptureGeo.maxPositionAge.
+    private var positionMaxAge: TimeInterval {
+        if mode == .oncePerSession { return .infinity }
+        if updating, let applied, applied.distanceFilterM > 0 { return .infinity }
+        return CaptureGeo.maxPositionAge
     }
 
     /// `statusText` on screen, in the camera phone's language (sent to the remote as text).
@@ -210,7 +289,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         } else {
             geo.omitted.append("temperature: no approved source")
         }
-        return geo.validated(now: now)
+        return geo.validated(now: now, positionMaxAge: positionMaxAgeNow())
     }
 
     // MARK: - CLLocationManagerDelegate (main)
@@ -244,6 +323,10 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         if first {
             CaptureDiagnostics.mark(String(format: "location: first fix ±%.0f m (coordinates not logged)", newest.horizontalAccuracy))
             onChange?()
+        }
+        if bestAccuracyM.map({ newest.horizontalAccuracy < $0 }) ?? true {
+            bestAccuracyM = newest.horizontalAccuracy
+            if mode != .alwaysPrecise { update() }
         }
     }
 

@@ -15,6 +15,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): the
 //              scope's aim after a calibration on this mounting (AimCalibration, ScopeAim; port of Android's ScopeAim.kt),
 //              aimSource and calibration fields, the log says whose axis
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): validated(now:positionMaxAge:) for the location modes
 //
 
 import AVFoundation
@@ -87,7 +89,10 @@ struct CaptureGeo: Equatable {
     static let temperatureRangeC = -90.0...60.0
 
     /// The snapshot keeping only valid parts, each dropped part with its reason in `omitted`.
-    func validated(now: Date) -> CaptureGeo {
+    /// - Parameter positionMaxAge: how old a fix may be. Normally `maxPositionAge`; longer when the location setting keeps
+    ///   tracking with a distance filter (no update means the phone has not moved that far) or the person chose one fix per
+    ///   session (battery package 2026-12-27, CaptureGeoSource).
+    func validated(now: Date, positionMaxAge: TimeInterval = CaptureGeo.maxPositionAge) -> CaptureGeo {
         var out = CaptureGeo(omitted: omitted)
         if var p = position {
             let age = now.timeIntervalSince(p.time)
@@ -96,8 +101,8 @@ struct CaptureGeo: Equatable {
                 out.omitted.append("location: invalid coordinates")
             } else if !(p.horizontalAccuracyM > 0) || p.horizontalAccuracyM > Self.maxHorizontalAccuracyM {
                 out.omitted.append(String(format: "location: accuracy %.0f m not usable", p.horizontalAccuracyM))
-            } else if age > Self.maxPositionAge || age < -60 {
-                out.omitted.append(String(format: "location: fix %.0f s old (limit %.0f s)", age, Self.maxPositionAge))
+            } else if age > positionMaxAge || age < -60 {
+                out.omitted.append(String(format: "location: fix %.0f s old (limit %.0f s)", age, positionMaxAge))
             } else {
                 if let alt = p.altitudeM, let va = p.verticalAccuracyM, alt.isFinite, va > 0, va <= Self.maxVerticalAccuracyM {
                     // kept
