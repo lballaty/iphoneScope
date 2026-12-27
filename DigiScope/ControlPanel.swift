@@ -1527,6 +1527,13 @@ struct RepeatPanel: View, Equatable {
                         }
                         Text("Custom").tag(-1)
                     }
+                    // The choices as rows in this section, not a pop-up menu. Sideways iPad Pro remote, build 10 run 8
+                    // (2026-12-27): even with this sheet drawn only 4 times in 976 s, the open pop-up menu kept the app
+                    // from going idle (every XCUITest action waited its full 60 s), the touch on "30 s" was CANCELLED,
+                    // and the next touch in the sheet (Repeat on) only closed the menu, so each later step read one step
+                    // behind. Rows in the themed form take a touch like any other and keep the theme (red at night).
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                     if custom {
                         Stepper {
                             Text("Custom: \(RepeatSettings.shownDuration(settings.interval))").monospacedDigit()

@@ -304,7 +304,24 @@ final class UserSimulation {
 
     func tap(_ label: String) {
         let b = button(label)
-        if waitFor(b, 3) { waitUncovered(b, "button “\(label)”"); b.tap() } else { report(stepName, ok: false, "button “\(label)” not on screen") }
+        guard waitFor(b, 3) else { return report(stepName, ok: false, "button “\(label)” not on screen") }
+        // The test strip over the button: moved away for the touch and back after it. Sideways iPad Pro remote, build 10
+        // run 8 (2026-12-27, UR37): the Live view chip (48,967 28×28) sat under the strip at the bottom left, the touch
+        // went to the strip, the chip never changed, and UR37 failed ("enhanced: expected true, got false").
+        let strip = stripFrame
+        if !strip.isNull, strip.width > 0, b.frame.intersects(strip) {
+            print("UISIM \(role.rawValue) strip: button “\(label)” at \(Int(b.frame.minX)),\(Int(b.frame.minY)) is under the test strip "
+                  + "\(Int(strip.minX)),\(Int(strip.minY)) \(Int(strip.width))x\(Int(strip.height)); strip moved away for the touch")
+            sendCommand("strip:away")
+            pause(0.6)
+            b.tap()
+            pause(0.4)
+            sendCommand("strip:home")
+            pause(0.6)
+            return
+        }
+        waitUncovered(b, "button “\(label)”")
+        b.tap()
     }
 
     /// A double tap on a button; FAIL (the test goes on) when it is not on screen. XCUITest's own doubleTap on a
