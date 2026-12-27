@@ -26,6 +26,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix2): focus, exposure and colour sliders set directly (setSlider) and the applied value
 //               checked, not dragged and corrected (UC2, UC20, UC34 failed on drag corrections that never settled)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): repeat guard (Sweeps.repeatOff) at the start of HumanMistakes and the timer/shutter sweep,
+//               at the end of ZoomShootScreen and in its tearDown; Mac check RepeatGuard keeps it there
 //
 
 import XCTest
@@ -57,6 +60,38 @@ enum Sweeps {
         zoom(u)
         shoot(u)
         screen(u)
+        repeatOff(u, "end of zoom, shoot and screen")
+    }
+
+    /// Turns Repeat off when an earlier step or test left it on, and logs what it found and did ("UISIM <role> repeat
+    /// guard (<when>) …"). Build 10 regression: one failed "Repeat off" step in ZoomShootScreen left Repeat on, the
+    /// shutter then read "Start repeat", and HumanMistakes failed "button “Shutter” not on screen". Run at the start of
+    /// every sweep that presses the shutter by name, at the end of ZoomShootScreen and in tearDown.
+    static func repeatOff(_ u: UserSimulation, _ when: String) {
+        let who = "UISIM \(u.role.rawValue) repeat guard (\(when))"
+        guard u.app.state == .runningForeground else { return print("\(who): app not in the foreground, nothing checked") }
+        func shutterLabel() -> String { ["Stop repeat", "Start repeat", "Shutter"].first { u.button($0).exists } ?? "none" }
+        let s = u.state(), label = shutterLabel()
+        let found = "Repeat \(s["cam.repeat"] ?? "?"), shutter reads “\(label)”"
+        guard s["cam.repeat"] == "true" || label == "Start repeat" || label == "Stop repeat" else {
+            return print("\(who): \(found); nothing to do")
+        }
+        print("\(who): found \(found); turning Repeat off")
+        var done: [String] = []
+        if label == "Stop repeat" { u.button("Stop repeat").tap(); u.pause(1.5); done.append("stopped the running repeat") }
+        // A sheet or the More… card left open covers the panel.
+        if u.button("Done").exists, u.button("Done").isHittable { u.button("Done").tap(); u.pause(1.0); done.append("closed an open sheet") }
+        u.showTab("Shoot")
+        // The Repeat button is disabled in Video mode.
+        if u.button("Repeat").exists, !u.button("Repeat").isEnabled { u.segment("Single", in: "Burst"); done.append("mode Single") }
+        u.tap("Repeat")
+        u.pause(1.0)
+        if u.switchIsOn("Repeat") != false { u.toggle("Repeat"); u.pause(1.0); done.append("switched Repeat off in its sheet") }
+        u.tap("Done")
+        u.pause(1.0)
+        let after = u.state()["cam.repeat"] ?? "?", nowLabel = shutterLabel()
+        u.report("repeat guard (\(when))", ok: after != "true" && nowLabel != "Start repeat" && nowLabel != "Stop repeat",
+                 "found \(found); did: \(done.isEmpty ? "opened the Repeat sheet" : done.joined(separator: ", ")); now Repeat \(after), shutter reads “\(nowLabel)”")
     }
 
     static func focus(_ u: UserSimulation) {
@@ -267,6 +302,7 @@ enum Sweeps {
     }
 
     static func timerAndShutter(_ u: UserSimulation) {
+        repeatOff(u, "before the timer and Steady shutter")
         for (label, name) in [("2s", "2 s timer"), ("Steady", "Steady")] {
             var sawWaiting = false
             // Captures ended on this phone before and after the tap (hidden readout, local.capturesEnded; camera role).
@@ -382,6 +418,7 @@ enum Sweeps {
     // MARK: Human mistakes
 
     static func mistakes(_ u: UserSimulation) {
+        repeatOff(u, "start of human mistakes")
         u.showTab("Focus")
         // ∞, − and + are shown in Manual focus only, AF centre in Auto only (Focus mode switch, commits 470a70e and
         // 5bee8c0; build 7 device run 2026-12-25: the AF centre double tap aborted the test): the mode is chosen first.
@@ -587,6 +624,14 @@ extension UserSimulation.Check {
 class UserTestCase: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }
     override func setUp() { continueAfterFailure = true }
+    /// The simulation of a test that must not leave Repeat on (ZoomShootScreen): tearDown turns it off, also when the
+    /// test stopped early, so the next test starts with the plain shutter.
+    var repeatGuarded: UserSimulation?
+    override func tearDown() {
+        if let u = repeatGuarded { Sweeps.repeatOff(u, "tearDown of \(name)") }
+        repeatGuarded = nil
+        super.tearDown()
+    }
 }
 
 /// Run on the camera phone (the remote can be connected or not).
@@ -596,7 +641,7 @@ final class CameraPhoneUserTests: UserTestCase {
         Sweeps.focusExposureColour(u); u.summary("camera focus, exposure and colour")
     }
     func testZoomShootScreen() throws {
-        let u = UserSimulation(role: .camera); try u.launch()
+        let u = UserSimulation(role: .camera); try u.launch(); repeatGuarded = u
         Sweeps.zoomShootScreen(u); u.summary("camera zoom, shoot and screen")
     }
     func testHumanMistakes() throws {
@@ -628,7 +673,7 @@ final class RemoteUserTests: UserTestCase {
         Sweeps.focusExposureColour(u); u.summary("remote focus, exposure and colour")
     }
     func testZoomShootScreen() throws {
-        let u = try remote()
+        let u = try remote(); repeatGuarded = u
         Sweeps.zoomShootScreen(u); u.summary("remote zoom, shoot and screen")
     }
     func testHumanMistakes() throws { let u = try remote(); Sweeps.mistakes(u); u.summary("remote human mistakes") }

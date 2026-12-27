@@ -24,6 +24,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 regression fixes): DeviceTestScripts (lib.sh mounting_left_on)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 Repeat idle): RedrawRateWatchCheck (Repeat sheet drawn only when its values change)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -101,6 +102,12 @@ fi
 if wanted CzechParity; then
   if python3 -I Tools/Localization/check-czech.py "$ROOT" > "$OUT/CzechParity.log" 2>&1; then report CzechParity 1
   else report CzechParity 0 "$(tail -1 "$OUT/CzechParity.log") ($OUT/CzechParity.log)"; sed -n '1,15p' "$OUT/CzechParity.log"; fi
+fi
+# RepeatGuard: the UI sweeps turn Repeat off before pressing the shutter by name, and ZoomShootScreen at its end and in
+# tearDown (build 10 regression: Repeat left on by one failed step broke HumanMistakes; check-repeat-guard.py).
+if wanted RepeatGuard; then
+  if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
+  else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).
