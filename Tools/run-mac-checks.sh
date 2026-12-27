@@ -29,6 +29,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): BatteryPolicyCheck (location modes, live-picture rate, still scene, cool-down)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote): LightRemoteCheck (older phones as the remote, E6)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
@@ -77,6 +78,7 @@ CHECKS=(
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
+  "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
 )

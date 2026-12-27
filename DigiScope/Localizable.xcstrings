@@ -9287,6 +9287,29 @@
         }
       }
     },
+    "Light remote (older phones)" : {
+      "comment" : "Remote ⋯ menu, Screen and power: fewer live pictures a second for an older remote phone",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šetrný ovladač (starší telefony)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leichte Fernbedienung (ältere Telefone)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Comando leve (telefones mais antigos)"
+          }
+        }
+      }
+    },
     "Lining up %lld sharpest of %lld…" : {
       "localizations" : {
         "cs" : {
