@@ -365,15 +365,51 @@ check("the true velocity is within 3 standard errors in most readings (at least 
       Double(covered) >= 0.7 * Double(withError), "\(covered) of \(withError)")
 print("info: true velocity within 3 standard errors in \(covered) of \(withError) readings")
 
-// Time to show on the steady drift above (8, -6 px/s with 30 px/s tremor): with the least-squares rule a very sure drift
-// needs one earlier reading, not two.
-print("info: steady drift arrow first shown at \(firstShown.map(String.init) ?? "never") s (needed under 15 s; 13 s with the two-reading rule)")
-// A clean, fast drift (20 px/s, little tremor) is very sure, so it shows on the 5 s comparison alone.
+// Time to show on the steady drift above (8, -6 px/s with 30 px/s tremor). Since the review of 2026-12-27 both earlier
+// readings (about 5 and 11 s) are always needed, so even a very sure drift waits for the 11 s comparison.
+print("info: steady drift arrow first shown at \(firstShown.map(String.init) ?? "never") s (needed under 15 s)")
 tracker = DriftArrowTracker()
 var gClean = Random(state: 4242)
 let clean = run(seconds: 30, tracker: &tracker) { _ in (20 + 2 * gClean.gaussian(), 2 * gClean.gaussian()) }
 let cleanFirst = clean.firstIndex { $0.reading != nil }
-check("clean fast drift: shown before the 11 s comparison exists (by 9 s)", (cleanFirst ?? 99) <= 9, "first at \(cleanFirst.map(String.init) ?? "never") s")
+check("clean fast drift: not shown before the 11 s comparison exists (both earlier readings needed)", (cleanFirst ?? 0) >= 11,
+      "first at \(cleanFirst.map(String.init) ?? "never") s")
+check("clean fast drift: shown once both comparisons exist (by 15 s)", (cleanFirst ?? 99) <= 15, "first at \(cleanFirst.map(String.init) ?? "never") s")
+
+// A rejected reading never confirms a later one (review 2026-12-27). Readings straight from the tracker, once a second:
+// a steady 10 px/s rightward drift, except that the reading 5 s before the decision is too uncertain (rejected) and the
+// one 11 s before is fine. Before the fix the uncertain reading, stored in the history anyway, confirmed the later ones.
+func driftReading(_ x: Float, _ y: Float, slopeError: Float) -> PictureDrift.Reading {
+    PictureDrift.Reading(x: x, y: y, seconds: 5, checks: 50, spread: 1, slopeError: slopeError)
+}
+var gated = DriftArrowTracker()
+var gatedStatuses: [DriftArrow.Status] = []
+for s in 0...16 {
+    // Seconds 7-13 uncertain (±60 %): with tolerance 1.5 s, every 5 s comparison from 14 to 16 s finds only rejected
+    // readings (and before 11 s no 11 s comparison exists).
+    let r = (7...13).contains(s) ? driftReading(10, 0, slopeError: 6) : driftReading(10, 0, slopeError: 0.5)
+    gatedStatuses.append(gated.update(r, now: Double(s), field: photo))
+}
+check("rejected readings in between: the arrow is never confirmed by them (hidden 0-16 s)", gatedStatuses.allSatisfy { $0.reading == nil },
+      "\(gatedStatuses.firstIndex { $0.reading != nil }.map { "shown at \($0) s" } ?? "")")
+// Control: the same run with every reading sure does show by 16 s, so the hiding above is the gate's doing.
+var control = DriftArrowTracker()
+var controlShown = false
+for s in 0...16 { if control.update(driftReading(10, 0, slopeError: 0.5), now: Double(s), field: photo).reading != nil { controlShown = true } }
+check("control: the same drift with every reading sure is shown by 16 s", controlShown)
+// A noisy drift (9-11 px/s, direction scattered ±10°) with a run of rejected (±60 %) readings at 7-13 s: hidden while
+// only rejected readings sit in the 5 s window, shown again once confident readings fill both windows.
+var noisyT = DriftArrowTracker()
+var gN = Random(state: 99)
+var noisy: [DriftArrow.Status] = []
+for s in 0...30 {
+    let angle = (gN.next() - 0.5) * 20 * Double.pi / 180, speed = 9 + 2 * gN.next()
+    let err: Float = (7...13).contains(s) ? Float(speed) * 0.6 : 0.4
+    noisy.append(noisyT.update(driftReading(Float(speed * cos(angle)), Float(speed * sin(angle)), slopeError: err), now: Double(s), field: photo))
+}
+check("noisy drift with rejected readings in between: hidden 0-16 s", noisy[0...16].allSatisfy { $0.reading == nil },
+      "\(noisy[0...16].firstIndex { $0.reading != nil }.map { "shown at \($0) s" } ?? "")")
+check("noisy drift: shown again once confident readings fill both windows (by 30 s)", noisy[17...30].contains { $0.reading != nil })
 // A drift too uncertain is hidden as uncertain, not shown.
 var unsure = DriftArrowTracker()
 var lastUnsure = DriftArrow.Status.hidden(.notMeasured)

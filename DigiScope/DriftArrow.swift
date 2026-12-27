@@ -23,8 +23,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker)
 // Created: 2026-12-26
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
-//              the arrow shows only while the least-squares drift is sure (±33 %); a very sure one (±15 %) needs one
-//              agreeing reading 5 s earlier instead of two; the log gives the time to leave with its uncertainty
+//              the arrow shows only while the least-squares drift is sure (±33 %); the log gives the time to leave with
+//              its uncertainty. Review 2026-12-27: each earlier reading keeps its own confidence, only confident ones
+//              confirm, and both earlier readings (about 5 and 11 s) are always needed (the one-reading early show is gone).
 //
 
 import Foundation
@@ -68,9 +69,6 @@ enum DriftArrow {
     /// The arrow shows only while the least-squares drift is this sure: its standard error at most this share of the
     /// speed, so the time to leave is good to about ±33 % (research 2026-12-27, live analysis item 7).
     static let maximumRelativeError: Float = 0.33
-    /// So sure (±15 % or better) that one agreeing reading from about 5 s earlier is enough to show the arrow; otherwise
-    /// the readings about 5 and 11 s earlier must both agree.
-    static let earlyShowRelativeError: Float = 0.15
     /// Disagreeing readings in a row before a shown arrow hides (one odd reading does not hide it).
     static let missesToHide = 2
     /// The arrow turns in these steps (degrees), so the camera phone sends a new state only when what is shown changes.
@@ -235,7 +233,9 @@ enum DriftArrow {
 /// camera; used on one queue.
 struct DriftArrowTracker {
     private(set) var shown: DriftArrowReading?
-    private var history: [(time: Double, x: Float, y: Float)] = []
+    /// Earlier readings, each with whether it passed the speed, tremor-floor and certainty gates itself: only a
+    /// confident reading may confirm a later one (review 2026-12-27: a rejected reading could confirm the next).
+    private var history: [(time: Double, x: Float, y: Float, confident: Bool)] = []
     /// When the measurement behind the current readings started (the subject is taken to have been centred then).
     private var startedAt: Double?
     private var misses = 0
@@ -249,15 +249,18 @@ struct DriftArrowTracker {
             return .hidden(.notMeasured)
         }
         if startedAt == nil { startedAt = now - r.seconds }
-        history.append((now, r.x, r.y))
         history.removeAll { now - $0.time > DriftArrow.historySeconds }
         let speed = r.speed
+        let floor = max(DriftArrow.minimumSpeed, DriftArrow.spreadShare * r.spread)
+        let relative = r.relativeError
+        // This reading's own confidence, kept with it in the history before any early return.
+        let confident = speed >= floor && !(relative.map { $0 > DriftArrow.maximumRelativeError } ?? false)
+        history.append((now, r.x, r.y, confident))
         guard speed >= DriftArrow.minimumSpeed else {
             shown = nil
             misses = 0
             return .hidden(.still(speed: speed))
         }
-        let floor = max(DriftArrow.minimumSpeed, DriftArrow.spreadShare * r.spread)
         guard speed >= floor else {
             misses += 1
             if let kept = keptOnce(speed, r, now, field) { return kept }
@@ -265,22 +268,20 @@ struct DriftArrowTracker {
             return .hidden(.trembling(speed: speed, floor: floor))
         }
         // The least-squares drift must be sure enough (its standard error a small share of the speed).
-        let relative = r.relativeError
         if let relative, relative > DriftArrow.maximumRelativeError {
             misses += 1
             if let kept = keptOnce(speed, r, now, field) { return kept }
             shown = nil
             return .hidden(.uncertain(relative: relative))
         }
-        // The readings about 5 and 11 s earlier (windows that do not overlap this one's, at lags with no common sway period).
-        // A very sure drift needs only the one about 5 s earlier.
-        let early = relative.map { $0 <= DriftArrow.earlyShowRelativeError } ?? false
-        var earlier: [(time: Double, x: Float, y: Float)] = []
+        // The readings about 5 and 11 s earlier (windows that do not overlap this one's, at lags with no common sway
+        // period). Both must be present and confident (review 2026-12-27: the early path accepted one window while the
+        // second was missing, and a rejected reading could confirm a later one).
+        var earlier: [(time: Double, x: Float, y: Float, confident: Bool)] = []
         for lag in DriftArrow.compareAfter {
-            let e = history.filter { abs(now - $0.time - lag) <= DriftArrow.compareTolerance }
+            let e = history.filter { $0.confident && abs(now - $0.time - lag) <= DriftArrow.compareTolerance }
                 .min { abs(now - $0.time - lag) < abs(now - $1.time - lag) }
             guard let e else {
-                if early, !earlier.isEmpty { break }
                 return shown == nil ? .hidden(.confirming(speed: speed)) : keepShown(speed, r, now, field)
             }
             earlier.append(e)
