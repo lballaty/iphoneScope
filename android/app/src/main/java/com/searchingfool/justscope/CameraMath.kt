@@ -3,12 +3,14 @@
 //              - zoom limit that keeps the camera on its main lens (a Pixel's back camera switches to the
 //                telephoto lens at the tele/main focal-length ratio; justScope must stay on one lens),
 //              - mapping a tap on the portrait picture to the sensor's coordinates,
-//              - log-scale shutter slider, and readable shutter/ISO/focus text.
+//              - log-scale shutter slider, and readable shutter/ISO/focus text,
+//              - the larger live-frame size for Lucky runs (luckyStreamSize).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
 package com.searchingfool.justscope
 
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -101,4 +103,25 @@ object CameraMath {
     /** Focus distance text: diopters 0 = infinity, otherwise metres = 1/diopters. */
     fun focusText(diopters: Float): String =
         if (diopters <= 0.01f) "∞" else String.format(java.util.Locale.US, "%.2f m", 1f / diopters)
+
+    /** A live-stream size the camera offers and its fastest frame time (StreamConfigurationMap.getOutputMinFrameDuration). */
+    data class StreamSize(val width: Int, val height: Int, val minFrameNs: Long)
+
+    /** Largest live-frame size Lucky asks for: about 3 MP (2016 × 1512), twice the iPhone 12's 1504 × 1128. */
+    const val LUCKY_MAX_PIXELS = 2016 * 1512
+    /** Lucky needs about 30 frames a second: a size the camera can't deliver that fast is not used. */
+    const val LUCKY_MAX_FRAME_NS = 33_400_000L
+
+    /**
+     * The larger 4:3 live-frame size for Lucky runs (plan, operator 2026-12-27: Android took Lucky frames at up to
+     * 1280 × 960, the iPhone 12 at 1504 × 1128): the largest 4:3 size within [LUCKY_MAX_PIXELS] that the camera
+     * delivers at 30 frames a second. null when none is larger than [current] (the normal size is kept).
+     * A size with an unknown frame time (0) is not trusted.
+     */
+    fun luckyStreamSize(sizes: List<StreamSize>, current: Pair<Int, Int>): StreamSize? =
+        sizes.filter { abs(it.width * 3 - it.height * 4) <= it.height / 50 }
+            .filter { it.width.toLong() * it.height <= LUCKY_MAX_PIXELS }
+            .filter { it.minFrameNs in 1..LUCKY_MAX_FRAME_NS }
+            .filter { it.width.toLong() * it.height > current.first.toLong() * current.second }
+            .maxByOrNull { it.width.toLong() * it.height }
 }

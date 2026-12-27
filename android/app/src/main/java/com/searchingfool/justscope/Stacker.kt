@@ -48,14 +48,17 @@ object Stacker {
 
     /**
      * Shift (dx, dy) such that img(x + dx, y + dy) matches ref(x, y), searched within ±[range] pixels, with
-     * parabolic sub-pixel refinement. Both images w x h grey.
+     * parabolic sub-pixel refinement. Both images w x h grey. Null when the best match is on the edge of the search:
+     * the true shift is probably outside it, and an edge minimum is not a match (B6 research note: a ~150 px move was
+     * matched wrongly this way). Stack itself now lines up with StackAlign; this stays for small searches.
      */
-    fun align(ref: IntArray, img: IntArray, w: Int, h: Int, range: Int): Pair<Float, Float> {
+    fun align(ref: IntArray, img: IntArray, w: Int, h: Int, range: Int): Pair<Float, Float>? {
         var best = Double.MAX_VALUE; var bx = 0; var by = 0
         for (dy in -range..range) for (dx in -range..range) {
             val s = sad(ref, img, w, h, dx, dy, range + 1)
             if (s < best) { best = s; bx = dx; by = dy }
         }
+        if (abs(bx) >= range || abs(by) >= range) return null
         fun refine(m: Double, c: Double, p: Double): Double {
             val d = m - 2 * c + p
             return if (d <= 0) 0.0 else ((m - p) / (2 * d)).coerceIn(-0.5, 0.5)
