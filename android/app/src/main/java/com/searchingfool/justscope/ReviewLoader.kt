@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 
 object ReviewLoader {
     /**
@@ -65,7 +66,12 @@ object ReviewLoader {
     /** The centre [w] x [h] pixels of the photo at full resolution (saved photos are upright). */
     fun centre(context: Context, uri: Uri, w: Int, h: Int): Bitmap? =
         context.contentResolver.openInputStream(uri)?.use { s ->
-            val dec = BitmapRegionDecoder.newInstance(s) ?: return null
+            val dec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                BitmapRegionDecoder.newInstance(s)
+            } else {
+                DiagnosticsLog.info("review.region_decoder", mapOf("api" to Build.VERSION.SDK_INT, "path" to "legacy"))
+                BitmapRegionDecoder.newInstance(s, false)
+            } ?: return null
             try {
                 val cw = minOf(w, dec.width); val ch = minOf(h, dec.height)
                 val l = (dec.width - cw) / 2; val t = (dec.height - ch) / 2

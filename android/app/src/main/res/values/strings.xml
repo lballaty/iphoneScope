@@ -10,7 +10,7 @@
                android-menu-groups): menu_screen_power, menu_about_diagnostics (the ⋯ menu's two pages)
 -->
 <resources>
-    <string name="app_name">justScope</string>
+    <string name="app_name" translatable="false">justScope</string>
 
     <string name="permission_needed">justScope needs the camera.\nTap to allow camera access.</string>
 
