@@ -30,6 +30,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16): TipsCheck (the "!" tips' rules)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -61,6 +62,7 @@ CHECKS=(
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
+  "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"
   "Themes/ThemesCheck|$D/Themes.swift|"
   "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"

@@ -61,8 +61,10 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
+    @AppStorage(Tips.enabledKey) private var tipsOn = true
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
     /// connected. While connected the camera phone's setting rules, shared by both phones.
     @AppStorage("nightMode") private var localNightMode = false
@@ -538,6 +540,18 @@ struct RemoteScreen: View {
         link.send(.setPreviewEnhanced(!state.viewEnhanced))
     }
 
+    /// Use the camera's grid readings. Older peers can still use the remote's optional histogram.
+    private func remoteTipInputs(_ s: RemoteState) -> TipInputs {
+        TipInputs(singleMode: s.captureMode == .single, videoMode: s.captureMode == .video, mounting: s.mounting == true,
+                  // The camera phone may turn its own screen off while the remote stays lit.
+                  // The person looking at this remote still needs its tips.
+                  screenDark: false, busy: s.isCapturing || s.isRepeating || s.isRecording,
+                  autoExposure: !s.isManualExposure, iso: s.iso,
+                  meanBrightness: s.tipMean ?? link.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
+                  clippedFraction: s.tipClipped ?? link.exposure.map { Double($0.clippedFraction) },
+                  shaking: s.shake == .shaking)
+    }
+
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       savedLoupeArea: loupeArea,
@@ -551,6 +565,8 @@ struct RemoteScreen: View {
                       onHold: link.connectedPeer != nil ? pictureHold : nil,
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
                       driftArrow: driftArrow ? state.driftArrow : nil,
+                      tipInputs: link.connectedPeer != nil ? remoteTipInputs(state) : nil,
+                      histogramHeight: exposureWarnings && link.exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext)
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
@@ -612,6 +628,7 @@ struct RemoteScreen: View {
         .overlay(alignment: .topTrailing) {
             if exposureWarnings, let analysis = link.exposure {
                 HistogramView(analysis: analysis)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { histogramHeight = $0 }
                     .padding(8)
                     .allowsHitTesting(false)
                     .photoOverlay("histogram", userOpened: true)
@@ -791,6 +808,7 @@ struct RemoteScreen: View {
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
                                }
+                               if connected { screen.append(TipsSetting.menuRow(isOn: $tipsOn)) }
                                if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
                                if screenOff != nil, connected {
                                    rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),
