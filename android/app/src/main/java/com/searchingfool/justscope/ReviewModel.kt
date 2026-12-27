@@ -398,6 +398,41 @@ object ReviewGeometry {
             (scrollX + viewW).coerceIn(0, shownW), (scrollY + viewH).coerceIn(0, shownH))
 
     /**
+     * An EXIF orientation (1–8) as a clockwise turn followed by an optional left–right mirror of the turned picture:
+     * the order ReviewLoader.upright builds its matrix in. Flip picture writes the mirrored forms (2, 4, 5, 7), which
+     * the decoders used to treat as plain turns (review E13 2026-12-27: Mirror photos showed unmirrored in Review).
+     */
+    fun exifParts(orientation: Int): Pair<Int, Boolean> = when (orientation) {
+        2 -> 0 to true
+        3 -> 180 to false
+        4 -> 180 to true
+        5 -> 90 to true
+        6 -> 90 to false
+        7 -> 270 to true
+        8 -> 270 to false
+        else -> 0 to false
+    }
+
+    /** The EXIF orientation for a plain clockwise turn (MediaStore's ORIENTATION column, which has no mirror). */
+    fun exifForDegrees(degrees: Int): Int = when (((degrees % 360) + 360) % 360) {
+        90 -> 6
+        180 -> 3
+        270 -> 8
+        else -> 1
+    }
+
+    /**
+     * The stored-picture rectangle that shows as [shown] after EXIF [orientation] (1–8, mirrored forms included).
+     * [storedW] x [storedH] is the stored size. The mirror comes last, so it is undone first, across the turned width.
+     */
+    fun storedRectExif(shown: PxRect, orientation: Int, storedW: Int, storedH: Int): PxRect {
+        val (deg, mirror) = exifParts(orientation)
+        val turnedW = if (deg % 180 == 90) storedH else storedW
+        val unmirrored = if (mirror) PxRect(turnedW - shown.r, shown.t, turnedW - shown.l, shown.b) else shown
+        return storedRect(unmirrored, deg, storedW, storedH)
+    }
+
+    /**
      * The stored-picture rectangle that shows as [shown] after an EXIF rotation of [orientation] degrees
      * clockwise. [storedW] x [storedH] is the stored (unrotated) size.
      */

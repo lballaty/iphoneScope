@@ -29,7 +29,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
-import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -208,43 +207,39 @@ class ReviewLibrary(private val context: Context) {
             DiagnosticsLog.error("review.load_failed", mapOf("code" to "REVIEW_LOAD_FAILED", "photo" to ReviewRules.ref(p.id), "what" to "fit"))
             return null
         }
-        val out = rotated(raw, rotationOf(p))
+        val out = ReviewLoader.upright(raw, orientationOf(p))
         DiagnosticsLog.info("review.load", mapOf("photo" to ReviewRules.ref(p.id), "what" to "fit", "px" to "${out.width}x${out.height}",
             "of" to "${p.shownWidth}x${p.shownHeight}", "ms" to ms(t0)))
         return out
     }
 
-    /** [b] turned by [degrees] clockwise ([b] recycled when a new bitmap is made). */
-    fun rotated(b: Bitmap, degrees: Int): Bitmap {
-        if (degrees % 360 == 0) return b
-        val r = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
-        if (r !== b) b.recycle()
-        return r
-    }
-
     /**
-     * The EXIF rotation read from the file itself (MediaStore's ORIENTATION column can lag behind a rewrite until
-     * the gallery rescans it); the column's value when the file cannot be read.
+     * The full EXIF orientation (1–8, mirrored forms included) read from the file itself (MediaStore's ORIENTATION
+     * column can lag behind a rewrite until the gallery rescans it, and holds no mirror); the column's plain turn when
+     * the file cannot be read. Flip picture writes mirrored orientations (review E13 2026-12-27).
      */
-    fun rotationOf(p: ReviewPhoto): Int = try {
-        resolver.openInputStream(Uri.parse(p.uri))?.use { ExifInterface(it).rotationDegrees } ?: p.orientation
+    fun orientationOf(p: ReviewPhoto): Int = try {
+        resolver.openInputStream(Uri.parse(p.uri))?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ReviewGeometry.exifForDegrees(p.orientation)
     } catch (e: Exception) {
-        p.orientation
+        ReviewGeometry.exifForDegrees(p.orientation)
     }
 
-    /** The 100 % view's source: a region decoder (close it with [close]), the photo's rotation and its shown size. */
-    class RegionSource(val decoder: BitmapRegionDecoder, val rotation: Int) {
+    /** The 100 % view's source: a region decoder (close it with [close]), the photo's EXIF orientation and shown size. */
+    class RegionSource(val decoder: BitmapRegionDecoder, val orientation: Int) {
+        val rotation get() = ReviewGeometry.exifParts(orientation).first
         val shownWidth get() = if (rotation % 180 == 90) decoder.height else decoder.width
         val shownHeight get() = if (rotation % 180 == 90) decoder.width else decoder.height
         fun close() { runCatching { decoder.recycle() } }
     }
 
     fun regionSource(p: ReviewPhoto): RegionSource? = try {
-        val rotation = rotationOf(p)
+        val orientation = orientationOf(p)
         resolver.openInputStream(Uri.parse(p.uri))?.use { s ->
             if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(s)
             else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(s, false)
-        }?.let { RegionSource(it, rotation) }
+        }?.let { RegionSource(it, orientation) }
     } catch (e: Exception) {
         DiagnosticsLog.error("review.load_failed", mapOf("code" to "REVIEW_LOAD_FAILED", "photo" to ReviewRules.ref(p.id), "what" to "100 %"), e)
         null
@@ -253,10 +248,10 @@ class ReviewLibrary(private val context: Context) {
     /** The [shown] region (in the upright picture) at full resolution, upright. */
     fun decodeRegion(src: RegionSource, shown: PxRect): Bitmap? {
         val dec = src.decoder
-        val s = ReviewGeometry.storedRect(shown, src.rotation, dec.width, dec.height)
+        val s = ReviewGeometry.storedRectExif(shown, src.orientation, dec.width, dec.height)
         if (s.width <= 0 || s.height <= 0) return null
         val raw = dec.decodeRegion(Rect(s.l, s.t, s.r, s.b), null) ?: return null
-        return rotated(raw, src.rotation)
+        return ReviewLoader.upright(raw, src.orientation)
     }
 
     // ---- Info --------------------------------------------------------------------------------------------------

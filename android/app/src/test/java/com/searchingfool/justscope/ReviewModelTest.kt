@@ -267,6 +267,75 @@ class ReviewModelTest {
         }
     }
 
+    /** Where stored pixel (x, y) of a [w] x [h] picture shows for each EXIF orientation, from the EXIF definition. */
+    private fun exifShown(x: Int, y: Int, w: Int, h: Int, o: Int): Pair<Int, Int> = when (o) {
+        2 -> (w - 1 - x) to y               // mirrored left–right
+        3 -> (w - 1 - x) to (h - 1 - y)     // half turn
+        4 -> x to (h - 1 - y)               // mirrored top–bottom
+        5 -> y to x                         // transpose
+        6 -> (h - 1 - y) to x               // quarter turn clockwise
+        7 -> (h - 1 - y) to (w - 1 - x)     // transverse
+        8 -> y to (w - 1 - x)               // quarter turn anticlockwise
+        else -> x to y
+    }
+
+    /** The shown picture for EXIF [o]: built from the definition above. */
+    private fun shownPicture(stored: IntArray, w: Int, h: Int, o: Int): Triple<IntArray, Int, Int> {
+        val turned = o in 5..8
+        val sw = if (turned) h else w; val sh = if (turned) w else h
+        val shown = IntArray(sw * sh)
+        for (y in 0 until h) for (x in 0 until w) {
+            val (dx, dy) = exifShown(x, y, w, h, o)
+            shown[dy * sw + dx] = stored[y * w + x]
+        }
+        return Triple(shown, sw, sh)
+    }
+
+    /**
+     * Review E13 2026-12-27: Flip picture writes mirrored orientations (2, 4, 5, 7). exifParts (a turn, then a
+     * left–right mirror, the order ReviewLoader.upright builds its matrix in) must equal the EXIF definition for all 8.
+     */
+    @Test fun exifPartsMatchTheExifDefinitionForAllEight() {
+        val w = 7; val h = 5
+        for (o in 1..8) {
+            val (deg, mirror) = ReviewGeometry.exifParts(o)
+            val sw = if (deg % 180 == 90) h else w
+            for (y in 0 until h) for (x in 0 until w) {
+                var (tx, ty) = when (deg) {
+                    90 -> (h - 1 - y) to x
+                    180 -> (w - 1 - x) to (h - 1 - y)
+                    270 -> y to (w - 1 - x)
+                    else -> x to y
+                }
+                if (mirror) tx = sw - 1 - tx
+                assertEquals("orientation $o at $x,$y", exifShown(x, y, w, h, o), tx to ty)
+            }
+        }
+        assertEquals(0 to false, ReviewGeometry.exifParts(0))   // undefined: as stored
+    }
+
+    /** The 100 % view decodes the right stored region for every orientation, mirrored ones included. */
+    @Test fun storedRectExifMatchesTheShownPictureForAllEight() {
+        val w = 7; val h = 5
+        val stored = IntArray(w * h) { it }
+        for (o in 1..8) {
+            val (shown, sw, _) = shownPicture(stored, w, h, o)
+            val r = PxRect(1, 2, 4, 4)
+            val inShown = (r.t until r.b).flatMap { y -> (r.l until r.r).map { x -> shown[y * sw + x] } }.toSet()
+            val s = ReviewGeometry.storedRectExif(r, o, w, h)
+            val inStored = (s.t until s.b).flatMap { y -> (s.l until s.r).map { x -> stored[y * w + x] } }.toSet()
+            assertEquals("orientation $o", inShown, inStored)
+        }
+    }
+
+    @Test fun mediaStoreTurnsMapToPlainOrientations() {
+        assertEquals(1, ReviewGeometry.exifForDegrees(0))
+        assertEquals(6, ReviewGeometry.exifForDegrees(90))
+        assertEquals(3, ReviewGeometry.exifForDegrees(180))
+        assertEquals(8, ReviewGeometry.exifForDegrees(270))
+        assertEquals(8, ReviewGeometry.exifForDegrees(-90))
+    }
+
     // ---- Edit originals and where an edit starts ---------------------------------------------------------------
 
     @Test fun sidecarRoundTripKeepsSettingsAndSize() {
