@@ -12,6 +12,9 @@
 //                          free (not covered by anything but the live picture, which may give up room): the iPad More…
 //                          page squeezed into a small scrolling box
 //                hitsize   HitCheck's tap-area size readback (diag.state "hit.small="): a WARN, not a FAIL
+//                picture-kept  (each More… entry) the live picture's frame (picture.visible) is the same with the card
+//                          open as before it, within 1 pt: the card slides out over the picture and never resizes it
+//                          (operator 2026-12-29: "it reduces the display image too tiny, which is useless")
 //              The app's own always-on layout self-check lines ("layout self-check FAILED", "layout ERROR",
 //              "hit check FAILED") are read from the device log by Tools/DeviceTests/layoutmatrix.sh after the run.
 //              Roles: testCameraScreens (iPhone camera phone) and testRemoteScreens (iPad or iPhone remote, connected to
@@ -43,6 +46,8 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/onesession): testCameraScreens_<lang> and testRemoteScreens_<lang>_<orientation> (OneSessionVariants.swift),
 //               so the device script runs every combination in one XCTest session
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): picture-kept for every More… entry; overlap leaves out what lies under the More… card
 //
 import XCTest
 
@@ -193,8 +198,21 @@ final class LayoutMatrixUITests: XCTestCase {
             // More… (Focus, Colour, Shoot), when the tab has one.
             let more = app.buttons["more"].firstMatch
             if more.exists && more.isHittable {
+                // The live picture's frame before the card: the card slides out over it and must not resize it
+                // (operator 2026-12-29: "it reduces the display image too tiny, which is useless of course").
+                let picture = app.descendants(matching: .any)["picture.visible"].firstMatch
+                let before = picture.exists ? picture.frame : nil
                 more.tap()
                 if app.buttons["more.done"].waitForExistence(timeout: 3) {
+                    pause(0.6)
+                    if let before {
+                        let open = picture.exists ? picture.frame : .zero
+                        let kept = abs(open.minX - before.minX) <= 1 && abs(open.minY - before.minY) <= 1
+                            && abs(open.width - before.width) <= 1 && abs(open.height - before.height) <= 1
+                        report("\(p)-TAB-\(tab)-MORE", "picture-kept", kept ? "PASS" : "FAIL",
+                               "live picture \(Self.rect(before)) before the card, \(Self.rect(open)) with it open"
+                               + (kept ? "" : ": the More… card resized or moved the picture (it must slide out over it)"))
+                    } else { report("\(p)-TAB-\(tab)-MORE", "picture-kept", "SKIP", "no live picture marker (picture.visible) before the card") }
                     inspect("\(p)-TAB-\(tab)-MORE", "\(tab.capitalized) More… page")
                     app.buttons["more.done"].firstMatch.tap(); pause(0.6)
                 } else {
@@ -600,11 +618,18 @@ final class LayoutMatrixUITests: XCTestCase {
 
         // overlap
         var overlaps: [String] = []
+        // The More… card (more.page) slides out over the bottom of the picture (operator 2026-12-29): the picture's
+        // overlays and the status strip it covers are drawn under it, not beside it. The panel under it is hidden from
+        // accessibility while it is open (ControlPanel.swift), so it never appears here.
+        let card = n.indices.first { n[$0].id == "more.page" && inScope($0) }
+        let inCard: (Int) -> Bool = { i in card.map { i == $0 || self.isAncestor($0, of: i, n) } ?? false }
+        var underCard = 0
         for x in shown.indices { for y in shown.indices where y > x {
             let i = shown[x], j = shown[y]
             let o = n[i].visible.intersection(n[j].visible)
             guard !o.isNull, o.width > 2, o.height > 2 else { continue }
             if isAncestor(i, of: j, n) || isAncestor(j, of: i, n) { continue }
+            if inCard(i) != inCard(j) { underCard += 1; continue }
             // A row's own title inside the row's combined element (iOS 26 lists both side by side, not as parent and
             // child: "Every" in "Every, 10 s", "Version" in about.version "Version, 1.1.0"; iPhone 12 run 2026-12-26).
             if Self.isRowTitle(n[i], inRow: n[j]) || Self.isRowTitle(n[j], inRow: n[i]) { continue }
@@ -613,7 +638,8 @@ final class LayoutMatrixUITests: XCTestCase {
         } }
         report(entry, "overlap", overlaps.isEmpty ? "PASS" : "FAIL",
                overlaps.isEmpty ? "\(shown.count) controls, texts and overlays, none overlap (\(what); overlays: "
-                                  + (shownOverlays.isEmpty ? "none" : shownOverlays.map { name(n[$0]) }.joined(separator: ", ")) + ")"
+                                  + (shownOverlays.isEmpty ? "none" : shownOverlays.map { name(n[$0]) }.joined(separator: ", "))
+                                  + (underCard > 0 ? "; \(underCard) pair(s) under the More… card" : "") + ")"
                                 : "\(overlaps.count) overlapping: " + overlaps.prefix(12).joined(separator: "; "))
 
         // bounds
@@ -679,6 +705,11 @@ final class LayoutMatrixUITests: XCTestCase {
     }
 
     private func skip(_ entry: String, _ why: String) { report(entry, "reach", "SKIP", why) }
+
+    /// "x,y WxH pt", whole points.
+    private static func rect(_ r: CGRect) -> String {
+        "\(Int(r.minX.rounded())),\(Int(r.minY.rounded())) \(Int(r.width.rounded()))x\(Int(r.height.rounded())) pt"
+    }
 
     private func summary() {
         print("UISIM LayoutMatrix SUMMARY \(role) \(lang) \(env["UISIM_ORIENTATION"] ?? "upright"): \(entries) entries; "

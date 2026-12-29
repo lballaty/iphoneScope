@@ -13,6 +13,9 @@
 //              (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard)
 // Created: 2026-12-25
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): the overlay (stacked: floor is the panel, how far it reaches over the picture) and
+//               the picture-kept self-check that FAILS a card which shrinks the picture (operator 2026-12-29)
 //
 
 import CoreGraphics
@@ -90,6 +93,49 @@ let ok = MoreCardSizing.checkLine(tab: "Shoot", phone: "camera phone", natural: 
 check("self-check: a fitting card logs its heights, scrolls no",
       !ok.failed && ok.text == "More… card layout on the Shoot tab (camera phone): content 300 pt, card 300 pt, limit 379 pt (stacked, 45 % of a 844 pt screen), scrolls no", ok.text)
 check("self-check: 1 pt rounding is not a scroll", !MoreCardSizing.scrolls(natural: 301, card: 300))
+
+// The overlay (operator 2026-12-29, iPhone 13 with Display Zoom: "it reduces the display image too tiny, which is
+// useless"). Stacked, the card is drawn over the panel and the picture's bottom: its floor is the whole panel it covers,
+// the panel keeps its height, and the picture its size. The panel heights are estimates (tab 110 pt + tab row, shutter
+// row and spacing); the device suite logs the real ones.
+check("stacked rooms are overlays", phone12.isOverlay && phone13.isOverlay && padUp.isOverlay && MoreCardSizing.Room.unknown.isOverlay)
+check("a side column is not an overlay (the card stays in the column)", !padSide.isOverlay && !macWide.isOverlay)
+let panel12: CGFloat = 250
+let o12 = MoreCardSizing.height(natural: colour, tabArea: panel12, limit: MoreCardSizing.limit(phone12, tabArea: panel12))
+check("overlay 320x693: the Colour card is held to 45 % of the screen (311 pt)", o12 == 311, "\(o12)")
+let cover12 = MoreCardSizing.pictureCover(card: o12, panel: panel12)
+check("overlay 320x693: it reaches only 61 pt above the panel, over the picture's bottom", cover12 == 61, "\(cover12)")
+check("overlay 320x693: a short card (Focus) covers the panel and none of the picture",
+      MoreCardSizing.pictureCover(card: MoreCardSizing.height(natural: focus, tabArea: panel12,
+                                                              limit: MoreCardSizing.limit(phone12, tabArea: panel12)), panel: panel12) == 0)
+let panelPad: CGFloat = 236
+let oPad = MoreCardSizing.height(natural: colour, tabArea: panelPad, limit: MoreCardSizing.limit(padUp, tabArea: panelPad))
+check("overlay iPad 12.9 upright: the Colour card fits whole (340 pt) and reaches 104 pt above the panel",
+      oPad == colour && MoreCardSizing.pictureCover(card: oPad, panel: panelPad) == 104, "card \(oPad)")
+check("overlay: a panel taller than the share keeps the panel's height (the card covers it whole)",
+      MoreCardSizing.limit(.stacked(screenHeight: 400, large: false), tabArea: panel12) == panel12)
+
+// The picture keeps its size: the self-check that FAILS a card which shrinks it.
+let picture12 = CGSize(width: 320, height: 427)
+check("picture kept: the same size passes", MoreCardSizing.pictureKept(before: picture12, open: picture12))
+check("picture kept: 1 pt rounding passes", MoreCardSizing.pictureKept(before: picture12, open: CGSize(width: 320, height: 426)))
+// Build 7 device run 2026-12-25: the photo was 78 x 104 pt with the Colour card open on a 320 pt iPhone.
+check("picture kept: the build 7 shrink (78 x 104 pt) FAILS", !MoreCardSizing.pictureKept(before: picture12, open: CGSize(width: 78, height: 104)))
+let shrank = MoreCardSizing.openLine(tab: "Colour", phone: "camera phone", overlay: true, preview: CGSize(width: 78, height: 104),
+                                     before: picture12, card: CGSize(width: 304, height: 311), cover: 61)
+check("open line: a resized picture is a self-check FAILED line",
+      shrank.failed && shrank.text.hasPrefix("layout self-check FAILED: More… card on the Colour tab (camera phone) resized the picture"), shrank.text)
+let kept = MoreCardSizing.openLine(tab: "Colour", phone: "remote", overlay: true, preview: picture12, before: picture12,
+                                   card: CGSize(width: 304, height: 311), cover: 61)
+check("open line: picture and card sizes in points",
+      !kept.failed && kept.text == "More… card open over the picture on the Colour tab (remote): preview 320x427 pt, before opening 320x427 pt, card 304x311 pt, reaches 61 pt above the panel", kept.text)
+let atLaunch = MoreCardSizing.openLine(tab: "Shoot", phone: "camera phone", overlay: false, preview: picture12, before: nil,
+                                       card: CGSize(width: 480, height: 300), cover: 0)
+check("open line: open from the start has nothing to compare, and names the side column",
+      !atLaunch.failed && atLaunch.text.contains("in the side column") && !atLaunch.text.contains("before opening"), atLaunch.text)
+check("close line: how it was closed and the picture's size",
+      MoreCardSizing.closeLine(tab: "Colour", closedBy: "tap outside", preview: picture12)
+        == "More… card closed on the Colour tab (tap outside); preview 320x427 pt")
 
 print(failures == 0 ? "MoreCardSizingCheck: all passed" : "MoreCardSizingCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
