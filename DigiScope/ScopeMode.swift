@@ -18,6 +18,9 @@
 //              Same names, rules and log lines as Android (ScopeMode.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode review fixes): refusals for photos in flight and an armed trigger; RAW per mode; the level
+//               line's roll (drawn along the horizon sideways too) with hysteresis and a remote interval
 //
 
 import Foundation
@@ -86,6 +89,10 @@ enum ScopeModeRules {
         var repeating = false
         var longStacking = false
         var countingDown = false
+        /// Photos taken but still being processed and saved (the capture flag clears before that ends).
+        var photosInFlight = false
+        /// The motion trigger is armed (it may fire at any moment).
+        var armed = false
     }
 
     /// Why a switch is refused now (the log's reason word), or nil when it may go ahead. Mounting first: mounting never
@@ -96,7 +103,9 @@ enum ScopeModeRules {
         if busy.repeating { return "repeating" }
         if busy.longStacking { return "long stack" }
         if busy.capturing { return "capturing" }
+        if busy.photosInFlight { return "saving" }
         if busy.countingDown { return "timer" }
+        if busy.armed { return "armed" }
         return nil
     }
 
@@ -107,6 +116,18 @@ enum ScopeModeRules {
     static func refuses(kind: String, startsScopeFocus: Bool, in mode: ScopeMode) -> Bool {
         guard mode == .noScope else { return false }
         return refusedInNoScope.contains(kind) || (kind == "setScopeFocus" && startsScopeFocus)
+    }
+
+    // MARK: RAW per mode (review 2026-12-29: a round trip through No scope must not turn RAW off for good)
+
+    /// UserDefaults key of the person's RAW choice in a mode.
+    static func rawKey(_ mode: ScopeMode) -> String { "scopeMode.raw.\(mode.rawValue)" }
+
+    /// RAW on the new camera: the person's choice for that mode (nil: none saved, so the choice in use carries over),
+    /// possible only where the camera offers RAW. `notice`: they want RAW and this camera has none (said on screen).
+    static func rawAfterSwitch(saved: Bool?, current: Bool, available: Bool) -> (on: Bool, notice: Bool) {
+        let wanted = saved ?? current
+        return (wanted && available, wanted && !available)
     }
 
     /// The lens is locked while anything that takes pictures runs, so a run never jumps lens (design §9); automatic
@@ -210,8 +231,21 @@ enum ScopeLens {
 enum ScopeLevel {
     /// The line moves in steps this size (degrees), so the screen redraws only on a visible change.
     static let step = 0.5
+    /// Hysteresis: a new step is taken only once the reading is this far past the step's half (review 2026-12-29), so a
+    /// hand's tremor at a step's edge does not redraw the line back and forth.
+    static let band = 0.2
     /// Within this of level the line shows as level (the theme's On colour).
     static let levelWithin = 1.0
+    /// The remote gets the angle at most this often (seconds): it is not part of every state packet.
+    static let remoteInterval = 0.5
+
+    /// The roll in -180…180 degrees (0: held upright and level; ±90: held sideways).
+    static func normalised(_ rollDeg: Double) -> Double {
+        guard rollDeg.isFinite else { return 0 }
+        var r = rollDeg.truncatingRemainder(dividingBy: 360)
+        if r > 180 { r -= 360 } else if r <= -180 { r += 360 }
+        return r
+    }
 
     /// The tilt from level whichever way the phone is held (upright or sideways): -45…45 degrees.
     static func tilt(rollDeg: Double) -> Double {
@@ -219,10 +253,21 @@ enum ScopeLevel {
         return rollDeg - (rollDeg / 90).rounded() * 90
     }
 
-    /// The tilt in `step`s, as shown and published.
-    static func shown(rollDeg: Double) -> Double { (tilt(rollDeg: rollDeg) / step).rounded() * step }
+    /// The roll in `step`s, as published. The line is drawn turned by minus this, so it lies along the real horizon
+    /// both upright and sideways (the app's screen is portrait-only).
+    static func shown(rollDeg: Double) -> Double { (normalised(rollDeg) / step).rounded() * step }
 
-    static func isLevel(_ tilt: Double) -> Bool { abs(tilt) < levelWithin }
+    /// The next published roll from the one shown and a new reading: unchanged until the reading leaves the step's
+    /// half-width plus `band`.
+    static func updated(_ shownRoll: Double?, rollDeg: Double) -> Double {
+        let r = normalised(rollDeg)
+        guard let s = shownRoll else { return shown(rollDeg: r) }
+        let difference = abs(normalised(r - s))
+        return difference >= step / 2 + band ? shown(rollDeg: r) : s
+    }
+
+    /// Level within `levelWithin`, upright or sideways (the roll's distance from the nearest quarter turn).
+    static func isLevel(_ rollDeg: Double) -> Bool { abs(tilt(rollDeg: rollDeg)) < levelWithin }
 }
 
 // MARK: - Existing lists get a mode once
@@ -319,7 +364,7 @@ enum ScopeModeLog {
                from?.rawValue ?? "none", to.rawValue, zoom, seconds.map { String(format: "%.2fs", $0) } ?? "n/a", mode.rawValue)
     }
     static func lensLock(_ locked: Bool, lens: ScopeLens.Kind, mode: ScopeMode, supported: Bool) -> String {
-        "scope mode: lens switching [SCOPE_MODE_LENS_LOCK] \(locked ? "locked (run)" : "automatic") lens=\(lens.rawValue) mode=\(mode.rawValue)\(supported ? "" : " (this camera cannot lock: one lens)")"
+        "scope mode: lens switching [SCOPE_MODE_LENS_LOCK] \(locked ? "locked (run)" : "automatic") lens=\(lens.rawValue) mode=\(mode.rawValue)\(supported ? "" : " (this camera cannot lock its lens: one lens, or switching unsupported)")"
     }
     static func migration(_ c: ScopeModeMigration.Counts) -> String {
         "scope mode: migration [SCOPE_MODE_MIGRATION] v\(ScopeModeMigration.version) – configurations: \(c.configurationsMarked) marked scope, \(c.configurationsKept) kept; framings: \(c.framingsMarked) marked scope, \(c.framingsKept) kept"

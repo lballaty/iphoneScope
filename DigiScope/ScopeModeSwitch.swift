@@ -11,6 +11,9 @@
 //              The mode and lens names on screen (ScopeMode.shownName, shownShortName; ScopeLens.Kind.shownName).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode review fixes): the level line turned by the roll (along the horizon sideways too);
+//               ScopeAidsOnScreen (what is drawn, for the camera's self-check)
 //
 
 import SwiftUI
@@ -133,14 +136,16 @@ enum LevelIndicatorSetting {
     }
 }
 
-/// No scope's level line (E23 Q4): turned against the phone's tilt, so it lies along the real horizon.
+/// No scope's level line (E23 Q4): turned by minus the phone's roll, so it lies along the real horizon whether the phone
+/// is held upright or sideways (the app's screen is portrait-only, so held sideways the horizon runs up the screen).
+/// Review 2026-12-29: it was turned by the tilt from the nearest quarter turn, which drew it across the horizon sideways.
 struct LevelIndicator: View {
-    /// Degrees from level (ScopeLevel.shown), nil: not shown.
-    let tilt: Double?
+    /// The phone's roll in degrees (ScopeLevel.updated: 0 upright and level, ±90 sideways), nil: not shown.
+    let roll: Double?
 
     var body: some View {
-        if let tilt {
-            let level = ScopeLevel.isLevel(tilt)
+        if let roll {
+            let level = ScopeLevel.isLevel(roll)
             HStack(spacing: 18) {
                 Capsule().frame(width: 46, height: level ? 3 : 2)
                 Circle().stroke(lineWidth: 1.5).frame(width: 10, height: 10)
@@ -148,12 +153,50 @@ struct LevelIndicator: View {
             }
             .foregroundStyle(level ? .themeOn : .themeText)
             .opacity(level ? 0.95 : 0.75)
-            .rotationEffect(.degrees(-tilt))
+            .rotationEffect(.degrees(-roll))
             .allowsHitTesting(false)
             .accessibilityElement()
             .accessibilityLabel(level ? Text("Level", comment: "VoiceOver: No scope's level line, the phone is held level")
-                                      : Text("Tilted \(ShownNumber.upTo(abs(tilt), decimals: 1))°", comment: "VoiceOver: No scope's level line, how far the phone is tilted"))
+                                      : Text("Tilted \(ShownNumber.upTo(abs(ScopeLevel.tilt(rollDeg: roll)), decimals: 1))°", comment: "VoiceOver: No scope's level line, how far the phone is tilted"))
             .accessibilityIdentifier("levelIndicator")
         }
+    }
+}
+
+/// The scope aids as actually drawn (E23 self-check; review 2026-12-29: the check must look at what is on screen, not
+/// ask the same rule that decides it). Each live Fit to eyepiece and scope focus assistant button counts itself while it
+/// is on screen. Main thread only.
+enum ScopeAidsOnScreen {
+    enum Aid: Hashable { case fitToEyepiece, scopeFocusAssistant }
+    private static var counts: [Aid: Int] = [:]
+
+    static func count(_ aid: Aid) -> Int { counts[aid] ?? 0 }
+    fileprivate static func change(_ aid: Aid, by d: Int) { counts[aid] = max(0, count(aid) + d) }
+}
+
+private struct ScopeAidOnScreenModifier: ViewModifier {
+    let aid: ScopeAidsOnScreen.Aid
+    let counted: Bool
+    /// Whether this view added itself, so it takes away exactly what it added even if `counted` changed meanwhile.
+    @State private var added = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { update(counted) }
+            .onChange(of: counted) { _, now in update(now) }
+            .onDisappear { update(false) }
+    }
+
+    private func update(_ want: Bool) {
+        guard want != added else { return }
+        ScopeAidsOnScreen.change(aid, by: want ? 1 : -1)
+        added = want
+    }
+}
+
+extension View {
+    /// Counts this view as a drawn scope aid while `counted` (ScopeAidsOnScreen).
+    func scopeAidOnScreen(_ aid: ScopeAidsOnScreen.Aid, counted: Bool) -> some View {
+        modifier(ScopeAidOnScreenModifier(aid: aid, counted: counted))
     }
 }

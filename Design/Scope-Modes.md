@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 **Created:** 2026-12-29
 **Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): review fixes (swap, RAW per mode, refusals, rollback, level line, self-check, tests)
 
 ## Why
 
@@ -64,10 +64,10 @@ An unknown value (a newer phone's) reads as `scope` and is logged.
 | Scope focus assistant | On | Hidden; a running one is stopped when switching |
 | Scope aim calibration (Settings) | On | Hidden; the camera's own direction is recorded |
 | Drift arrow | Switch `driftArrow`, on by default | Switch `driftArrow.noScope`, off by default |
-| Level indicator | Hidden | A thin horizon line, from the motion readings the app already takes |
+| Level indicator | Hidden | A thin line along the real horizon (turned by minus the phone's roll, upright or sideways), from the motion readings the app already takes; worked out only while this screen shows it or a remote shows the picture |
 | Shake dot | As before | Looser thresholds (x3 on the rotation limits): a hand or tripod at 1× is not a 40× scope |
-| Lens switching | None | Automatic between photos; locked while a photo, Burst, Stack, Lucky, Video, Repeat or a long stack runs |
-| RAW | Single at 1× | Wherever the phone offers Bayer RAW on the virtual camera (often not: then RAW is off and says so) |
+| Lens switching | None | Automatic between photos; locked while a photo, Burst, Stack, Lucky, Video, Repeat or a long stack runs (never set on a camera that reports switching unsupported, such as older wide + tele phones) |
+| RAW | Single at 1× | Wherever the phone offers Bayer RAW on the virtual camera (often not: then RAW is off and says so). The person's RAW choice is kept per mode (`scopeMode.raw.scope`, `scopeMode.raw.noScope`), so returning to Scope brings it back |
 | Everything else | = | = (Lucky kept, Q2; mounting identical, standing decision) |
 
 ## 3. Scenes (ready-made configurations) per mode
@@ -103,7 +103,9 @@ Per-phone screen options (grid, exposure warnings, peaking, the level line) are 
 
 ## 5. When a switch is refused
 
-A switch is refused, logged and said on screen while: mounting is on; a photo is being taken; a video records; Repeat runs; a long stack runs; a timer counts down. The person tries again afterwards.
+A switch is refused, logged and said on screen (each with its own words) while: mounting is on; a photo is being taken; photos are still being processed and saved; a video records; Repeat runs; a long stack runs; a timer counts down; the motion trigger is armed. The person tries again afterwards.
+
+The new camera's lenses are set at once (so a preset's 0.5× is not clamped), but the mode is saved only once the new camera is in. If the camera cannot change, the mode, lenses and lowest zoom go back, nothing new is saved, and the screen says "Mode not switched – the camera could not change". After a swap the app puts back the preview's portrait rotation and a dark screen's "not drawing", reads the new camera's shutter and ISO ranges (manual exposure is also clamped to the camera in use at the moment it is set), and reinstalls the iPhone 16 Camera Control sliders in user zoom.
 
 ## 6. Log lines (always on; Android writes the same words and codes)
 
@@ -125,14 +127,16 @@ The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ul
 ## 7. Research and battery (method, cost)
 
 - **Lens handling:** one capture session, one input. Scope keeps the physical wide camera (no switching, no extra cost). No scope uses the phone's virtual camera, which streams one lens at a time and switches as zoom crosses each lens's range (Apple, `AVCaptureDevice.virtualDeviceSwitchOverVideoZoomFactors`, `primaryConstituentDeviceSwitchingBehavior`; WWDC21 "What's new in camera capture"). The app sets automatic switching between photos and locked during runs (`setPrimaryConstituentDeviceSwitchingBehavior(.locked …)`), so a run never jumps lens. Multi-cam (two cameras streaming) is never used: Apple reports it as a clear hardware and system-pressure cost (`AVCaptureMultiCamSession`, WWDC19 249).
-- **Per-frame cost: none added.** The mode switch swaps the input once (about 0.2–0.5 s, logged and to be measured on the iPhone 12/13). No scope *removes* the eyepiece ring search (a 120 px grey copy twice a second). The level line uses the motion readings the shake dot already takes (30 or 15 a second) and redraws only when the angle changes by 0.5° or more. The active lens is read by key-value observation, not polled.
+- **Per-frame cost: none added.** The mode switch swaps the input once (about 0.2–0.5 s, logged and to be measured on the iPhone 12/13). No scope *removes* the eyepiece ring search (a 120 px grey copy twice a second). The level line uses the motion readings the shake dot already takes (30 or 15 a second), is not worked out while nobody sees it (Scope, the line off, the screen dark, no remote showing the picture), moves in 0.5° steps with a 0.2° hysteresis band, and goes to the remote at most twice a second rather than in every state packet. The active lens is read by key-value observation, not polled.
 - **Uncertain until measured:** the switch and lens-change times; whether Bayer RAW is offered on the virtual camera on each phone; macro switching on phones without an autofocus ultra wide.
 
 ## 8. Checks
 
 - `Tools/ScopeMode/ScopeModeCheck` (Mac): mode values and unknown ones, the aids per mode, when a switch is refused, the migration and its counts, preset filtering and headings, the lens buttons, user zoom and device zoom, the camera choice, the lens lock rule, the scenes per mode, the log lines; and a source scan that fails when the Zoom tab, the Focus tab, the camera or the remote stops consulting the mode.
-- `MountingModeCheck`: `setScopeMode` is refused while mounting.
-- `QuickSettingsCheck`, `ReadyMadeCheck`: the per-mode lists and the new ids.
+- `ScopeModeCheck` also: the refusal reasons (photos in flight, armed trigger), RAW per mode, the level line's hysteresis and sideways angle, old saves and older builds (mirror types declared like the app's, plus a scan that every E23 field is Optional with a nil default; the app's own types need UIKit and AVFoundation and cannot build on the Mac), ready-made ids by name (a user's own "Portrait" is never tagged), and a scan for each review fix.
+- `MountingModeCheck`: `setScopeMode` is refused while mounting (an explicit check, besides its scan that every command is listed).
+- `ReadyMadeCheck`: the 17 ready-made ids and their Czech. The presets per mode are checked in `ScopeModeCheck` with `QuickSettings.presets` itself; `QuickSettingsCheck` is unchanged.
+- The in-app self-check (`SCOPE_MODE_SELF_CHECK`) reads what is drawn: the Fit to eyepiece and scope focus assistant buttons count themselves while on screen (`ScopeAidsOnScreen`), a second after each switch, together with the frame queue's ring search and the camera in use.
 - Layout matrix (`DigiScopeUITests/LayoutMatrixUITests.swift`): `<p>-STATE-NOSCOPE` (camera and remote: the switch, the Zoom tab's lens buttons and the Focus tab in No scope) and `<p>-STATE-MOUNTING-PRESETS` (the list after mounting). Mac remote screenshots: `noscope` state (`Tools/MacTests/MacRemoteLayout/run.sh`).
 
 ## 9. Differences from the design, and why

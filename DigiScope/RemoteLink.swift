@@ -346,7 +346,8 @@ struct RemoteState: Codable, Equatable {
     var minZoom: Double? = nil
     /// The lens streaming now ("ultraWide", "wide", "telephoto"); nil from an older build.
     var activeLens: String? = nil
-    /// No scope's level line: the camera phone's tilt from level (degrees, 0.5° steps); nil in Scope.
+    /// No scope's level line: the camera phone's roll (degrees, 0 upright and level, ±90 sideways; 0.5° steps with
+    /// hysteresis, sent at most twice a second and only while this remote shows the picture); nil in Scope.
     var levelTilt: Double? = nil
     // Optional for compatibility with camera phones that only send ISO.
     var tipMean: Double? = nil

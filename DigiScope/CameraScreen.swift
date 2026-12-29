@@ -225,7 +225,11 @@ struct CameraScreen: View {
             }
             .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "camera phone") }
             .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "camera phone, No scope") }
-            .onChange(of: levelLine) { _, on in CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (camera phone)") }
+            .onChange(of: levelLine) { _, on in
+                // The camera works the line out only while it is on (review 2026-12-29: no work for a hidden line).
+                camera.levelLineOn = on
+                CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (camera phone)")
+            }
             .onChange(of: loupeArea) { _, area in
                 camera.focusAid.setLocalLoupe(on: loupe, area: area)
                 HitCheck.schedule(reason: "loupe moved")
@@ -655,7 +659,7 @@ struct CameraScreen: View {
                                   phone: "camera phone")
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
-                    LevelIndicator(tilt: camera.levelTilt)
+                    LevelIndicator(roll: camera.levelTilt)
                         .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
                 }
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.

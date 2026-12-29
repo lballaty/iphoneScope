@@ -12,6 +12,8 @@
 //               moved between screens instead of a new layer each time; connecting a layer is timed and logged
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): SharedPreview.setRendering (screen dark: preview not drawn)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): SharedPreview.inputChanged puts back the rotation and drawing after a camera swap (E23)
 //
 
 import AVFoundation
@@ -206,6 +208,28 @@ enum SharedPreview {
         guard connection.isEnabled != on else { return }
         connection.isEnabled = on
         CaptureDiagnostics.mark("camera preview drawing \(on ? "on" : "OFF (screen dark, picture not drawn)") (\(reason)) [PREVIEW_RENDERING]")
+    }
+
+    /// The camera input was swapped (E23 Scope / No scope, main): the preview layer gets a new connection, which starts
+    /// unrotated and drawing. Puts back the portrait rotation (otherwise set only on layout) and the last drawing wish
+    /// (a dark screen stays undrawn). Logged with what was applied.
+    static func inputChanged(session: AVCaptureSession, reason: String) {
+        let view = view(for: session)
+        guard let connection = view.previewLayer.connection else {
+            CaptureDiagnostics.mark("camera preview after a camera swap: no connection yet (\(reason)); drawing wish retried")
+            if wantedRendering[ObjectIdentifier(session)] != nil { retryRendering(session: session, attempt: 0) }
+            return
+        }
+        var applied: [String] = []
+        if connection.isVideoRotationAngleSupported(90), connection.videoRotationAngle != 90 {
+            connection.videoRotationAngle = 90
+            applied.append("rotation 90°")
+        }
+        if let on = wantedRendering[ObjectIdentifier(session)], connection.isEnabled != on {
+            connection.isEnabled = on
+            applied.append("drawing \(on ? "on" : "OFF (screen dark)")")
+        }
+        CaptureDiagnostics.mark("camera preview after a camera swap (\(reason)): \(applied.isEmpty ? "nothing to put back" : applied.joined(separator: ", ")) [PREVIEW_RENDERING]")
     }
 
     /// The last drawing wish per session (main), for the retry.

@@ -57,6 +57,16 @@ check("Repeat", ScopeModeRules.refusal(Busy(repeating: true)) == "repeating")
 check("long stack", ScopeModeRules.refusal(Busy(longStacking: true)) == "long stack")
 check("a photo", ScopeModeRules.refusal(Busy(capturing: true)) == "capturing")
 check("a timer", ScopeModeRules.refusal(Busy(countingDown: true)) == "timer")
+check("photos still being saved (review 2026-12-29)", ScopeModeRules.refusal(Busy(photosInFlight: true)) == "saving")
+check("an armed motion trigger", ScopeModeRules.refusal(Busy(armed: true)) == "armed")
+
+// RAW per mode (review 2026-12-29: a round trip through No scope turned RAW off for good).
+check("RAW keys per mode", ScopeModeRules.rawKey(.scope) == "scopeMode.raw.scope" && ScopeModeRules.rawKey(.noScope) == "scopeMode.raw.noScope")
+check("into No scope without RAW: off, and said", ScopeModeRules.rawAfterSwitch(saved: nil, current: true, available: false) == (false, true))
+check("back to Scope: the saved RAW choice returns", ScopeModeRules.rawAfterSwitch(saved: true, current: false, available: true) == (true, false))
+check("a saved off stays off", ScopeModeRules.rawAfterSwitch(saved: false, current: true, available: true) == (false, false))
+check("nothing saved: the choice in use carries over", ScopeModeRules.rawAfterSwitch(saved: nil, current: true, available: true) == (true, false))
+check("RAW off and none: nothing to say", ScopeModeRules.rawAfterSwitch(saved: false, current: false, available: false) == (false, false))
 
 check("No scope refuses Fit to eyepiece", ScopeModeRules.refuses(kind: "fitZoomToEyepiece", startsScopeFocus: false, in: .noScope))
 check("No scope refuses starting the scope focus assistant", ScopeModeRules.refuses(kind: "setScopeFocus", startsScopeFocus: true, in: .noScope))
@@ -119,7 +129,19 @@ check("upside down counts as level", abs(ScopeLevel.tilt(rollDeg: 180)) < 1e-9)
 check("never past 45°", (-180...180).allSatisfy { abs(ScopeLevel.tilt(rollDeg: Double($0))) <= 45 })
 check("0.5° steps", ScopeLevel.shown(rollDeg: 1.26) == 1.5 && ScopeLevel.shown(rollDeg: 1.24) == 1.0)
 check("within 1° shows level", ScopeLevel.isLevel(0.5) && !ScopeLevel.isLevel(1.0))
-check("a bad reading is level, not a crash", ScopeLevel.tilt(rollDeg: .nan) == 0)
+check("a bad reading is level, not a crash", ScopeLevel.tilt(rollDeg: .nan) == 0 && ScopeLevel.normalised(.nan) == 0)
+// Drawn turned by minus the roll itself (review 2026-12-29): held sideways the published roll is about ±90, so the line
+// runs up the portrait screen, along the real horizon; folding it to the nearest quarter turn drew it across.
+check("sideways: the published roll keeps the quarter turn", ScopeLevel.shown(rollDeg: 92.1) == 92 && ScopeLevel.shown(rollDeg: -88.2) == -88)
+check("sideways within 1° is level", ScopeLevel.isLevel(90.4) && ScopeLevel.isLevel(-89.6) && !ScopeLevel.isLevel(92))
+check("roll normalised to -180…180", ScopeLevel.normalised(270) == -90 && ScopeLevel.normalised(-190) == 170 && ScopeLevel.normalised(180) == 180)
+// Hysteresis: a new step only past half a step plus the band (0.25 + 0.2 = 0.45°).
+check("hysteresis: first reading sets the step", ScopeLevel.updated(nil, rollDeg: 1.1) == 1.0)
+check("hysteresis: tremor at a step's edge does not redraw", ScopeLevel.updated(1.0, rollDeg: 1.3) == 1.0
+      && ScopeLevel.updated(1.0, rollDeg: 0.6) == 1.0 && ScopeLevel.updated(1.0, rollDeg: 1.44) == 1.0)
+check("hysteresis: a real move takes the new step", ScopeLevel.updated(1.0, rollDeg: 1.46) == 1.5 && ScopeLevel.updated(1.0, rollDeg: 0.5) == 0.5)
+check("hysteresis across ±180", ScopeLevel.updated(180, rollDeg: -179.8) == 180)
+check("remote copy at most twice a second", ScopeLevel.remoteInterval >= 0.5)
 
 // MARK: Migration
 
@@ -202,6 +224,52 @@ check("self-check fails when Fit or the ring search is left on", !fail.ok && fai
 check("self-check fails when Scope is not on the main lens alone",
       !ScopeModeLog.selfCheck(mode: .scope, fitShown: true, focusHelperShown: true, ringSearch: true, cameraIsMainOnly: false).ok)
 
+// MARK: Old saves and older builds (review 2026-12-29)
+//
+// The app's own NamedConfiguration, Framing, SetupLibrary, RemoteState and RemoteCommand need the whole app (UIKit,
+// AVFoundation) and do not build here. So: (1) the source scan below checks that every E23 field is declared Optional
+// with a nil default, which is what lets a synthesized Codable read a file or packet without it; (2) these mirrors,
+// declared the same way, show what that declaration does when an old file meets the new build, and a new packet meets
+// an old build; (3) the remote only sends setScopeMode to a camera phone whose state has scopeMode (scanned below).
+
+struct OldLibrary: Codable { var configurations: [OldConfig]; var readyMadeIds: Int? }
+struct OldConfig: Codable { var name: String; var readyMade: String? = nil }
+struct NewLibrary: Codable { var configurations: [NewConfig]; var readyMadeIds: Int?; var scopeModes: Int? }
+struct NewConfig: Codable { var name: String; var readyMade: String? = nil; var mode: String? = nil }
+let oldFile = try! JSONEncoder().encode(OldLibrary(configurations: [OldConfig(name: "Moon", readyMade: "moon"), OldConfig(name: "Birds")], readyMadeIds: 1))
+let readNew = try? JSONDecoder().decode(NewLibrary.self, from: oldFile)
+check("an older saved library reads in the new build (modes nil, migration not done)",
+      readNew?.configurations.map(\.mode) == [nil, nil] && readNew?.scopeModes == nil && readNew?.configurations.count == 2)
+if let lib = readNew {
+    let migrated = ScopeModeMigration.migrated(configurationModes: lib.configurations.map(\.mode), framingModes: [])
+    check("…and the migration marks both scope (SetupLibrary.migrateScopeModes runs exactly this)", migrated.configurations == ["scope", "scope"])
+}
+let newFile = try! JSONEncoder().encode(NewLibrary(configurations: [NewConfig(name: "Portrait", readyMade: "nsPortrait", mode: "noScope")], readyMadeIds: 1, scopeModes: 1))
+check("a new saved library reads in an older build (the extra fields ignored)",
+      (try? JSONDecoder().decode(OldLibrary.self, from: newFile))?.configurations.first?.name == "Portrait")
+
+struct OldState: Codable { var zoom: Double; var mounting: Bool? = nil }
+struct NewState: Codable { var zoom: Double; var mounting: Bool? = nil; var scopeMode: String? = nil; var lensZooms: [Double]? = nil
+                           var minZoom: Double? = nil; var activeLens: String? = nil; var levelTilt: Double? = nil }
+let newPacket = try! JSONEncoder().encode(NewState(zoom: 0.5, scopeMode: "noScope", lensZooms: [0.5, 1, 3], minZoom: 0.5, activeLens: "ultraWide", levelTilt: 2))
+check("an older remote reads the new camera state (the new fields ignored)", (try? JSONDecoder().decode(OldState.self, from: newPacket))?.zoom == 0.5)
+let oldPacket = try! JSONEncoder().encode(OldState(zoom: 2, mounting: false))
+let fromOld = try? JSONDecoder().decode(NewState.self, from: oldPacket)
+check("the new remote reads an older camera's state (no mode: no switch shown)", fromOld?.zoom == 2 && fromOld?.scopeMode == nil && fromOld?.lensZooms == nil)
+enum OldCommand: Codable { case setZoom(Double); case setMounting(Bool) }
+enum NewCommand: Codable { case setZoom(Double); case setMounting(Bool); case setScopeMode(String) }
+let newCommand = try! JSONEncoder().encode(NewCommand.setScopeMode("noScope"))
+check("an older camera cannot read setScopeMode (why the remote sends it only when the state has scopeMode)",
+      (try? JSONDecoder().decode(OldCommand.self, from: newCommand)) == nil)
+check("the older commands still read both ways", (try? JSONDecoder().decode(OldCommand.self, from: try! JSONEncoder().encode(NewCommand.setZoom(3)))) != nil)
+
+// MARK: Ready-made ids by name (review 2026-12-29)
+
+check("an old library's own Portrait / Landscape / Backlit are not taken for E23 scenes",
+      ReadyMade.migratedIds(names: ["Portrait", "Landscape", "Backlit", "Close-up", "Moon"], ids: [nil, nil, nil, nil, nil])
+        == [nil, nil, nil, nil, "moon"])
+check("only the seven pre-E23 ids are tagged by name", ReadyMade.taggedByName == ["action", "moon", "planets", "stars", "nightScene", "meteors", "aurora"])
+
 // MARK: Mounting
 
 check("mounting refuses a switch (it never switches mode)", MountingRules.refusedCommands.contains("setScopeMode")
@@ -235,6 +303,30 @@ check("lists: a preset of the other mode switches mode", setups.contains("setSco
 check("lists: a framing switches to its mode (Q1)", setups.contains("setScopeMode(framingMode, source: \"framing\""))
 check("camera screen and remote show the switch", cameraScreen.contains("ScopeModeSwitch(mode: camera.scopeMode")
       && remoteScreen.contains("link.send(.setScopeMode(next.rawValue))"))
+// Review 2026-12-29 fixes, each kept in place.
+let preview = source("CameraPreview.swift"), switchView = source("ScopeModeSwitch.swift"), controls = source("CameraControlButton.swift")
+check("swap: the preview's rotation and drawing put back", model.contains("SharedPreview.inputChanged(session: self.session")
+      && preview.contains("static func inputChanged(session: AVCaptureSession"))
+check("swap: exposure ranges read again", model.contains("self.minDuration = minD") && model.contains("self.maxISO = maxI"))
+check("manual exposure clamped to the camera in use", model.contains("let safeDur = max(f.minExposureDuration.seconds"))
+check("lens lock never set on an unsupported camera", model.contains("d.activePrimaryConstituentDeviceSwitchingBehavior != .unsupported"))
+check("no switch with photos in flight or the trigger armed", model.contains("photosInFlight: pendingSaves > 0") && model.contains("armed: isArmed"))
+check("RAW choice remembered per mode", model.contains("ScopeModeRules.rawKey(from)") && model.contains("ScopeModeRules.rawAfterSwitch("))
+check("a failed swap rolls back and saves nothing", model.contains("rollBackScopeMode(rollback, failed: mode")
+      && !model.contains("scopeMode = mode\n        UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)"))
+check("level line: hysteresis, nothing when unseen, remote at a low rate", model.contains("ScopeLevel.updated(levelRoll, rollDeg: roll)")
+      && model.contains("levelTilt: remoteLevelTilt,") && model.contains("let local = scopeMode == .noScope && levelLineOn && !screenDark"))
+check("level line drawn along the horizon (minus the roll)", switchView.contains(".rotationEffect(.degrees(-roll))"))
+check("No scope's refusals matched directly (no log text per command)", model.contains("case .fitZoomToEyepiece: kind = \"fitZoomToEyepiece\""))
+check("Camera Control reinstalled after a swap, in user zoom", model.contains("self.cameraControls.install(on: self.session, device: next, model: self,")
+      && controls.contains("wideFactor: Double = 1"))
+check("self-check reads what is drawn", model.contains("ScopeAidsOnScreen.count(.fitToEyepiece) > 0")
+      && panel.contains(".scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)")
+      && panel.contains(".scopeAidOnScreen(.scopeFocusAssistant,"))
+check("E23 fields Optional with nil defaults (old files and packets read)", setups.contains("    var mode: String? = nil\n}")
+      && setups.contains("var scopeModes: Int?") && link.contains("var activeLens: String? = nil") && link.contains("var levelTilt: Double? = nil"))
+check("the remote sends setScopeMode only to a camera phone that has modes",
+      remoteScreen.contains("if let raw = link.remoteState?.scopeMode, link.connectedPeer != nil {"))
 check("Q9: the preset list after mounting (camera and remote)", cameraScreen.contains("PresetListRequest.ask(phone: \"camera phone\")")
       && panel.contains("PresetListRequest.ask(phone: presetPhone)"))
 

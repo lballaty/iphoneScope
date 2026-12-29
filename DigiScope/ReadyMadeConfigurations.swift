@@ -50,8 +50,14 @@ enum ReadyMade {
     /// Ids for a library saved before ids existed: exactly a ready-made stored name (letter case included) gets its id,
     /// an id already set is kept, anything else stays the user's own (nil). One entry per name.
     static func migratedIds(names: [String], ids: [String?]) -> [String?] {
-        names.indices.map { i in (i < ids.count ? ids[i] : nil) ?? id(forStoredName: names[i]) }
+        names.indices.map { i in
+            (i < ids.count ? ids[i] : nil) ?? id(forStoredName: names[i]).flatMap { taggedByName.contains($0) ? $0 : nil }
+        }
     }
+
+    /// The ids a library saved before 2026-12-25 can be tagged with by name: the seven that existed then. A user's own
+    /// "Portrait" or "Landscape" is never taken for one of the E23 scenes (review 2026-12-29); those are added with ids.
+    static let taggedByName: Set<String> = ["action", "moon", "planets", "stars", "nightScene", "meteors", "aurora"]
 
     /// A rename of a ready-made entry to one of its own names (stored, or shown in any language, e.g. the remote sent
     /// back the Czech name it showed) changes nothing: it stays ready-made.

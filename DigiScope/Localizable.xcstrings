@@ -11029,6 +11029,16 @@
         }
       }
     },
+    "Mode not switched during the timer – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut během časovače – zkuste to potom"
+          }
+        }
+      }
+    },
     "Mode not switched while Repeat is running – try again after it" : {
       "localizations" : {
         "cs" : {
@@ -11049,6 +11059,16 @@
         }
       }
     },
+    "Mode not switched while photos are being saved – try again in a moment" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud se ukládají fotky – zkuste to za chvíli"
+          }
+        }
+      }
+    },
     "Mode not switched while recording – try again after it" : {
       "localizations" : {
         "cs" : {
@@ -11065,6 +11085,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Režim nepřepnut během focení – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while the long stack runs – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud běží dlouhé skládání – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while the motion trigger is armed – disarm it first" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud je spoušť pohybem aktivní – nejdřív ji vypněte"
+          }
+        }
+      }
+    },
+    "Mode not switched – the camera could not change" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut – kameru se nepodařilo přepnout"
           }
         }
       }
@@ -15182,6 +15232,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "RAW (DNG) também"
+          }
+        }
+      }
+    },
+    "RAW is not available in No scope on this phone – it comes back in Scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW v režimu Bez dalekohledu na tomto telefonu není – v režimu Dalekohled se vrátí"
           }
         }
       }

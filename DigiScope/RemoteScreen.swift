@@ -621,7 +621,7 @@ struct RemoteScreen: View {
                       layoutContext: layoutContext)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
-                if levelLine && !loupe { LevelIndicator(tilt: state.levelTilt) }
+                if levelLine && !loupe { LevelIndicator(roll: state.levelTilt) }
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.

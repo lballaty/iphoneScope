@@ -745,6 +745,8 @@ struct ControlPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+                // Counted as drawn for the camera's E23 self-check (not the invisible sizing copies).
+                .scopeAidOnScreen(.scopeFocusAssistant, counted: !sizingCopy && !active)
             }
             if !active {
                 // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained
@@ -1086,6 +1088,7 @@ struct ControlPanel: View {
                         .minimumScaleFactor(0.7)
                     }
                     .accessibilityIdentifier("fitToEyepiece")
+                    .scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)
                     Spacer(minLength: 4)
                     if let ring = state.eyepieceRing {
                         if let hint = Self.ringHint(ring) {

@@ -56,6 +56,12 @@
 //               feat/scopemode): Scope / No scope (E23, Design/Scope-Modes.md): the mode's camera (the main lens alone, or
 //               the virtual camera), user zoom (1x = main lens), lens lock during runs, no ring search in No scope, looser
 //               shake limits, the level line's tilt, setScopeMode and its refusals, the migration, the self-check
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode review fixes): after a swap the preview's rotation and drawing, the exposure ranges and
+//               the Camera Control sliders are put back; manual exposure clamped to the camera in use; a failed swap
+//               rolls back and saves nothing; RAW per mode; no switch with photos in flight or the trigger armed; the
+//               lens lock skips unsupported cameras; the level line only while seen, with hysteresis, the remote at
+//               2 a second; the self-check reads what is drawn
 //
 
 import AVFoundation
@@ -523,8 +529,16 @@ final class CameraModel: NSObject, ObservableObject {
     @Published private(set) var activeLens = ScopeLens.Kind.wide
     /// The lowest user zoom now: 0.5 in No scope with an ultra wide, else 1 (main).
     @Published private(set) var minZoom: CGFloat = 1
-    /// No scope's level line: the tilt from level in 0.5° steps (ScopeLevel), nil in Scope (main; changed only by a step).
+    /// No scope's level line on this screen: the roll in 0.5° steps with hysteresis (ScopeLevel), nil when nobody here
+    /// sees it (Scope, the line off, the screen dark). Main; changed only by a step.
     @Published private(set) var levelTilt: Double?
+    /// The same for the remote, at most every ScopeLevel.remoteInterval and only while a remote shows the picture, so it
+    /// is not in every state packet (review 2026-12-29).
+    @Published private(set) var remoteLevelTilt: Double?
+    private var levelRoll: Double?
+    private var remoteLevelAt = Date.distantPast
+    /// This phone's level line switch (CameraScreen keeps it in step with its setting). Main.
+    var levelLineOn = UserDefaults.standard.object(forKey: ScopeAids.levelIndicatorKey) as? Bool ?? true
     /// Session queue: the camera's lens info, for user zoom <-> the camera's zoom.
     private var sessionLensInfo = ScopeLens.Info.mainOnly
     /// Session queue: the lens switching last set (nil: not set on this camera yet).
@@ -1353,9 +1367,7 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.frameShakeStill = sensorsStill }
         }
         updateShakeLevel(now)
-        // No scope's level line (E23): from the gravity of this same reading, published only when it moves a 0.5° step.
-        let tilt = scopeMode == .noScope ? motionMonitor.rollDeg.map(ScopeLevel.shown(rollDeg:)) : nil
-        if tilt != levelTilt { levelTilt = tilt }
+        updateLevelLine(now)
         let level = sensorLevel
         if level != .still {
             // Hold the motion trigger until 1 s after the phone is still again. Checking only at
@@ -1526,7 +1538,8 @@ final class CameraModel: NSObject, ObservableObject {
             } else {
                 log.error("Video data output unavailable; remote live picture disabled")
             }
-            cameraControls.install(on: session, device: device, model: self)
+            // In user zoom (E23: 1x = the main lens also on No scope's virtual camera).
+            cameraControls.install(on: session, device: device, model: self, wideFactor: startLenses.wideFactor)
             session.commitConfiguration()
 
             // Standard Bayer RAW (DNG); ProRAW is not used.
@@ -2417,8 +2430,17 @@ final class CameraModel: NSObject, ObservableObject {
         iso = isoValue
         withDevice { d in
             guard d.isExposureModeSupported(.custom) else { return }
-            d.setExposureModeCustom(duration: CMTime(seconds: dur, preferredTimescale: 1_000_000),
-                                    iso: isoValue, completionHandler: nil)
+            // Clamped again to the camera in use now (E23 review: after a Scope / No scope swap the main-side ranges can
+            // lag the new camera, and a value outside activeFormat raises an exception that cannot be caught).
+            let f = d.activeFormat
+            let safeDur = max(f.minExposureDuration.seconds, min(f.maxExposureDuration.seconds, dur))
+            let safeISO = max(f.minISO, min(f.maxISO, isoValue))
+            if abs(safeDur - dur) > 1e-9 || safeISO != isoValue {
+                CaptureDiagnostics.mark(String(format: "manual exposure clamped to this camera: 1/%.0f s ISO %.0f -> 1/%.0f s ISO %.0f",
+                                               1 / max(dur, 1e-9), isoValue, 1 / max(safeDur, 1e-9), safeISO), level: .warning)
+            }
+            d.setExposureModeCustom(duration: CMTime(seconds: safeDur, preferredTimescale: 1_000_000),
+                                    iso: safeISO, completionHandler: nil)
         }
     }
 
@@ -4241,7 +4263,7 @@ final class CameraModel: NSObject, ObservableObject {
             lensZooms: scopeMode == .noScope && !lensInfo.lensButtons.isEmpty ? lensInfo.lensButtons : nil,
             minZoom: Double(minZoom),
             activeLens: activeLens.rawValue,
-            levelTilt: levelTilt,
+            levelTilt: remoteLevelTilt,
             tipMean: tipLight?.mean,
             tipClipped: tipLight?.clipped
         )
@@ -5129,6 +5151,30 @@ extension CameraModel {
                               isVirtual: true)
     }
 
+    /// Main, with each motion reading: No scope's level line from that reading's gravity. Nothing is worked out while
+    /// nobody can see it (Scope, this screen's line off or dark, and no remote showing the picture); a new step only
+    /// past the hysteresis band; the remote's copy at most twice a second (review 2026-12-29).
+    private func updateLevelLine(_ now: Date) {
+        let local = scopeMode == .noScope && levelLineOn && !screenDark
+        let remote = scopeMode == .noScope && hasRemotePreview && remoteWatching
+        guard local || remote, let roll = motionMonitor.rollDeg else {
+            levelRoll = nil
+            if levelTilt != nil { levelTilt = nil }
+            if remoteLevelTilt != nil { remoteLevelTilt = nil }
+            return
+        }
+        let next = ScopeLevel.updated(levelRoll, rollDeg: roll)
+        levelRoll = next
+        let shown: Double? = local ? next : nil
+        if levelTilt != shown { levelTilt = shown }
+        if !remote {
+            if remoteLevelTilt != nil { remoteLevelTilt = nil }
+        } else if remoteLevelTilt != next, now.timeIntervalSince(remoteLevelAt) >= ScopeLevel.remoteInterval {
+            remoteLevelTilt = next
+            remoteLevelAt = now
+        }
+    }
+
     /// Main: the lenses of a mode's camera (the current ones for the current mode, else looked up).
     func lensInfoForMode(_ mode: ScopeMode) -> ScopeLens.Info {
         if mode == scopeMode && (lensInfo.isVirtual || mode == .scope) { return lensInfo }
@@ -5138,7 +5184,10 @@ extension CameraModel {
     /// The busy state that refuses a switch (ScopeModeRules.refusal).
     private var scopeModeBusy: ScopeModeRules.Busy {
         ScopeModeRules.Busy(mounting: mounting.isOn, capturing: isCapturing, recording: isRecording, repeating: isRepeating,
-                            longStacking: isLongStacking, countingDown: countdown != nil || isWaitingForSteady)
+                            longStacking: isLongStacking, countingDown: countdown != nil || isWaitingForSteady,
+                            // Photos still being processed and saved (isCapturing clears before that ends), and an armed
+                            // motion trigger, which may fire at any moment (review 2026-12-29).
+                            photosInFlight: pendingSaves > 0 || pendingFrameSaves > 0, armed: isArmed)
     }
 
     /// Main: the remote's (or an assistant's) setScopeMode, by raw value. An unknown value is refused and logged.
@@ -5165,22 +5214,48 @@ extension CameraModel {
             case "mounting": show("Mode not switched while mounting – tap Done first")
             case "recording": show("Mode not switched while recording – try again after it")
             case "repeating": show("Mode not switched while Repeat is running – try again after it")
+            case "long stack": show("Mode not switched while the long stack runs – try again after it")
+            case "timer": show("Mode not switched during the timer – try again after it")
+            case "saving": show("Mode not switched while photos are being saved – try again in a moment")
+            case "armed": show("Mode not switched while the motion trigger is armed – disarm it first")
             default: show("Mode not switched while taking a photo – try again after it")
             }
             return false
         }
         let from = scopeMode
         CaptureDiagnostics.mark(ScopeModeLog.switched(from: from, to: mode, by: source, lens: activeLens, zoom: Double(zoom)))
+        // The person's RAW choice in the mode being left, put back when they return (review 2026-12-29).
+        UserDefaults.standard.set(rawEnabled, forKey: ScopeModeRules.rawKey(from))
         // The new camera's lenses known now (not only once it runs), so a zoom set right after (a configuration's 0.5x)
-        // is not clamped to the old camera's range.
+        // is not clamped to the old camera's range. Saved only once the new camera is in (switchScopeCamera); a failed
+        // swap puts all of this back (rollBackScopeMode).
+        let rollback = ScopeModeRollback(mode: from, lensInfo: lensInfo, minZoom: minZoom)
         let info = lensInfoForMode(mode)
         scopeMode = mode
-        UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)
         lensInfo = info
         minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
         applyScopeAids(mode, reason: "switched by \(source)")
-        switchScopeCamera(to: mode, carrySettings: carrySettings ? currentSettings() : nil)
+        switchScopeCamera(to: mode, carrySettings: carrySettings ? currentSettings() : nil, rollback: rollback)
         return true
+    }
+
+    /// What a failed swap puts back.
+    struct ScopeModeRollback {
+        var mode: ScopeMode
+        var lensInfo: ScopeLens.Info
+        var minZoom: CGFloat
+    }
+
+    /// Main: the new camera could not be opened: the mode, lenses and lowest zoom go back, the aids follow, nothing new
+    /// is saved, and the person is told.
+    private func rollBackScopeMode(_ r: ScopeModeRollback, failed: ScopeMode, why: String) {
+        CaptureDiagnostics.mark("scope mode: switch to \(failed.rawValue) rolled back [SCOPE_MODE_REFUSED] reason=camera (\(why)); mode stays \(r.mode.rawValue)", level: .error)
+        scopeMode = r.mode
+        lensInfo = r.lensInfo
+        minZoom = r.minZoom
+        UserDefaults.standard.set(r.mode.rawValue, forKey: ScopeMode.key)
+        applyScopeAids(r.mode, reason: "rolled back")
+        show("Mode not switched – the camera could not change")
     }
 
     /// Main: the aids the mode shows or hides on this phone (the panels follow RemoteState.scopeMode themselves).
@@ -5210,16 +5285,19 @@ extension CameraModel {
 
     /// Session queue: swaps the camera input for the mode's camera (one input, never two cameras at once: design §9),
     /// then puts the zoom (and with `carrySettings` the focus, exposure and white balance) back. Logged with the time.
-    private func switchScopeCamera(to mode: ScopeMode, carrySettings: SavedCameraSettings?) {
+    private func switchScopeCamera(to mode: ScopeMode, carrySettings: SavedCameraSettings?, rollback: ScopeModeRollback) {
         let userZoom = Double(zoom)
+        let fail: (String) -> Void = { why in DispatchQueue.main.async { self.rollBackScopeMode(rollback, failed: mode, why: why) } }
         sessionQueue.async {
             let t0 = CACurrentMediaTime()
             guard let old = self.device else {
                 CaptureDiagnostics.mark("scope mode: camera not running yet; it starts on the \(mode.rawValue) camera")
+                DispatchQueue.main.async { UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key) }
                 return
             }
             guard let next = Self.scopeCamera(for: mode) else {
                 CaptureDiagnostics.mark(ScopeModeLog.cameraFailed(mode: mode, device: "none", error: "no back camera found"), level: .error)
+                fail("no back camera found")
                 return
             }
             if next.uniqueID != old.uniqueID {
@@ -5236,6 +5314,7 @@ extension CameraModel {
                     for input in oldInputs where self.session.canAddInput(input) { self.session.addInput(input) }
                     self.session.commitConfiguration()
                     CaptureDiagnostics.mark(ScopeModeLog.cameraFailed(mode: mode, device: next.localizedName, error: error.localizedDescription), level: .error)
+                    fail(error.localizedDescription)
                     return
                 }
                 if let largest = next.activeFormat.supportedMaxPhotoDimensions.last {
@@ -5246,6 +5325,10 @@ extension CameraModel {
                         self.framePhotoShortSide = short
                     }
                 }
+                // The iPhone 16 Camera Control's sliders, for this camera's range in user zoom (inside the configuration,
+                // as install requires).
+                self.cameraControls.install(on: self.session, device: next, model: self,
+                                            wideFactor: Self.lensInfo(of: next).wideFactor)
                 self.session.commitConfiguration()
                 self.rawFormat = self.photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
                 self.device = next
@@ -5264,21 +5347,40 @@ extension CameraModel {
             let raw = self.rawFormat != nil
             let active: ScopeLens.Kind = next.isVirtualDevice
                 ? next.activePrimaryConstituent.map { Self.lensKind($0.deviceType) } ?? info.lens(atUserZoom: userZoom) : .wide
+            // This camera's exposure ranges (review 2026-12-29: read only at start, so manual exposure clamped to the
+            // old camera's).
+            let format = next.activeFormat
+            let minD = format.minExposureDuration.seconds, maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
+            let minI = format.minISO, maxI = format.maxISO
             let seconds = CACurrentMediaTime() - t0
             CaptureDiagnostics.mark(ScopeModeLog.camera(mode: mode, device: next.localizedName, info: info, raw: raw, seconds: seconds))
+            CaptureDiagnostics.mark(String(format: "scope mode: exposure ranges 1/%.0f…%.2f s, ISO %.0f…%.0f (%@)",
+                                           1 / max(minD, 1e-9), maxD, minI, maxI, next.localizedName))
             DispatchQueue.main.async {
+                // The new camera is in: the mode is saved now (a failed swap saved nothing).
+                UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)
                 self.lensInfo = info
                 self.minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
                 self.maxZoom = maxUser
                 self.activeLens = active
-                if !raw && self.rawEnabled {
-                    self.rawEnabled = false
-                    CaptureDiagnostics.mark("scope mode: RAW off – this camera (\(next.localizedName)) offers no Bayer RAW")
-                }
+                self.minDuration = minD
+                self.maxDuration = maxD
+                self.minISO = minI
+                self.maxISO = maxI
                 self.rawSupported = raw
+                // The new preview connection starts unrotated and drawing: portrait rotation and a dark screen back.
+                SharedPreview.inputChanged(session: self.session, reason: "camera switched to \(mode.rawValue)")
                 // The zoom (as a user zoom) and the user's focus, exposure and white balance on the new camera; a
                 // configuration loaded right after (carrySettings nil) sets its own.
                 if let carry = carrySettings { self.applySavedSettings(carry, resetOthers: false) }
+                // RAW: the person's choice for this mode where the camera has RAW; said on screen when it has none.
+                let savedRaw = UserDefaults.standard.object(forKey: ScopeModeRules.rawKey(mode)) as? Bool
+                let r = ScopeModeRules.rawAfterSwitch(saved: savedRaw, current: carrySettings?.raw ?? self.rawEnabled, available: raw)
+                if self.rawEnabled != r.on { self.setRaw(r.on) }
+                CaptureDiagnostics.mark("scope mode: RAW \(r.on ? "on" : "off") in \(mode.rawValue) (saved choice \(savedRaw.map { $0 ? "on" : "off" } ?? "none"), camera RAW \(raw ? "yes" : "no"))")
+                if r.notice && mode == .noScope {
+                    self.show("RAW is not available in No scope on this phone – it comes back in Scope")
+                }
                 if self.fieldPowerSaver { self.applyCameraFrameCap(reason: "camera switched", force: true) }
                 // A new camera starts at its own default shutter range: the user's limit goes back on.
                 self.applyShutterLimit(reason: "camera switched")
@@ -5315,7 +5417,8 @@ extension CameraModel {
             let locked = ScopeModeRules.lensLocked(mode: mode, running: running)
             guard self.lensLockApplied != locked else { return }
             self.lensLockApplied = locked
-            guard d.isVirtualDevice else {
+            // Older wide + tele phones report .unsupported: setting a behaviour there raises (review 2026-12-29).
+            guard d.isVirtualDevice, d.activePrimaryConstituentDeviceSwitchingBehavior != .unsupported else {
                 if mode == .noScope { CaptureDiagnostics.mark(ScopeModeLog.lensLock(locked, lens: .wide, mode: mode, supported: false)) }
                 return
             }
@@ -5368,9 +5471,13 @@ extension CameraModel {
     func refusedInScopeMode(_ command: RemoteCommand, source: String) -> Bool {
         // Scope refuses nothing: no text is made for the commands that stream in (frame acknowledgements, sliders).
         guard scopeMode == .noScope else { return false }
-        var kind = MountingRules.kind(ofLogText: command.logText)
-        var startsFocus = false
-        if case .setScopeFocus(let on) = command { startsFocus = on; kind = "setScopeFocus" }
+        // The two refused commands matched directly: no log text is built for the commands streaming in.
+        let kind: String, startsFocus: Bool
+        switch command {
+        case .fitZoomToEyepiece: kind = "fitZoomToEyepiece"; startsFocus = false
+        case .setScopeFocus(let on): kind = "setScopeFocus"; startsFocus = on
+        default: return false
+        }
         guard ScopeModeRules.refuses(kind: kind, startsScopeFocus: startsFocus, in: scopeMode) else { return false }
         CaptureDiagnostics.mark(ScopeModeLog.commandRefused(kind, by: source), level: .warning)
         show("Not available in No scope – switch to Scope")
@@ -5380,16 +5487,23 @@ extension CameraModel {
     /// Main, after a switch: in No scope Fit to eyepiece and the scope focus assistant are hidden and the ring search is
     /// off; in Scope the camera is the main lens alone. The panels decide from the same state (ControlPanel).
     func scopeModeSelfCheck() {
-        let state = snapshot
-        let fit = ControlPanel.showsFitToEyepiece(state), helper = ControlPanel.showsScopeFocusAssistant(state)
-        let mode = scopeMode
-        frameQueue.async {
-            let ring = self.frameRingSearch
-            self.sessionQueue.async {
-                let mainOnly = !(self.device?.isVirtualDevice ?? false)
-                let check = ScopeModeLog.selfCheck(mode: mode, fitShown: fit, focusHelperShown: helper, ringSearch: ring,
-                                                   cameraIsMainOnly: mainOnly)
-                CaptureDiagnostics.mark(check.line, level: check.ok ? .info : .error)
+        // A second after the switch, once the screen has redrawn: what is actually drawn (ScopeAidsOnScreen, counted by
+        // the buttons themselves), the frame queue's ring search and the camera in use, each read where it lives, not
+        // the rule that decides them (review 2026-12-29).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            let mode = self.scopeMode
+            let fit = ScopeAidsOnScreen.count(.fitToEyepiece) > 0
+            let helper = ScopeAidsOnScreen.count(.scopeFocusAssistant) > 0
+            let alignment = FrameAlignment.circleSearch
+            self.frameQueue.async {
+                let ring = self.frameRingSearch || alignment
+                self.sessionQueue.async {
+                    let mainOnly = !(self.device?.isVirtualDevice ?? false)
+                    let check = ScopeModeLog.selfCheck(mode: mode, fitShown: fit, focusHelperShown: helper, ringSearch: ring,
+                                                       cameraIsMainOnly: mainOnly)
+                    CaptureDiagnostics.mark(check.line, level: check.ok ? .info : .error)
+                }
             }
         }
     }
