@@ -30,6 +30,7 @@
         <item>First version on Google Play.</item>
         <item>Send feedback (⋯ menu and About): write to us with a suggestion or a problem, next to Send diagnostics.</item>
         <item>The ⋯ menu is in groups and fits small screens without scrolling.</item>
+        <item>Remembered computers: a computer that connected with this phone\'s pairing code reconnects without it, even after the remote was switched off. Other computers still need the code, so phones and computers near each other never mix. ⋯ → About and diagnostics → Remote from a computer lists them, each with Forget.</item>
         <item>Hold the shutter for presets: your pinned configurations, the ready-made ones and the ones used recently. One tap loads one; the hold never takes a photo. Works from the computer page too.</item>
         <item>Mounting mode (lock button beside the shutter): while you put the phone on the scope the shutter is off, the zoom is 1× and the focus is at infinity, and touches do nothing. Hold Done to finish; your zoom, focus and exposure come back. The computer page can turn it on and off too. Shoot → More… → Side buttons take a photo can be switched off for a clamp that presses them.</item>
         <item>Review: swipe left or right on a photo for the next or previous one; the photo follows your finger, the same as on the iPhone.</item>
