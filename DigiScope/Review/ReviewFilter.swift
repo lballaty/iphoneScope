@@ -10,8 +10,9 @@
 //              Foundation only, so Tools/ReviewMeasurements/ReviewFilterCheck builds and checks it on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Created: 2026-12-25
-// Last Updated: 2026-12-25
-// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated: 2026-12-29
+// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode):
+//               the index keeps each photo's scope mode (E23)
 //
 
 import Foundation
@@ -67,6 +68,8 @@ struct ReviewIndexEntry: Codable, Equatable {
     var framingFields: [String] = []
     var caption: String?
     var mode: String?
+    /// "Scope" or "No scope" (E23); nil in photos from before it. Optional, so an index saved before still reads.
+    var scopeMode: String?
     var shutter: Double?
     var iso: Double?
     var zoom: Double?
@@ -99,6 +102,7 @@ struct ReviewIndexEntry: Codable, Equatable {
         e.framingFields = framingFields
         e.caption = caption
         e.mode = text("mode")
+        e.scopeMode = text("scopeMode")
         e.shutter = number("exposureSeconds").flatMap { $0 > 0 ? $0 : nil }
         e.iso = number("iso")
         e.zoom = number("zoom")

@@ -22,6 +22,8 @@
 //              on small luminance buffers inside the circle.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, B6 rework)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): circleSearch off in No scope (whole frame, E23)
 //
 
 import Accelerate
@@ -47,8 +49,20 @@ enum FrameAlignment {
         var radius: CGFloat
     }
 
-    /// The circle in `image` (EyepieceRing on a small copy); nil when there is no ring (the picture fills the frame).
+    /// Scope / No scope (E23, Design/Scope-Modes.md): false in No scope, where there is no eyepiece circle, so frames
+    /// are lined up on the whole picture without a search (and a dark vignette can never be taken for a ring). Set on
+    /// the main thread at each mode switch, read on any queue.
+    static var circleSearch: Bool {
+        get { circleSearchLock.lock(); defer { circleSearchLock.unlock() }; return circleSearchOn }
+        set { circleSearchLock.lock(); circleSearchOn = newValue; circleSearchLock.unlock() }
+    }
+    private static let circleSearchLock = NSLock()
+    private static var circleSearchOn = true
+
+    /// The circle in `image` (EyepieceRing on a small copy); nil when there is no ring (the picture fills the frame) or
+    /// in No scope (circleSearch off).
     static func circle(in image: CIImage, context: CIContext) -> Circle? {
+        guard circleSearch else { return nil }
         let e = image.extent
         let scale = min(1, LuckyImaging.findLongSide / max(e.width, e.height))
         let w = max(1, Int(e.width * scale)), h = max(1, Int(e.height * scale))

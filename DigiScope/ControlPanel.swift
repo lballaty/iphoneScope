@@ -57,6 +57,10 @@
 //               and the card's sizes and a self-check when the picture changes size (MoreCardSizing.swift)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 //               Lucky target Whole picture / Small bright object with a hint line under it; the note names no target
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): Scope / No scope (E23): No scope's Zoom tab has the lens buttons (0.5× 1× tele), the
+//               slider from the lowest lens and the lens in use instead of Fit to eyepiece; the scope focus assistant is
+//               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 //
 
 import SwiftUI
@@ -158,6 +162,8 @@ struct ControlPanel: View {
     /// The short line after a hold ("Focus set to automatic"), and which one is showing.
     @State private var holdMessage: LocalizedStringResource?
     @State private var holdMessageToken = 0
+    /// When this phone's mounting Done was tapped (remote): the preset list opens once mounting is off (E23 Q9).
+    @State private var mountingDoneAt: Date?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -217,7 +223,10 @@ struct ControlPanel: View {
             .opacity(mounting ? 0.4 : 1)
 
             if mounting {
-                MountingRemoteRow { send(.setMounting(false)) }
+                MountingRemoteRow {
+                    mountingDoneAt = Date()
+                    send(.setMounting(false))
+                }
             } else {
                 shutterRow
             }
@@ -272,6 +281,12 @@ struct ControlPanel: View {
             checkMoreCardSoon()
         }
         .onChange(of: moreCheckKey) { _, _ in checkMoreCardSoon() }
+        // E23 Q9: this remote's Done ended mounting: its preset list opens next (PresetListRequest).
+        .onChange(of: state.mounting) { _, now in
+            guard now != true, let at = mountingDoneAt, Date().timeIntervalSince(at) < 6, let presetPhone else { return }
+            mountingDoneAt = nil
+            PresetListRequest.ask(phone: presetPhone)
+        }
         .onAppear { checkMoreCardSoon() }  // -diagShowMoreCard opens it at launch
     }
 
@@ -295,7 +310,27 @@ struct ControlPanel: View {
                               allSettings: onAllSettings)
     }
 
-    private var canFitToEyepiece: Bool { state.eyepieceRing != nil || state.fitToEyepieceSupported == true }
+    private var canFitToEyepiece: Bool { Self.showsFitToEyepiece(state) }
+
+    // MARK: Scope / No scope (E23, ScopeMode.swift): one rule for both phones, also read by the camera's self-check
+
+    /// Fit to eyepiece (button and the 1× hold): Scope only, as before (with a ring seen, or a camera phone that answers
+    /// without one).
+    static func showsFitToEyepiece(_ s: RemoteState) -> Bool {
+        ScopeAids.of(s.shownScopeMode).fitToEyepiece && (s.eyepieceRing != nil || s.fitToEyepieceSupported == true)
+    }
+
+    /// The scope focus assistant's button: Scope only (a running one still shows its Done).
+    static func showsScopeFocusAssistant(_ s: RemoteState) -> Bool {
+        s.scopeFocusSupported == true && (ScopeAids.of(s.shownScopeMode).scopeFocusAssistant || s.scopeFocus != nil)
+    }
+
+    /// The Zoom tab's buttons: No scope's lens buttons (0.5× 1× tele) when the camera phone has several lenses, else the
+    /// scope's digital steps.
+    static func zoomButtons(_ s: RemoteState) -> [Double] {
+        if s.shownScopeMode == .noScope, let lenses = s.lensZooms, !lenses.isEmpty { return lenses }
+        return [1.0, 1.5, 2.0, 3.0, 4.0]
+    }
 
     /// Hold on a tab: that tab back to automatic. The same commands as its buttons, so the remote's hold does the
     /// same on the camera phone.
@@ -699,7 +734,8 @@ struct ControlPanel: View {
     private var focusBottomRow: some View {
         HStack {
             let active = state.scopeFocus != nil
-            if state.scopeFocusSupported == true {
+            // Scope only (E23: hidden in No scope; a running one keeps its Done).
+            if Self.showsScopeFocusAssistant(state) {
                 // Named in full (operator 2026-12-18: "Scope focus" alone did not say it is an assistant).
                 Button(active ? "Done" : "Scope focus assistant",
                        action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
@@ -709,6 +745,8 @@ struct ControlPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+                // Counted as drawn for the camera's E23 self-check (not the invisible sizing copies).
+                .scopeAidOnScreen(.scopeFocusAssistant, counted: !sizingCopy && !active)
             }
             if !active {
                 // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained
@@ -985,12 +1023,14 @@ struct ControlPanel: View {
 
     private var zoomPanel: some View {
         VStack(spacing: 10) {
-            ValueSlider(title: "Zoom", value: state.zoom, range: 1...max(state.maxZoom, 1.01),
+            // From the lowest lens (0.5× with an ultra wide in No scope, E23) to the app's limit.
+            let low = min(state.minZoom ?? 1, 1)
+            ValueSlider(title: "Zoom", value: state.zoom, range: low...max(state.maxZoom, low + 0.01),
                         label: { "\(ShownNumber.fixed($0, decimals: 1))×" }) {
                 send(.setZoom($0))
             }
             HStack {
-                ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
+                ForEach(Self.zoomButtons(state), id: \.self) { z in
                     let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
                     Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) {
                         // The release that ends the 1× hold is not also a tap to 1×.
@@ -999,6 +1039,9 @@ struct ControlPanel: View {
                     }) {
                         Text(verbatim: "\(ShownNumber.upTo(z, decimals: 1))×")
                     }
+                    // No scope: the lens in use is lit (E23).
+                    .nightAwareTint(role: state.lensZooms != nil && state.shownScopeMode == .noScope && abs(state.zoom - z) < 0.05 ? .on : nil)
+                    .accessibilityIdentifier(state.shownScopeMode == .noScope && state.lensZooms != nil ? "lens.\(label)" : "zoom.\(label)")
                     // Hold 1×: Fit to eyepiece (the camera phone says "No eyepiece ring seen" when there is none).
                     .holdAction(.zoomOne, name: "Fit to eyepiece", enabled: z == 1 && canFitToEyepiece && !sizingCopy) {
                         send(.fitZoomToEyepiece)
@@ -1014,7 +1057,24 @@ struct ControlPanel: View {
             // operator had to guess with the slider); with a ring seen it shows the zoom it will set, without one the
             // tap says "No eyepiece ring seen". A circle well off the frame's centre needs extra zoom: the hint says
             // which way to move the phone on the adapter instead. An older camera phone: shown only with a ring.
-            if state.eyepieceRing != nil || state.fitToEyepieceSupported == true {
+            // Scope only (E23): No scope shows the lens in use in its place, so the tab keeps its height.
+            if state.shownScopeMode == .noScope {
+                HStack {
+                    Label {
+                        Text("Lens: \(String(localized: ScopeLens.Kind(rawValue: state.activeLens ?? "")?.shownName ?? ScopeLens.Kind.wide.shownName))",
+                             comment: "Zoom tab in No scope mode: the camera lens in use now (ultra wide, wide, telephoto)")
+                    } icon: {
+                        Image(systemName: "camera.aperture")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("activeLens")
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 28)
+            } else if Self.showsFitToEyepiece(state) {
                 HStack {
                     Button(action: ControlProbe.action("Fit to eyepiece", scope: probeScope) { send(.fitZoomToEyepiece) }) {
                         Group {
@@ -1028,6 +1088,7 @@ struct ControlPanel: View {
                         .minimumScaleFactor(0.7)
                     }
                     .accessibilityIdentifier("fitToEyepiece")
+                    .scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)
                     Spacer(minLength: 4)
                     if let ring = state.eyepieceRing {
                         if let hint = Self.ringHint(ring) {

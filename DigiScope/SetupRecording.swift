@@ -11,6 +11,8 @@
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): also stamps the location detail (CaptureGeo), on its own setting
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): stampCombined for the
 //               Build 5 Astro results (Lucky, long stack, star trails), with a read-back self-check
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the Scope / No scope mode and the lens in the record (E23)
 //
 
 import AVFoundation
@@ -56,6 +58,9 @@ extension CameraModel {
             r.tint = Double(tint)
         }
         r.zoom = Double(zoom)
+        // E23: the mode and the lens streaming at the press.
+        r.scopeMode = scopeMode.recordName
+        r.lens = activeLens.recordName
         r.raw = false
         if mode == .video { r.videoStabilization = stabilizeVideo }
         r.pictureHaze = picture.haze.rawValue

@@ -21,6 +21,8 @@
 //               build 10 regression fixes): MountingLog.screenSwitch (freeze self-check) and firstAsker
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): MountingRules.remoteViewCommands (the touch test accepts them from the remote)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): setScopeMode refused while mounting (E23)
 //
 
 import Foundation
@@ -165,6 +167,9 @@ enum MountingRules {
         "autoWhiteBalance", "lockWhiteBalance", "setWhiteBalance", "setZoom", "focusAt", "setRaw", "setCaptureMode",
         "setLuckyTarget", "setStackFrames", "setStabilizeVideo", "setMotionTrigger", "setArmed", "setPicture", "setups",
         "lockAEAFAt",
+        // Scope / No scope (E23): mounting is the same in both modes and never switches mode (standing decision
+        // 2026-12-27); a switch changes the camera, so it waits until Done.
+        "setScopeMode",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").

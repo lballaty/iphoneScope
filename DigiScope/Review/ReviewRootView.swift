@@ -32,6 +32,8 @@
 //               build10-verify): the quick check sheet page-sized on the iPad and the Mac (roomySheet)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               assistants-off-by-default): ⋯ → "Assistants… (Off)" while off; the one-time Assistants tip on the Mac
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the session log's Scope mode column (E23)
 //
 
 import Photos
@@ -476,7 +478,8 @@ struct ReviewRootView: View {
             let e = index.entries[a.localIdentifier]
             return SessionLogRow(date: f.date, fileName: e?.name, session: e?.session, framing: e?.framing,
                                  configuration: e?.configuration, mode: e?.mode, flagged: f.flagged, rejected: f.rejected,
-                                 latitude: f.latitude, longitude: f.longitude, elevationDeg: e?.elevationDeg, headingDeg: e?.headingDeg)
+                                 latitude: f.latitude, longitude: f.longitude, elevationDeg: e?.elevationDeg, headingDeg: e?.headingDeg,
+                                 scopeMode: e?.scopeMode)
         }
         var words = SessionLog.Words()
         words.title = String(localized: "justScope session log", comment: "Session log text file: its first line")

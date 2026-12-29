@@ -48,6 +48,9 @@
 //               so the device script runs every combination in one XCTest session
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               morecardoverlay): picture-kept for every More… entry; overlap leaves out what lies under the More… card
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): E23: every walk starts in Scope; STATE-SCOPE-SWITCH, STATE-NOSCOPE-ZOOM / -FOCUS (lens
+//               buttons, the lens in use, Fit and the scope focus assistant hidden) and back; STATE-MOUNTING-PRESETS (Q9)
 //
 import XCTest
 
@@ -157,11 +160,15 @@ final class LayoutMatrixUITests: XCTestCase {
     }
 
     private func launch(remote: Bool) {
-        let keys = ["present": ["panelTab": "Focus", "cameraLoupe": false, "remoteLoupe": false, "cameraFullScreen": false,
-                                "remoteFullScreen": false, "exposureWarnings": false] as [String: Any]]
+        // Every walk starts in Scope (E23: scopeMode removed; STATE-NOSCOPE switches to No scope and back).
+        let keys: [String: Any] = ["present": ["panelTab": "Focus", "cameraLoupe": false, "remoteLoupe": false, "cameraFullScreen": false,
+                                               "remoteFullScreen": false, "exposureWarnings": false] as [String: Any],
+                                   "absent": ["scopeMode"]]
         let json = String(data: try! JSONSerialization.data(withJSONObject: keys), encoding: .utf8)!
         app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-diagPutBackKeys", json,
-                               "-isRemoteMode", remote ? "YES" : "NO"]
+                               "-isRemoteMode", remote ? "YES" : "NO",
+                               // E23 Q9: Done of mounting opens the preset list (test launches only when asked).
+                               "-diagPresetsAfterMounting", "YES"]
         app.launchArguments += lang == "cs" ? ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
                                             : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if let size = pinnedSize { app.launchArguments += ["-diagScreenFrame", size] }
@@ -354,6 +361,18 @@ final class LayoutMatrixUITests: XCTestCase {
                     app.buttons["mounting.remoteDone"].firstMatch.tap(); pause(2.5)
                 }
                 expectBack("\(p)-STATE-MOUNTING", gone: banner, "mounting mode")
+                // E23 Q9: the phone whose Done ended mounting opens the current mode's preset list; closed without a
+                // choice by a tap outside it (over the picture).
+                let list = app.descendants(matching: .any)["presets.list"].firstMatch
+                if list.waitForExistence(timeout: 5) {
+                    pause(0.8)
+                    inspect("\(p)-STATE-MOUNTING-PRESETS", "preset list after mounting (current mode's, pinned first)",
+                            anchor: { $0.id == "presets.list" })
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); pause(1.0)
+                    expectBack("\(p)-STATE-MOUNTING-PRESETS", gone: list, "preset list")
+                } else {
+                    report("\(p)-STATE-MOUNTING-PRESETS", "open", "FAIL", "Done did not open the preset list within 5 s")
+                }
             } else {
                 report("\(p)-STATE-MOUNTING", "open", "FAIL", "the Mounting button did not show the mounting banner within 6 s")
                 // Never leave it on: a late banner is still turned off (on the remote with its Done, on the camera phone
@@ -367,6 +386,8 @@ final class LayoutMatrixUITests: XCTestCase {
             }
         } else { skip("\(p)-STATE-MOUNTING", "Mounting button not on screen (a camera phone without mounting mode?)") }
 
+        walkNoScope(prefix: p)
+
         // Review module from the last-photo thumbnail (only after a photo was taken).
         let review = app.buttons["shutter.review"].firstMatch
         if review.exists && review.isEnabled && review.isHittable {
@@ -379,6 +400,51 @@ final class LayoutMatrixUITests: XCTestCase {
                 app.buttons["review.close"].firstMatch.tap(); pause(0.8)
             } else { report("\(p)-REVIEW", "open", "FAIL", "Review did not open from the thumbnail") }
         } else { skip("\(p)-REVIEW", "no Review thumbnail (no photo taken yet)") }
+    }
+
+    /// E23 Scope / No scope (Design/Scope-Modes.md): the switch (two parts on the iPad, one button on a phone, at the start
+    /// of the second top row at 320 pt), then No scope's Zoom tab (lens buttons, the lens in use, no Fit to eyepiece) and
+    /// Focus tab (no scope focus assistant), on the camera phone and on the remote; then back to Scope.
+    private func walkNoScope(prefix p: String) {
+        let segmentedNo = app.buttons["scopeMode.noScope"].firstMatch
+        let compact = app.buttons["scopeMode"].firstMatch
+        let modeSwitch = segmentedNo.exists ? segmentedNo : compact
+        guard modeSwitch.waitForExistence(timeout: 3), modeSwitch.isHittable else {
+            skip("\(p)-STATE-NOSCOPE", "the Scope / No scope switch is not on screen (a camera phone without modes?)")
+            return
+        }
+        inspect("\(p)-STATE-SCOPE-SWITCH", "top bar with the Scope / No scope switch (\(segmentedNo.exists ? "two parts" : "one button"))")
+        modeSwitch.tap(); pause(2.5)
+        let row = app.segmentRow("panelTabs")
+        func tab(_ i: Int) -> Bool {
+            let b = row.buttons.element(boundBy: i)
+            guard row.exists, b.exists else { return false }
+            b.tap(); pause(0.8)
+            return true
+        }
+        if tab(3) {
+            let lensLine = app.descendants(matching: .any)["activeLens"].firstMatch
+            report("\(p)-STATE-NOSCOPE-ZOOM", "mode", lensLine.waitForExistence(timeout: 4) ? "PASS" : "FAIL",
+                   lensLine.exists ? "No scope's Zoom tab shows the lens in use: \(lensLine.label)" : "the switch did not reach No scope (no lens line)")
+            let fit = app.buttons["fitToEyepiece"].firstMatch
+            report("\(p)-STATE-NOSCOPE-ZOOM", "aids", fit.exists ? "FAIL" : "PASS",
+                   fit.exists ? "Fit to eyepiece is shown in No scope" : "Fit to eyepiece hidden in No scope")
+            inspect("\(p)-STATE-NOSCOPE-ZOOM", "No scope Zoom tab (lens buttons, lens in use)")
+        } else { skip("\(p)-STATE-NOSCOPE-ZOOM", "Zoom tab not on screen") }
+        if tab(0) {
+            let helper = app.buttons["scopeFocusStart"].firstMatch
+            report("\(p)-STATE-NOSCOPE-FOCUS", "aids", helper.exists ? "FAIL" : "PASS",
+                   helper.exists ? "the scope focus assistant is shown in No scope" : "scope focus assistant hidden in No scope")
+            inspect("\(p)-STATE-NOSCOPE-FOCUS", "No scope Focus tab")
+        } else { skip("\(p)-STATE-NOSCOPE-FOCUS", "Focus tab not on screen") }
+        // Back to Scope: the other part, or the one button again.
+        let segmentedScope = app.buttons["scopeMode.scope"].firstMatch
+        let back = segmentedScope.exists ? segmentedScope : app.buttons["scopeMode"].firstMatch
+        if back.exists && back.isHittable { back.tap(); pause(2.5) }
+        let scopeAgain = tab(3) && app.buttons["fitToEyepiece"].firstMatch.waitForExistence(timeout: 4)
+        report("\(p)-STATE-NOSCOPE", "back", scopeAgain ? "PASS" : "FAIL",
+               scopeAgain ? "back in Scope (Fit to eyepiece shown again)" : "not back in Scope: Fit to eyepiece not shown")
+        _ = tab(0)
     }
 
     // MARK: Navigation helpers

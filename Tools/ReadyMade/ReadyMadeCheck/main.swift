@@ -13,6 +13,9 @@
 //              Run from the repo root (reads DigiScope/Localizable.xcstrings); run by Tools/run-mac-checks.sh.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code)
 // Created: 2026-12-25
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the E23 scenes (17 ready-made), Czech checked by each id's shown name (Action is shown as
+//               Birds in flight in Scope)
 //
 
 import Foundation
@@ -23,17 +26,30 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
 }
 
 // The table.
-check("seven ready-made, ids unique", ReadyMade.all.count == 7 && Set(ReadyMade.all.map(\.id)).count == 7)
+check("seventeen ready-made (E23 adds ten), ids unique", ReadyMade.all.count == 17 && Set(ReadyMade.all.map(\.id)).count == 17)
 check("stored names are the English ones",
-      ReadyMade.all.map(\.name) == ["Action", "Moon", "Planets", "Stars", "Night scene", "Meteors", "Aurora"], "\(ReadyMade.all.map(\.name))")
+      ReadyMade.all.map(\.name) == ["Action", "Moon", "Planets", "Stars", "Night scene", "Meteors", "Aurora",
+                                    "Birds and wildlife", "Landscape", "Night (no scope)", "Action (no scope)",
+                                    "Landscape (no scope)", "Portrait", "Close-up", "Backlit", "Meteors (no scope)",
+                                    "Aurora (no scope)"], "\(ReadyMade.all.map(\.name))")
+check("stored names unique ignoring letter case", Set(ReadyMade.all.map { $0.name.lowercased() }).count == ReadyMade.all.count)
 check("Meteors and Aurora (build 12) by id and name", ReadyMade.id(forStoredName: "Meteors") == "meteors"
       && ReadyMade.storedName(id: "aurora") == "Aurora")
 check("id by stored name", ReadyMade.id(forStoredName: "Night scene") == "nightScene" && ReadyMade.id(forStoredName: "night scene") == nil)
 check("stored name by id", ReadyMade.storedName(id: "moon") == "Moon" && ReadyMade.storedName(id: "comet") == nil)
 
 // The name shown.
-let czech = ["action": "Akce", "moon": "Měsíc", "planets": "Planety", "stars": "Hvězdy", "nightScene": "Noční scéna",
-             "meteors": "Meteory", "aurora": "Polární záře"]
+let czech = ["action": "Ptáci v letu", "moon": "Měsíc", "planets": "Planety", "stars": "Hvězdy", "nightScene": "Noční scéna",
+             "meteors": "Meteory", "aurora": "Polární záře",
+             // E23 (ScopeScenes.swift): shown names; Action is shown as Birds in flight in Scope.
+             "birds": "Ptáci a zvěř", "landscape": "Krajina", "nsNight": "Noc", "nsAction": "Akce", "nsLandscape": "Krajina",
+             "nsPortrait": "Portrét", "nsMacro": "Zblízka", "nsBacklit": "Protisvětlo", "nsMeteors": "Meteory",
+             "nsAurora": "Polární záře"]
+/// The English catalog key each id is shown by (ShownText.swift ReadyMade.localizedName).
+let shownKey = ["action": "Birds in flight", "moon": "Moon", "planets": "Planets", "stars": "Stars", "nightScene": "Night scene",
+                "meteors": "Meteors", "aurora": "Aurora", "birds": "Birds and wildlife", "landscape": "Landscape",
+                "nsNight": "Night", "nsAction": "Action", "nsLandscape": "Landscape", "nsPortrait": "Portrait",
+                "nsMacro": "Close-up", "nsBacklit": "Backlit", "nsMeteors": "Meteors", "nsAurora": "Aurora"]
 let cs: (String) -> String? = { czech[$0] }
 check("ready-made shown in the language", ReadyMade.shownName(stored: "Moon", readyMade: "moon", localized: cs) == "Měsíc")
 check("Aurora shown in the language", ReadyMade.shownName(stored: "Aurora", readyMade: "aurora", localized: cs) == "Polární záře")
@@ -69,8 +85,12 @@ let url = URL(fileURLWithPath: "DigiScope/Localizable.xcstrings")
 if let data = try? Data(contentsOf: url), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
    let strings = json["strings"] as? [String: Any] {
     for (id, name) in ReadyMade.all {
-        let c = catalogValue(strings, name, "cs")
-        check("catalog: ready-made \(name) has reviewed Czech \(czech[id]!)", c.state == "translated" && c.value == czech[id], "\(c)")
+        guard let key = shownKey[id], let cs = czech[id] else {
+            check("catalog: ready-made \(name) (\(id)) has a shown name and Czech in this check", false)
+            continue
+        }
+        let c = catalogValue(strings, key, "cs")
+        check("catalog: ready-made \(name) shown as \(key) has reviewed Czech \(cs)", c.state == "translated" && c.value == cs, "\(c)")
     }
     let expected: [(key: String, en: String, cs: String)] = [
         ("haze.level.low", "Low", "Nízký"), ("haze.level.high", "High", "Vysoký"),

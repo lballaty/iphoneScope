@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): the
 //              scope's aim when calibrated (ScopeAim), the last second of attitudes for calibrating, the calibration
 //              dropped when the phone is handled (over 1.5 rad/s)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopemode): rollDeg from gravity for No scope's level line (E23)
 //
 
 import CoreMotion
@@ -89,6 +91,15 @@ final class MotionMonitor {
         defer { lock.unlock() }
         return latestAim
     }
+
+    /// The phone's tilt about the screen's axis from gravity (degrees, 0 = held level upright; any thread), for No
+    /// scope's level line (E23, Design/Scope-Modes.md). From the readings already taken: no extra sensor work.
+    var rollDeg: Double? {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestRollDeg
+    }
+    private var latestRollDeg: Double?
 
     /// Switches the attitude reference (main). Restarts the feed if it is running; returns the frame in
     /// use (a north frame the phone does not offer falls back: true -> magnetic -> none).
@@ -170,7 +181,9 @@ final class MotionMonitor {
                 default: aim.headingCalibration = "uncalibrated"
                 }
             }
-            self.lock.lock(); self.latestAim = aim; self.lock.unlock()
+            let g = data.gravity
+            let roll = atan2(g.x, -g.y) * 180 / .pi
+            self.lock.lock(); self.latestAim = aim; self.latestRollDeg = roll; self.lock.unlock()
             let r = data.rotationRate, a = data.userAcceleration
             let rotation = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
             let acceleration = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)

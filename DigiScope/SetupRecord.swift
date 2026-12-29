@@ -13,6 +13,8 @@
 //               LongStack and StarTrails, and the Lucky target (fields added only; schema 1 unchanged)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 //               Lucky caption "Lucky best N of M" (no target); target field "Whole picture" / "Small bright object"
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): scopeMode and lens fields; "No scope" in the caption (E23; fields added only, schema 1)
 //
 
 import AVFoundation
@@ -87,7 +89,12 @@ struct SetupRecord: Equatable {
     var whiteBalanceMode = ""
     var temperatureK: Double?
     var tint: Double?
+    /// User zoom: 1× is the main lens in both modes.
     var zoom: Double = 1
+    /// Scope / No scope (E23, Design/Scope-Modes.md): "Scope" or "No scope" (ScopeMode.recordName), and the lens used
+    /// ("ultra wide", "wide", "telephoto"); nil from code that does not set them.
+    var scopeMode: String?
+    var lens: String?
     var raw = false
     var videoStabilization: Bool?
     var pictureHaze = ""
@@ -166,6 +173,11 @@ struct SetupRecord: Equatable {
             let shutter = exposureSeconds >= 1 ? "\(Self.number(exposureSeconds)) s" : "1/\(Int((1 / exposureSeconds).rounded())) s"
             parts.append(shutter + (iso.map { " ISO \(Int($0.rounded()))" } ?? ""))
         }
+        // No scope says so, with a lens other than the main one (E23); Scope captions stay as before. Literal names
+        // (ScopeMode.recordName, ScopeLens.Kind.recordName): this file builds on the Mac checks without ScopeMode.swift.
+        if scopeMode == "No scope" {
+            parts.append(lens.map { $0 == "wide" ? "No scope" : "No scope, \($0)" } ?? "No scope")
+        }
         parts.append(String(format: "zoom %.1f×", zoom))
         if let sessionName, !sessionName.isEmpty { parts.append("Session \"\(name(sessionName))\"") }
         if let photoName, !photoName.isEmpty {
@@ -213,6 +225,8 @@ struct SetupRecord: Equatable {
         add("temperatureK", temperatureK)
         add("tint", tint)
         add("zoom", zoom)
+        add("scopeMode", scopeMode)
+        add("lens", lens)
         add("raw", raw)
         add("videoStabilization", videoStabilization)
         add("pictureHaze", pictureHaze)

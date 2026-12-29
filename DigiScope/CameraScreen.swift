@@ -46,6 +46,9 @@
 //               feat/batterypackage): the preview stops drawing while the screen is dark
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               morecardoverlay): the panel gets the picture's size; its More… card is an overlay, the picture keeps its size
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the Scope / No scope switch in the top bar (E23); No scope's drift arrow switch and level
+//               line; the preset list after mounting (Q9)
 //
 
 import AVKit
@@ -61,6 +64,12 @@ struct CameraScreen: View {
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
+    /// No scope's own drift arrow switch, off by default (E23 Q3: no sky drift to follow handheld; on for tripod nights).
+    @AppStorage(ScopeAids.driftArrowKey(.noScope)) private var driftArrowNoScope = false
+    /// No scope's level line (E23 Q4), on by default; this phone's own.
+    @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
+    /// The drift arrow's switch for the mode in use.
+    private var driftArrowOn: Binding<Bool> { camera.scopeMode == .scope ? $driftArrow : $driftArrowNoScope }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var savedLoupe = false
@@ -215,6 +224,12 @@ struct CameraScreen: View {
                 camera.setExposureAnalysis(on)
             }
             .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "camera phone") }
+            .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "camera phone, No scope") }
+            .onChange(of: levelLine) { _, on in
+                // The camera works the line out only while it is on (review 2026-12-29: no work for a hidden line).
+                camera.levelLineOn = on
+                CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (camera phone)")
+            }
             .onChange(of: loupeArea) { _, area in
                 camera.focusAid.setLocalLoupe(on: loupe, area: area)
                 HitCheck.schedule(reason: "loupe moved")
@@ -369,6 +384,8 @@ struct CameraScreen: View {
                     // Mounting mode (MountingScreen.swift): only the picture, the banner and the Done hold.
                     AnyView(MountingScreen(session: camera.session, screenDark: camera.screenDark) { how in
                         camera.handle(.setMounting(false), from: "camera phone (\(how))")
+                        // E23 Q9: the current mode's preset list next (PresetListRequest); nothing chosen just closes it.
+                        if !camera.mounting.isOn { PresetListRequest.ask(phone: "camera phone") }
                     })
                 } else {
                     AnyView(cameraScreen)
@@ -635,11 +652,16 @@ struct CameraScreen: View {
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
                 // never magnified by the loupe.
-                DriftArrowOverlay(reading: driftArrow && !camera.screenDark ? camera.driftArrow : nil,
+                DriftArrowOverlay(reading: driftArrowOn.wrappedValue && !camera.screenDark ? camera.driftArrow : nil,
                                   pictureRect: LoupeView.pictureRect(in: previewSize), containerSize: previewSize,
                                   bottomInset: fullScreen ? 96 : 8,
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
                                   phone: "camera phone")
+                // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
+                if levelLine && !camera.screenDark && !loupe {
+                    LevelIndicator(roll: camera.levelTilt)
+                        .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
+                }
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
                 TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),
                            histogramHeight: exposureWarnings && camera.exposure != nil ? histogramHeight : 0,
@@ -870,15 +892,27 @@ struct CameraScreen: View {
 
     /// One row when it fits; on a narrow phone (320 pt with Display Zoom) the Setups button gets
     /// its own row below, so the current framing's name is never cut to nothing.
+    /// The Scope / No scope switch (E23, ScopeModeSwitch.swift): two parts where there is room (iPad), one button on a
+    /// phone; on the narrowest phones it starts the second row, beside Settings.
+    private func modeSwitch(_ style: ScopeModeSwitch.Style) -> some View {
+        ScopeModeSwitch(mode: camera.scopeMode, style: style, phone: "camera phone") { next in
+            camera.handle(.setScopeMode(next.rawValue))
+        }
+    }
+
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
-            topBarRow(withSetups: true)
+            topBarRow(withSetups: true, mode: .segmented)
+            topBarRow(withSetups: true, mode: .compact)
+            // A phone where the short name does not fit: the icon alone keeps the bar one row (the picture keeps its size).
+            topBarRow(withSetups: true, mode: .icon)
             // The remote-connected icon goes to the second row too: in the first row it made the bar
             // 6 pt wider than a 320 pt phone once the iPad linked (self-check, device pass 2026-12-12 03:06).
             VStack(alignment: .leading, spacing: 4) {
-                topBarRow(withSetups: false)
+                topBarRow(withSetups: false, mode: nil)
                 HStack(spacing: 8) {
-                    SetupsButton(state: camera.snapshot.setups, maxWidth: 250, timer: timerSeconds,
+                    modeSwitch(.compact)
+                    SetupsButton(state: camera.snapshot.setups, maxWidth: 170, timer: timerSeconds,
                                  action: ControlProbe.action("Setups") { showSetups = true },
                                  load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
                         .equatable()
@@ -900,10 +934,11 @@ struct CameraScreen: View {
         }
     }
 
-    private func topBarRow(withSetups: Bool) -> some View {
+    private func topBarRow(withSetups: Bool, mode: ScopeModeSwitch.Style?) -> some View {
         // The deepest point of the screen's drawing where it crashed (Debug build, 2026-12-19).
         let _ = StackHeadroom.note("camera top bar")
         return HStack(spacing: 8) {
+            if let mode { modeSwitch(mode) }
             // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
             badge(camera.isFocusLocked ? "MF" : "AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
@@ -960,7 +995,8 @@ struct CameraScreen: View {
                                    FieldPowerThresholdPicker.menuRow(percent: powerThreshold),
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
-                               screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
+                               screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                               if camera.scopeMode == .noScope { screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine)) }
                                screen.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
                                                                                 set: { camera.setFlipMode(FlipMode.at($0)) })))
                                screen.append(TipsSetting.menuRow(isOn: $tipsOn))

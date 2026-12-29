@@ -52,6 +52,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               strip and keyboard): the strip moves above the keyboard while it is up and dismisses it on Return (the
 //               keyboard covered diag.check on the upright iPad remote, whose screen ignores the keyboard)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the E23 keys (scopeMode, driftArrow.noScope, levelIndicator) may be put back
 //
 
 import SwiftUI
@@ -82,7 +84,10 @@ enum UITestSupport {
                              // Mounting mode (MountingDefaults): saved on survives launches, so a part that leaves it on
                              // blocks every later camera test (build 10 regression 2026-12-26: "camera screen never
                              // appeared"); run-all.sh's mounting_left_on removes them, and the final put-back too.
-                             "mountingMode.on", "mountingMode.by"]
+                             "mountingMode.on", "mountingMode.by",
+                             // Scope / No scope (E23): the layout matrix starts in Scope (scopeMode removed) and walks No
+                             // scope; No scope's own drift arrow and level line switches.
+                             "scopeMode", "driftArrow.noScope", "levelIndicator"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// Put-back keys whose values are link identifiers: never logged.

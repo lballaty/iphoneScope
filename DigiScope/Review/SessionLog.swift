@@ -9,6 +9,8 @@
 //              columns and words as Android (SessionLog.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): a last "Scope mode" column (E23; Android's SessionLog.kt gets the same)
 //
 
 import Foundation
@@ -29,6 +31,8 @@ struct SessionLogRow: Equatable {
     var elevationDeg: Double?
     /// Compass bearing the phone pointed (degrees), from the setup record.
     var headingDeg: Double?
+    /// "Scope" or "No scope" from the setup record (E23); nil in photos from before it.
+    var scopeMode: String? = nil
 
     var hasLocation: Bool { latitude != nil && longitude != nil }
 }
@@ -45,8 +49,9 @@ enum SessionLog {
     }
 
     /// The CSV header (English, as the column names other programs read).
+    /// "Scope mode" (E23) is last, so programs reading the earlier columns by position are not disturbed.
     static let header = ["Time (UTC)", "File", "Session", "Framing", "Configuration", "Mode", "Marked",
-                         "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)"]
+                         "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)", "Scope mode"]
 
     /// ISO 8601 in UTC, so spreadsheets in any time zone read the same instant.
     static func time(_ d: Date?) -> String {
@@ -94,7 +99,7 @@ enum SessionLog {
         for r in ordered(rows) {
             let cells = [time(r.date), r.fileName ?? "", r.session ?? "", r.framing ?? "", r.configuration ?? "", r.mode ?? "",
                          marked(r), number(r.latitude, digits: 6), number(r.longitude, digits: 6),
-                         number(r.elevationDeg, digits: 1), number(r.headingDeg, digits: 1)]
+                         number(r.elevationDeg, digits: 1), number(r.headingDeg, digits: 1), r.scopeMode ?? ""]
             lines.append(cells.map(field).joined(separator: ","))
         }
         return lines.joined(separator: "\r\n") + "\r\n"
