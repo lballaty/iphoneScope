@@ -15,6 +15,8 @@
 # Created: 2026-12-26
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 #               the sample camera drifts (-diagFakeDrift), so the drift arrow is in the pictures
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/scopemode): No scope states (noscope, noscopefocus, noscopesetups; E23)
 HERE="${0:A:h}"
 APP="${1:?usage: run.sh <DigiScope.app> [out dir] [state …]}"
 OUT="${2:-/tmp/justscope-mac-remote-layout-$(date -u +%Y%m%d-%H%M%S)}"
@@ -43,8 +45,13 @@ STATE=(
   setups   "-diagMacMode remote -diagFakeRemote YES -diagOpenSetups YES"
   savephotos "-diagMacMode remote -diagFakeRemote YES -diagShowPhotoDestination YES"
   review   "-diagMacMode review"
+  # E23 Scope / No scope: the sample camera in No scope (launch argument only, never saved): the two-part switch in the
+  # top bar, the Zoom tab with the lens in use, the Focus tab without the scope focus assistant, Settings' two headings.
+  noscope  "-diagMacMode remote -diagFakeRemote YES -panelTab Zoom -scopeMode noScope"
+  noscopefocus "-diagMacMode remote -diagFakeRemote YES -panelTab Focus -scopeMode noScope"
+  noscopesetups "-diagMacMode remote -diagFakeRemote YES -diagOpenSetups YES -scopeMode noScope"
 )
-ORDER=(start looking focus expo colour zoom shoot loupe full setups savephotos review)
+ORDER=(start looking focus expo colour zoom shoot loupe full setups savephotos review noscope noscopefocus noscopesetups)
 LOG="$HOME/Library/Containers/com.liborballaty.digiscope/Data/Documents/Diagnostics/app-log.jsonl"
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%S)
 n=0

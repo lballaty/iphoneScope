@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, android-menu-groups): check (g) fits on Android, the ⋯ menu's pages in the Android inventory (regenerated with `--list`). Before that (merged into build 11 with the Mac remote line): Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): `<p>-STATE-MOUNTING` (camera and remote). Before that (build10-verify): the overlap check also compares overlays (the drift arrow badge, the loupe box); build 10 remote and camera role runs. Before that (driftarrow worker): the drift arrow on every screen (-diagFakeDrift). Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): E23 Scope / No scope entries (`<p>-STATE-SCOPE-SWITCH`, `<p>-STATE-NOSCOPE-ZOOM` / `-FOCUS`, `<p>-STATE-MOUNTING-PRESETS`) and the Mac remote's `noscope`, `noscopefocus`, `noscopesetups` states. Before that (android-menu-groups): check (g) fits on Android, the ⋯ menu's pages in the Android inventory (regenerated with `--list`). Before that (merged into build 11 with the Mac remote line): Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): `<p>-STATE-MOUNTING` (camera and remote). Before that (build10-verify): the overlap check also compares overlays (the drift arrow badge, the loupe box); build 10 remote and camera role runs. Before that (driftarrow worker): the drift arrow on every screen (-diagFakeDrift). Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
 
 ## Why
 
@@ -174,6 +174,9 @@ Every launch adds `-diagFakeDrift 18,-9` (2026-12-26, drift arrow), so the drift
 | `<p>-STATE-LOUPE` | Loupe on | Taps `loupe` | a b c d |
 | `<p>-STATE-FULLSCREEN` | Full screen | Full screen, then Leave full screen | a b c d |
 | `<p>-STATE-MOUNTING` | Mounting mode (Design/Mounting-Mode.md). Camera: the mounting screen (banner, picture, Done hold), left by holding `mounting.done` 2.2 s. Remote: the banner row and Done while the camera phone mounts, left with `mounting.remoteDone` | Taps `mounting.on` | a b c d |
+| `<p>-STATE-MOUNTING-PRESETS` | E23 Q9: the current mode's preset list that Done opens on the phone whose Done ended mounting (the launch passes `-diagPresetsAfterMounting YES`; other suites' test launches never open it) | After `<p>-STATE-MOUNTING`; closed by a tap over the picture | a b c d |
+| `<p>-STATE-SCOPE-SWITCH` | E23: the top bar with the Scope / No scope switch (two parts `scopeMode.scope` / `scopeMode.noScope` on the iPad, one button `scopeMode` on a phone; at 320 pt it starts the second top row) | Every walk starts in Scope (`scopeMode` put back absent at launch) | a b c d |
+| `<p>-STATE-NOSCOPE-ZOOM`, `-FOCUS` | E23 No scope: the Zoom tab (lens buttons `lens.<n>×`, the lens in use `activeLens`, no `fitToEyepiece`) and the Focus tab (no `scopeFocusStart`); then back to Scope (`<p>-STATE-NOSCOPE back`: Fit to eyepiece shown again) | Taps the switch, then tabs 4 and 1 | a b c d, mode and aids PASS/FAIL |
 | `<p>-REVIEW` | Review module (grid) | Taps the last-photo thumbnail, allows Photos access if asked; SKIP without a photo | a b c d |
 
 iPhone/iPad gaps: Review's photo, Details, Edit, Compare and the select bar on the device (covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.
@@ -204,6 +207,7 @@ The Mac app is the remote of an iPhone camera or the review module (Design/Mac-R
 | MAC-SETUPS | Settings (Setups) sheet, page size | `-diagOpenSetups YES` |
 | MAC-SAVEPHOTOS | "Save photos on" sheet, page size | `-diagShowPhotoDestination YES` |
 | MAC-REVIEW | Review grid | `-diagMacMode review` |
+| MAC-NOSCOPE, MAC-NOSCOPE-FOCUS, MAC-NOSCOPE-SETUPS | E23 No scope (the sample camera's mode by launch argument, never saved): the two-part switch, the Zoom tab with the lens in use, the Focus tab without the scope focus assistant, Settings with a heading per mode. The Mac has no camera lenses, so the sample shows no lens buttons (they are in the iPhone/iPad entries) | `-scopeMode noScope` with `-panelTab Zoom`, `-panelTab Focus`, `-diagOpenSetups YES` (states `noscope`, `noscopefocus`, `noscopesetups`) |
 
 Checks: (a) overlap, (b) clipped, (c) tiny scroll box by eye on every screenshot; self-check lines automatically. Gaps: the More… cards and the ⋯ menu need a click (the Mac was locked during the 2026-12-26 run, so no clicks or keys reached the app); contrast not measured.
 
