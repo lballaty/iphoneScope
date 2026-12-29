@@ -17,13 +17,14 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 #               one retry when UI automation does not start (xcui_test); a run that never started says so
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 say "crashlog: build UI tests"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-  -derivedDataPath "$UIDD" build-for-testing > "$OUT/crashlog-build.txt" 2>&1 ||
+ui_build "$OUT/crashlog-build.txt" ||
   { result crashlog FAIL "UI test build failed ($OUT/crashlog-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 crashes "$C" > "$OUT/crashlog-crashes-before.txt"

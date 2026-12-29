@@ -29,6 +29,9 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): repeat guard (Sweeps.repeatOff) at the start of HumanMistakes and the timer/shutter sweep,
 //               at the end of ZoomShootScreen and in its tearDown; Mac check RepeatGuard keeps it there
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/onesession): RemoteUserTests test…_sideways / test…_upright (OneSessionVariants.swift), so ui-tests.sh
+//               runs both orientations in one XCTest session
 //
 
 import XCTest
@@ -624,7 +627,8 @@ extension UserSimulation.Check {
 // MARK: - The test classes
 
 class UserTestCase: XCTestCase {
-    var env: [String: String] { ProcessInfo.processInfo.environment }
+    /// The runner's environment, with the test method's own orientation on top (OneSessionVariants.swift).
+    var env: [String: String] { OneSessionVariant.environment(forTestName: name) }
     override func setUp() { continueAfterFailure = true }
     /// The simulation of a test that must not leave Repeat on (ZoomShootScreen): tearDown turns it off, also when the
     /// test stopped early, so the next test starts with the plain shutter.
@@ -685,4 +689,16 @@ final class RemoteUserTests: UserTestCase {
         Sweeps.randomSession(u, seed: UInt64(env["UISIM_SEED"] ?? "") ?? 20261211, minutes: Double(env["UISIM_MINUTES"] ?? "") ?? 5)
         u.summary("remote random session")
     }
+
+    // One XCTest session per device (Tools/DeviceTests/ONE-SESSION.md): each orientation as its own test, so ui-tests.sh
+    // lists them all in one test-without-building run and iOS turns automation on once.
+    func testFocusExposureColour_sideways() throws { try testFocusExposureColour() }
+    func testZoomShootScreen_sideways() throws { try testZoomShootScreen() }
+    func testHumanMistakes_sideways() throws { try testHumanMistakes() }
+    func testEmptyAreas_sideways() throws { try testEmptyAreas() }
+    func testFocusExposureColour_upright() throws { try testFocusExposureColour() }
+    func testZoomShootScreen_upright() throws { try testZoomShootScreen() }
+    func testHumanMistakes_upright() throws { try testHumanMistakes() }
+    func testEmptyAreas_upright() throws { try testEmptyAreas() }
+    func testRandomSession_sideways() throws { try testRandomSession() }
 }

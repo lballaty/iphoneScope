@@ -30,6 +30,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, cameracontrol): CameraControlCheck (Camera Control button rules, E15)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote): LightRemoteCheck (older phones as the remote, E6)
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession): OneSession (one XCTest session per device, automation warm-up; test-onesession.sh)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): BatteryPolicyCheck (location modes, live-picture rate, still scene, cool-down)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
@@ -114,7 +115,8 @@ done
 for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh" \
              "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
              "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
-             "DeviceLocks|Tools/DeviceTests/test-device-locks.sh"; do
+             "DeviceLocks|Tools/DeviceTests/test-device-locks.sh" \
+             "OneSession|Tools/DeviceTests/test-onesession.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done

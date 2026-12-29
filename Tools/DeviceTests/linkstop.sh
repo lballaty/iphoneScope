@@ -8,6 +8,8 @@
 #              Usage: run-all.sh part "linkstop" (needs both devices), or alone: Tools/DeviceTests/linkstop.sh
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
 # Created: 2026-12-26
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
 
 source "${0:A:h}/lib.sh"
 # An iPad is the remote only: its ⋯ menu has no "Use this phone as camera" (RemoteScreen.swift), so the switch this
@@ -20,8 +22,7 @@ fi
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 say "linkstop: build UI tests"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-  -derivedDataPath "$UIDD" build-for-testing > "$OUT/linkstop-build.txt" 2>&1 ||
+ui_build "$OUT/linkstop-build.txt" ||
   { result linkstop FAIL "UI test build failed ($OUT/linkstop-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 crashes "$R" > "$OUT/linkstop-crashes-before.txt"

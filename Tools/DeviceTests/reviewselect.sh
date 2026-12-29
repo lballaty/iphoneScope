@@ -11,13 +11,14 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 10 regression fixes): the expected number of passes is counted from the test class, not fixed at 2
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 say "reviewselect: build UI tests"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-  -derivedDataPath "$UIDD" build-for-testing > "$OUT/reviewselect-build.txt" 2>&1 ||
+ui_build "$OUT/reviewselect-build.txt" ||
   { result reviewselect FAIL "UI test build failed ($OUT/reviewselect-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%S)
