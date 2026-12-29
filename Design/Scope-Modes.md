@@ -1,0 +1,143 @@
+# Scope and No scope modes (E23): how it is built, and the shared names
+
+**File:** Design/Scope-Modes.md (in the justScope repository)
+**Description:** How E23 Scope / No scope modes is built on iPhone, iPad and Mac, and the names both platforms share: the settings keys, the remote command and state fields, the ready-made scene ids, the log lines, the user zoom rule and the battery method. The operator-facing design is `justScope-release-plan/designs/E23-Scope-NoScope-Modes.md` (signed off with the lead's answers of 2026-12-29); this note is the build contract. Android (`feat/scopemodeandroid`) uses the same names and behaviour.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
+**Created:** 2026-12-29
+**Last Updated:** 2026-12-29
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
+
+## Why
+
+Operator, 2026-12-29: "also for proper testing implementing that camera mode vs scope mode would be useful too". The lead answered the design's open questions with its suggested answers the same day (Q1 framings remember a mode; Q2 Lucky stays; Q3 drift arrow off by default in No scope with a switch; Q4 a level indicator; Q5 no fake blur; Q6 Czech "Dalekohled" / "Bez dalekohledu", short "Dalek." / "Bez"; Q7 no suggestions here, they belong to E29; Q8 one-handed layout later; Q9 finishing mounting opens the current mode's preset list).
+
+## 1. The shared names (both platforms, exactly)
+
+### Mode values
+
+| Value (stored, sent, logged) | English | Czech | Short English | Short Czech |
+|---|---|---|---|---|
+| `scope` | Scope | Dalekohled | Scope | Dalek. |
+| `noScope` | No scope | Bez dalekohledu | No scope | Bez |
+
+An unknown value (a newer phone's) reads as `scope` and is logged.
+
+### Settings keys (camera phone unless noted)
+
+| Key | Type, default | Meaning |
+|---|---|---|
+| `scopeMode` | string, absent = `scope` | The current mode. Existing users have no value and so stay in Scope (today's behaviour). |
+| `driftArrow.noScope` | bool, `false` (each phone its own) | The drift arrow switch while in No scope (Q3). The Scope switch stays `driftArrow`, default `true`. |
+| `levelIndicator` | bool, `true` (each phone its own) | The level (horizon) line, shown in No scope only (Q4). |
+| `scopeModeScenesOffered` | bool | The new ready-made scenes (section 3) were offered once. |
+
+### Saved lists (`setupLibrary`)
+
+| Field | Values | Meaning |
+|---|---|---|
+| configuration `mode` | `scope` / `noScope` | The mode the configuration was saved in. Absent only before the migration. |
+| framing `mode` | `scope` / `noScope` | The mode the framing was saved in (Q1). |
+| library `scopeModes` | integer, `1` | The migration was done (section 4). |
+| camera settings `lensChoice` | `ultraWide` / `wide` / `telephoto`, absent | Ready-made No scope scenes only: the lens to use on this phone. Absent: the saved zoom is used, as before. |
+
+### Remote (phone, iPad, Mac)
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `setScopeMode(String)` | command | Switch the camera phone to the mode (a raw value above). Sent only to a camera phone whose state has `scopeMode`; an older one cannot read it. Refused while mounting (mounting never switches mode) and during a run (section 5). |
+| `scopeMode` | state, string, nil from an older build | The camera phone's mode. Nil: the remote shows no switch and the panel looks as before. |
+| `lensZooms` | state, list of numbers, nil | No scope only: the lens buttons as user zooms, for example `[0.5, 1, 3]`. Nil in Scope or with one lens. |
+| `minZoom` | state, number, nil | The lowest user zoom now: 0.5 in No scope with an ultra wide, otherwise 1 (nil from an older build = 1). |
+| `activeLens` | state, string, nil | `ultraWide`, `wide` or `telephoto`: the lens streaming now. |
+| setups state `scopeMode` | string, nil | The mode the camera phone's lists are filtered by (the quick choice and the shutter hold's presets). |
+| setups configuration `mode` | string, nil | Each configuration's mode, so the remote filters and heads the full list the same way. |
+
+**User zoom.** 1× is the main (wide) lens in both modes, so a saved zoom, the Zoom slider, the Camera Control slider and the remote all mean the same thing. In No scope the phone's virtual camera starts at the ultra wide, so the camera's own zoom number is the user zoom times the *wide factor*: the virtual camera's first switch-over zoom when its first lens is the ultra wide (2 on an iPhone 13 Pro), otherwise 1. Lens buttons: 0.5× when there is an ultra wide, 1×, and the telephoto at its switch-over zoom divided by the wide factor (2×, 3× or 5×).
+
+## 2. What each mode turns on and off (as built)
+
+| Feature | Scope | No scope |
+|---|---|---|
+| Camera | The main (wide) lens alone (`builtInWideAngleCamera`), as before | The phone's virtual camera (triple, dual wide or dual, whichever the phone has; the main lens alone when it has none) |
+| Zoom tab | Slider 1×…15×, buttons 1× 1.5× 2× 3× 4×, Fit to eyepiece | Lens buttons (0.5× 1× tele), slider from the lowest lens; no Fit to eyepiece; holding 1× just goes to 1× |
+| Eyepiece ring search, ring metering, alignment inside the circle | On | Off: no search (saves the 2-a-second search), the whole frame is metered and lined up |
+| Scope focus assistant | On | Hidden; a running one is stopped when switching |
+| Scope aim calibration (Settings) | On | Hidden; the camera's own direction is recorded |
+| Drift arrow | Switch `driftArrow`, on by default | Switch `driftArrow.noScope`, off by default |
+| Level indicator | Hidden | A thin horizon line, from the motion readings the app already takes |
+| Shake dot | As before | Looser thresholds (x3 on the rotation limits): a hand or tripod at 1× is not a 40× scope |
+| Lens switching | None | Automatic between photos; locked while a photo, Burst, Stack, Lucky, Video, Repeat or a long stack runs |
+| RAW | Single at 1× | Wherever the phone offers Bayer RAW on the virtual camera (often not: then RAW is off and says so) |
+| Everything else | = | = (Lucky kept, Q2; mounting identical, standing decision) |
+
+## 3. Scenes (ready-made configurations) per mode
+
+Offered once (`scopeModeScenesOffered`), like Action and the night ones; a name the user already has is never replaced. Stored under the English name with the id; shown in the phone's language.
+
+| Id | Stored name | Shown (EN) | Mode | Main settings |
+|---|---|---|---|---|
+| `action` | Action | Birds in flight | scope | (exists) Burst 15 keep 3, 1/1000 s limit, pre-capture |
+| `moon`, `planets`, `stars`, `nightScene`, `meteors`, `aurora` | (exist) | (as before) | scope | (exist) |
+| `birds` | Birds and wildlife | Birds and wildlife | scope | Single, Steady timer, Haze low, tap = focus + exposure |
+| `landscape` | Landscape | Landscape | scope | Single, Haze low, focus ∞ |
+| `nsNight` | Night (no scope) | Night | noScope | Stack 12, auto exposure no slower than 1/15 s |
+| `nsAction` | Action (no scope) | Action | noScope | Burst 15 keep 3, 1/1000 s limit, pre-capture, telephoto |
+| `nsLandscape` | Landscape (no scope) | Landscape | noScope | Single, ultra wide, focus ∞, Haze off |
+| `nsPortrait` | Portrait | Portrait | noScope | Single, telephoto, tap = focus + exposure, Detail lighter; no fake blur (Q5) |
+| `nsMacro` | Close-up | Close-up | noScope | Single, 1× (the phone's own lens switching picks the ultra wide's close focus where it has it), autofocus |
+| `nsBacklit` | Backlit | Backlit | noScope | Single, EV +0.7, Shadows up, Highlights held |
+| `nsMeteors` | Meteors (no scope) | Meteors | noScope | As Meteors, on the ultra wide |
+| `nsAurora` | Aurora (no scope) | Aurora | noScope | As Aurora, on the ultra wide |
+
+Per-phone screen options (grid, exposure warnings, peaking, the level line) are not part of configurations, so the scenes do not turn them on; the design's "grid on" and "exposure warnings on" are left to the person.
+
+## 4. Remembering, migration, presets
+
+- The mode is saved under `scopeMode` at every switch and put back at launch (logged).
+- **Migration (once, version 1):** every configuration and framing without a mode is marked `scope`. Nothing else changes. Logged with counts.
+- **Saving** a configuration or a framing records the current mode.
+- **The shutter hold and the Settings quick choice** list the current mode's configurations only: pinned first, then the mode's ready-made ones, then recent.
+- **All settings…** lists both, the current mode's first, under the headings "Scope" and "No scope".
+- **Loading** a configuration of the other mode switches mode first (by "preset"), then loads, and the message says so. **Selecting a framing** switches to its mode (by "framing") and loads its configuration.
+- **Finishing mounting** (Q9) opens the current mode's preset list on the phone whose Done ended it; choosing nothing just closes it. Mounting itself never switches mode.
+
+## 5. When a switch is refused
+
+A switch is refused, logged and said on screen while: mounting is on; a photo is being taken; a video records; Repeat runs; a long stack runs; a timer counts down. The person tries again afterwards.
+
+## 6. Log lines (always on; Android writes the same words and codes)
+
+| Code | Example |
+|---|---|
+| `SCOPE_MODE_LAUNCH` | `scope mode: at launch [SCOPE_MODE_LAUNCH] mode=scope (saved: none)` |
+| `SCOPE_MODE_SWITCH` | `scope mode: switched [SCOPE_MODE_SWITCH] scope -> noScope by=remote lens=wide zoom=1.00` |
+| `SCOPE_MODE_REFUSED` | `scope mode: refused [SCOPE_MODE_REFUSED] to=noScope by=camera phone reason=recording` |
+| `SCOPE_MODE_CAMERA` | `scope mode: camera [SCOPE_MODE_CAMERA] mode=noScope device=Back Triple Camera lenses=[ultraWide, wide, telephoto] buttons=[0.5, 1, 3] wideFactor=2.00 raw=no took=0.41s` |
+| `SCOPE_MODE_LENS` | `scope mode: lens [SCOPE_MODE_LENS] wide -> telephoto zoom=3.00 took=0.28s mode=noScope` |
+| `SCOPE_MODE_LENS_LOCK` | `scope mode: lens switching [SCOPE_MODE_LENS_LOCK] locked (run) lens=wide mode=noScope` |
+| `SCOPE_MODE_MIGRATION` | `scope mode: migration [SCOPE_MODE_MIGRATION] v1 – configurations: 6 marked scope, 0 kept; framings: 2 marked scope, 0 kept` |
+| `SCOPE_MODE_PRESET` | `scope mode: preset [SCOPE_MODE_PRESET] “‹text 3›” is noScope: switching from scope` |
+| `SCOPE_MODE_PRESETS_AFTER_MOUNTING` | `scope mode: presets after mounting [SCOPE_MODE_PRESETS_AFTER_MOUNTING] mode=noScope phone=camera phone rows=6` |
+| `SCOPE_MODE_SELF_CHECK` | `scope mode: SELF-CHECK PASS [SCOPE_MODE_SELF_CHECK] mode=noScope fit=hidden focusHelper=hidden ring=off camera=virtual` |
+
+The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ultra wide` / `wide` / `telephoto`); its caption names "No scope" (Scope captions stay as before). The session log CSV gets a last column "Scope mode".
+
+## 7. Research and battery (method, cost)
+
+- **Lens handling:** one capture session, one input. Scope keeps the physical wide camera (no switching, no extra cost). No scope uses the phone's virtual camera, which streams one lens at a time and switches as zoom crosses each lens's range (Apple, `AVCaptureDevice.virtualDeviceSwitchOverVideoZoomFactors`, `primaryConstituentDeviceSwitchingBehavior`; WWDC21 "What's new in camera capture"). The app sets automatic switching between photos and locked during runs (`setPrimaryConstituentDeviceSwitchingBehavior(.locked …)`), so a run never jumps lens. Multi-cam (two cameras streaming) is never used: Apple reports it as a clear hardware and system-pressure cost (`AVCaptureMultiCamSession`, WWDC19 249).
+- **Per-frame cost: none added.** The mode switch swaps the input once (about 0.2–0.5 s, logged and to be measured on the iPhone 12/13). No scope *removes* the eyepiece ring search (a 120 px grey copy twice a second). The level line uses the motion readings the shake dot already takes (30 or 15 a second) and redraws only when the angle changes by 0.5° or more. The active lens is read by key-value observation, not polled.
+- **Uncertain until measured:** the switch and lens-change times; whether Bayer RAW is offered on the virtual camera on each phone; macro switching on phones without an autofocus ultra wide.
+
+## 8. Checks
+
+- `Tools/ScopeMode/ScopeModeCheck` (Mac): mode values and unknown ones, the aids per mode, when a switch is refused, the migration and its counts, preset filtering and headings, the lens buttons, user zoom and device zoom, the camera choice, the lens lock rule, the scenes per mode, the log lines; and a source scan that fails when the Zoom tab, the Focus tab, the camera or the remote stops consulting the mode.
+- `MountingModeCheck`: `setScopeMode` is refused while mounting.
+- `QuickSettingsCheck`, `ReadyMadeCheck`: the per-mode lists and the new ids.
+- Layout matrix (`DigiScopeUITests/LayoutMatrixUITests.swift`): `<p>-STATE-NOSCOPE` (camera and remote: the switch, the Zoom tab's lens buttons and the Focus tab in No scope) and `<p>-STATE-MOUNTING-PRESETS` (the list after mounting). Mac remote screenshots: `noscope` state (`Tools/MacTests/MacRemoteLayout/run.sh`).
+
+## 9. Differences from the design, and why
+
+- **The switch on the narrowest phones** sits at the start of the top bar's second row, next to Settings, not left of the ⋯: at 320 pt the first row (AF, AE, WB, Full screen, Loupe, ⋯) has no room for it. iPad and Mac show the two-part switch in the one-row bar; wider iPhones the one-button switch in the one-row bar.
+- **Night (no scope)** does not lengthen the shutter on a tripod yet (the tripod test exists only in Steady); it keeps 1/15 s or faster.
+- **Grid, level and exposure warnings** are per-phone screen options, not saved in configurations, so the scenes do not switch them on.
+- **Review filter by mode** (the Mac as review app) is not in this item: the mode is in every new photo's setup record and the session log, ready for the filter.
