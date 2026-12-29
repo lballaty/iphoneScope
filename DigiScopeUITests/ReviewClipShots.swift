@@ -76,6 +76,21 @@ final class ReviewClipShots: XCTestCase {
 
     // MARK: Device checks
 
+    /// Cooling the camera phone without losing it to Auto-Lock (at most 5 min on the iPhone 13, and nobody is there to
+    /// unlock it): justScope goes to the background (its camera stops), and a tap on the status bar of the Home Screen,
+    /// which does nothing, keeps the phone awake every 40 s for C7_AWAKE seconds.
+    func testKeepAwakeCooling() throws {
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let total = Double(ProcessInfo.processInfo.environment["C7_AWAKE"] ?? "900") ?? 900
+        let start = Date()
+        while Date().timeIntervalSince(start) < total {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.012)).tap()
+            print("C7INFO awake tap \(Int(Date().timeIntervalSince(start))) s")
+            pause(40)
+        }
+    }
+
     /// The device's battery level as the status bar says it (the iPad Pro is on battery: used only above 30%).
     func testBatteryLevel() throws {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
