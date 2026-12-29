@@ -58,7 +58,8 @@
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               b12 check): the ready-made configurations offered at first launch include Meteors and Aurora (plan E10);
 #               the clicker name-field check scrolls to Save as new (seven configurations push it to the edge); the
-#               Lucky stop-early check waits out the battery package's cool-down on a warm phone (the emulator is)
+#               Lucky stop-early check waits out the battery package's cool-down on a warm phone (the emulator is); the
+#               remote power-saver check asks for frames first (the screen goes dark only while the page shows the picture)
 
 import argparse
 import json
@@ -1747,7 +1748,10 @@ def remote_power_saver_checks(d, post, get):
     st, body = post("/api/cmd", {"cmd": "options", "powerSaver": True})
     d.check("remote: field power saver on", st == 200 and d.wait_event("power_saver.change", 5, lambda x: x.get("on") is True, s),
             f"{st} {body[:120]}")
-    time.sleep(1.5)   # the phone notices the connected browser within a second
+    # "Watching" means showing the picture (battery package, review 2026-12-27): a frame asked for in the last 3 s, not
+    # just paired. The phone notices within a second, so ask for frames as the page does while it is shown.
+    for _ in range(4):
+        get("/api/frame?after=0"); time.sleep(0.5)
     st, body = get("/api/state")
     try:
         op = json.loads(body).get("options", {})
