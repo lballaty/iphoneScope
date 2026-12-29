@@ -51,8 +51,9 @@ class LevelMonitor(context: Context, private val onTilt: (Double?) -> Unit) : Se
             return
         }
         lastFlat = false
-        // Positive = turned clockwise as seen by the user (Android's x axis points right: gravity on x is negative then).
-        val shown = LevelMath.shown(LevelMath.fromNearestLevel(-roll))
+        // The whole roll (clockwise positive), in 0.5° steps with a 0.2° band (review 2026-12-29: the line is drawn
+        // turned by minus it, so it lies along the horizon held upright or sideways).
+        val shown = LevelMath.updated(lastShown, roll)
         if (shown != lastShown) { lastShown = shown; onTilt(shown) }
     }
 

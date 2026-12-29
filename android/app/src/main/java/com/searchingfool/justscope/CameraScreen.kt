@@ -479,16 +479,21 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
             "fits" to if (over == 0) "PASS" else "FAIL", "overflowPx" to over)
         if (over == 0) DiagnosticsLog.info("menu.page_fits", details) else DiagnosticsLog.warn("menu.page_fits", details)
     }
+    // E23: on the narrowest phones (under 380 dp: 320 dp with Display-size zoom) the first row has no room for the switch
+    // beside Settings (layout matrix 2026-12-29: Settings cut to "…"), so both go to a second row, as on the iPhone at
+    // 320 pt; wider, one row.
+    val narrowBar = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < TOP_BAR_SECOND_ROW_BELOW_DP
+    Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // Scope / No scope (E23): first in the top bar; one button on a phone, both parts on a tablet.
-        ModeSwitch(s.cameraMode) { c.setCameraMode(it, "camera phone") }
+        if (!narrowBar) ModeSwitch(s.cameraMode) { c.setCameraMode(it, "camera phone") }
         // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
         // 470a70e). The test tag stays "ind-AF".
         val focusHeld = ui.afLocked || s.focusMode == FocusMode.MANUAL
         Indicator(if (focusHeld) "MF" else "AF", focusHeld, tag = "AF")
         Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
         Indicator("WB", s.wbLocked)
-        SettingsButton(c, s, onSetups, Modifier.weight(1f))
+        if (narrowBar) Spacer(Modifier.weight(1f)) else SettingsButton(c, s, onSetups, Modifier.weight(1f))
         FullScreenIcon(enter = true, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = true) } }
             .padding(8.dp).testTag("fullscreen"))
         LoupeIcon(s.loupe, "loupe") { c.updateSettings { it.copy(loupe = !it.loupe) } }
@@ -590,7 +595,18 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
             }
         }
     }
+    if (narrowBar) {
+        // The second row (narrowest phones): the switch on one line, then Settings with the room it needs.
+        Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            ModeSwitch(s.cameraMode, oneLine = true) { c.setCameraMode(it, "camera phone") }
+            SettingsButton(c, s, onSetups, Modifier.weight(1f))
+        }
+    }
+    }
 }
+
+/** Narrower than this, the top bar takes a second row for the mode switch and Settings (E23, as the iPhone at 320 pt). */
+private const val TOP_BAR_SECOND_ROW_BELOW_DP = 380
 
 /** Narrower than this, the mode switch is one button (icon over its short name); wider, both parts with full names. */
 private const val MODE_SPLIT_FROM_DP = 600
@@ -601,7 +617,7 @@ private const val MODE_SPLIT_FROM_DP = 600
  * the current one filled. TalkBack: "Mode: Scope. Double-tap to switch to No scope."
  */
 @Composable
-private fun ModeSwitch(mode: CameraMode, onSwitch: (CameraMode) -> Unit) {
+private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (CameraMode) -> Unit) {
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= MODE_SPLIT_FROM_DP
     val scopeName = stringResource(R.string.mode_scope)
     val noScopeName = stringResource(R.string.mode_no_scope)
@@ -620,6 +636,13 @@ private fun ModeSwitch(mode: CameraMode, onSwitch: (CameraMode) -> Unit) {
                         .padding(horizontal = 10.dp, vertical = 5.dp).testTag(if (m == CameraMode.SCOPE) "mode-scope" else "mode-noscope"))
             }
         }
+    } else if (oneLine) {
+        // The narrow bar's second row: icon and short name on one line (the tags as below).
+        val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
+        Text("${icon(mode)} $short", color = th.text, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+                .clickable { onSwitch(mode.other) }.semantics { contentDescription = a11y }
+                .padding(horizontal = 8.dp, vertical = 4.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"))
     } else {
         val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
         Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
@@ -950,9 +973,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
-            if (s.cameraMode == CameraMode.NO_SCOPE && !s.loupe && !ui.mounting) ui.levelTilt?.let { tilt ->
-                LevelIndicator(tilt, flip, Modifier.align(Alignment.Center))
-            }
+            if (s.cameraMode == CameraMode.NO_SCOPE && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
             // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
@@ -963,7 +984,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 autoExposure = s.exposureMode != ExposureMode.MANUAL, iso = ui.readout.iso ?: 100,
                 meanBrightness = ui.frameStats?.let { Tips.meanBrightness(it.histogram) },
                 clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING,
-                noScope = s.cameraMode == CameraMode.NO_SCOPE, levelTilt = ui.levelTilt)
+                // The level tip reads only "tilted past its limit" (changes rarely), not every 0.5° step.
+                noScope = s.cameraMode == CameraMode.NO_SCOPE,
+                levelTilt = if (c.levelTilted.collectAsStateWithLifecycle().value) Tips.LEVEL_TIP_DEG + 1 else null)
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
             TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
@@ -1057,23 +1080,29 @@ private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard,
  * picture when Flip picture mirrors it.
  */
 @Composable
-private fun LevelIndicator(tilt: Double, flip: FlipMode, modifier: Modifier) {
-    val level = LevelMath.isLevel(tilt)
+private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifier) {
+    // Its own small state (review 2026-12-29): a 0.5° step recomposes this line only, not the camera screen.
+    val roll = c.levelRoll.collectAsStateWithLifecycle().value ?: return
+    val tilt = LevelMath.tilt(roll)
+    val level = LevelMath.isLevel(roll)
     // Lit in the theme's On colour when level (as every "on" state), the text colour while tilted; Night keeps it red.
     val colour = if (level) th.on else th.text
     val shadow = th.background.copy(alpha = 0.5f)
     val text = String.format(java.util.Locale.US, "%+.1f°", tilt).replace("+0.0", "0.0").replace("-0.0", "0.0")
     val desc = stringResource(R.string.level_a11y, text)
-    Column(modifier.semantics(mergeDescendants = true) { contentDescription = desc }.testTag("level"),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.width(140.dp).height(28.dp).graphicsLayer { scaleX = flip.scaleX; rotationZ = -tilt.toFloat() * flip.scaleX * flip.scaleY }) {
+    // The screen is portrait-only: the line is turned by minus the whole roll, so it lies along the real horizon held
+    // upright or sideways (a square box, so a quarter turn is not clipped). Mirrored with the picture.
+    val turn = LevelMath.lineRotation(roll).toFloat() * flip.scaleX * flip.scaleY
+    Box(modifier.size(140.dp).semantics(mergeDescendants = true) { contentDescription = desc }.testTag("level"),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = flip.scaleX; rotationZ = turn }) {
             val y = size.height / 2
             drawLine(shadow, Offset(0f, y + 1.5f), Offset(size.width, y + 1.5f), 4f)
             drawLine(colour, Offset(0f, y), Offset(size.width * 0.38f, y), 3f)
             drawLine(colour, Offset(size.width * 0.62f, y), Offset(size.width, y), 3f)
         }
-        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp))
-            .padding(horizontal = 4.dp).testTag("level-text"))
+        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 40.dp)
+            .background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
     }
 }
 

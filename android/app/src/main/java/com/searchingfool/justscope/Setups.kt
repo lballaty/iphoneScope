@@ -48,6 +48,9 @@ object ReadyMade {
         "nsPortrait" to "Portrait", "nsMacro" to "Close-up", "nsBacklit" to "Backlit",
         "nsMeteors" to "Meteors (no scope)", "nsAurora" to "Aurora (no scope)")
 
+    /** The ids a list saved before 2026-12-25 may be tagged with by name (iOS ReadyMade.taggedByName). */
+    val TAGGED_BY_NAME = setOf("action", "moon", "planets", "stars", "nightScene", "meteors", "aurora")
+
     /** The E23 scenes (offered once, by SetupsModel.scenesAdded), Scope ones then No scope ones; ids and stored names
      *  as iOS (Design/Scope-Modes.md section 3). */
     val SCOPE_SCENE_IDS = listOf("birds", "landscape")
@@ -189,7 +192,9 @@ data class SetupsModel(
      */
     fun withReadyMadeIds(): Pair<SetupsModel, List<String>>? {
         if (readyMadeIds) return null
-        val tagged = configs.keys.mapNotNull { n -> ReadyMade.idOf(n)?.let { n to it } }.toMap()
+        // Only the seven that existed then (E23 review, as iOS taggedByName): a user's own "Portrait" or "Landscape" is
+        // never taken for an E23 scene (those are added with their ids).
+        val tagged = configs.keys.mapNotNull { n -> ReadyMade.idOf(n)?.takeIf { it in ReadyMade.TAGGED_BY_NAME }?.let { n to it } }.toMap()
         return Pair(copy(readyMade = readyMade + tagged, readyMadeIds = true), tagged.values.toList())
     }
 

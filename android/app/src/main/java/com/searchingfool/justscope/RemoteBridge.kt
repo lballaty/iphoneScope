@@ -402,9 +402,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         if (s.wbManual) s.copy(wbLocked = false)
         else s.copy(wbManual = true, wbLocked = false, wbKelvin = ui.readout.kelvin ?: s.wbKelvin)
 
-    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on. */
+    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on, nor
+     *  (E23 review) while photos are still being saved or the motion trigger is armed. */
     private fun busyForLoad(ui: CameraUiState) = ui.capturing || ui.progress != null || ui.recordingSince != null ||
-        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady
+        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady || ui.pendingSaves > 0 || ui.settings.armed
 
     /** What the page shows, as JSON. */
     fun state(warnings: List<PhoneWarning>, battery: Int): String {

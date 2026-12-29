@@ -104,6 +104,14 @@ object LensChoice {
         buttons.filter { it.kind == kind }.minByOrNull { it.ratio }?.ratio ?: fallback
 }
 
+/** RAW (DNG) with a Single photo: only at 1×, the main lens (both modes). */
+object RawRule {
+    fun allowed(zoom: Float) = abs(zoom - 1f) <= 0.01f
+}
+
+/** The mode and lens at a shot's press, carried with its photos into their setup record and caption. */
+data class ShotScope(val mode: CameraMode, val lens: LensKind)
+
 /** How the app was launched by the device test tools (MainActivity reads the intent extras; debug builds only). */
 object LaunchFlags {
     @Volatile var testLaunch = false
@@ -153,17 +161,20 @@ object ScopeModeRules {
 
     /**
      * Why a mode switch is refused now (the shared reason word for the log line), or null (Design/Scope-Modes.md section
-     * 5): mounting, a photo being taken, a video, Repeat, a long stack or Lucky run, a timer counting down. A running
-     * scope focus assistant does not refuse it: the switch stops it.
+     * 5, iOS ScopeModeRules.refusal, same order and words): mounting, a video, Repeat, a long stack or Lucky run, a
+     * photo being taken, photos still being processed and saved, a timer counting down, the motion trigger armed. A
+     * running scope focus assistant does not refuse it: the switch stops it.
      */
     fun switchRefusal(mounting: Boolean, capturing: Boolean, recording: Boolean, repeating: Boolean, astro: Boolean,
-                      countdown: Boolean): String? = when {
+                      countdown: Boolean, savesPending: Boolean = false, armed: Boolean = false): String? = when {
         mounting -> "mounting"
         recording -> "recording"
-        repeating -> "repeat"
+        repeating -> "repeating"
         astro -> "long stack"
-        capturing -> "photo"
+        capturing -> "capturing"
+        savesPending -> "saving"
         countdown -> "timer"
+        armed -> "armed"
         else -> null
     }
 
@@ -222,35 +233,55 @@ object ScopeModeLog {
             if (failures.isEmpty()) "" else " failures=${failures.joinToString("; ")}"
 }
 
-/** The No scope level (horizon), from gravity. */
+/**
+ * The No scope level (horizon), from gravity; the iPhone's ScopeLevel (review 2026-12-29). The app's screen is
+ * portrait-only, so the phone's whole roll is published (0 upright, +90 turned a quarter clockwise, i.e. held sideways)
+ * and the line is drawn turned by minus it: it then lies along the real horizon held upright or sideways. The number
+ * shown is the tilt from the nearest level orientation.
+ */
 object LevelMath {
-    /** Within this many degrees the level shows as level (green). */
+    /** Within this many degrees (of the nearest quarter turn) the line shows as level. */
     const val LEVEL_WITHIN_DEG = 1.0
-    /** Shown changes smaller than this are not redrawn (the screen updates only when it moves). */
+    /** The published roll moves in steps this size, so the line redraws only on a visible change. */
     const val STEP_DEG = 0.5
+    /** Hysteresis: a new step only once the reading is this far past the step's half (a tremor at the edge does not flicker). */
+    const val BAND_DEG = 0.2
 
     /**
-     * The phone's tilt from level in degrees for an upright phone (portrait; positive = turned clockwise), from the
-     * accelerometer's x/y/z (m/s², device axes). Null when the phone lies nearly flat (pointing up or down: no horizon).
+     * The phone's roll in degrees, positive turned clockwise as the person sees the screen, from the accelerometer's
+     * x/y/z (m/s², device axes; Android's x points right, so a clockwise turn gives negative x). Null when the phone lies
+     * nearly flat (pointing up or down: no horizon).
      */
     fun rollDegrees(ax: Float, ay: Float, az: Float): Double? {
         val g = sqrt((ax * ax + ay * ay + az * az).toDouble())
         if (g < 1e-3) return null
         if (abs(az) / g > 0.85) return null
-        // atan2 of x against y: 0 upright, +90 lying on its left side; turned to landscape the nearest of ±90 is level.
-        val deg = Math.toDegrees(atan2(ax.toDouble(), ay.toDouble()))
-        return deg
+        return normalised(-Math.toDegrees(atan2(ax.toDouble(), ay.toDouble())))
     }
 
-    /** Tilt from the nearest level orientation (upright, upside down or either landscape), −45..45 degrees. */
-    fun fromNearestLevel(rollDeg: Double): Double {
-        var d = rollDeg % 90.0
-        if (d > 45) d -= 90 else if (d < -45) d += 90
-        return d
+    /** −180..180. */
+    fun normalised(rollDeg: Double): Double {
+        if (!rollDeg.isFinite()) return 0.0
+        var r = rollDeg % 360.0
+        if (r > 180) r -= 360 else if (r <= -180) r += 360
+        return r
     }
 
-    fun isLevel(tiltDeg: Double) = abs(tiltDeg) <= LEVEL_WITHIN_DEG
+    /** The tilt from level whichever way the phone is held (upright or sideways): −45..45 degrees. */
+    fun tilt(rollDeg: Double): Double = if (!rollDeg.isFinite()) 0.0 else rollDeg - Math.round(rollDeg / 90.0) * 90.0
 
-    /** The value shown (rounded to [STEP_DEG]); the screen updates only when this changes. */
-    fun shown(tiltDeg: Double): Double = (tiltDeg / STEP_DEG).roundToInt() * STEP_DEG
+    fun isLevel(rollDeg: Double) = abs(tilt(rollDeg)) < LEVEL_WITHIN_DEG
+
+    /** The roll in [STEP_DEG] steps. */
+    fun shown(rollDeg: Double): Double = (normalised(rollDeg) / STEP_DEG).roundToInt() * STEP_DEG
+
+    /** The next published roll from the one shown and a new reading: unchanged until the reading leaves the step's half plus [BAND_DEG]. */
+    fun updated(shownRoll: Double?, rollDeg: Double): Double {
+        val r = normalised(rollDeg)
+        if (shownRoll == null) return shown(r)
+        return if (abs(normalised(r - shownRoll)) >= STEP_DEG / 2 + BAND_DEG) shown(r) else shownRoll
+    }
+
+    /** How far the line is drawn turned (degrees, clockwise positive as Compose's rotationZ): minus the roll. */
+    fun lineRotation(rollDeg: Double): Double = -rollDeg
 }

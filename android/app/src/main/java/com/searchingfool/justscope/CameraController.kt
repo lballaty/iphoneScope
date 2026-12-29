@@ -66,6 +66,8 @@ private const val MOUNTING_BY_KEY = "mountingMode.by"
 private const val SIDE_BUTTONS_KEY = "sideButtonsShutter"
 /** A No scope lens change not reached in this time is logged as slow (E23). */
 private const val LENS_CHANGE_TIMEOUT_MS = 3000L
+/** The lens-lock refusal is logged and said at most this often (a pinch asks 30 times a second). */
+private const val LENS_LOCK_LOG_MS = 2000L
 
 data class CameraCaps(
     val cameraId: String,
@@ -115,7 +117,8 @@ data class CameraCaps(
     fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
 
     /** The lens buttons shown in [mode]: No scope only, and only on a phone with more than one lens. */
-    fun lensButtons(mode: CameraMode): List<LensButton> = if (mode == CameraMode.NO_SCOPE && zoomKind == ZoomKind.RATIO) lenses else emptyList()
+    // (lenses is only filled on a zoom-ratio camera, or by a camera profile on the emulator, whose own zoom may differ.)
+    fun lensButtons(mode: CameraMode): List<LensButton> = if (mode == CameraMode.NO_SCOPE) lenses else emptyList()
 }
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -180,8 +183,6 @@ data class CameraUiState(
     val mounting: Boolean = false,
     /** The drift arrow's reading (DriftArrow.kt), or null while no steady drift is measured. */
     val driftArrow: DriftArrowReading? = null,
-    /** E23 No scope: the phone's tilt from level in degrees (LevelMath.shown), or null (Scope, flat, no sensor). */
-    val levelTilt: Double? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -278,6 +279,14 @@ class CameraController(private val context: Context) {
     @Volatile private var shotGeo: CaptureGeo? = null
     /** Flip picture at the last press, carried with each photo of that shot (review E13 2026-12-27: it was read at save time). */
     @Volatile private var shotFlip: FlipMode = FlipMode.OFF
+    /** E23: the mode and lens at the last press, carried with each photo of that shot (review 2026-12-29: read at save time). */
+    @Volatile private var shotScope: ShotScope = ShotScope(CameraMode.SCOPE, LensKind.WIDE)
+
+    /** The mode and lens now (pressed into a shot at takePhoto). */
+    private fun scopeNow(): ShotScope {
+        val st = _state.value
+        return ShotScope(st.settings.cameraMode, LensChoice.lensAt(st.settings.zoom, st.caps?.lensButtons(st.settings.cameraMode) ?: emptyList()))
+    }
 
     // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
@@ -461,6 +470,7 @@ class CameraController(private val context: Context) {
             val sizes = VideoSize.recordable(map)
             val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
             val g = snapshotGeo("video")
+            shotScope = scopeNow()   // E23: the video's record carries the mode and lens at its start
             val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, _state.value.settings.adjustments,
                 { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g)
             _state.update { it.copy(capturing = true) }
@@ -660,7 +670,8 @@ class CameraController(private val context: Context) {
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
             luckySize = lucky,
-            zoomMin = if (zoomKind == ZoomKind.RATIO) zoomRange!!.lower else 1f,
+            // Below 1× only with an ultra wide button (E23 review): otherwise there is no lens below 1× to reach.
+            zoomMin = if (zoomKind == ZoomKind.RATIO && lensInfo?.second?.any { it.kind == LensKind.ULTRA_WIDE } == true) zoomRange!!.lower else 1f,
             zoomMaxAll = if (zoomKind == ZoomKind.RATIO) zoomRange!!.upper else zoomMax,
             lenses = lensInfo?.second ?: emptyList(),
         )
@@ -742,11 +753,18 @@ class CameraController(private val context: Context) {
         // sets 1x itself after stopping the run.
         if (next.zoom != before.zoom && next.cameraMode == before.cameraMode && !mountingFlag &&
             ScopeModeRules.lensLocked(before.cameraMode, runningForLens())) {
-            DiagnosticsLog.warn("scope_mode.lens_lock", mapOf("code" to "SCOPE_MODE_LENS_LOCK", "mode" to before.cameraMode.key,
-                "zoom" to before.zoom, "asked" to next.zoom, "line" to ScopeModeLog.lensLock(true, "run",
-                    LensChoice.lensAt(before.zoom, caps?.lensButtons(before.cameraMode) ?: emptyList()), before.cameraMode) +
-                    String.format(java.util.Locale.US, " asked=%.2f refused", next.zoom)))
-            _state.update { it.copy(message = str(R.string.lens_locked)) }
+            // At most once every LENS_LOCK_LOG_MS (review 2026-12-29: a pinch asks 30 times a second), with the count.
+            val now = SystemClock.elapsedRealtime()
+            lensLockRefusals++
+            if (now - lensLockLoggedMs >= LENS_LOCK_LOG_MS) {
+                lensLockLoggedMs = now
+                DiagnosticsLog.warn("scope_mode.lens_lock", mapOf("code" to "SCOPE_MODE_LENS_LOCK", "mode" to before.cameraMode.key,
+                    "zoom" to before.zoom, "asked" to next.zoom, "refusedSinceLast" to lensLockRefusals, "line" to ScopeModeLog.lensLock(true, "run",
+                        LensChoice.lensAt(before.zoom, caps?.lensButtons(before.cameraMode) ?: emptyList()), before.cameraMode) +
+                        String.format(java.util.Locale.US, " asked=%.2f refused (%d since the last line)", next.zoom, lensLockRefusals)))
+                lensLockRefusals = 0
+                _state.update { it.copy(message = str(R.string.lens_locked)) }
+            }
             next = next.copy(zoom = before.zoom)
         }
         if (next == before) return
@@ -773,6 +791,8 @@ class CameraController(private val context: Context) {
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
         if (next.cameraMode != before.cameraMode) modeChanged(before, next, modeSource ?: "settings")
+        // The level's sensor runs only while its line can be seen (the loupe covers it; Screen off darkens it).
+        else if (next.loupe != before.loupe || next.screenOff != before.screenOff) mainHandler.post { updateLevel("loupe or screen") }
         if (caps != null) lensChangeStarted(before, next, caps)
         // Battery package: a change of settings counts as activity, so the camera leaves the still-picture 10 fps at once.
         stillResetAsked = true; pictureStill = false
@@ -1734,6 +1754,7 @@ class CameraController(private val context: Context) {
     private fun onScreenDarkChanged() {
         lastRemoteWatching = powerSaver.state.value.remoteWatching
         handler?.post { updateRepeating() }
+        mainHandler.post { updateLevel("screen dark changed") }
     }
 
     /**
@@ -1798,6 +1819,8 @@ class CameraController(private val context: Context) {
     private val startRotations = java.util.ArrayDeque<Float>()
     @Volatile private var lastShotMoved = false
     @Volatile private var rawSkippedForZoom = false
+    /** The RAW was skipped in No scope (the screen says so in the iPhone's words). */
+    @Volatile private var rawSkippedNoScope = false
 
     // Shutter delay (shot.timing, ShutterTiming.kt): the press, and the still shot in flight with its timestamps.
     // [immediate]: timer off and no Repeat, so the photo should follow the press at once.
@@ -1860,14 +1883,20 @@ class CameraController(private val context: Context) {
         }
         shotGeo = snapshotGeo("photo")
         shotFlip = _flip.value
+        shotScope = scopeNow()
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
-        val withRaw = wantRaw && st.zoom <= 1.01f
+        // E23 review: at 1× only (the main lens): below 1× No scope is on the ultra wide, whose RAW the DNG would label
+        // with the main lens's calibration (RawSaver writes the logical camera's characteristics).
+        val withRaw = wantRaw && RawRule.allowed(st.zoom)
         rawSkippedForZoom = wantRaw && !withRaw
+        rawSkippedNoScope = rawSkippedForZoom && st.cameraMode == CameraMode.NO_SCOPE
+        if (rawSkippedForZoom) DiagnosticsLog.info("raw.skipped", mapOf("zoom" to st.zoom, "mode" to st.cameraMode.key,
+            "why" to if (rawSkippedNoScope) "No scope off the main lens (RAW only at 1x)" else "zoomed (RAW only at 1x)"))
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
@@ -1977,13 +2006,14 @@ class CameraController(private val context: Context) {
         val run = repeatRun
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
                 val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
                     if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
                 val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark, flip)
-                saved.forEach { recordSetup(it, ShootMode.BURST, g) }
+                saved.forEach { recordSetup(it, ShootMode.BURST, g, scope = sc) }
                 saved.firstOrNull()?.let { run?.uris?.add(it) }
                 DiagnosticsLog.info("burst.high_speed_saved", mapOf("frames" to frames.size, "size" to "${frames[0].w}x${frames[0].h}",
                     "spanMs" to frames.last().atMs - frames.first().atMs))
@@ -2006,13 +2036,14 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 frames.forEach { f ->
                     val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
                     val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
-                    recordSetup(uri, ShootMode.SINGLE, g)
+                    recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
                 _state.update { it.copy(message = qty(R.plurals.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
@@ -2083,6 +2114,7 @@ class CameraController(private val context: Context) {
         val run = repeatRun
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -2097,7 +2129,7 @@ class CameraController(private val context: Context) {
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
                 if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
                     "intended" to stacked.intended, "note" to "the view moved or too little detail; person told"))
-                saved.forEach { recordSetup(it, mode, g) }
+                saved.forEach { recordSetup(it, mode, g, scope = sc) }
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
@@ -2132,12 +2164,14 @@ class CameraController(private val context: Context) {
         val moved = lastShotMoved
         val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
+        val noRawNoScope = rawSkippedNoScope
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val name = (pairedPhotoName.also { pairedPhotoName = null } ?: PhotoNaming.next(context, ShootMode.SINGLE)) + ".jpg"
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
@@ -2147,12 +2181,13 @@ class CameraController(private val context: Context) {
                 val uri = PhotoSaver.saveJpeg(context, out, name, flip)
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 run?.uris?.add(uri)
-                recordSetup(uri, ShootMode.SINGLE, g)
+                recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
                 _state.update { it.copy(message = str(when {
                         moved -> R.string.moved_during_shot
+                        noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
                         else -> R.string.photo_saved
                     }),
@@ -2716,6 +2751,7 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         val repeat = repeatRun
         val configuration = _setups.value.configInUse
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1, message = str(R.string.lucky_lining_up, kept.size, run.measured)) }
@@ -2751,7 +2787,7 @@ class CameraController(private val context: Context) {
                     lensPosition = if (ui.settings.focusMode == FocusMode.MANUAL) ui.settings.focusDiopters else state.held.focusDiopters,
                     configuration = configuration, takenMillis = state.takenMillis)
                 recordSetup(uri, ShootMode.LUCKY, g, record.text, mapOf("target" to run.target.label,
-                    "framesTaken" to run.measured, "framesUsed" to out.result.used.size))
+                    "framesTaken" to run.measured, "framesUsed" to out.result.used.size), scope = sc)
                 repeat?.uris?.add(uri)
                 DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
                     "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
@@ -2942,6 +2978,7 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
+        val sc = shotScope
         val repeat = repeatRun
         stackExec.execute {
             val t0 = SystemClock.elapsedRealtime()
@@ -2979,7 +3016,7 @@ class CameraController(private val context: Context) {
                     (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
                     ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""
                 recordSetup(uri, ShootMode.STACK, g, record, mapOf("framesTaken" to run.taken, "framesUsed" to combined,
-                    "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed))
+                    "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed), scope = sc)
                 repeat?.uris?.add(uri)
                 DiagnosticsLog.info("longstack.saved", mapOf("uri" to uri.toString(), "combined" to combined, "taken" to run.taken,
                     "bytes" to jpeg.size, "ms" to SystemClock.elapsedRealtime() - t0))
@@ -3219,15 +3256,28 @@ class CameraController(private val context: Context) {
         return SetupsModel.changes(_state.value.settings, c)
     }
 
-    private fun busyForLoad(): Boolean {
+    /**
+     * Why loading a configuration waits now, or null. E23 review: also while photos are still being saved and while the
+     * motion trigger is armed (a configuration can switch mode, which those refuse), each with its own words.
+     */
+    private fun loadRefusal(): Int? {
         val ui = _state.value
-        return ui.capturing || ui.progress != null || recording || repeatRun != null || ui.countdown != null || ui.waitingSteady
+        return when {
+            ui.capturing || ui.progress != null || recording || repeatRun != null || ui.countdown != null || ui.waitingSteady -> R.string.load_waits
+            ui.pendingSaves > 0 -> R.string.load_waits_saving
+            ui.settings.armed -> R.string.load_waits_armed
+            else -> null
+        }
     }
 
     /** Loads a configuration (waits for nothing: refused while shooting, as loading mid-shot would change it). */
     fun loadConfig(name: String): Boolean {
         val c = _setups.value.configs[name] ?: return false
-        if (busyForLoad()) { _state.update { it.copy(message = str(R.string.load_waits)) }; return false }
+        loadRefusal()?.let { why ->
+            DiagnosticsLog.info("setups.load_refused", mapOf("index" to _setups.value.configs.keys.indexOf(name),
+                "why" to when (why) { R.string.load_waits_saving -> "photos being saved"; R.string.load_waits_armed -> "trigger armed"; else -> "shooting" }))
+            _state.update { it.copy(message = str(why)) }; return false
+        }
         val nightBefore = _state.value.settings.nightMode
         val before = _state.value.settings
         // The configuration carries its night mode and theme (Design/Themes.md): a carried theme since deleted, or none
@@ -3426,7 +3476,7 @@ class CameraController(private val context: Context) {
      * description (as the iPhone does), ahead of the setup caption; [extra] goes into the full setup record.
      */
     private fun recordSetup(uri: android.net.Uri, mode: ShootMode, pressGeo: CaptureGeo? = null, record: String? = null,
-                            extra: Map<String, Any?> = emptyMap(), published: Boolean = true) {
+                            extra: Map<String, Any?> = emptyMap(), published: Boolean = true, scope: ShotScope = shotScope) {
         // "When I move": the position bound to the shot (a fix within 1 min and 50 m of the press, waiting up to 1.5 s
         // after the press on this save thread for the precise fix the press asked for), else left out (review 2026-12-27).
         val g = geo.refineForShot(pressGeo)
@@ -3452,7 +3502,8 @@ class CameraController(private val context: Context) {
         // record below keeps the stored name.
         val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse?.let { m.shownName(it, ReadyMade.label(context)) }, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
             SetupCaption.words(context, mode), session, photoName,
-            noScope = if (_state.value.settings.cameraMode == CameraMode.NO_SCOPE) str(R.string.mode_no_scope) else null)
+            // The mode at the press (carried with the shot), never the mode at save time (review 2026-12-29).
+            noScope = if (scope.mode == CameraMode.NO_SCOPE) str(R.string.mode_no_scope) else null)
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
             put("app", "justScope Android ${BuildConfig.VERSION_NAME}")
@@ -3463,11 +3514,9 @@ class CameraController(private val context: Context) {
             changes?.let { put("changed", org.json.JSONArray(it)) }
             session?.let { put("sessionName", it) }
             photoName?.let { put("photoName", it) }
-            // E23: the mode and the lens (design section 5); the settings below carry "cameraMode" too.
-            val st = _state.value
-            // The shared record names: "scopeMode" Scope / No scope, "lens" ultra wide / wide / telephoto.
-            put("scopeMode", st.settings.cameraMode.logName)
-            put("lens", LensChoice.lensAt(st.settings.zoom, st.caps?.lensButtons(st.settings.cameraMode) ?: emptyList()).recordName)
+            // E23: the mode and the lens at the press (design section 5). The shared record names: "scopeMode" Scope / No scope, "lens" ultra wide / wide / telephoto.
+            put("scopeMode", scope.mode.logName)
+            put("lens", scope.lens.recordName)
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
@@ -3593,6 +3642,7 @@ class CameraController(private val context: Context) {
         val saved = MountingSettings.of(_state.value.settings)
         mounting.turnOn(source, saved, SystemClock.elapsedRealtime())
         mountingFlag = true
+        mainHandler.post { updateLevel("mounting on") }   // posted: also reached from init (mounting at launch)
         mountingPrefs.edit().putBoolean(MOUNTING_ON_KEY, true).putString(MOUNTING_BY_KEY, source).apply()
         _state.update { it.copy(mounting = true, preflight = null) }
         DiagnosticsLog.info("mounting.on", mapOf("code" to "MOUNTING_ON", "source" to source, "line" to MountingLog.on(source)))
@@ -3608,6 +3658,7 @@ class CameraController(private val context: Context) {
             return
         }
         mountingFlag = false
+        mainHandler.post { updateLevel("mounting off") }
         mountingPrefs.edit().remove(MOUNTING_ON_KEY).remove(MOUNTING_BY_KEY).apply()
         _state.update { it.copy(mounting = false) }
         DiagnosticsLog.info("mounting.off", mapOf("code" to "MOUNTING_OFF", "source" to source, "afterS" to t.afterSeconds,
@@ -3704,6 +3755,9 @@ class CameraController(private val context: Context) {
 
     /** Who asked for the mode change updateSettings is about to make (the switch, a preset, a framing, the remote). */
     private var modeSource: String? = null
+    /** The lens-lock refusals since the last logged one, and when that was (rate limit). */
+    private var lensLockRefusals = 0
+    private var lensLockLoggedMs = -LENS_LOCK_LOG_MS
 
     /** The preset list offered after mounting (Q9): [seq] grows each time; [remote] when Done came from the browser. */
     data class PresetsPrompt(val seq: Int, val source: String) {
@@ -3736,11 +3790,21 @@ class CameraController(private val context: Context) {
         }
         val why = ScopeModeRules.switchRefusal(mounting = mountingFlag, capturing = ui.capturing || ui.progress != null,
             recording = recording, repeating = repeatRun != null, astro = lucky != null || longRun != null || darkCollect != null,
-            countdown = ui.countdown != null || ui.waitingSteady)
+            countdown = ui.countdown != null || ui.waitingSteady, savesPending = ui.pendingSaves > 0, armed = ui.settings.armed)
         if (why != null) {
             DiagnosticsLog.warn("scope_mode.refused", mapOf("code" to "SCOPE_MODE_REFUSED", "from" to from.key, "to" to mode.key,
-                "source" to source, "reason" to why, "line" to ScopeModeLog.refused(mode, source, why)))
-            _state.update { it.copy(message = str(if (mountingFlag) R.string.mode_refused_mounting else R.string.mode_refused_busy)) }
+                "source" to source, "reason" to why, "pendingSaves" to ui.pendingSaves, "line" to ScopeModeLog.refused(mode, source, why)))
+            // Each reason its own words (the iPhone's).
+            _state.update { it.copy(message = str(when (why) {
+                "mounting" -> R.string.mode_refused_mounting
+                "recording" -> R.string.mode_refused_recording
+                "repeating" -> R.string.mode_refused_repeating
+                "long stack" -> R.string.mode_refused_long_stack
+                "saving" -> R.string.mode_refused_saving
+                "timer" -> R.string.mode_refused_timer
+                "armed" -> R.string.mode_refused_armed
+                else -> R.string.mode_refused_capturing
+            })) }
             return false
         }
         if (ui.scopeFocusOn) stopScopeFocus("mode switch")
@@ -3850,23 +3914,39 @@ class CameraController(private val context: Context) {
     private var levelLogMs = 0L
 
     /** Starts or stops the level sensor for the current mode and camera state; [why] is logged. */
+    /**
+     * Starts or stops the level sensor; [why] is logged. Only while the line can be seen (review 2026-12-29): No scope,
+     * the camera running, the Level switch on, the screen lit, not mounting, the loupe not covering the line.
+     */
     private fun updateLevel(why: String) {
-        val want = ScopeModeRules.showsLevel(cameraMode) && device != null && _levelOn.value
+        val s = _state.value.settings
+        val want = ScopeModeRules.showsLevel(s.cameraMode) && device != null && _levelOn.value && !screenDarkNow() &&
+            !mountingFlag && !s.loupe
         if (want == levelMonitor.running) return
-        if (want) levelMonitor.start() else { levelMonitor.stop(); _state.update { it.copy(levelTilt = null) } }
+        if (want) levelMonitor.start() else { levelMonitor.stop(); _levelRoll.value = null; _levelTilted.value = false }
         levelWasLevel = null
         DiagnosticsLog.info("level.sensor", mapOf("on" to want, "why" to why, "available" to levelMonitor.available))
     }
 
-    /** Sensor thread: the tilt shown changed (rounded to half a degree, so the screen redraws only then). */
-    private fun onLevel(tilt: Double?) {
-        _state.update { it.copy(levelTilt = tilt) }
-        val level = tilt?.let { LevelMath.isLevel(it) }
+    // The level's own small state (review 2026-12-29: not in CameraUiState, so a 0.5° step redraws the line only).
+    private val _levelRoll = MutableStateFlow<Double?>(null)
+    /** The phone's roll in 0.5° steps (clockwise positive; null: not shown, flat, or no sensor). */
+    val levelRoll: StateFlow<Double?> = _levelRoll
+    private val _levelTilted = MutableStateFlow(false)
+    /** Tilted past the level tip's limit (Tips.LEVEL_TIP_DEG): changes rarely, for the "!" tip. */
+    val levelTilted: StateFlow<Boolean> = _levelTilted
+
+    /** Sensor thread: the roll shown changed (0.5° steps with a 0.2° band, LevelMath.updated). */
+    private fun onLevel(roll: Double?) {
+        _levelRoll.value = roll
+        _levelTilted.value = roll != null && abs(LevelMath.tilt(roll)) > Tips.LEVEL_TIP_DEG
+        val level = roll?.let { LevelMath.isLevel(it) }
         val now = SystemClock.elapsedRealtime()
         if (level != levelWasLevel && now - levelLogMs >= 2000) {
             levelWasLevel = level; levelLogMs = now
-            DiagnosticsLog.info("level.state", mapOf("tiltDeg" to tilt, "level" to level,
-                "line" to if (tilt == null) "level: phone flat, no horizon" else String.format(java.util.Locale.US, "level: %+.1f° (%s)", tilt, if (level == true) "level" else "tilted")))
+            DiagnosticsLog.info("level.state", mapOf("rollDeg" to roll, "tiltDeg" to roll?.let { LevelMath.tilt(it) }, "level" to level,
+                "line" to if (roll == null) "level: phone flat, no horizon" else String.format(java.util.Locale.US,
+                    "level: roll %+.1f°, tilt %+.1f° (%s)", roll, LevelMath.tilt(roll), if (level == true) "level" else "tilted")))
         }
     }
 

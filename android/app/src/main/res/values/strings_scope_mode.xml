@@ -15,8 +15,18 @@
     <string name="mode_a11y">Mode: %1$s. Double-tap to switch to %2$s.</string>
     <string name="mode_now_scope">Scope: main lens, scope aids on</string>
     <string name="mode_now_no_scope">No scope: the phone\'s lenses, normal autofocus</string>
-    <string name="mode_refused_busy">Switch the mode when the photo, video or run has finished</string>
-    <string name="mode_refused_mounting">Mounting mode keeps the mode. Tap Done first.</string>
+    <!-- Each refusal in the iPhone's words (review 2026-12-29). -->
+    <string name="mode_refused_mounting">Mode not switched while mounting – tap Done first</string>
+    <string name="mode_refused_recording">Mode not switched while recording – try again after it</string>
+    <string name="mode_refused_repeating">Mode not switched while Repeat is running – try again after it</string>
+    <string name="mode_refused_long_stack">Mode not switched while the long stack runs – try again after it</string>
+    <string name="mode_refused_capturing">Mode not switched while taking a photo – try again after it</string>
+    <string name="mode_refused_saving">Mode not switched while photos are being saved – try again in a moment</string>
+    <string name="mode_refused_timer">Mode not switched during the timer – try again after it</string>
+    <string name="mode_refused_armed">Mode not switched while the motion trigger is armed – disarm it first</string>
+    <string name="load_waits_saving">Loading waits until the photos are saved – try again in a moment</string>
+    <string name="load_waits_armed">Loading waits while the motion trigger is armed – disarm it first</string>
+    <string name="raw_no_scope">RAW is not available on this lens in No scope – it comes back at 1× and in Scope</string>
     <string name="lens_locked">The lens stays the same until the run ends</string>
     <string name="fit_scope_only">Fit to eyepiece is for Scope mode</string>
     <string name="scope_focus_scope_only">The scope focus assistant is for Scope mode</string>

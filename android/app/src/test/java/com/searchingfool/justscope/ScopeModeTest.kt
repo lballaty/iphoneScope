@@ -85,10 +85,29 @@ class ScopeModeTest {
         assertNull(ScopeModeRules.switchRefusal(false, false, false, false, false, false))
         assertEquals("mounting", ScopeModeRules.switchRefusal(true, true, true, false, false, false))
         assertEquals("recording", ScopeModeRules.switchRefusal(false, false, true, false, false, false))
-        assertEquals("repeat", ScopeModeRules.switchRefusal(false, false, false, true, false, false))
+        assertEquals("repeating", ScopeModeRules.switchRefusal(false, false, false, true, false, false))
         assertEquals("long stack", ScopeModeRules.switchRefusal(false, false, false, false, true, false))
-        assertEquals("photo", ScopeModeRules.switchRefusal(false, true, false, false, false, false))
+        assertEquals("capturing", ScopeModeRules.switchRefusal(false, true, false, false, false, false))
         assertEquals("timer", ScopeModeRules.switchRefusal(false, false, false, false, false, true))
+        // Review 2026-12-29: photos still being saved, and an armed motion trigger, refuse it too (as iOS).
+        assertEquals("saving", ScopeModeRules.switchRefusal(false, false, false, false, false, false, savesPending = true))
+        assertEquals("armed", ScopeModeRules.switchRefusal(false, false, false, false, false, false, armed = true))
+        assertEquals("saving", ScopeModeRules.switchRefusal(false, false, false, false, false, true, savesPending = true, armed = true))
+    }
+
+    @Test fun rawOnlyOnTheMainLens() {
+        assertTrue(RawRule.allowed(1f)); assertTrue(RawRule.allowed(1.005f))
+        assertFalse(RawRule.allowed(0.6f))   // No scope's ultra wide: the DNG would carry the main lens's calibration
+        assertFalse(RawRule.allowed(2f))
+    }
+
+    @Test fun userPresetsNamedLikeScenesAreNotTaggedByName() {
+        // A list from before the ids with the user's own "Portrait" and "Landscape" and the old "Moon".
+        val old = SetupsModel().saveNew("Portrait", base).saveNew("Landscape", base).saveNew("Moon", base)
+            .copy(readyMade = emptyMap(), readyMadeIds = false)
+        val (m, ids) = old.withReadyMadeIds()!!
+        assertEquals(listOf("moon"), ids)
+        assertNull(m.readyMade["Portrait"]); assertNull(m.readyMade["Landscape"])
     }
 
     @Test fun selfCheck() {
@@ -304,16 +323,42 @@ class ScopeModeTest {
     // ---- level ---------------------------------------------------------------------------------------------------
 
     @Test fun level() {
+        // Roll, clockwise positive as the person sees the screen (Android's x points right: a clockwise turn gives -x).
         assertEquals(0.0, LevelMath.rollDegrees(0f, 9.81f, 0f)!!, 1e-9)
-        assertEquals(-90.0, LevelMath.rollDegrees(-9.81f, 0f, 0f)!!, 1e-9)
-        assertNull(LevelMath.rollDegrees(0.1f, 0.2f, 9.8f))           // lying flat: no horizon
+        assertEquals(90.0, LevelMath.rollDegrees(-9.81f, 0f, 0f)!!, 1e-9)    // turned a quarter clockwise: held sideways
+        assertEquals(-90.0, LevelMath.rollDegrees(9.81f, 0f, 0f)!!, 1e-9)
+        assertNull(LevelMath.rollDegrees(0.1f, 0.2f, 9.8f))               // lying flat: no horizon
         assertNull(LevelMath.rollDegrees(0f, 0f, 0f))
-        assertEquals(2.0, LevelMath.fromNearestLevel(92.0), 1e-9)       // landscape counts as level
-        assertEquals(-3.0, LevelMath.fromNearestLevel(-93.0), 1e-9)
-        assertEquals(10.0, LevelMath.fromNearestLevel(190.0), 1e-9)
-        assertTrue(LevelMath.isLevel(0.8)); assertFalse(LevelMath.isLevel(1.5))
+        // The number shown: the tilt from the nearest level orientation; level within 1°, upright or sideways.
+        assertEquals(2.0, LevelMath.tilt(92.0), 1e-9)
+        assertEquals(-3.0, LevelMath.tilt(-93.0), 1e-9)
+        assertTrue(LevelMath.isLevel(0.8)); assertFalse(LevelMath.isLevel(1.5)); assertTrue(LevelMath.isLevel(90.5))
+    }
+
+    @Test fun levelLineIsDrawnAlongTheRealHorizon() {
+        // Review 2026-12-29: the portrait-only screen turns with the phone, so the line is drawn turned by minus the
+        // whole roll. A unit vector along the drawn line, in screen axes (x right, y down; rotationZ clockwise), seen in
+        // the world (rotate back by the roll) must be horizontal: its vertical part 0, upright and sideways.
+        for (roll in listOf(0.0, 4.5, -12.0, 90.0, 87.5, -90.0, 180.0)) {
+            val drawn = Math.toRadians(LevelMath.lineRotation(roll))
+            val world = drawn + Math.toRadians(roll)   // the screen is turned clockwise by the roll in the world
+            assertEquals("roll $roll", 0.0, kotlin.math.sin(world), 1e-9)
+        }
+        // Sideways (roll 90) the line runs up the screen (a quarter turn), not across it.
+        assertEquals(-90.0, LevelMath.lineRotation(90.0), 1e-9)
+    }
+
+    @Test fun levelStepsWithHysteresis() {
         assertEquals(1.5, LevelMath.shown(1.62), 1e-9)
         assertEquals(-0.5, LevelMath.shown(-0.4), 1e-9)
+        // From 1.5 shown: 1.9 stays (under the half step 0.25 + band 0.2), 2.0 moves to 2.0.
+        assertEquals(1.5, LevelMath.updated(1.5, 1.9), 1e-9)
+        assertEquals(2.0, LevelMath.updated(1.5, 1.96), 1e-9)
+        assertEquals(1.5, LevelMath.updated(1.5, 1.06), 1e-9)
+        assertEquals(1.0, LevelMath.updated(1.5, 1.04), 1e-9)
+        assertEquals(3.0, LevelMath.updated(null, 3.1), 1e-9)
+        // Across ±180 the difference is the short way round.
+        assertEquals(180.0, LevelMath.updated(180.0, -179.8), 1e-9)
     }
 
     @Test fun levelTipOnlyInNoScope() {
