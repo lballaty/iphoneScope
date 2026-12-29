@@ -113,6 +113,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -1089,19 +1090,22 @@ private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifi
     val colour = if (level) th.on else th.text
     val shadow = th.background.copy(alpha = 0.5f)
     val text = String.format(java.util.Locale.US, "%+.1f°", tilt).replace("+0.0", "0.0").replace("-0.0", "0.0")
-    val desc = stringResource(R.string.level_a11y, text)
+    val desc = stringResource(R.string.level_a11y, text.removeSuffix("°"))
     // The screen is portrait-only: the line is turned by minus the whole roll, so it lies along the real horizon held
     // upright or sideways (a square box, so a quarter turn is not clipped). Mirrored with the picture.
     val turn = LevelMath.lineRotation(roll).toFloat() * flip.scaleX * flip.scaleY
-    Box(modifier.size(140.dp).semantics(mergeDescendants = true) { contentDescription = desc }.testTag("level"),
-        contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = flip.scaleX; rotationZ = turn }) {
+    // One node for TalkBack and the tests (its text is not exposed separately: it is the description).
+    // A small node (the line, turned a quarter, is drawn past it: nothing clips it), so the one-time hint chip and the
+    // other overlays do not overlap it in the layout matrix.
+    Box(modifier.width(140.dp).height(48.dp).clearAndSetSemantics { contentDescription = desc }.testTag("level"),
+        contentAlignment = Alignment.TopCenter) {
+        Canvas(Modifier.fillMaxWidth().height(24.dp).graphicsLayer { scaleX = flip.scaleX; rotationZ = turn }) {
             val y = size.height / 2
             drawLine(shadow, Offset(0f, y + 1.5f), Offset(size.width, y + 1.5f), 4f)
             drawLine(colour, Offset(0f, y), Offset(size.width * 0.38f, y), 3f)
             drawLine(colour, Offset(size.width * 0.62f, y), Offset(size.width, y), 3f)
         }
-        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 40.dp)
+        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter)
             .background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
     }
 }
