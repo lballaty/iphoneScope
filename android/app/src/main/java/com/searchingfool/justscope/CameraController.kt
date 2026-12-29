@@ -26,6 +26,8 @@
 //               runs, without the eyepiece ring, Fit to eyepiece, the scope focus assistant; its own drift arrow switch
 //               (off by default), looser shake limits and the level. Switches, lens changes (with their time), the
 //               migration and a self-check are logged; mounting offers the mode's presets after Done (Q9)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               "Saved Lucky: best N of M" names no target (the setup record's target is LuckyImaging.Target.label)
 
 package com.searchingfool.justscope
 
@@ -2568,7 +2570,7 @@ class CameraController(private val context: Context) {
         val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
         val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
         val shutterText = exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
-        DiagnosticsLog.info("lucky.start", mapOf("target" to target.name, "frames" to run.frames, "keep" to run.keep,
+        DiagnosticsLog.info("lucky.start", mapOf("target" to target.name, "targetShown" to target.label, "frames" to run.frames, "keep" to run.keep,
             "exposureNs" to exposureNs, "iso" to iso, "zoom" to s.zoom, "focus" to s.focusMode.name,
             "timeLimitS" to run.timeLimitSeconds))
         // Air moves in hundredths of a second: longer shutters blur every frame the same way.
@@ -2754,12 +2756,12 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
                     "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
                 // Fewer than half of the sharpest frames kept lined up: the view moved (iPhone FewFramesLinedUp).
-                val targetName = str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon else R.string.lucky_planet)
+                // The message names no target (E30: "Saved Lucky Moon" on a photo of something else).
                 val few = FewFramesLinedUp.isFew(out.result.used.size, kept.size)
                 if (few) DiagnosticsLog.warn("lucky.few_frames", mapOf("code" to "LUCKY_FEW_FRAMES", "used" to out.result.used.size,
                     "intended" to kept.size, "note" to "the view moved or too little detail; person told"))
-                _state.update { it.copy(message = if (few) str(R.string.lucky_saved_few, targetName, out.result.used.size, kept.size)
-                        else str(R.string.lucky_saved, targetName, out.result.used.size, run.measured),
+                _state.update { it.copy(message = if (few) str(R.string.lucky_saved_few, out.result.used.size, kept.size)
+                        else str(R.string.lucky_saved, out.result.used.size, run.measured),
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }

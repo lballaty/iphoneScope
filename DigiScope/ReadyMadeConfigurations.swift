@@ -11,6 +11,8 @@
 //              themselves are in ShownText.swift. Same ids and rules as Android (Setups.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code)
 // Created: 2026-12-25
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the E23 scenes per mode (birds, landscape, ns…)
 //
 
 import Foundation
@@ -20,6 +22,12 @@ enum ReadyMade {
     static let all: [(id: String, name: String)] = [
         ("action", "Action"), ("moon", "Moon"), ("planets", "Planets"), ("stars", "Stars"), ("nightScene", "Night scene"),
         ("meteors", "Meteors"), ("aurora", "Aurora"),
+        // E23 Scope / No scope scenes (ScopeScenes.swift, Design/Scope-Modes.md §3); No scope ones' stored names carry
+        // "(no scope)" so they never collide with the Scope ones, and are shown without it.
+        ("birds", "Birds and wildlife"), ("landscape", "Landscape"),
+        ("nsNight", "Night (no scope)"), ("nsAction", "Action (no scope)"), ("nsLandscape", "Landscape (no scope)"),
+        ("nsPortrait", "Portrait"), ("nsMacro", "Close-up"), ("nsBacklit", "Backlit"),
+        ("nsMeteors", "Meteors (no scope)"), ("nsAurora", "Aurora (no scope)"),
     ]
     /// Version of the id migration a saved library has had (SetupLibrary.readyMadeIds).
     static let migrationVersion = 1
@@ -42,8 +50,14 @@ enum ReadyMade {
     /// Ids for a library saved before ids existed: exactly a ready-made stored name (letter case included) gets its id,
     /// an id already set is kept, anything else stays the user's own (nil). One entry per name.
     static func migratedIds(names: [String], ids: [String?]) -> [String?] {
-        names.indices.map { i in (i < ids.count ? ids[i] : nil) ?? id(forStoredName: names[i]) }
+        names.indices.map { i in
+            (i < ids.count ? ids[i] : nil) ?? id(forStoredName: names[i]).flatMap { taggedByName.contains($0) ? $0 : nil }
+        }
     }
+
+    /// The ids a library saved before 2026-12-25 can be tagged with by name: the seven that existed then. A user's own
+    /// "Portrait" or "Landscape" is never taken for one of the E23 scenes (review 2026-12-29); those are added with ids.
+    static let taggedByName: Set<String> = ["action", "moon", "planets", "stars", "nightScene", "meteors", "aurora"]
 
     /// A rename of a ready-made entry to one of its own names (stored, or shown in any language, e.g. the remote sent
     /// back the Czech name it showed) changes nothing: it stays ready-made.

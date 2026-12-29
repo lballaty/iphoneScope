@@ -18,6 +18,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): remoteViewCommands are allowed ones and change nothing on the camera
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): setScopeMode refused while mounting (E23)
 //
 
 import Foundation
@@ -53,6 +55,10 @@ var bare = MountingMachine()
 _ = bare.turnOn(by: "remote", saved: nil)
 if case .left(let r, _) = bare.turnOff() { check("off with nothing saved restores nothing", r == nil) }
 else { check("off with nothing saved restores nothing", false, "not left") }
+
+// E23 Scope / No scope: mounting is the same in both modes and never switches mode, so a switch waits until Done.
+check("setScopeMode is refused while mounting", MountingRules.refusedCommands.contains("setScopeMode")
+      && !MountingRules.allows(kind: "setScopeMode") && !MountingRules.isCapture(kind: "setScopeMode"))
 
 // MARK: Settings and the restore check
 

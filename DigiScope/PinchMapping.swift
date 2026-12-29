@@ -11,6 +11,8 @@
 // Created: 2026-12-18
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb):
 //               PinchTapGuard: a tap from fingers lifting at the end of a pinch is ignored
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): zoom down to minZoom (0.5× in No scope, E23)
 //
 
 import CoreGraphics
@@ -47,9 +49,11 @@ enum PinchMapping {
     /// The pinch has started once the spread changed by more than the threshold either way.
     static func started(scale: Double) -> Bool { abs(scale - 1) > startThreshold }
 
-    static func zoom(start: Double, scale: Double, maxZoom: Double) -> Double {
+    /// `minZoom`: 0.5 in No scope with an ultra wide (E23), else 1.
+    static func zoom(start: Double, scale: Double, maxZoom: Double, minZoom: Double = 1) -> Double {
         guard scale > 0, scale.isFinite else { return start }
-        return min(max(start * scale, 1), max(maxZoom, 1))
+        let low = min(max(minZoom, 0.1), 1)
+        return min(max(start * scale, low), max(maxZoom, 1))
     }
 
     static func lens(start: Double, scale: Double) -> Double {

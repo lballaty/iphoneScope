@@ -9,6 +9,8 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
   Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                android-menu-groups): menu_screen_power, menu_about_diagnostics
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+               Lucky targets Celý obraz / Malý jasný objekt with hints; lucky_note, lucky_saved name no target
 -->
 <resources>
     <string name="permission_needed">justScope potřebuje kameru.\nKlepnutím povolíte přístup ke kameře.</string>
@@ -117,14 +119,16 @@
     <string name="mode_video">Video</string>
     <string name="mode_lucky">Lucky</string>
     <string name="target">Cíl</string>
-    <string name="lucky_moon">Měsíc</string>
-    <string name="lucky_planet">Planeta</string>
-    <string name="lucky_note_moon">Lucky pořídí %1$d snímků ze živého obrazu, zarovná %2$d nejostřejších a složí je. Použijte 1/100 s nebo kratší; vystřeďte Měsíc.</string>
-    <string name="lucky_note_planet">Lucky pořídí %1$d snímků ze živého obrazu, zarovná %2$d nejostřejších a složí je. Použijte 1/100 s nebo kratší; vystřeďte planetu.</string>
+    <!-- Cíle Lucky (E30): Celý obraz / Malý jasný objekt; uložené hodnoty zůstávají MOON / PLANET. -->
+    <string name="lucky_moon">Celý obraz</string>
+    <string name="lucky_planet">Malý jasný objekt</string>
+    <string name="lucky_hint_moon">Měsíc, krajina, velké objekty</string>
+    <string name="lucky_hint_planet">Planeta, vzdálené světlo</string>
+    <string name="lucky_note">Lucky pořídí %1$d snímků ze živého obrazu, zarovná %2$d nejostřejších a složí je. Použijte 1/100 s nebo kratší; objekt mějte uprostřed.</string>
     <string name="lucky_long_shutter">Lucky funguje nejlépe při závěrce 1/100 s nebo kratší (teď %1$s)</string>
-    <string name="lucky_nothing">Lucky: nic ke skládání – vystřeďte Měsíc nebo planetu a zkontrolujte expozici</string>
+    <string name="lucky_nothing">Lucky: nic ke skládání – vystřeďte objekt a zkontrolujte expozici</string>
     <string name="lucky_lining_up">Zarovnávají se nejostřejší snímky (%1$d z %2$d)…</string>
-    <string name="lucky_saved">Lucky (%1$s) uloženo: nejlepší snímky %2$d z %3$d</string>
+    <string name="lucky_saved">Lucky uloženo: nejlepší snímky %1$d z %2$d</string>
     <string name="lucky_not_saved">Fotka Lucky neuložena – %1$s</string>
     <string name="frames">Snímky</string>
     <string name="dark">Temné</string>

@@ -50,6 +50,12 @@
                 minZoom, lensZooms: the names shared with iOS, Design/Scope-Modes.md); No scope shows
                 the phone's lens buttons, the zoom range below 1×, hides Fit to eyepiece and its hint; the preset list
                 names the mode and opens after Done on this page (Q9); All settings… lists both modes under headings
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay):
+                More… lies over the controls column in every window wider than 900 px (as a third column above 1100 px
+                it pushed the picture aside); the picture keeps its size and place (remote_morecard_check.py)
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+                Lucky target Whole picture / Small bright object (Celý obraz / Malý jasný objekt), the chosen one's hint
+                under it; the values sent stay MOON / PLANET
 -->
 <html lang="en">
 <head>
@@ -174,15 +180,21 @@
   .manualLink { color:var(--blue); text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
   /* More… (2026-12-25, operator: settings "compressed into a tiny window that scrolls"): its own full-height side panel,
-     never a box squeezed below the shutter card and tabs. Wide windows: a third column beside the controls, the
-     picture keeps its size; 901-1100 px: the panel lies over the controls column at full height; narrow (one column):
-     in the page's own flow, at its natural height. It scrolls only when the window is shorter than its content. */
+     never a box squeezed below the shutter card and tabs. Wider than 900 px: the panel lies over the controls column
+     at full height (2026-12-29, operator: a More… that changes the picture is "useless"; as a third column it pushed
+     the picture 196 px aside); narrow (one column): in the page's own flow below the picture, at its natural height.
+     The picture keeps its size and place in every case (remote_morecard_check.py "picture unchanged"). It scrolls only
+     when the window is shorter than its content. */
   #moreSide { display:none; flex-direction:column; gap:6px; min-height:0; }
   #moreSide .moreHead { display:flex; align-items:center; gap:8px; }
   #moreSide .moreHead h2 { margin:0; font-size:16px; flex:1; }
   #moreSide .moreHead button { padding:3px 12px; }
   body.moreOpen #moreSide { display:flex; }
-  @media (min-width: 1101px) { body.moreOpen #moreSide { flex:0 0 380px; overflow-y:auto; } }
+  /* Over the controls column: its 380 px plus main's 12 px padding each side. */
+  @media (min-width: 1101px) {
+    body.moreOpen #moreSide { position:fixed; top:46px; right:0; bottom:0; width:404px; z-index:20; overflow-y:auto;
+      background:var(--bg); padding:12px; box-shadow:-6px 0 18px rgba(0,0,0,.6); }
+  }
   @media (min-width: 901px) and (max-width: 1100px) {
     body.moreOpen #moreSide { position:fixed; top:46px; right:0; bottom:0; width:364px; z-index:20; overflow-y:auto;
       background:var(--bg); padding:12px; box-shadow:-6px 0 18px rgba(0,0,0,.6); }
@@ -421,6 +433,7 @@
         <div class="card">
           <h3 data-t="shootMore"></h3>
           <div class="row"><label data-t="target"></label><span class="seg" id="luckySeg"></span></div>
+          <div class="note" id="luckyHint"></div>
           <div class="row"><label data-t="stackFrames"></label><span class="seg" id="stackSeg"></span></div>
           <div class="row"><label data-t="burstTaken"></label><input type="range" id="bShots" min="5" max="30" step="1"><span class="val" id="bShotsVal"></span></div>
           <div class="row"><label data-t="burstKeep"></label><input type="range" id="bKeep" min="1" max="11" step="1"><span class="val" id="bKeepVal"></span></div>
@@ -558,7 +571,8 @@ const T = {
     pictureNote: "Photos always get these adjustments. Enhanced shows them in the live picture too (here as well).",
     fps: "fps", custom: v => `Custom (${v})`, repeatNote: "Pick a preset or type a value (every 1–3600 s, up to 9999 photos, up to 1440 min). One limit always stays on.",
     badNumber: (lo, hi) => `Type a whole number from ${lo} to ${hi}.`,
-    shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Moon", PLANET: "Planet" }, stackFrames: "Stack frames",
+    shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Whole picture", PLANET: "Small bright object" },
+    luckyHint: { MOON: "Moon, landscape, large subjects", PLANET: "Planet, distant light" }, stackFrames: "Stack frames",
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
@@ -634,7 +648,8 @@ const T = {
     pictureNote: "Fotky tyto úpravy dostanou vždy. Vylepšený je ukazuje i v živém obraze (i zde).",
     fps: "fps", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (interval 1–3600 s, nejvýše 9999 fotek, nejvýše 1440 min). Jeden limit zůstane vždy zapnutý.",
     badNumber: (lo, hi) => `Zadejte celé číslo od ${lo} do ${hi}.`,
-    shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
+    shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Celý obraz", PLANET: "Malý jasný objekt" },
+    luckyHint: { MOON: "Měsíc, krajina, velké objekty", PLANET: "Planeta, vzdálené světlo" }, stackFrames: "Snímky skládání",
     burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
@@ -1579,6 +1594,7 @@ function renderRound2(s) {
   // More…: Shoot options and screen.
   const sh = s.shoot;
   mark("luckySeg", sh.luckyTarget); mark("stackSeg", sh.stackFrames); mark("preSeg", sh.preCapture);
+  $("luckyHint").textContent = t().luckyHint[sh.luckyTarget] || "";
   if (s.choices) { $("bShots").min = s.choices.burstShots[0]; $("bShots").max = s.choices.burstShots[1]; }
   setSlider("bShots", $("bShots").min, $("bShots").max, sh.burstShots);
   if (!dragging.has("bShots")) $("bShotsVal").textContent = sh.burstShots;

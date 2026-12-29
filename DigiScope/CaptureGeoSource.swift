@@ -17,6 +17,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              battery review fixes): stale seed fixes refused, a photo's position bound to its press (shotGeo/resolve),
 //              stationary fix kept, session generations, late callbacks dropped, positions cleared on a mode change
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopemode): the scope-aim calibration is not used in No scope (useAimCalibration, E23)
 //
 
 import CoreLocation
@@ -312,6 +314,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     /// Restores the saved calibration at launch (main). It is kept until cleared, recalibrated or dropped when the
     /// phone is handled.
     func restoreAimCalibration() {
+        // No scope (E23): the camera's own direction is the aim; the saved calibration waits for Scope.
+        guard ScopeAids.of(ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key))).scopeAimCalibration else { return }
         guard let c = AimCalibration.from(json: UserDefaults.standard.string(forKey: AimCalibration.settingKey)) else { return }
         motion.aimCalibration = c
         CaptureDiagnostics.mark(String(format: "aim calibration restored: %@, phone camera to scope %.1f°, made %@", c.method, c.offsetDeg,
@@ -349,6 +353,18 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
                                        SetupRecord.number(elevationDeg), c.offsetDeg,
                                        trueNorth ? "true" : "magnetic (no location access)", samples.count, String(describing: reference)))
         return .ok
+    }
+
+    /// Scope / No scope (E23, main): No scope records the phone camera's own direction (there is no scope to aim); the
+    /// saved calibration is kept and used again in Scope.
+    func useAimCalibration(_ use: Bool, reason: String) {
+        if use {
+            guard motion.aimCalibration == nil, UserDefaults.standard.string(forKey: AimCalibration.settingKey) != nil else { return }
+            restoreAimCalibration()
+        } else if motion.aimCalibration != nil {
+            motion.aimCalibration = nil
+            CaptureDiagnostics.mark("aim calibration not used in No scope (\(reason)): the phone camera's direction is recorded; the saved calibration is kept for Scope")
+        }
     }
 
     /// Clears the calibration (main): the phone camera's aim is recorded again. `why` goes to the log.

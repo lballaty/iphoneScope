@@ -50,6 +50,17 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the panel's menus (Stack frames, Dark frames, Burst Keep, Pre-capture) in StableMenu; the
 //               Repeat sheet's self-check is the shared SheetRedrawMeter
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): stacked, the More… card slides up over the panel and the picture's bottom instead of
+//               growing inside the panel (operator 2026-12-29: the picture shrank "too tiny"); the panel and the picture
+//               keep their sizes; closed by Done, a tap outside or a swipe down; open/close lines with the picture's
+//               and the card's sizes and a self-check when the picture changes size (MoreCardSizing.swift)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               Lucky target Whole picture / Small bright object with a hint line under it; the note names no target
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): Scope / No scope (E23): No scope's Zoom tab has the lens buttons (0.5× 1× tele), the
+//               slider from the lowest lens and the lens in use instead of Fit to eyepiece; the scope focus assistant is
+//               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 //
 
 import SwiftUI
@@ -126,17 +137,33 @@ struct ControlPanel: View {
     @State private var tabAreaHeight: CGFloat = 200
     /// The More… card's room (MoreCardSizing.swift), from the screen: stacked under the picture, or in a side column.
     var moreRoom: MoreCardSizing.Room = .unknown
-    /// The More… content's natural height (title row, spacing and settings), measured while the card is open.
-    private var moreNatural: CGFloat { moreContentHeight > 0 ? moreTitleHeight + 8 + moreContentHeight : 0 }
+    /// The live picture's size on this screen (points), for the card's open and close lines and its self-check: the
+    /// picture must keep its size while the card is open (operator 2026-12-29). Zero where the screen does not say.
+    var previewSize: CGSize = .zero
+    /// The card is drawn over the bottom of the screen (stacked layout), not inside a side column.
+    private var moreOverlay: Bool { moreRoom.isOverlay }
+    /// The overlay card's frame round its page: the drag handle (5 pt and 6 pt below it) and 10 pt padding top and bottom.
+    private var moreChrome: CGFloat { moreOverlay ? 5 + 6 + 2 * 10 : 0 }
+    /// The More… content's natural height (title row, spacing and settings, and the overlay's frame), measured while
+    /// the card is open.
+    private var moreNatural: CGFloat { moreContentHeight > 0 ? moreTitleHeight + 8 + moreContentHeight + moreChrome : 0 }
     /// The whole panel's height and the tab area's (tab or card) height: the rest is the tab row, shutter row and spacing.
     @State private var panelTotalHeight: CGFloat = 0
     @State private var tabZoneHeight: CGFloat = 0
     /// The More… card's layout line, logged once per open and again only when it changes (self-check below).
     @State private var moreCheckToken = 0
     @State private var lastMoreLine = ""
+    /// The picture's size just before the card opened (nil: open from the start), and whether this opening's
+    /// "More… card open …" line has been logged.
+    @State private var previewBeforeMore: CGSize?
+    @State private var moreOpenLogged = false
+    /// The panel's width, for the overlay card and its tap-outside area.
+    @State private var panelWidth: CGFloat = 0
     /// The short line after a hold ("Focus set to automatic"), and which one is showing.
     @State private var holdMessage: LocalizedStringResource?
     @State private var holdMessageToken = 0
+    /// When this phone's mounting Done was tapped (remote): the preset list opens once mounting is off (E23 Q9).
+    @State private var mountingDoneAt: Date?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -169,11 +196,11 @@ struct ControlPanel: View {
             ZStack(alignment: .top) {
                 tallestTab
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabAreaHeight = $0 }
-                if showMore && !sizingCopy {
-                    // The More… settings take the tab's place, at the panel's own height, never over the picture
-                    // (operator 2026-12-18: "tools should not obstruct the display window where the image is"; the
-                    // sheet it was covered the photo, even on the iPad).
-                    morePage
+                if showMore && !sizingCopy && !moreOverlay {
+                    // Side column: the More… settings take the tab's place and the column's free height below the
+                    // panel; the picture beside the column does not change. In the stacked layout the card is an
+                    // overlay instead (moreOverlayCard below): growing here shrank the picture (operator 2026-12-29).
+                    morePage(height: moreCardHeight)
                 } else {
                     Group {
                         switch tab {
@@ -196,14 +223,31 @@ struct ControlPanel: View {
             .opacity(mounting ? 0.4 : 1)
 
             if mounting {
-                MountingRemoteRow { send(.setMounting(false)) }
+                MountingRemoteRow {
+                    mountingDoneAt = Date()
+                    send(.setMounting(false))
+                }
             } else {
                 shutterRow
             }
         }
         .font(.subheadline)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelTotalHeight = $0 }
-        // The screens key their layout log on it: with the card open the picture may be smaller on purpose.
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { panelTotalHeight = $0.height; panelWidth = $0.width }
+        // Under the overlay card the panel is covered: hidden from VoiceOver and UI tests, so they meet the card only.
+        .accessibilityHidden(showMore && moreOverlay && !sizingCopy)
+        // Stacked layout: the More… card slides up over the bottom of the screen (operator 2026-12-29: "it opens not
+        // as an overlap slide out but it reduces the display image too tiny"). An overlay takes no room, so the panel
+        // keeps its height and the live picture its size.
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if showMore && moreOverlay && !sizingCopy {
+                    moreOverlayCard
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: showMore)
+        }
+        // The screens log it in their layout lines; the picture must be the same with the card open or closed.
         .preference(key: MoreCardOpenKey.self, value: showMore && !sizingCopy)
         .environment(\.holdReset, sizingCopy ? nil : { step, name in resetSlider(step, name) })
         .holdHints(sizingCopy ? [] : panelHolds)
@@ -228,11 +272,21 @@ struct ControlPanel: View {
             showMore = false
         }
         .onChange(of: showMore) { _, open in
-            if !open { CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))") }
+            if !open {
+                CaptureDiagnostics.mark(MoreCardSizing.closeLine(tab: tab.rawValue, closedBy: moreClosedBy, preview: previewSize))
+                previewBeforeMore = nil
+            }
+            moreOpenLogged = false
             lastMoreLine = ""
             checkMoreCardSoon()
         }
         .onChange(of: moreCheckKey) { _, _ in checkMoreCardSoon() }
+        // E23 Q9: this remote's Done ended mounting: its preset list opens next (PresetListRequest).
+        .onChange(of: state.mounting) { _, now in
+            guard now != true, let at = mountingDoneAt, Date().timeIntervalSince(at) < 6, let presetPhone else { return }
+            mountingDoneAt = nil
+            PresetListRequest.ask(phone: presetPhone)
+        }
         .onAppear { checkMoreCardSoon() }  // -diagShowMoreCard opens it at launch
     }
 
@@ -256,7 +310,27 @@ struct ControlPanel: View {
                               allSettings: onAllSettings)
     }
 
-    private var canFitToEyepiece: Bool { state.eyepieceRing != nil || state.fitToEyepieceSupported == true }
+    private var canFitToEyepiece: Bool { Self.showsFitToEyepiece(state) }
+
+    // MARK: Scope / No scope (E23, ScopeMode.swift): one rule for both phones, also read by the camera's self-check
+
+    /// Fit to eyepiece (button and the 1× hold): Scope only, as before (with a ring seen, or a camera phone that answers
+    /// without one).
+    static func showsFitToEyepiece(_ s: RemoteState) -> Bool {
+        ScopeAids.of(s.shownScopeMode).fitToEyepiece && (s.eyepieceRing != nil || s.fitToEyepieceSupported == true)
+    }
+
+    /// The scope focus assistant's button: Scope only (a running one still shows its Done).
+    static func showsScopeFocusAssistant(_ s: RemoteState) -> Bool {
+        s.scopeFocusSupported == true && (ScopeAids.of(s.shownScopeMode).scopeFocusAssistant || s.scopeFocus != nil)
+    }
+
+    /// The Zoom tab's buttons: No scope's lens buttons (0.5× 1× tele) when the camera phone has several lenses, else the
+    /// scope's digital steps.
+    static func zoomButtons(_ s: RemoteState) -> [Double] {
+        if s.shownScopeMode == .noScope, let lenses = s.lensZooms, !lenses.isEmpty { return lenses }
+        return [1.0, 1.5, 2.0, 3.0, 4.0]
+    }
 
     /// Hold on a tab: that tab back to automatic. The same commands as its buttons, so the remote's hold does the
     /// same on the camera phone.
@@ -392,7 +466,16 @@ struct ControlPanel: View {
         guard !sizingCopy, !showMore else { return }
         CaptureDiagnostics.mark("More… card opened on the \(tab.rawValue) tab (\(source))\(hiddenChange.map { "; not at default: \($0)" } ?? "")")
         moreClosedBy = "unknown"
+        // The picture's size now, before the card: it must be the same once the card is open (openLine's self-check).
+        previewBeforeMore = previewSize.width > 0 ? previewSize : nil
         showMore = true
+    }
+
+    /// Closes the card, saying how (Done, a tap outside it, a swipe down) for the close line.
+    private func closeMore(_ how: String) {
+        guard showMore else { return }
+        moreClosedBy = how
+        showMore = false
     }
 
     /// The card's room with this panel's own measured parts filled in (the column case needs them).
@@ -404,12 +487,15 @@ struct ControlPanel: View {
         return moreRoom
     }
 
-    private var moreLimit: CGFloat { MoreCardSizing.limit(effectiveMoreRoom, tabArea: tabAreaHeight) }
+    /// What the card is never smaller than: the whole panel it covers (overlay), or the tallest tab (side column).
+    private var moreFloor: CGFloat { moreOverlay && panelTotalHeight > 0 ? panelTotalHeight : tabAreaHeight }
 
-    /// The card's height: its content, within the limit, never below the tallest tab (MoreCardSizing.swift).
+    private var moreLimit: CGFloat { MoreCardSizing.limit(effectiveMoreRoom, tabArea: moreFloor) }
+
+    /// The card's height: its content, within the limit, never below what it covers (MoreCardSizing.swift).
     private var moreCardHeight: CGFloat {
-        guard moreNatural > 0 else { return tabAreaHeight }
-        return MoreCardSizing.height(natural: moreNatural, tabArea: tabAreaHeight, limit: moreLimit)
+        guard moreNatural > 0 else { return moreFloor }
+        return MoreCardSizing.height(natural: moreNatural, tabArea: moreFloor, limit: moreLimit)
     }
 
     /// What the self-check looks at, rounded to whole points (a change re-runs it).
@@ -425,6 +511,16 @@ struct ControlPanel: View {
         let token = moreCheckToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             guard token == moreCheckToken, showMore, moreNatural > 0 else { return }
+            if !moreOpenLogged {
+                // Once per opening: the picture's size (it must be the one from before the card) and the card's.
+                moreOpenLogged = true
+                let cardSize = CGSize(width: moreOverlay ? panelWidth + 16 : panelWidth, height: moreCardHeight)
+                let cover = moreOverlay ? MoreCardSizing.pictureCover(card: moreCardHeight, panel: panelTotalHeight) : 0
+                let open = MoreCardSizing.openLine(tab: tab.rawValue, phone: scopeFocusOwner == .remote ? "remote" : "camera phone",
+                                                   overlay: moreOverlay, preview: previewSize, before: previewBeforeMore,
+                                                   card: cardSize, cover: cover)
+                CaptureDiagnostics.mark(open.text, level: open.failed ? .error : nil)
+            }
             let result = MoreCardSizing.checkLine(tab: tab.rawValue, phone: scopeFocusOwner == .remote ? "remote" : "camera phone",
                                                   natural: moreNatural, card: moreCardHeight, limit: moreLimit,
                                                   room: effectiveMoreRoom)
@@ -434,10 +530,59 @@ struct ControlPanel: View {
         }
     }
 
-    /// The More… settings in the tab area: the title row with Done stays put. The card grows to its content within the
-    /// room the screen gives it (MoreCardSizing.swift, operator 2026-12-25: a tiny scrolling box on the iPad); only
-    /// content taller than that scrolls.
-    private var morePage: some View {
+    /// The stacked layout's card: slides up over the bottom of the screen, its bottom edge on the panel's, covering the
+    /// panel and only as much of the picture as its content needs (MoreCardSizing.swift, operator 2026-12-29). The
+    /// Panel colour at the over-the-picture opacity (Design/Themes.md), a drag handle, closed by Done, a swipe down
+    /// on its top, or a tap (or swipe) anywhere outside it.
+    private var moreOverlayCard: some View {
+        let width = panelWidth + 16
+        return ZStack(alignment: .bottom) {
+            // Outside the card: a tap or a swipe there closes it (the picture takes no tap while the card is open, so
+            // a tap meant to close the card never also refocuses). Reaches the screen's top and both sides (the panel
+            // is narrower than the screen: side padding, and 560 pt on an iPad); what lies beyond the screen is unseen.
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(width: moreOutsideWidth, height: moreOutsideHeight)
+                .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                    closeMore(drag.translation.height > 40 ? "swipe down" : "tap outside")
+                })
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Capsule()
+                    .fill(.themeDim)
+                    .frame(width: 36, height: 5)
+                    .accessibilityHidden(true)
+                morePage(height: moreCardHeight - moreChrome)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(width: width, height: moreCardHeight, alignment: .top)
+            .background(.themeChip, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.themeDim.opacity(0.35), lineWidth: 0.5))
+            // A swipe down on the handle or the title row closes it (the sliders below keep their own drags).
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                if drag.startLocation.y < 10 + 5 + 6 + moreTitleHeight + 8, drag.translation.height > 40 {
+                    closeMore("swipe down")
+                }
+            })
+            .accessibilityAction(.escape) { closeMore("VoiceOver escape") }
+        }
+        .frame(width: moreOutsideWidth, height: moreOutsideHeight, alignment: .bottom)
+    }
+
+    /// The tap-outside area's width: twice the screen's largest side, centred on the panel, so it reaches both edges.
+    private var moreOutsideWidth: CGFloat { max(2 * max(moreOutsideHeight, panelWidth), panelWidth + 48) }
+
+    /// The tap-outside area's height: up to the screen's top (stacked room), or a generous height before it is known.
+    private var moreOutsideHeight: CGFloat {
+        if case let .stacked(h, _) = moreRoom, h > 0 { return max(h, moreCardHeight) }
+        return max(1000, moreCardHeight)
+    }
+
+    /// The More… settings: the title row with Done stays put. The card grows to its content within the room the
+    /// screen gives it (MoreCardSizing.swift, operator 2026-12-25: a tiny scrolling box on the iPad); only content
+    /// taller than that scrolls. `height`: the page's own height (the overlay card's less its frame).
+    private func morePage(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             moreTitleRow
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreTitleHeight = $0 }
@@ -455,7 +600,7 @@ struct ControlPanel: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .font(.subheadline)
-        .frame(height: moreCardHeight, alignment: .top)
+        .frame(height: max(0, height), alignment: .top)
         // A container: without .contain the page's identifier replaced its children's, so Done was "more.page" and
         // never "more.done" (iPhone 12 layout matrix 2026-12-26: "More… did not open its page" while it was open).
         .accessibilityElement(children: .contain)
@@ -470,10 +615,7 @@ struct ControlPanel: View {
             Text(tab == .shoot ? "More shooting settings" : tab == .focus ? "More focus settings" : "More colour settings")
                 .font(.headline)
             Spacer()
-            Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
-                moreClosedBy = "Done"
-                showMore = false
-            })
+            Button("Done", action: ControlProbe.action("More done", scope: probeScope) { closeMore("Done") })
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             .accessibilityIdentifier("more.done")  // UI tests find it in any language
@@ -592,7 +734,8 @@ struct ControlPanel: View {
     private var focusBottomRow: some View {
         HStack {
             let active = state.scopeFocus != nil
-            if state.scopeFocusSupported == true {
+            // Scope only (E23: hidden in No scope; a running one keeps its Done).
+            if Self.showsScopeFocusAssistant(state) {
                 // Named in full (operator 2026-12-18: "Scope focus" alone did not say it is an assistant).
                 Button(active ? "Done" : "Scope focus assistant",
                        action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
@@ -602,6 +745,8 @@ struct ControlPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+                // Counted as drawn for the camera's E23 self-check (not the invisible sizing copies).
+                .scopeAidOnScreen(.scopeFocusAssistant, counted: !sizingCopy && !active)
             }
             if !active {
                 // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained
@@ -878,12 +1023,14 @@ struct ControlPanel: View {
 
     private var zoomPanel: some View {
         VStack(spacing: 10) {
-            ValueSlider(title: "Zoom", value: state.zoom, range: 1...max(state.maxZoom, 1.01),
+            // From the lowest lens (0.5× with an ultra wide in No scope, E23) to the app's limit.
+            let low = min(state.minZoom ?? 1, 1)
+            ValueSlider(title: "Zoom", value: state.zoom, range: low...max(state.maxZoom, low + 0.01),
                         label: { "\(ShownNumber.fixed($0, decimals: 1))×" }) {
                 send(.setZoom($0))
             }
             HStack {
-                ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
+                ForEach(Self.zoomButtons(state), id: \.self) { z in
                     let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
                     Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) {
                         // The release that ends the 1× hold is not also a tap to 1×.
@@ -892,6 +1039,9 @@ struct ControlPanel: View {
                     }) {
                         Text(verbatim: "\(ShownNumber.upTo(z, decimals: 1))×")
                     }
+                    // No scope: the lens in use is lit (E23).
+                    .nightAwareTint(role: state.lensZooms != nil && state.shownScopeMode == .noScope && abs(state.zoom - z) < 0.05 ? .on : nil)
+                    .accessibilityIdentifier(state.shownScopeMode == .noScope && state.lensZooms != nil ? "lens.\(label)" : "zoom.\(label)")
                     // Hold 1×: Fit to eyepiece (the camera phone says "No eyepiece ring seen" when there is none).
                     .holdAction(.zoomOne, name: "Fit to eyepiece", enabled: z == 1 && canFitToEyepiece && !sizingCopy) {
                         send(.fitZoomToEyepiece)
@@ -907,7 +1057,24 @@ struct ControlPanel: View {
             // operator had to guess with the slider); with a ring seen it shows the zoom it will set, without one the
             // tap says "No eyepiece ring seen". A circle well off the frame's centre needs extra zoom: the hint says
             // which way to move the phone on the adapter instead. An older camera phone: shown only with a ring.
-            if state.eyepieceRing != nil || state.fitToEyepieceSupported == true {
+            // Scope only (E23): No scope shows the lens in use in its place, so the tab keeps its height.
+            if state.shownScopeMode == .noScope {
+                HStack {
+                    Label {
+                        Text("Lens: \(String(localized: ScopeLens.Kind(rawValue: state.activeLens ?? "")?.shownName ?? ScopeLens.Kind.wide.shownName))",
+                             comment: "Zoom tab in No scope mode: the camera lens in use now (ultra wide, wide, telephoto)")
+                    } icon: {
+                        Image(systemName: "camera.aperture")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("activeLens")
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 28)
+            } else if Self.showsFitToEyepiece(state) {
                 HStack {
                     Button(action: ControlProbe.action("Fit to eyepiece", scope: probeScope) { send(.fitZoomToEyepiece) }) {
                         Group {
@@ -921,6 +1088,7 @@ struct ControlPanel: View {
                         .minimumScaleFactor(0.7)
                     }
                     .accessibilityIdentifier("fitToEyepiece")
+                    .scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)
                     Spacer(minLength: 4)
                     if let ring = state.eyepieceRing {
                         if let hint = Self.ringHint(ring) {
@@ -1152,19 +1320,29 @@ struct ControlPanel: View {
         }
     }
 
-    /// "Target [Moon | Planet]": Lucky mode's target (build 5).
+    /// "Target [Whole picture | Small bright object]" and under it what the chosen one is for ("Moon, landscape, large
+    /// subjects"): Lucky mode's target (build 5; names E30, were Moon / Planet).
     private var luckyTargetRow: some View {
-        HStack {
-            Text("Target")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 60, alignment: .leading)
-            FitSegments(title: "Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
-                                                                               Binding(get: { state.luckyTarget ?? .moon },
-                                                                                       set: { send(.setLuckyTarget($0)) })),
-                        segments: LuckyImaging.Target.allCases.map { FitSegment(value: $0, label: $0.shownName) },
-                        identifier: "luckyTargetPicker")
-            .disabled(state.isCapturing)
+        let target = state.luckyTarget ?? .moon
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Target")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 60, alignment: .leading)
+                FitSegments(title: "Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
+                                                                                   Binding(get: { target },
+                                                                                           set: { send(.setLuckyTarget($0)) })),
+                            segments: LuckyImaging.Target.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                            identifier: "luckyTargetPicker")
+                .disabled(state.isCapturing)
+            }
+            Text(target.shownHint)
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 68)
+                .accessibilityIdentifier("luckyTargetHint")
         }
     }
 
@@ -1257,10 +1435,8 @@ struct ControlPanel: View {
         case .lucky:
             let t = state.luckyTarget ?? .moon
             let keep = LuckyImaging.keepCount(of: t.frameCount, fraction: t.keepFraction)
-            if t == .moon {
-                return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the Moon."
-            }
-            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the planet."
+            // No target named here (E30): the target row says what each is for.
+            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
         case .single:
             break
         }
@@ -1910,8 +2086,8 @@ private extension View {
     }
 }
 
-/// Whether the control panel's More… card is open, for the screens' layout log: with the card open the picture may be
-/// smaller on purpose (MoreCardSizing.swift), so check-layout-logs.py compares it only with other open-card layouts.
+/// Whether the control panel's More… card is open, for the screens' layout log ("more on"): the card is an overlay
+/// (MoreCardSizing.swift, operator 2026-12-29), so check-layout-logs.py requires the same picture with it open or closed.
 struct MoreCardOpenKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }

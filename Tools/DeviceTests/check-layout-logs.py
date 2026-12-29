@@ -9,12 +9,16 @@
 #                - "layout ERROR (…): screen content N pt wide on a M pt display" (content off screen: 2026-12-12 02:54)
 #                - "loupe ERROR (…): box outside the photo" (box drawn over the margins or the controls: defect 23:16)
 #                - "tap ignored: outside the photo" lines are counted (defect 23:18; the sweep's own taps are inside).
-#                - "layout self-check FAILED: More… card …" (the card cut while its content fits: operator 2026-12-25).
-#                  With the More… card open ("more on") the picture may be smaller on purpose, so open-card layouts are
-#                  compared only with the same tab's open card; "more off" (or no "more" part: older builds) as before.
+#                - "layout self-check FAILED: More… card …" (the card cut while its content fits: operator 2026-12-25;
+#                  or the picture resized while the card opened: operator 2026-12-29).
+#                  The More… card is an overlay since 2026-12-29, so layouts with it open ("more on") are compared with
+#                  all the others: a card that shrinks or moves the picture FAILS.
 #              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               morecardoverlay): open-card layouts no longer grouped apart (the card is an overlay; the picture must
+#               be the same with it open), so a card that shrinks the picture FAILS
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 10 final
 #               regression): only settled layouts compared (a line followed within 300 ms is mid-change), and an open card's
 #               panel taken from the next line (SwiftUI folds panel changes into later passes); self-test
@@ -82,23 +86,6 @@ def main():
         (path_a, ms_a), (path_b, ms_b) = stamps[i], stamps[nxt[0]]
         if path_a == path_b and isinstance(ms_a, (int, float)) and isinstance(ms_b, (int, float)) and 0 <= ms_b - ms_a < SETTLE_MS:
             lagging.add(i)
-    # The panel height a settled line's picture was on screen with: the "from" value of the next panel change of the
-    # same phone, when there is one. SwiftUI can fold a panel change into a later pass without a line of its own (run
-    # 12: "… panel 337, more on; photo 716x955", then at the card's close "panel 267 → panel 236"): the picture was
-    # sized for 267 all along, and only the close line says so.
-    panel_on_screen = {}
-    for k, (i, m) in enumerate(parsed):
-        nxt = next((n for _, n in parsed[k + 1:] if n.group(1) == m.group(1)), None)
-        if not nxt:
-            continue
-        moved = re.search(r"(?:^|, )panel (\d+) → panel \d+", nxt.group(2))
-        if moved:
-            panel_on_screen[i] = moved.group(1)
-        else:
-            # No panel change named in the next line: the panel it reports was already the one on screen.
-            later = re.search(r"(?:^|, )panel (\d+)(?:,|$)", nxt.group(3))
-            if later:
-                panel_on_screen[i] = later.group(1)
     for i, x in enumerate(lines):
         m = LAYOUT.match(x)
         if not m:
@@ -111,14 +98,10 @@ def main():
         # Start-up lines before the panel or the preview has been measured.
         if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
             continue
-        more = parts.get("more", "off")
-        if i in panel_on_screen:
-            parts["panel"] = panel_on_screen[i]
-        # An open card is as tall as its content (MoreCardSizing): when a row appears in it the panel grows and the
-        # picture gives way (build 7 device run 2026-12-25: Shoot card panel 361 -> 377 pt). So open-card layouts are
-        # compared per tab AND panel height: the same card size must give the same picture.
-        key = (phone, parts.get("screen", "?"), parts.get("full", "?") + ("" if more == "off" else
-               f", More… open on {parts.get('tab', '?')}, panel {parts.get('panel', '?')}"))
+        # The More… card is an overlay (operator 2026-12-29: the picture had shrunk "too tiny, which is useless"), so a
+        # layout with the card open ("more on") is compared with every other one: the picture must not change. Until
+        # build 10 open-card layouts had a group of their own (the picture gave way on purpose); that exemption is gone.
+        key = (phone, parts.get("screen", "?"), parts.get("full", "?"))
         # The same rectangle within 1 pt (rounding: 92,47 689x919 vs 93,48 689x918 on the iPad, 2026-12-12).
         nums = [int(v) for v in re.findall(r"-?\d+", photo)]
         bucket = groups.setdefault(key, {})

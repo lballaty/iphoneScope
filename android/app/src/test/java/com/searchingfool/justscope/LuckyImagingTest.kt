@@ -9,6 +9,8 @@
 //              their colour copies encoded to 8-bit sRGB as a camera delivers them, and compared after decoding.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//              record text "Lucky (whole picture)"; no Lucky text, record or target label names a celestial body
 
 package com.searchingfool.justscope
 
@@ -203,10 +205,40 @@ class LuckyImagingTest {
 
     @Test fun recordText() {
         val r = LuckyImaging.Record(LuckyImaging.Target.MOON, 20, 200, 1.0 / 250, 640f, 2.0, 0.8123f, "Moon", 0)
-        assertEquals("justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon", r.text)
-        assertEquals("justScope Lucky Planet: best 20 of 400 frames, ISO 50, zoom 1.0x, focus auto",
+        assertEquals("justScope Lucky (whole picture): best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon", r.text)
+        assertEquals("justScope Lucky (small bright object): best 20 of 400 frames, ISO 50, zoom 1.0x, focus auto",
             r.copy(target = LuckyImaging.Target.PLANET, scored = 400, exposureSeconds = 0.0, iso = 50f, zoom = 1.0,
                 lensPosition = null, configuration = null).text)
+    }
+
+    /**
+     * E30 (operator 2026-12-29, "I didn't shoot the moon though"): the photo's record, the setup record's target and
+     * every Lucky text shown (target names, notes, saved messages) name no celestial body, in English and Czech; the
+     * target names are Whole picture / Small bright object (Celý obraz / Malý jasný objekt). The hints say what each is
+     * for and may name the Moon and a planet as examples.
+     */
+    @Test fun luckyTextsNameNoCelestialBody() {
+        val body = Regex("moon|planet|měsíc|planet[ay]", RegexOption.IGNORE_CASE)
+        for (t in LuckyImaging.Target.entries) {
+            val text = LuckyImaging.Record(t, 20, 200, 1.0 / 250, 640f, 2.0, null, null, 0).text
+            assertFalse("record: $text", body.containsMatchIn(text))
+            assertFalse("setup record target: ${t.label}", body.containsMatchIn(t.label))
+        }
+        fun strings(path: String): Map<String, String> {
+            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(java.io.File(path))
+            val nodes = doc.getElementsByTagName("string")
+            return (0 until nodes.length).associate { nodes.item(it).attributes.getNamedItem("name").nodeValue to nodes.item(it).textContent }
+        }
+        for (lang in listOf("values", "values-cs")) {
+            val all = strings("src/main/res/$lang/strings.xml") + strings("src/main/res/$lang/strings_camera_extras.xml")
+            val lucky = all.filterKeys { it.startsWith("lucky_") && !it.startsWith("lucky_hint_") }
+            assertTrue("$lang: Lucky texts found", lucky.size >= 8)
+            lucky.forEach { (k, v) -> assertFalse("$lang $k names a celestial body: $v", body.containsMatchIn(v)) }
+        }
+        assertEquals("Whole picture", strings("src/main/res/values/strings.xml")["lucky_moon"])
+        assertEquals("Small bright object", strings("src/main/res/values/strings.xml")["lucky_planet"])
+        assertEquals("Celý obraz", strings("src/main/res/values-cs/strings.xml")["lucky_moon"])
+        assertEquals("Malý jasný objekt", strings("src/main/res/values-cs/strings.xml")["lucky_planet"])
     }
 
     @Test fun nv21LumaAndWindow() {

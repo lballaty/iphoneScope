@@ -12,9 +12,9 @@
     "screen-off": "screen off is a black cover over everything by design (tap to show)"
   },
   "covering": {
-    "adjust-card": "the Colour More… card is opaque and drawn over the tab panel",
-    "shoot-card": "the Shoot More… card is opaque and drawn over the tab panel",
-    "repeat-card": "the Repeat card is opaque and drawn over the tab panel",
+    "adjust-card": "the Colour More… card slides out over the bottom of the screen (2026-12-29, morecardoverlay): Panel at 90 % over the tab row, panel and shutter row (hidden from accessibility while it is open) and the bottom of the picture; what it lies over is occluded, not overlapping",
+    "shoot-card": "the Shoot More… card slides out over the bottom of the screen (2026-12-29, morecardoverlay): Panel at 90 % over the tab row, panel and shutter row (hidden from accessibility while it is open) and the bottom of the picture; what it lies over is occluded, not overlapping",
+    "repeat-card": "the Repeat card is opaque (Panel at 93 %) and drawn over the bottom of the picture, which keeps its size (check h)",
     "setups": "the Settings screen is opaque and drawn over the camera screen",
     "remote-sheet": "the Remote from a computer sheet is opaque and drawn over the camera screen",
     "log-screen": "the log screen is opaque and drawn over the camera screen",

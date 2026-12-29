@@ -27,6 +27,9 @@
 //              The averaging (RunningMean) is in linear light too, as the iPhone's PhotoStacker.average.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//              Target labels "Whole picture" / "Small bright object" (the enum names MOON / PLANET stay: settings, remote);
+//              the photo's record says "justScope Lucky (whole picture): …", as the iPhone
 
 package com.searchingfool.justscope
 
@@ -158,12 +161,16 @@ object AstroPixels {
 }
 
 object LuckyImaging {
-    /** What is being photographed: sets how many frames are taken and how many kept. */
+    /**
+     * What is being photographed: sets how many frames are taken and how many kept. [label] is the target in the
+     * photo's record and setup record (English, as the iPhone's LuckyImaging.Target.recordName) and never names a
+     * celestial body (E30, operator 2026-12-29); the enum names MOON / PLANET are what settings and the remote store.
+     */
     enum class Target(val label: String, val keepFraction: Double, val frameCount: Int) {
         // Keep fractions from the iPhone's Mac check (2026-12-11): on noisy planet frames keeping 3-10 % beat
         // the sharpest single frame (5 % best); quiet Moon frames gain from 10 %.
-        MOON("Moon", 0.10, 200),
-        PLANET("Planet", 0.05, 400),
+        MOON("Whole picture", 0.10, 200),
+        PLANET("Small bright object", 0.05, 400),
     }
 
     /** One frame's measurement. */
@@ -594,7 +601,7 @@ object LuckyImaging {
         val configuration: String?,
         val takenMillis: Long,
     ) {
-        /** "justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon" */
+        /** "justScope Lucky (whole picture): best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon" */
         val text: String get() {
             val parts = arrayListOf(String.format(Locale.US, "best %d of %d frames", kept, scored))
             if (exposureSeconds > 0) parts.add(String.format(Locale.US, "1/%.0f s", 1 / exposureSeconds))
@@ -602,7 +609,7 @@ object LuckyImaging {
             parts.add(String.format(Locale.US, "zoom %.1fx", zoom))
             parts.add(lensPosition?.let { String.format(Locale.US, "focus %.3f", it) } ?: "focus auto")
             if (configuration != null) parts.add("configuration $configuration")
-            return "justScope Lucky ${target.label}: " + parts.joinToString(", ")
+            return "justScope Lucky (${target.label.lowercase(Locale.US)}): " + parts.joinToString(", ")
         }
     }
 

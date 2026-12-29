@@ -20,6 +20,9 @@
 //               batch fixes): SetupsSheet Equatable (presented with .equatable()), redraw self-check SETTINGS_SHEET_REDRAWS
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): location mode rows (When I move, Once per session, Always precise)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): configurations under a heading per mode, the current one first; each framing's mode;
+//               Calibrate aim… in Scope only (E23)
 //
 
 import SwiftUI
@@ -344,21 +347,42 @@ struct SetupsSheet: View, Equatable {
                 Text("Tap a framing to use it: its configuration is loaded on the camera phone.")
             }
 
-            Section {
-                ForEach(s.shownConfigurations) { config in
-                    configurationRow(config, s)
-                        .id(ConfigurationRowID(name: config.name))
-                }
-                Button("Save current settings as new…", systemImage: "square.and.arrow.down") {
-                    askingNewConfiguration = true
-                }
-            } header: {
-                Text("Configurations")
-            } footer: {
-                if s.pinned == nil {
-                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
-                } else {
-                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button's quick choice; the most recently used fill the rest.")
+            // Both modes' configurations, the camera phone's current mode first, each under its heading (E23: "All
+            // settings… still lists both, under two headings, so nothing is ever hidden for good"). One group from an
+            // older camera phone, which has no modes.
+            let sections = s.shownConfigurationSections
+            ForEach(sections.indices, id: \.self) { index in
+                let section = sections[index]
+                Section {
+                    ForEach(section.configs) { config in
+                        configurationRow(config, s)
+                            .id(ConfigurationRowID(name: config.name))
+                    }
+                    if index == 0 {
+                        Button("Save current settings as new…", systemImage: "square.and.arrow.down") {
+                            askingNewConfiguration = true
+                        }
+                    }
+                } header: {
+                    if let mode = section.mode {
+                        Label {
+                            Text("Configurations – \(String(localized: mode.shownName))",
+                                 comment: "Settings: the heading of one mode's configurations (Scope or No scope)")
+                        } icon: {
+                            Image(systemName: mode.symbol)
+                        }
+                        .accessibilityIdentifier("configurations.\(mode.rawValue)")
+                    } else {
+                        Text("Configurations")
+                    }
+                } footer: {
+                    if index == sections.count - 1 {
+                        if s.pinned == nil {
+                            Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+                        } else {
+                            Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button's quick choice; the most recently used fill the rest.")
+                        }
+                    }
                 }
             }
 
@@ -393,7 +417,8 @@ struct SetupsSheet: View, Equatable {
                     }
                     // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
                     // scope's direction and elevation, not the phone camera's (on an angled eyepiece they differ).
-                    if let calibrated = s.aimCalibrated {
+                    // Scope only (E23): in No scope the camera's own direction is the aim.
+                    if let calibrated = s.aimCalibrated, s.scopeMode != ScopeMode.noScope.rawValue {
                         if let aim = s.aimStatus, !aim.isEmpty {
                             // Already in the camera phone's language (CameraModel.aimStatusText).
                             Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .themeOn : .themeWarning)
@@ -428,6 +453,14 @@ struct SetupsSheet: View, Equatable {
                             .fixedSize(horizontal: false, vertical: true)
                         if framing.name == s.selectedFraming {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                        // Its mode (E23 Q1: choosing it switches to it), from a camera phone that has modes.
+                        if s.scopeMode != nil {
+                            let mode = ScopeMode.from(framing.mode)
+                            Image(systemName: mode.symbol)
+                                .font(.caption)
+                                .foregroundStyle(.themeDim)
+                                .accessibilityLabel(Text(mode.shownName))
                         }
                     }
                     if let config = framing.configuration {

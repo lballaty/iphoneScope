@@ -221,7 +221,8 @@ layout or loupe problem without anyone reporting it. `ERROR` lines are logged at
 | `tap on the photo at x,y pt (photo rect …): focus at photo point …` | A tap on the photo | Logs, for matching a focus to its tap |
 | `overlays on the photo (<phone>): <name> N%[ (opened by the user)], …` | Whenever what is drawn over the photo changes | `check-layout-logs.py --expect …` (overlays part) |
 | `overlay ERROR (<phone>): <name> covers N% of the photo` | Something the user did not open covers 5% or more of the photo | `check-layout-logs.py` (FAIL) |
-| `More… card opened on the <tab> tab (<source>)[; not at default: …]` / `More… card closed … (Done\|swipe or tap outside)` | The card | Logs |
+| `More… card opened on the <tab> tab (<source>)[; not at default: …]` / `More… card closed on the <tab> tab (Done\|tap outside\|swipe down\|tab changed\|VoiceOver escape); preview WxH pt` | The card | Logs |
+| `More… card open over the picture\|in the side column on the <tab> tab (<phone>): preview WxH pt[, before opening WxH pt], card WxH pt, reaches N pt above the panel` / `layout self-check FAILED: More… card … resized the picture: …` | Once per opening, 0.6 s after it settles (operator 2026-12-29: the card is an overlay, the picture keeps its size) | `check-morecard-logs.py` (FAIL when missing for a wanted tab, or on FAILED); `check-layout-logs.py` (FAIL on FAILED, and on any layout with the card open whose photo differs) |
 | `More… card layout on the <tab> tab (<phone>): content N pt, card N pt, limit N pt (<room>), scrolls yes\|no` / `layout self-check FAILED: More… card … cut while it fits: …` | 0.6 s after the card opens, and when its size changes | `check-morecard-logs.py` (FAIL on FAILED, on an unmeasured room, on any scroll on an iPad or Mac); `check-layout-logs.py` (FAIL on FAILED) |
 
 ## When something fails

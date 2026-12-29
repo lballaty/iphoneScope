@@ -7,6 +7,8 @@
 //              (grid, timer, night mode, Enhanced view, open tab) are saved by their views.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): lensChoice for the ready-made No scope scenes (E23); zoom is a user zoom (1x = main lens)
 //
 
 import Foundation
@@ -62,6 +64,9 @@ struct SavedCameraSettings: Codable, Equatable {
     var luckyTarget: LuckyImaging.Target?
     /// Stack frames; nil = 12 (today's Stack, and older saves). More = a long astro stack.
     var stackFrames: Int?
+    /// Ready-made No scope scenes only (E23, Design/Scope-Modes.md): the lens to use on whichever phone loads it
+    /// ("ultraWide", "wide", "telephoto"); loading sets the zoom of that lens there (1x without it). nil: the saved zoom.
+    var lensChoice: String?
 
     static let key = "cameraSettings"
 
@@ -78,7 +83,7 @@ struct SavedCameraSettings: Codable, Equatable {
 
     /// One line for the diagnostics log.
     var summary: String {
-        var parts = [String(format: "zoom %.2f", zoom)]
+        var parts = [lensChoice.map { "lens \($0)" } ?? String(format: "zoom %.2f", zoom)]
         parts.append(lockedLensPosition.map { String(format: "focus locked %.3f", $0) } ?? "focus auto")
         if let d = manualDuration, let i = manualISO {
             parts.append(String(format: "exposure manual 1/%.0f s ISO %.0f", 1 / d, i))

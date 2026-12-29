@@ -9,6 +9,9 @@
 //              Logged: the list shown with its names, the choice loaded, or the list closed without a choice.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold)
 // Created: 2026-12-26
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the list holds the camera phone's current mode's presets (E23, SetupsState.presets) and
+//               opens by itself after mounting on the phone whose Done ended it (Q9, PresetListRequest)
 //
 
 import SwiftUI
@@ -133,6 +136,33 @@ struct PresetListView: View {
     }
 }
 
+/// E23 Q9: finishing mounting (hold Done on the camera phone, or tap Done on the remote) opens the current mode's preset
+/// list on the phone whose Done ended it, as the natural next step after 1× and ∞; choosing nothing just closes it.
+/// Main thread only. A request waits up to 3 s for that phone's shutter to be on screen (the camera phone's appears
+/// only once the mounting screen has gone).
+enum PresetListRequest {
+    static let notification = Notification.Name("justScope.presetListRequest")
+    private static var pending: (phone: String, at: Date)?
+
+    static func ask(phone: String) {
+        // Test launches open it only when asked (-diagPresetsAfterMounting YES, the layout matrix): the other device suites
+        // turn mounting off and go straight on to the shutter, which an open list would catch.
+        if CaptureDiagnostics.isEnabled && !UserDefaults.standard.bool(forKey: "diagPresetsAfterMounting") {
+            CaptureDiagnostics.mark("scope mode: presets after mounting not opened on the \(phone) (test launch without -diagPresetsAfterMounting)")
+            return
+        }
+        pending = (phone, Date())
+        NotificationCenter.default.post(name: notification, object: phone)
+    }
+
+    /// Takes a request for `phone` made in the last 3 s (once).
+    static func take(phone: String) -> Bool {
+        guard let p = pending, p.phone == phone, Date().timeIntervalSince(p.at) < 3 else { return false }
+        pending = nil
+        return true
+    }
+}
+
 /// The shutter's hold on a ShutterButton: a 0.5 s hold (or VoiceOver's "Presets") opens the list as a popover over
 /// the shutter; the press that opened it takes no photo (ShutterHold, checked in ShutterButton.tapped()).
 struct PresetHoldModifier: ViewModifier {
@@ -169,8 +199,22 @@ struct PresetHoldModifier: ViewModifier {
                     // Any tap from here on is a new press.
                     heldThisPress = false
                 }
+                // E23 Q9: the list after mounting (PresetListRequest), when this phone's Done ended it.
+                .onAppear { openIfAsked(presets) }
+                .onReceive(NotificationCenter.default.publisher(for: PresetListRequest.notification)) { _ in openIfAsked(presets) }
         } else {
             content
         }
+    }
+
+    private func openIfAsked(_ presets: ShutterPresets) {
+        guard enabled, !open, PresetListRequest.take(phone: presets.phone) else { return }
+        let mode = ScopeMode.from(presets.setups.scopeMode)
+        CaptureDiagnostics.mark(ScopeModeLog.presetsAfterMounting(mode: mode, phone: presets.phone, rows: presets.setups.presets.count))
+        HoldCenter.log(.presets, PresetListView.shownLine(presets))
+        chose = false
+        // A moment after the screen has settled (the camera phone's shutter has only just appeared): a popover asked
+        // for while its anchor is being laid out may not show.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { open = true }
     }
 }

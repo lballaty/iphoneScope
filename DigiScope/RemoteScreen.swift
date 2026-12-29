@@ -51,6 +51,12 @@
 //               pairing: the code panel while pairing, the camera phones nearby with Pair / Connect, refusals; Paired phones…
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): only the picture's reader follows the live picture (E21); the screen's redraw self-check
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): the picture's size measured and given to the panel; stacked, its More… card is an
+//               overlay and the picture keeps its size
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the Scope / No scope switch mirrors the camera phone's mode (E23); No scope's drift arrow
+//               switch (off by default) and level line
 //
 
 import SwiftUI
@@ -66,6 +72,13 @@ struct RemoteScreen: View {
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
+    /// No scope's own drift arrow switch on this device, off by default (E23 Q3), and the level line (Q4), on.
+    @AppStorage(ScopeAids.driftArrowKey(.noScope)) private var driftArrowNoScope = false
+    @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
+    /// The drift arrow's switch for the camera phone's mode.
+    private var driftArrowOn: Binding<Bool> {
+        link.remoteState?.shownScopeMode == .noScope ? $driftArrowNoScope : $driftArrow
+    }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
     /// connected. While connected the camera phone's setting rules, shared by both phones.
@@ -133,8 +146,11 @@ struct RemoteScreen: View {
     /// below the panel instead could latch an oversized card (its own height fed back into its room).
     @State private var topBarHeight: CGFloat = 0
     @State private var columnBadgesHeight: CGFloat = 0
-    /// The panel's More… card is open (stacked, the picture may be smaller then, on purpose: MoreCardSizing.swift).
+    /// The panel's More… card is open (an overlay when stacked, in the column when wide; the picture keeps its size
+    /// either way: MoreCardSizing.swift, operator 2026-12-29).
     @State private var moreCardOpen = false
+    /// The live picture's size (points), for the More… card's open and close lines and its self-check.
+    @State private var previewSize = CGSize.zero
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
     /// so it can never be stuck without it. The choice resumes when the camera reconnects.
     private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
@@ -196,6 +212,7 @@ struct RemoteScreen: View {
                     if !fullScreen {
                         badges(state)
                             .padReadableWidth()
+                        // The More… card slides up over the panel and the picture's bottom; the picture keeps its size.
                         AnyView(controlPanel(state, room: .stacked(screenHeight: screenSize.height,
                                                                    large: DeviceKind.isLargeRemote || ProcessInfo.processInfo.isiOSAppOnMac)))
                             .padding(.horizontal)
@@ -408,6 +425,8 @@ struct RemoteScreen: View {
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "remote") }
+        .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "remote, No scope") }
+        .onChange(of: levelLine) { _, on in CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (remote)") }
         .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                      sound: scopeFocusSound, haptic: scopeFocusHaptic))
         .onChange(of: scenePhase) { _, phase in
@@ -494,7 +513,7 @@ struct RemoteScreen: View {
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                      // Hold the shutter: the camera phone's preset list (PresetHold.swift), loaded there.
                      presetPhone: link.connectedPeer != nil ? "remote" : nil, onAllSettings: { showSetups = true },
-                     moreRoom: room)
+                     moreRoom: room, previewSize: previewSize)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
         .onPreferenceChange(MoreCardOpenKey.self) { moreCardOpen = $0 }
@@ -529,6 +548,8 @@ struct RemoteScreen: View {
     private func picture(_ state: RemoteState) -> some View {
         VStack(spacing: 0) {
             pictureWithOverlays(state)
+                // For the More… card's open and close lines: the picture must keep this size (operator 2026-12-29).
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
                 // The scope focus helper's strip lies over the bottom of the photo, like the focus aid's reading: as a
                 // row of its own it shrank and moved the photo whenever the helper started (device suite 2026-12-16,
                 // iPad 628x838 -> 606x808; the layout check fails a photo that moves).
@@ -594,10 +615,14 @@ struct RemoteScreen: View {
                       onTap: pictureTap,
                       onHold: link.connectedPeer != nil ? pictureHold : nil,
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
-                      driftArrow: driftArrow ? state.driftArrow : nil,
+                      driftArrow: driftArrowOn.wrappedValue ? state.driftArrow : nil,
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext)
+            // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
+            .overlay {
+                if levelLine && !loupe { LevelIndicator(roll: state.levelTilt) }
+            }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
@@ -729,13 +754,28 @@ struct RemoteScreen: View {
 
     /// One row when it fits; on a narrow phone the Setups button (current framing) gets its own
     /// row below, as on the camera phone.
+    /// The Scope / No scope switch (E23, ScopeModeSwitch.swift), mirroring the camera phone's mode; shown only when the
+    /// camera phone has modes (an older one sends no scopeMode). Two parts on the iPad and the Mac, one button on a phone.
+    @ViewBuilder
+    private func modeSwitch(_ style: ScopeModeSwitch.Style) -> some View {
+        if let raw = link.remoteState?.scopeMode, link.connectedPeer != nil {
+            ScopeModeSwitch(mode: ScopeMode.from(raw), style: style, phone: "remote") { next in
+                link.send(.setScopeMode(next.rawValue))
+            }
+        }
+    }
+
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
-            topBarRow(withSetups: true)
+            topBarRow(withSetups: true, mode: .segmented)
+            topBarRow(withSetups: true, mode: .compact)
+            // A phone where the short name does not fit: the icon alone keeps the bar one row.
+            topBarRow(withSetups: true, mode: .icon)
             VStack(alignment: .leading, spacing: 4) {
-                topBarRow(withSetups: false)
+                topBarRow(withSetups: false, mode: nil)
                 HStack(spacing: 8) {
-                    setupsButton(maxWidth: 280)
+                    modeSwitch(.compact)
+                    setupsButton(maxWidth: link.remoteState?.scopeMode == nil ? 280 : 180)
                     Spacer(minLength: 4)
                     batteryRings
                 }
@@ -765,9 +805,10 @@ struct RemoteScreen: View {
             }
     }
 
-    private func topBarRow(withSetups: Bool) -> some View {
+    private func topBarRow(withSetups: Bool, mode: ScopeModeSwitch.Style?) -> some View {
         let _ = StackHeadroom.note("remote top bar")
         return HStack(spacing: 8) {
+            if let mode { modeSwitch(mode) }
             if let peer = link.connectedPeer {
                 // Which camera this remote drives, by model (a simulator says so).
                 Label("Camera: \(peer)", systemImage: "antenna.radiowaves.left.and.right")
@@ -841,7 +882,10 @@ struct RemoteScreen: View {
                                if let powerThreshold, connected { screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold)) }
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                if connected, link.remoteState?.driftArrowSupported == true {
-                                   screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
+                                   screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                               }
+                               if connected, link.remoteState?.shownScopeMode == .noScope {
+                                   screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                }
                                if connected { screen.append(TipsSetting.menuRow(isOn: $tipsOn)) }
                                // Older phones as the remote (E6): fewer live pictures, less work on both phones.

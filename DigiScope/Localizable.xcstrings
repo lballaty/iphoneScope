@@ -1,48 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Ask each time" : {
-      "comment" : "When justScope starts: show the start screen",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Zeptat se" } } }
-    },
-    "Camera" : {
-      "comment" : "Start screen and default role: this iPhone is the camera phone",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Kamera" } } }
-    },
-    "Default role" : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Výchozí role" } } }
-    },
-    "How will you use this iPhone?" : {
-      "comment" : "Start screen title: camera or remote",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Jak tento iPhone použijete?" } } }
-    },
-    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště." } } }
-    },
-    "This iPhone" : {
-      "comment" : "Settings: section with settings of this iPhone only",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone" } } }
-    },
-    "This iPhone controls another iPhone that takes the photos." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone ovládá jiný iPhone, který fotí." } } }
-    },
-    "This iPhone takes the photos, on the scope or in your hand." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce." } } }
-    },
-    "To stop being asked, change Settings → When justScope starts." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Aby se už neptal, změňte Nastavení → Při spuštění." } } }
-    },
-    "Use my default" : {
-      "comment" : "When justScope starts: open in the default role",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít výchozí" } } }
-    },
-    "Use the last one" : {
-      "comment" : "When justScope starts: open in the role last used",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít poslední" } } }
-    },
-    "When justScope starts" : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Při spuštění" } } }
-    },
     "" : {
       "shouldTranslate" : false
     },
@@ -670,7 +628,7 @@
       }
     },
     "%lld photos" : {
-      "comment" : "Repeat: stop after this many photos",
+      "comment" : "Repeat: stop after this many photos\nSession log text file: how many photos",
       "localizations" : {
         "cs" : {
           "variations" : {
@@ -2601,6 +2559,17 @@
         }
       }
     },
+    "Ask each time" : {
+      "comment" : "When justScope starts: show the start screen",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeptat se"
+          }
+        }
+      }
+    },
     "Assistants" : {
       "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope.",
       "localizations" : {
@@ -2890,6 +2859,17 @@
         }
       }
     },
+    "Backlit" : {
+      "comment" : "Ready-made configuration name (No scope mode): a subject with bright light behind it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protisvětlo"
+          }
+        }
+      }
+    },
     "Battery 12%" : {
       "localizations" : {
         "cs" : {
@@ -2953,6 +2933,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Rumo (°, a partir do norte geográfico)"
+          }
+        }
+      }
+    },
+    "Birds and wildlife" : {
+      "comment" : "Ready-made configuration name (Scope mode): single photos of birds and animals through the scope, Steady timer",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ptáci a zvěř"
+          }
+        }
+      }
+    },
+    "Birds in flight" : {
+      "comment" : "Ready-made configuration name (Scope mode): birds and other fast subjects through the scope (burst, fast shutter)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ptáci v letu"
           }
         }
       }
@@ -3459,6 +3461,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Calibrar a pontaria do telescópio"
+          }
+        }
+      }
+    },
+    "Camera" : {
+      "comment" : "Default role: camera phone\nStart screen: this iPhone is the camera phone",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
           }
         }
       }
@@ -4223,6 +4236,17 @@
         }
       }
     },
+    "Close-up" : {
+      "comment" : "Ready-made configuration name (No scope mode): small things photographed from close by",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zblízka"
+          }
+        }
+      }
+    },
     "Code %@" : {
       "localizations" : {
         "cs" : {
@@ -4596,6 +4620,22 @@
         }
       }
     },
+    "Configuration “%@” loaded – switched to %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfigurace „%@“ načtena – přepnuto na %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Configuration “%1$@” loaded – switched to %2$@"
+          }
+        }
+      }
+    },
     "Configuration “%@” loaded – theme %@" : {
       "localizations" : {
         "cs" : {
@@ -4818,6 +4858,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Configurações"
+          }
+        }
+      }
+    },
+    "Configurations – %@" : {
+      "comment" : "Settings: the heading of one mode's configurations (Scope or No scope)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfigurace – %@"
           }
         }
       }
@@ -5382,6 +5433,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Luz do dia"
+          }
+        }
+      }
+    },
+    "Default role" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Výchozí role"
           }
         }
       }
@@ -5997,6 +6058,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Toque duas vezes para mostrar o ecrã da câmara"
+          }
+        }
+      }
+    },
+    "Double-tap to switch to %@" : {
+      "comment" : "VoiceOver hint of the Scope / No scope switch",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dvojitým klepnutím přepnete na %@"
           }
         }
       }
@@ -6657,6 +6729,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Erro no painel"
+          }
+        }
+      }
+    },
+    "Estimated places (0.001° grid): %lld" : {
+      "comment" : "Session log: count of occupied coordinate grid cells",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odhad počtu míst (mřížka 0,001°): %lld"
           }
         }
       }
@@ -7470,6 +7553,7 @@
       }
     },
     "Flagged: %lld" : {
+      "comment" : "Session log text file: how many photos are flagged",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -7514,7 +7598,7 @@
       }
     },
     "Focus" : {
-      "comment" : "Control panel tab",
+      "comment" : "Camera Control button: the focus slider\nControl panel tab",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8103,6 +8187,7 @@
       }
     },
     "From" : {
+      "comment" : "Session log text file: 'From <time> to <time>'",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8637,6 +8722,17 @@
         }
       }
     },
+    "How will you use this iPhone?" : {
+      "comment" : "Start screen title: camera or remote",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jak tento iPhone použijete?"
+          }
+        }
+      }
+    },
     "ISO" : {
       "localizations" : {
         "cs" : {
@@ -9084,6 +9180,17 @@
         }
       }
     },
+    "Landscape" : {
+      "comment" : "Ready-made configuration name: distant scenery, focus at infinity",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krajina"
+          }
+        }
+      }
+    },
     "Last photo" : {
       "localizations" : {
         "cs" : {
@@ -9297,6 +9404,17 @@
         }
       }
     },
+    "Lens: %@" : {
+      "comment" : "Zoom tab in No scope mode: the camera lens in use now (ultra wide, wide, telephoto)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objektiv: %@"
+          }
+        }
+      }
+    },
     "Let assistants on this Mac use justScope" : {
       "comment" : "Switch on the assistants screen.",
       "localizations" : {
@@ -9321,6 +9439,7 @@
       }
     },
     "Level" : {
+      "comment" : "VoiceOver: No scope's level line, the phone is held level",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -9338,6 +9457,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Na horizontal"
+          }
+        }
+      }
+    },
+    "Level line" : {
+      "comment" : "⋯ menu switch (No scope mode): a line over the picture showing whether the phone is held level",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vodováha"
           }
         }
       }
@@ -10177,6 +10307,28 @@
         }
       }
     },
+    "Lucky (small bright object)" : {
+      "comment" : "Lucky mode with its target, inside a configuration summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky (malý jasný objekt)"
+          }
+        }
+      }
+    },
+    "Lucky (whole picture)" : {
+      "comment" : "Lucky mode with its target, inside a configuration summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky (celý obraz)"
+          }
+        }
+      }
+    },
     "Lucky Target" : {
       "localizations" : {
         "cs" : {
@@ -10232,6 +10384,7 @@
       }
     },
     "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the Moon." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10260,6 +10413,7 @@
       }
     },
     "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the planet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10283,6 +10437,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O Lucky tira %1$lld imagens da imagem ao vivo, alinha as %2$lld mais nítidas e combina-as. Use 1/100 s ou mais rápido; centre o planeta."
+          }
+        }
+      }
+    },
+    "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; keep the subject centred." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky pořídí ze živého obrazu sérii snímků (%1$lld), nejostřejší z nich (%2$lld) zarovná a složí. Použijte 1/100 s nebo kratší; objekt mějte uprostřed."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lucky takes %1$lld frames from the live picture, lines up the %2$lld sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
           }
         }
       }
@@ -10355,6 +10525,7 @@
       }
     },
     "Lucky: nothing to stack – centre the Moon or planet and check exposure" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10372,6 +10543,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lucky: nada para empilhar – centre a Lua ou o planeta e verifique a exposição"
+          }
+        }
+      }
+    },
+    "Lucky: nothing to stack – centre the subject and check exposure" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky: nic ke skládání – vystřeďte objekt a zkontrolujte expozici"
           }
         }
       }
@@ -10848,8 +11029,109 @@
         }
       }
     },
+    "Mode not switched during the timer – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut během časovače – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while Repeat is running – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud běží Opakování – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while mounting – tap Done first" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut během upevňování – nejdřív klepněte na Hotovo"
+          }
+        }
+      }
+    },
+    "Mode not switched while photos are being saved – try again in a moment" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud se ukládají fotky – zkuste to za chvíli"
+          }
+        }
+      }
+    },
+    "Mode not switched while recording – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut během nahrávání – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while taking a photo – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut během focení – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while the long stack runs – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud běží dlouhé skládání – zkuste to potom"
+          }
+        }
+      }
+    },
+    "Mode not switched while the motion trigger is armed – disarm it first" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut, dokud je spoušť pohybem aktivní – nejdřív ji vypněte"
+          }
+        }
+      }
+    },
+    "Mode not switched – the camera could not change" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nepřepnut – kameru se nepodařilo přepnout"
+          }
+        }
+      }
+    },
+    "Mode: %@" : {
+      "comment" : "VoiceOver: the Scope / No scope switch and the mode in use",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim: %@"
+          }
+        }
+      }
+    },
     "Moon" : {
-      "comment" : "Lucky imaging target\nReady-made configuration name: lucky imaging of the Moon",
+      "comment" : "Ready-made configuration name: lucky imaging of the Moon",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10877,6 +11159,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "režim Měsíc"
+          }
+        }
+      }
+    },
+    "Moon, landscape, large subjects" : {
+      "comment" : "Lucky target Whole picture: what it is for",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Měsíc, krajina, velké objekty"
           }
         }
       }
@@ -11748,7 +12041,7 @@
       }
     },
     "Night" : {
-      "comment" : "Theme name: red on black, for astronomy",
+      "comment" : "Ready-made configuration name (No scope mode): a short-shutter stack for night scenes without a scope\nTheme name: red on black, for astronomy",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -12278,6 +12571,17 @@
         }
       }
     },
+    "No scope" : {
+      "comment" : "Mode switch: the phone used as a camera without a scope (Czech: Bez dalekohledu)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez dalekohledu"
+          }
+        }
+      }
+    },
     "No video was recorded" : {
       "localizations" : {
         "cs" : {
@@ -12408,6 +12712,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não permitido por si"
+          }
+        }
+      }
+    },
+    "Not available in No scope – switch to Scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V režimu Bez dalekohledu není – přepněte na Dalekohled"
           }
         }
       }
@@ -12930,6 +13244,7 @@
       }
     },
     "OK" : {
+      "comment" : "Tip card: close",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -12952,7 +13267,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off",
+      "comment" : "Bright view: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -13610,6 +13925,7 @@
       }
     },
     "Photos" : {
+      "comment" : "Review select bar, Share menu: share the chosen photos",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -14467,17 +14783,6 @@
         }
       }
     },
-    "Estimated places (0.001° grid): %lld" : {
-      "comment" : "Session log: count of occupied coordinate grid cells",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Odhad počtu míst (mřížka 0,001°): %lld"
-          }
-        }
-      }
-    },
     "Planet" : {
       "comment" : "Lucky imaging target",
       "localizations" : {
@@ -14497,6 +14802,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Planeta"
+          }
+        }
+      }
+    },
+    "Planet, distant light" : {
+      "comment" : "Lucky target Small bright object: what it is for",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planeta, vzdálené světlo"
           }
         }
       }
@@ -14561,6 +14877,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus půl"
+          }
+        }
+      }
+    },
+    "Portrait" : {
+      "comment" : "Ready-made configuration name (No scope mode): people, on the telephoto lens",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portrét"
           }
         }
       }
@@ -14905,6 +15232,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "RAW (DNG) também"
+          }
+        }
+      }
+    },
+    "RAW is not available in No scope on this phone – it comes back in Scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW v režimu Bez dalekohledu na tomto telefonu není – v režimu Dalekohled se vrátí"
           }
         }
       }
@@ -15640,7 +15977,7 @@
       }
     },
     "Remote" : {
-      "comment" : "Save photos on: the phone or iPad that controls the camera phone",
+      "comment" : "Default role: remote\nSave photos on: the phone or iPad that controls the camera phone\nStart screen: this iPhone controls another one",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16738,6 +17075,7 @@
       }
     },
     "Saved Lucky %@ from only %lld of %lld frames: the view moved. Hold the scope still (timer Steady)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16766,6 +17104,7 @@
       }
     },
     "Saved Lucky %@: best %lld of %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16789,6 +17128,38 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lucky %1$@ guardada: melhores %2$lld de %3$lld"
+          }
+        }
+      }
+    },
+    "Saved Lucky from only %lld of %lld frames: the view moved. Hold the scope still (timer Steady)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo: Lucky jen ze snímků: %1$lld z %2$lld – záběr se pohnul. Držte dalekohled v klidu (časovač Klid)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky from only %1$lld of %2$lld frames: the view moved. Hold the scope still (timer Steady)."
+          }
+        }
+      }
+    },
+    "Saved Lucky: best %lld of %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo: Lucky (nejlepší snímky: %1$lld z %2$lld)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky: best %1$lld of %2$lld"
           }
         }
       }
@@ -17169,7 +17540,7 @@
       }
     },
     "Scope" : {
-      "comment" : "Framing field: the telescope or spotting scope",
+      "comment" : "Framing field: the telescope or spotting scope\nMode switch: the phone on a spotting scope or telescope (Czech: Dalekohled)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -18136,6 +18507,7 @@
       }
     },
     "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -18145,12 +18517,33 @@
         }
       }
     },
+    "Sets the mode: Single, Burst, Stack, Video or Lucky (the sharpest frames from the live picture)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastaví režim: Jeden, Série, Skládání, Video nebo Lucky (nejostřejší snímky ze živého obrazu)."
+          }
+        }
+      }
+    },
     "Sets what Lucky mode shoots: the Moon or a planet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastaví, co režim Lucky fotí: Měsíc, nebo planetu."
+          }
+        }
+      }
+    },
+    "Sets what Lucky mode shoots: the whole picture (Moon, landscape, large subjects) or a small bright object (planet, distant light)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastaví, co režim Lucky fotí: celý obraz (Měsíc, krajina, velké objekty), nebo malý jasný objekt (planeta, vzdálené světlo)."
           }
         }
       }
@@ -18847,6 +19240,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Obturador automático mais lento"
+          }
+        }
+      }
+    },
+    "Small bright object" : {
+      "comment" : "Lucky imaging target: a small bright object on a dark background (planet, distant light)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Malý jasný objekt"
           }
         }
       }
@@ -20025,6 +20429,17 @@
         }
       }
     },
+    "Telephoto" : {
+      "comment" : "The phone's telephoto (2×, 3× or 5×) camera lens",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teleobjektiv"
+          }
+        }
+      }
+    },
     "Temp" : {
       "localizations" : {
         "cs" : {
@@ -20796,6 +21211,16 @@
         }
       }
     },
+    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště."
+          }
+        }
+      }
+    },
     "Then set up your assistant app with the steps below." : {
       "comment" : "Assistants screen, under Turn on.",
       "localizations" : {
@@ -20871,6 +21296,37 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta compilação ainda não inclui o auxiliar. Ele vem com a app para Mac assinada; até lá, estes passos não estabelecem ligação."
+          }
+        }
+      }
+    },
+    "This iPhone" : {
+      "comment" : "Settings: section with settings of this iPhone only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone"
+          }
+        }
+      }
+    },
+    "This iPhone controls another iPhone that takes the photos." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone ovládá jiný iPhone, který fotí."
+          }
+        }
+      }
+    },
+    "This iPhone takes the photos, on the scope or in your hand." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce."
           }
         }
       }
@@ -21004,6 +21460,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta semana"
+          }
+        }
+      }
+    },
+    "Tilted %@°" : {
+      "comment" : "VoiceOver: No scope's level line, how far the phone is tilted",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nakloněno o %@°"
           }
         }
       }
@@ -21459,6 +21926,16 @@
         }
       }
     },
+    "To stop being asked, change Settings → When justScope starts." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aby se už neptal, změňte Nastavení → Při spuštění."
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "cs" : {
@@ -21688,6 +22165,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Desliga o disparador enquanto monta o iPhone no telescópio"
+          }
+        }
+      }
+    },
+    "Ultra wide" : {
+      "comment" : "The phone's ultra wide (0.5×) camera lens",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultraširoký"
           }
         }
       }
@@ -21996,6 +22484,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vzhůru nohama"
+          }
+        }
+      }
+    },
+    "Use my default" : {
+      "comment" : "When justScope starts: open in the default role",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít výchozí"
+          }
+        }
+      }
+    },
+    "Use the last one" : {
+      "comment" : "When justScope starts: open in the role last used",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít poslední"
           }
         }
       }
@@ -22726,6 +23236,16 @@
         }
       }
     },
+    "When justScope starts" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při spuštění"
+          }
+        }
+      }
+    },
     "When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken." : {
       "localizations" : {
         "cs" : {
@@ -22887,6 +23407,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia inteira"
+          }
+        }
+      }
+    },
+    "Whole picture" : {
+      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celý obraz"
+          }
+        }
+      }
+    },
+    "Wide (main)" : {
+      "comment" : "The phone's main (1×) camera lens",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Širokoúhlý (hlavní)"
           }
         }
       }
@@ -23168,7 +23710,7 @@
       }
     },
     "Zoom" : {
-      "comment" : "Control panel tab",
+      "comment" : "Camera Control button: the zoom slider\nControl panel tab",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -23216,6 +23758,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "planeta"
+          }
+        }
+      }
+    },
+    "a small bright object" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "malý jasný objekt"
           }
         }
       }
@@ -23748,6 +24300,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "tmavší"
+          }
+        }
+      }
+    },
+    "distant light" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vzdálené světlo"
           }
         }
       }
@@ -24379,6 +24941,16 @@
         }
       }
     },
+    "landscape" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "krajina"
+          }
+        }
+      }
+    },
     "lucky imaging" : {
       "localizations" : {
         "cs" : {
@@ -24650,6 +25222,24 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "modo noturno"
+          }
+        }
+      }
+    },
+    "noScope.short" : {
+      "comment" : "Mode switch on a narrow phone, short form of No scope (Czech: Bez)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No scope"
           }
         }
       }
@@ -25301,6 +25891,24 @@
         }
       }
     },
+    "scope.short" : {
+      "comment" : "Mode switch on a narrow phone, short form of Scope (Czech: Dalek.)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope"
+          }
+        }
+      }
+    },
     "selected" : {
       "comment" : "VoiceOver: photo chosen in select mode",
       "localizations" : {
@@ -25399,6 +26007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "jednotlivá fotka"
+          }
+        }
+      }
+    },
+    "small bright object" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "malý jasný objekt"
           }
         }
       }
@@ -25896,6 +26514,16 @@
         }
       }
     },
+    "the whole picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "celý obraz"
+          }
+        }
+      }
+    },
     "timer" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -26225,6 +26853,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "equilíbrio de brancos"
+          }
+        }
+      }
+    },
+    "whole picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "celý obraz"
           }
         }
       }

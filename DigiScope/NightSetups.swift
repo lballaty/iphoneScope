@@ -26,6 +26,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): added with
 //              their ready-made ids (names shown in the phone's language, ReadyMadeConfigurations.swift)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopemode): each offered one gets its mode (ScopeScenes, E23); put-back covers the E23 keys
 //
 
 import Foundation
@@ -36,7 +38,7 @@ enum NightSetups {
     static let skyEventsOfferedKey = "skyEventConfigurationsOffered"
     /// Keys -diagPutBackSetups may set or remove: the setups lists, their unreadable copy, the "offered" flags.
     static let putBackKeys = ["setupLibrary", "setupLibrary.unreadable", offeredKey, skyEventsOfferedKey,
-                              "actionConfigurationOffered"]
+                              "actionConfigurationOffered", ScopeScenes.offeredKey, ScopeMode.key]
 
     /// Device tests: -diagPutBackSetups '<JSON {"present": {key: value}, "absent": [key]}>' (data values as
     /// {"data": "<base64>"}) puts the setups keys back as found, before anything reads them. Test mode only; only
@@ -136,13 +138,17 @@ enum NightSetups {
         -> (SetupLibrary, [String], added: [NamedConfiguration]) {
         var lib = library
         var lines: [String] = [], added: [NamedConfiguration] = []
-        for named in batch(base) {
+        for var named in batch(base) {
+            // Each ready-made one belongs to its mode (E23, ScopeScenes): listed under it, and loading it switches to it.
+            if named.mode == nil {
+                named.mode = (named.readyMade.flatMap(ScopeScenes.mode(ofReadyMade:)) ?? .scope).rawValue
+            }
             if lib.configurations.contains(where: { SetupLibrary.sameName($0.name, named.name) }) {
                 lines.append("setups: ready-made [\(named.name)] not added – a configuration of that name already exists (kept as it is)")
             } else {
                 lib.configurations.append(named)
                 added.append(named)
-                lines.append("setups: ready-made [\(named.name)] added (offered once): \(named.configuration.summary)")
+                lines.append("setups: ready-made [\(named.name)] added (offered once, mode \(named.mode ?? "scope")): \(named.configuration.summary)")
             }
         }
         lib.configurations = SetupLibrary.sortedByName(lib.configurations, \.name)

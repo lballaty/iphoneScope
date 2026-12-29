@@ -31,6 +31,8 @@
 //                /tmp/lucky-check <folder|video> [keep fraction] [output.png]   (real frames)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//              the photo's record says "Lucky (small bright object)"; no target's record names the Moon or a planet
 //
 
 import AVFoundation
@@ -397,8 +399,17 @@ func runCollector() {
     print("  photo: \(data.count) bytes, \(w ?? 0)x\(h ?? 0), \"\(tiff[kCGImagePropertyTIFFImageDescription] as? String ?? "")\"")
     gate(CGImageSourceGetType(source) as String? == "public.heic" && w == W && h == H, "photo is HEIC at full frame size")
     gate(tiff[kCGImagePropertyTIFFImageDescription] as? String == record.text
-         && record.text == "justScope Lucky Planet: best 3 of \(r.measured) frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Planets",
+         && record.text == "justScope Lucky (small bright object): best 3 of \(r.measured) frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Planets",
          "photo records the setup in its description")
+    // E30 (operator 2026-12-29, "I didn't shoot the moon though"): no target's record or record name names a celestial
+    // body (a configuration the person named is their own text and may).
+    for t in LuckyImaging.Target.allCases {
+        var plain = record
+        plain.target = t
+        plain.configuration = nil
+        gate(!["Moon", "moon", "Planet", "planet"].contains { plain.text.contains($0) || t.recordName.contains($0) },
+             "Lucky \(t.rawValue): record names no celestial body (\(plain.text))")
+    }
     gate(abs((exif[kCGImagePropertyExifExposureTime] as? Double ?? 0) - 0.004) < 1e-6
          && (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int]) == [640], "photo's EXIF has the shutter and ISO")
 }

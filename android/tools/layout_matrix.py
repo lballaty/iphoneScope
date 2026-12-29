@@ -17,6 +17,11 @@
 #                (f) text contrast (screenshot pixels) under 3:1 FAIL, under 4.5:1 WARN
 #                (g) fits: a menu's rows do not all show without scrolling (a row out of view or cut by the menu's
 #                    edge, or the list scrolls; exemptions in the allowlist's "menu_scroll_ok")             FAIL
+#                (h) preview kept: a card entry (the More… and Repeat cards) measures the picture before the card
+#                    opens and with it open; the picture moved or changed size by more than 1 px           FAIL
+#              Overlap (a) does not count occlusion: a control drawn before an opaque cover ("covering" in the
+#              allowlist, such as the More… cards over the bottom of the picture) and a control on that cover are
+#              not two overlapping controls; the cover hides the first one there.
 #              Writes an HTML report with annotated screenshots and a PASS/FAIL list, results.json, and
 #              result.json (commit, complete or partial, PASS/FAIL) which android/tools/make_tester_folder.sh reads.
 #              Restores wm size, density and the app's language afterwards (also on Ctrl-C).
@@ -38,6 +43,9 @@
 #               noscope / scope (through the visible switch), profile (lens buttons from a camera profile) and hold_long
 #               (mounting's Done); the restore between entries also puts back the level and drift switches and removes a
 #               loaded profile
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               morecardoverlay): check (h) preview kept (operator 2026-12-29: a More… card that shrank the picture was
+#               "useless"; the cards now slide out over it), step "mark_picture", and occlusion by a cover is not overlap
 
 import argparse
 import datetime
@@ -89,13 +97,17 @@ def entry(eid, title, steps, cleanup=(), wait=0.8):
 for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot"):
     entry(f"AND-TAB-{t.upper()}", f"Camera screen, {t} tab", [("tap", f"tab-{t}")])
 # More… cards and the Repeat card.
-entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
-entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("tap", "shoot-more")])
-entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("tap", "repeat")])
+# ("mark_picture",) measures the picture just before the card opens: check (h) FAILs if the open card moved or resized
+# it (2026-12-29: the cards slide out over the picture, never shrink it).
+entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open",
+      [("tap", "tab-Colour"), ("tap", "colour-view-1"), ("mark_picture",), ("tap", "adjust-more")])
+entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
+entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "repeat")])
 entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",
-      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("tap", "shoot-more")])
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
 entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
-      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "colour-view-1"), ("mark_picture",),
+       ("tap", "adjust-more")])
 # The ⋯ menu and its pages (MenuGroups.kt): every page must show whole, check (g).
 SCREEN_POWER = [("tap", "menu"), ("tap", "menu-screen-power")]
 ABOUT_DIAG = [("tap", "menu"), ("tap", "menu-about-diagnostics")]
@@ -202,7 +214,7 @@ entry("AND-REVIEW-COMPARE", "Review: two photos compared",
 ENTRIES = E
 
 # Checks that apply everywhere (listed in the inventory).
-CHECKS_ALL = "a b c d f g" + " e(cs)"
+CHECKS_ALL = "a b c d f g" + " e(cs)" + " h(cards)"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -304,6 +316,7 @@ class Matrix(Device):
         self.captures = []      # dicts: form, lang, entry, screenshot, status
         self.font_path = None
         self.photos_ready = set()
+        self.picture_before = None   # the picture's bounds before a card opened ("mark_picture", check h)
 
     # Richer dump than Device.nodes(): every attribute the checks need.
     def dump(self):
@@ -418,6 +431,10 @@ def run_steps(d, steps):
             x0, y0, x1, y1 = n["bounds"]
             d.shell(f"input swipe {(x0 + x1) // 2} {(y0 + y1) // 2} {(x0 + x1) // 2} {(y0 + y1) // 2} 2200")
             time.sleep(1.0)
+        elif op == "mark_picture":
+            time.sleep(0.4)   # the tab's panel has settled
+            n = wait_find(d, "picture")
+            d.picture_before = tuple(n["bounds"]) if n and n.get("bounds") else None
         else:
             raise ValueError(op)
 
@@ -538,6 +555,16 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     cand = [n for n in vis if meaningful(n) and n.tag not in bg and not in_web(n)
             and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
     pairs_ok = {tuple(sorted(p[:2])) for p in allow.get("overlap_pairs", [])}
+
+    def cover_of(n):
+        """The opaque cover [n] is drawn on (itself or an ancestor), or None."""
+        return next((c for c in [n] + list(n.ancestors()) if c in covers), None)
+
+    def occluded(x, y):
+        """[x] lies on a cover drawn after [y] (and [y] is not part of it): the cover hides [y] where they meet, so this is
+        occlusion, not two controls overlapping (2026-12-29: the More… cards over the bottom of the picture)."""
+        c = cover_of(x)
+        return c is not None and cover_of(y) is None and y.i < c.i and c.layer == y.layer and c not in y.ancestors()
     # (a) overlap
     for i, a in enumerate(cand):
         anc_a = set(x.i for x in a.ancestors())
@@ -548,6 +575,8 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             if not ov or ov[2] - ov[0] <= tol or ov[3] - ov[1] <= tol:
                 continue
             if tuple(sorted((a.tag, b.tag))) in pairs_ok and a.tag and b.tag:
+                continue
+            if occluded(a, b) or occluded(b, a):
                 continue
             # A clickable whose touch target could not be trimmed (rows drawn tight on both sides of it) may overlap
             # its neighbours by its widening: at most 12 dp, across the side that is at most 48 dp.
@@ -624,6 +653,24 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             elif r >= 1.04:
                 add("b", "WARN", f"{n.label()} may be cut short: needs {r * 100:.0f} % of its {n.w / dp:.0f} dp", [n.bounds])
     return out, texts
+
+
+def preview_kept(before, nodes, entry_id):
+    """(h) preview kept: the picture ("picture" tag) with the card open has the bounds it had just before the card
+    opened ([before], from the "mark_picture" step), within 1 px each way. A card that shrinks or moves the picture
+    FAILs (operator 2026-12-29: "it reduces the display image too tiny, which is useless of course")."""
+    after = next((n.bounds for n in nodes if n.tag == "picture" and area(n.bounds) > 0), None)
+    if before is None:
+        return [{"check": "h", "level": "FAIL", "detail": f"preview kept: the picture was not on screen before the card opened ({entry_id})",
+                 "boxes": []}]
+    if after is None:
+        return [{"check": "h", "level": "FAIL", "detail": "preview kept: the picture is not on screen with the card open", "boxes": [before]}]
+    moved = max(abs(x - y) for x, y in zip(before, after))
+    if moved > 1:
+        return [{"check": "h", "level": "FAIL", "boxes": [before, after],
+                 "detail": f"preview kept: the card moved or resized the picture by {moved} px: {before} -> {after} "
+                           f"({before[2] - before[0]}x{before[3] - before[1]} -> {after[2] - after[0]}x{after[3] - after[1]} px)"}]
+    return []
 
 
 def partly_hidden(n, b, sh, dp):
@@ -986,7 +1033,7 @@ img{{max-height:360px}} .st{{font-weight:700;padding:1px 6px;border-radius:4px}}
 <p>Commit {meta['commit']}{' (Android sources changed since)' if meta['tree_dirty'] else ''}, app {html.escape(meta.get('app_version') or '?')},
 {meta['finished']}. {'Complete matrix.' if meta['complete'] else 'Partial run (not valid for a tester build).'}
 {meta['counts']['FAIL']} FAIL, {meta['counts']['WARN']} WARN in {len(captures)} screens. Checks: (a) overlap, (b) clipped or cut short, (c) tiny scroll box,
-(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast, (g) a menu that needs scrolling.</p>
+(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast, (g) a menu that needs scrolling, (h) a card that moved or resized the picture.</p>
 <table>{''.join(rows)}</table></body></html>"""
     with open(os.path.join(out, "index.html"), "w") as f:
         f.write(doc)
@@ -1136,6 +1183,36 @@ def self_test():
     text = (f'<node text="Title" resource-id="" class="android.widget.TextView" package="{PKG}" clickable="false" '
             f'scrollable="false" bounds="[400,340][900,400]"/>')
     expect(not menu_fits(menu_dump(over, scrollable=True, extra=text), scr672, allow), "(g) a scrolling page that is not a menu is not judged")
+
+    # (a) occlusion: a chip drawn over the picture, a third of it under the More… card (an opaque cover drawn after
+    # it), and a slider label on the card meeting it. Not an overlap with the cover listed; an overlap without it.
+    occ_xml = ('<?xml version="1.0"?><hierarchy><node text="" resource-id="" class="android.widget.FrameLayout" '
+               f'package="{PKG}" clickable="false" scrollable="false" bounds="[0,0][1080,2400]">'
+               f'<node text="Bright +2" resource-id="bright-chip" class="android.widget.TextView" package="{PKG}" '
+               'clickable="false" scrollable="false" bounds="[40,1380][400,1560]"/>'
+               f'<node text="" resource-id="adjust-card" class="android.view.View" package="{PKG}" clickable="false" '
+               'scrollable="false" bounds="[0,1500][1080,2300]">'
+               f'<node text="Detail" resource-id="detail-label" class="android.widget.TextView" package="{PKG}" '
+               'clickable="false" scrollable="false" bounds="[40,1520][500,1650]"/></node></node></hierarchy>')
+    blank = os.path.join(tmp, "blank.png")
+    Image.new("RGB", (1080, 2400), (28, 28, 30)).save(blank)
+    occ_cover = dict(allow, covering={"adjust-card": "test"})
+    fa, _ = analyse(Stub(), {"entry": "SELF"}, parse_dump(occ_xml), blank, occ_cover, (1080, 2400, 480))
+    fb, _ = analyse(Stub(), {"entry": "SELF"}, parse_dump(occ_xml), blank, allow, (1080, 2400, 480))
+    expect(not [f for f in fa if f["check"] == "a"], "(a) a control partly under an opaque card is occluded, not overlapping "
+           f"({[f['detail'] for f in fa if f['check'] == 'a']})")
+    expect([f for f in fb if f["check"] == "a" and "bright-chip" in f["detail"]],
+           "(a) the same two controls without a cover between them are reported")
+
+    # (h) preview kept.
+    pic = lambda b: parse_dump('<?xml version="1.0"?><hierarchy><node text="" resource-id="picture" class="android.view.View" '
+                               f'package="{PKG}" clickable="false" scrollable="false" bounds="[{b[0]},{b[1]}][{b[2]},{b[3]}]"/></hierarchy>')
+    expect(not preview_kept((0, 132, 1080, 1572), pic((0, 132, 1080, 1572)), "SELF"), "(h) a card over the picture keeps it: no finding")
+    expect(not preview_kept((0, 132, 1080, 1572), pic((0, 132, 1080, 1573)), "SELF"), "(h) 1 px of rounding is allowed")
+    got_h = preview_kept((0, 132, 1080, 1572), pic((216, 132, 864, 996)), "SELF")
+    expect(got_h and got_h[0]["level"] == "FAIL" and "resized the picture" in got_h[0]["detail"],
+           f"(h) a card that shrank the picture FAILs ({got_h[0]['detail'] if got_h else 'nothing'})")
+    expect(preview_kept(None, pic((0, 132, 1080, 1572)), "SELF"), "(h) a picture not measured before the card FAILs")
     print("self-test " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -1148,9 +1225,11 @@ def inventory_markdown():
              f"hold `{s[1]}`" if s[0] in ("hold", "long") else
              "allow photo access" if s[0] == "allow" else "Settings (quick choice → All settings)" if s[0] == "setups" else
              "scroll to the end" if s[0] == "scroll_end" else f"{s[1]} photos taken once" if s[0] == "ensure_photos" else
-             f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else s[0])
+             f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else
+             "picture measured" if s[0] == "mark_picture" else s[0])
             for s in e["steps"] if s[0] != "sleep")
-        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f g |")
+        checks = "a b c d e f g" + (" h" if any(s[0] == "mark_picture" for s in e["steps"]) else "")
+        lines.append(f"| {e['id']} | {e['title']} | {steps} | {checks} |")
     return "\n".join(lines)
 
 
@@ -1257,6 +1336,7 @@ def main():
                         if not ready:
                             raise RuntimeError("camera did not start")
                         time.sleep(1.0)
+                        d.picture_before = None
                         run_steps(d, e["steps"])
                         time.sleep(e["wait"])
                         scr = d.screen()
@@ -1268,6 +1348,8 @@ def main():
                         fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
                         fs += menu_fits(nodes, scr, allow)
+                        if any(st[0] == "mark_picture" for st in e["steps"]):
+                            fs += preview_kept(d.picture_before, nodes, e["id"])
                         texts_by_lang[lang][e["id"]] = texts
                         if lang == "cs" and "en" in texts_by_lang:
                             en = texts_by_lang["en"].get(e["id"], {})

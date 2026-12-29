@@ -156,6 +156,15 @@ enum RemoteCommand: Codable, Equatable {
     /// Mounting mode on or off (Design/Mounting-Mode.md): shutter off, zoom 1×, focus ∞, only the live picture. Sent only
     /// to a camera phone whose state has mountingSupported (an older one cannot read it).
     case setMounting(Bool)
+    /// Scope / No scope (E23, Design/Scope-Modes.md): switch the camera phone to the mode by its raw value ("scope",
+    /// "noScope"). Sent only to a camera phone whose state has scopeMode (an older one cannot read it); refused while
+    /// mounting and while anything takes pictures.
+    case setScopeMode(String)
+}
+
+extension RemoteState {
+    /// The camera phone's mode; Scope from an older build (no scopeMode in its state).
+    var shownScopeMode: ScopeMode { ScopeMode.from(scopeMode) }
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
@@ -328,6 +337,18 @@ struct RemoteState: Codable, Equatable {
     /// an older build, which also has no mountingSupported: the remote then offers no Mounting button.
     var mounting: Bool? = nil
     var mountingSupported: Bool? = nil
+    /// Scope / No scope (E23, Design/Scope-Modes.md): the camera phone's mode ("scope" / "noScope"). Nil from an older
+    /// build: the remote shows no switch and its panel looks as before (Fit to eyepiece, the scope focus assistant).
+    var scopeMode: String? = nil
+    /// No scope's lens buttons as user zooms (for example [0.5, 1, 3]); nil in Scope or with one lens.
+    var lensZooms: [Double]? = nil
+    /// The lowest user zoom now (0.5 in No scope with an ultra wide); nil from an older build = 1.
+    var minZoom: Double? = nil
+    /// The lens streaming now ("ultraWide", "wide", "telephoto"); nil from an older build.
+    var activeLens: String? = nil
+    /// No scope's level line: the camera phone's roll (degrees, 0 upright and level, ±90 sideways; 0.5° steps with
+    /// hysteresis, sent at most twice a second and only while this remote shows the picture); nil in Scope.
+    var levelTilt: Double? = nil
     // Optional for compatibility with camera phones that only send ISO.
     var tipMean: Double? = nil
     var tipClipped: Double? = nil

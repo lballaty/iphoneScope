@@ -15,6 +15,8 @@
 //              Not verified on a device: no iPhone 16 is available to the fleet (2026-12-27).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, cameracontrol)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): install in user zoom (wideFactor), and again after a Scope / No scope camera swap (E23)
 //
 
 import AVFoundation
@@ -47,7 +49,9 @@ final class CameraControlBridge: NSObject, AVCaptureSessionControlsDelegate {
     static let buttonFocusQuiet: TimeInterval = 0.6
 
     /// Inside the session's begin/commitConfiguration, after the camera input is added (session queue).
-    func install(on session: AVCaptureSession, device: AVCaptureDevice, model: CameraModel) {
+    /// `wideFactor` (E23 Scope / No scope): the camera's zoom at 1x user zoom (2 on a virtual camera that starts at the
+    /// ultra wide, else 1), so the slider works in user zoom like every other zoom control. Called again after a swap.
+    func install(on session: AVCaptureSession, device: AVCaptureDevice, model: CameraModel, wideFactor: Double = 1) {
         guard session.supportsControls else {
             CaptureDiagnostics.mark("camera control: not on this phone (no Camera Control button)")
             return
@@ -55,7 +59,8 @@ final class CameraControlBridge: NSObject, AVCaptureSessionControlsDelegate {
         for control in session.controls { session.removeControl(control) }
         // The app's own zoom limit (CameraModel.maxZoom comes from the same rule), not the camera's maximum: the
         // whole slider travel is usable and nothing past the limit snaps back.
-        let deviceMax = Double(device.maxAvailableVideoZoomFactor)
+        let factor = max(wideFactor, 1)
+        let deviceMax = Double(device.maxAvailableVideoZoomFactor) / factor
         let range = CameraControlMapping.zoomRange(deviceMax: deviceMax)
         let zoom = AVCaptureSlider(String(localized: "Zoom", comment: "Camera Control button: the zoom slider"),
                                    symbolName: "plus.magnifyingglass", in: range)
@@ -63,7 +68,7 @@ final class CameraControlBridge: NSObject, AVCaptureSessionControlsDelegate {
         let focus = AVCaptureSlider(String(localized: "Focus", comment: "Camera Control button: the focus slider"),
                                     symbolName: "scope", in: 0...1, step: CameraControlMapping.focusStep)
         focus.setActionQueue(.main) { [weak self] value in self?.focusChanged(value) }
-        let startZoom = Double(device.videoZoomFactor), startLens = device.lensPosition
+        let startZoom = Double(device.videoZoomFactor) / factor, startLens = device.lensPosition
         var added: [String] = []
         for (name, slider) in [("zoom", zoom), ("focus", focus)] where session.canAddControl(slider) {
             session.addControl(slider)
@@ -85,7 +90,7 @@ final class CameraControlBridge: NSObject, AVCaptureSessionControlsDelegate {
             self.showZoom(startZoom)
             self.showLens(startLens)
         }
-        CaptureDiagnostics.mark("camera control: installed \(added.joined(separator: ", ")) (zoom 1–\(String(format: "%.1f", Double(range.upperBound)))×, camera's own maximum \(String(format: "%.1f", deviceMax))×, focus in steps of 1/255)")
+        CaptureDiagnostics.mark("camera control: installed \(added.joined(separator: ", ")) (zoom 1–\(String(format: "%.1f", Double(range.upperBound)))×, camera's own maximum \(String(format: "%.1f", deviceMax))× in user zoom, wide factor \(String(format: "%.2f", factor)), focus in steps of 1/255)")
     }
 
     /// Main: mounting mode on or off (MountingCapture). The sliders are greyed out while mounting.

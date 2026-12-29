@@ -7,6 +7,8 @@
                values-cs/strings_camera_extras.xml (StringsTest keeps the two in step).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
   Created: 2026-12-25
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+               lucky_saved_few names no Lucky target
 -->
 <resources>
     <string name="bright_view">Bright view (screen only)</string>
@@ -62,7 +64,7 @@
     </plurals>
 
     <!-- Lucky and Stack when fewer than half of their frames lined up (iPhone FewFramesLinedUp, 2026-12-26). -->
-    <string name="lucky_saved_few">Saved Lucky %1$s from only %2$d of %3$d frames: the view moved. Hold the scope still (timer Steady).</string>
+    <string name="lucky_saved_few">Saved Lucky from only %1$d of %2$d frames: the view moved. Hold the scope still (timer Steady).</string>
     <plurals name="stack_saved_few">
         <item quantity="one">Saved stack of only %1$d frame: the rest didn\'t line up (the view moved, or too little detail).</item>
         <item quantity="other">Saved stack of only %1$d frames: the rest didn\'t line up (the view moved, or too little detail).</item>
