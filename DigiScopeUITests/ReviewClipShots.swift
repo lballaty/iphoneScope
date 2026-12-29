@@ -86,7 +86,14 @@ final class ReviewClipShots: XCTestCase {
         let start = Date()
         while Date().timeIntervalSince(start) < total {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.012)).tap()
-            print("C7INFO awake tap \(Int(Date().timeIntervalSince(start))) s")
+            let t = ProcessInfo.processInfo.thermalState
+            let name = [ProcessInfo.ThermalState.nominal: "nominal", .fair: "fair", .serious: "serious", .critical: "critical"][t] ?? "?"
+            print("C7INFO awake tap \(Int(Date().timeIntervalSince(start))) s thermal \(name)")
+            if ProcessInfo.processInfo.environment["C7_UNTIL_COOL"] == "1", t.rawValue <= ProcessInfo.ThermalState.fair.rawValue,
+               Date().timeIntervalSince(start) > 60 {
+                print("C7INFO cool enough: \(name)")
+                return
+            }
             pause(40)
         }
     }
