@@ -5,7 +5,8 @@
 //              the page's first row "‹ <name>" goes back.
 //                ⋯   Grid · Exposure warnings · Night theme (red) · Appearance… · Screen and power › ·
 //                    Names and albums… · Language › (Android 13 and later) · About and diagnostics ›
-//                Screen and power   Screen off · Field power saver · Auto power saver at › · Bright view › (hidden
+//                Screen and power   Screen off · Field power saver · Auto power saver at › · Drift arrow · Tips ·
+//                                   Flip picture › (E13) · Bright view › (hidden
 //                                   while the power saver is on, as before)
 //                About and diagnostics   About justScope · Manual · Send diagnostics · Send feedback · View the log ·
 //                                        Remote from a computer
@@ -23,6 +24,7 @@ enum class MenuPage(val tag: String, val parent: MenuPage?, val logName: String)
     SCREEN_POWER("menu-screen-power", MAIN, "screen_power"),
     POWER_AUTO("menu-power-auto", SCREEN_POWER, "power_auto"),
     BRIGHT("menu-bright", SCREEN_POWER, "bright"),
+    FLIP("menu-flip", SCREEN_POWER, "flip"),
     LANGUAGE("menu-language", MAIN, "language"),
     ABOUT_DIAGNOSTICS("menu-about-diagnostics", MAIN, "about_diagnostics"),
 }
@@ -49,6 +51,9 @@ object MenuGroups {
     /** Bright view rows (0 = Off … CameraSettings.BRIGHT_MAX). */
     fun brightTag(stops: Int) = "bright-$stops"
 
+    /** Flip picture rows (FlipMode.kt, plan E13). */
+    fun flipTag(mode: FlipMode) = "flip-${mode.key}"
+
     /** Language rows: null = the phone's language. */
     fun languageTag(code: String?) = "language-${code ?: "phone"}"
 
@@ -66,9 +71,10 @@ object MenuGroups {
         )
         // The drift arrow switch (Design/Night-and-Astro.md section 8) after the power rows, as the iPhone's.
         MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift", "menu-tips",
-            MenuPage.BRIGHT.tag.takeIf { !saverOn })
+            MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
         MenuPage.POWER_AUTO -> FieldPowerRules.THRESHOLDS.map(::powerAutoTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
+        MenuPage.FLIP -> FlipMode.entries.map(::flipTag)
         MenuPage.LANGUAGE -> listOf(languageTag(null)) + languages.map { languageTag(it) }
         MenuPage.ABOUT_DIAGNOSTICS -> listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")
     }

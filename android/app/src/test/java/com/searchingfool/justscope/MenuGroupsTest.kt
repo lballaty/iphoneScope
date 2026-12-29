@@ -44,7 +44,7 @@ class MenuGroupsTest {
             "menu-language", "menu-about-diagnostics"), MenuGroups.rows(MenuPage.MAIN, false, true, langs))
         // Without the per-app language (Android 12 and older) the Language row is not there.
         assertEquals(7, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
-        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-bright"),
+        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-flip", "menu-bright"),
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
             MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
@@ -83,7 +83,7 @@ class MenuGroupsTest {
             "menu-power-saver", "menu-drift", "menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")) {
             assertTrue("CameraScreen.kt does not draw $tag", "\"$tag\"" in screen)
         }
-        for (prefix in listOf("power-auto-", "bright-", "language-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
+        for (prefix in listOf("power-auto-", "bright-", "language-", "flip-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
         for (event in listOf("menu.shown", "menu.submenu", "menu.closed", "menu.page_fits", "menu.row_unknown")) {
             assertTrue("log $event", "\"$event\"" in screen)
         }
@@ -97,7 +97,7 @@ class MenuGroupsTest {
         for (page in listOf(MenuPage.SCREEN_POWER, MenuPage.ABOUT_DIAGNOSTICS)) for (row in MenuGroups.rows(page, false, true, langs)) {
             assertTrue("emulator_ui_test.py MENU_ROW_PAGE lacks \"$row\": \"${page.tag}\"", "\"$row\": \"${page.tag}\"" in tool)
         }
-        for (page in listOf(MenuPage.POWER_AUTO, MenuPage.BRIGHT, MenuPage.LANGUAGE)) {
+        for (page in listOf(MenuPage.POWER_AUTO, MenuPage.BRIGHT, MenuPage.LANGUAGE, MenuPage.FLIP)) {
             val prefix = MenuGroups.rows(page, false, true, langs).first().substringBeforeLast("-") + "-"
             assertTrue("emulator_ui_test.py MENU_PREFIX_PAGE lacks \"$prefix\": \"${page.tag}\"", "\"$prefix\": \"${page.tag}\"" in tool)
         }

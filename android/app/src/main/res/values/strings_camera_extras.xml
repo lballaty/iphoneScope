@@ -40,6 +40,19 @@
          2026-12-25: turning the phone clockwise moves the round image right. Slide direction not measured yet. -->
     <string name="ring_right">Black on the left: turn the phone a little anticlockwise</string>
     <string name="ring_left">Black on the right: turn the phone a little clockwise</string>
+    <!-- Flip picture (E13): the black shows on the other side, the turn that moves the real image stays. -->
+    <string name="ring_black_left_cw">Black on the left: turn the phone a little clockwise</string>
+    <string name="ring_black_right_acw">Black on the right: turn the phone a little anticlockwise</string>
+    <!-- Flip picture (E13): ⋯ → Screen and power → Flip picture, for a star diagonal or a refractor. -->
+    <string name="flip_picture">Flip picture</string>
+    <string name="flip_mirror">Mirror (left–right)</string>
+    <string name="flip_upside_down">Upside down</string>
+    <string name="flip_turned_round">Turned round</string>
+    <!-- Short forms beside the ⋯ menu row's arrow (at most about 12 characters; review E13 2026-12-27). -->
+    <string name="flip_short_mirror">Mirror</string>
+    <string name="flip_short_upside_down">Upside down</string>
+    <string name="flip_short_turned_round">Turned round</string>
+    <string name="flip_refused">Flip picture can\'t change while the camera is taking photos or video</string>
     <string name="ring_low">Black at the top: slide the phone in the adapter</string>
     <string name="ring_high">Black at the bottom: slide the phone in the adapter</string>
     <!-- Repeat's stop-after count (one/other; Czech one/few/many/other). -->

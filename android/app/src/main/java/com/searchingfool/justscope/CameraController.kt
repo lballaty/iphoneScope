@@ -253,6 +253,8 @@ class CameraController(private val context: Context) {
     val remote = RemoteControl(context, this)
     /** Where and which way at the last press (each photo of that shot carries it). */
     @Volatile private var shotGeo: CaptureGeo? = null
+    /** Flip picture at the last press, carried with each photo of that shot (review E13 2026-12-27: it was read at save time). */
+    @Volatile private var shotFlip: FlipMode = FlipMode.OFF
 
     // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
@@ -495,10 +497,11 @@ class CameraController(private val context: Context) {
         val caps = _state.value.caps ?: return
         pendingRawImage = null; pendingRawResult = null; pendingRawName = null
         val rawGeo = shotGeo
+        val rawFlip = shotFlip
         val chars = manager.getCameraCharacteristics(caps.cameraId)
         saver.execute {
             try {
-                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position)
+                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position, rawFlip)
                 DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
@@ -1276,7 +1279,7 @@ class CameraController(private val context: Context) {
             if (ok) DiagnosticsLog.info("trails.self_check", details) else DiagnosticsLog.warn("trails.self_check", details)
             val bmp = android.graphics.Bitmap.createBitmap(argb, trail.w, trail.h, android.graphics.Bitmap.Config.ARGB_8888)
             val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, firstBytes, 1f, Adjustments(0, 0, 0, 0, 0), 0f)
-            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, _state.value.settings.shootMode) + ".jpg")
+            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, _state.value.settings.shootMode) + ".jpg", shotFlip)
             recordSetup(uri, _state.value.settings.shootMode, g, "justScope Star trails of ${trail.added} photos",
                 mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
             DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
@@ -1552,6 +1555,38 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
     }
 
+    private val flipPrefs = context.getSharedPreferences("flip", Context.MODE_PRIVATE)
+    private val _flip = MutableStateFlow(FlipMode.of(flipPrefs.getString("mode", null)).also { FlipMode.current = it })
+    /** ⋯ → Screen and power → Flip picture (plan E13, FlipMode.kt; this phone's choice, saved). */
+    val flip: StateFlow<FlipMode> = _flip
+
+    fun setFlip(mode: FlipMode, source: String) {
+        val old = _flip.value
+        if (old == mode) return
+        // Not mid-run (as the iPhone): photos taken or still being saved, a video, Repeat, Lucky, a long stack or dark
+        // frames would otherwise mix two flips (review E13 2026-12-27).
+        val busy = flipBusyReason()
+        if (busy != null) {
+            DiagnosticsLog.warn("flip.refused", mapOf("to" to mode.key, "source" to source, "why" to busy,
+                "line" to "flip: change to ${mode.key} refused while $busy (asked by $source)"))
+            _state.update { it.copy(message = str(R.string.flip_refused)) }
+            return
+        }
+        _flip.value = mode
+        FlipMode.current = mode
+        flipPrefs.edit().putString("mode", mode.key).apply()
+        DiagnosticsLog.info("flip.mode", mapOf("from" to old.key, "to" to mode.key, "source" to source,
+            "line" to "flip: picture ${old.key} -> ${mode.key} (asked by $source); preview and overlays by view transform, photos by EXIF orientation, no pixel cost"))
+    }
+
+    /** Why the flip can't change now (null: it can). */
+    private fun flipBusyReason(): String? {
+        val st = _state.value
+        return FlipMode.busyReason(recording = recording, capturing = st.capturing, pendingSaves = st.pendingSaves,
+            repeating = repeatRun != null, countdown = st.countdown != null || st.waitingSteady,
+            astro = lucky != null || longRun != null || darkCollect != null || st.progress != null)
+    }
+
     fun setDriftArrow(on: Boolean, source: String) {
         _driftArrowOn.value = on
         driftPrefs.edit().putBoolean("on", on).apply()
@@ -1737,6 +1772,7 @@ class CameraController(private val context: Context) {
             }
         }
         shotGeo = snapshotGeo("photo")
+        shotFlip = _flip.value
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
@@ -1853,12 +1889,13 @@ class CameraController(private val context: Context) {
         val burst = ui.settings.burst
         val run = repeatRun
         val g = shotGeo
+        val flip = shotFlip
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
                 val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
                     if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
-                val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark)
+                val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark, flip)
                 saved.forEach { recordSetup(it, ShootMode.BURST, g) }
                 saved.firstOrNull()?.let { run?.uris?.add(it) }
                 DiagnosticsLog.info("burst.high_speed_saved", mapOf("frames" to frames.size, "size" to "${frames[0].w}x${frames[0].h}",
@@ -1881,12 +1918,13 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
+        val flip = shotFlip
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 frames.forEach { f ->
                     val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
-                    val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg")
+                    val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
                     recordSetup(uri, ShootMode.SINGLE, g)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
@@ -1920,13 +1958,14 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = snapshotGeo("photo")
+        val flip = _flip.value   // the remote's click is this photo's press
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 // Named like every other photo (PhotoNaming, iPhone pattern), with "_remote" for the frame seen.
                 val stamp = PhotoNaming.next(context, ui.settings.shootMode)
                 val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg")
+                val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg", flip)
                 recordSetup(uri, ui.settings.shootMode, g)
                 DiagnosticsLog.info("remote.seen_frame_saved", base + mapOf("exact" to pick.exact, "offsetMs" to pick.offsetMs,
                     "size" to "${f.w}x${f.h}", "saveMs" to SystemClock.elapsedRealtime() - clickMs))
@@ -1956,6 +1995,7 @@ class CameraController(private val context: Context) {
         val burst = ui.settings.burst
         val run = repeatRun
         val g = shotGeo
+        val flip = shotFlip
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -1964,8 +2004,8 @@ class CameraController(private val context: Context) {
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()) else null
-                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip) else null
+                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip)
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
                 if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
@@ -2010,13 +2050,14 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val name = (pairedPhotoName.also { pairedPhotoName = null } ?: PhotoNaming.next(context, ShootMode.SINGLE)) + ".jpg"
         val g = shotGeo
+        val flip = shotFlip
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
                 val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, out, name)
+                val uri = PhotoSaver.saveJpeg(context, out, name, flip)
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 run?.uris?.add(uri)
                 recordSetup(uri, ShootMode.SINGLE, g)
@@ -2572,6 +2613,7 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
+        val flip = shotFlip
         val repeat = repeatRun
         val configuration = _setups.value.configInUse
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1, message = str(R.string.lucky_lining_up, kept.size, run.measured)) }
@@ -2601,7 +2643,7 @@ class CameraController(private val context: Context) {
                 else DiagnosticsLog.warn("lucky.self_check_brightness", details)
                 val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, caps.sensorOrientation, context.cacheDir),
                     swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.LUCKY) + ".jpg")
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.LUCKY) + ".jpg", flip)
                 val record = LuckyImaging.Record(run.target, out.result.used.size, run.measured, (state.exposureNs ?: 0L) / 1e9,
                     (state.iso ?: 0).toFloat(), state.zoom.toDouble(),
                     lensPosition = if (ui.settings.focusMode == FocusMode.MANUAL) ui.settings.focusDiopters else state.held.focusDiopters,
@@ -2797,6 +2839,7 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
+        val flip = shotFlip
         val repeat = repeatRun
         stackExec.execute {
             val t0 = SystemClock.elapsedRealtime()
@@ -2829,7 +2872,7 @@ class CameraController(private val context: Context) {
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg")
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
                 val record = "justScope Long stack $combined of ${run.taken} frames" +
                     (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
                     ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""

@@ -36,6 +36,18 @@
     <string name="ring_none">Okraj okuláru nenalezen</string>
     <string name="ring_right">Černý okraj vlevo: otočte telefon trochu proti směru hodinových ručiček</string>
     <string name="ring_left">Černý okraj vpravo: otočte telefon trochu po směru hodinových ručiček</string>
+    <!-- Flip picture (E13): the black shows on the other side, the turn that moves the real image stays. -->
+    <string name="ring_black_left_cw">Černý okraj vlevo: otočte telefon trochu po směru hodinových ručiček</string>
+    <string name="ring_black_right_acw">Černý okraj vpravo: otočte telefon trochu proti směru hodinových ručiček</string>
+    <!-- Flip picture (E13): ⋯ → Screen and power → Flip picture, for a star diagonal or a refractor. -->
+    <string name="flip_picture">Otočit obraz</string>
+    <string name="flip_mirror">Zrcadlit (vlevo–vpravo)</string>
+    <string name="flip_upside_down">Vzhůru nohama</string>
+    <string name="flip_turned_round">Otočit o půl otáčky</string>
+    <string name="flip_short_mirror">Zrcadlo</string>
+    <string name="flip_short_upside_down">Převráceně</string>
+    <string name="flip_short_turned_round">Půl otáčky</string>
+    <string name="flip_refused">Otočení obrazu nejde změnit, když fotoaparát fotí nebo natáčí</string>
     <string name="ring_low">Černý okraj nahoře: posuňte telefon v adaptéru</string>
     <string name="ring_high">Černý okraj dole: posuňte telefon v adaptéru</string>
     <!-- Počet fotek pro zastavení Opakování (one/few/many/other). -->

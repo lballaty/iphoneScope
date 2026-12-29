@@ -72,6 +72,7 @@ MENU_ROW_PAGE = {
     "menu-power-auto": "menu-screen-power",
     "menu-drift": "menu-screen-power",
     "menu-tips": "menu-screen-power",
+    "menu-flip": "menu-screen-power",
     "menu-bright": "menu-screen-power",
     "menu-about": "menu-about-diagnostics",
     "menu-manual": "menu-about-diagnostics",
@@ -80,7 +81,7 @@ MENU_ROW_PAGE = {
     "menu-log": "menu-about-diagnostics",
     "menu-remote": "menu-about-diagnostics",
 }
-MENU_PREFIX_PAGE = {"power-auto-": "menu-power-auto", "bright-": "menu-bright", "language-": "menu-language"}
+MENU_PREFIX_PAGE = {"power-auto-": "menu-power-auto", "bright-": "menu-bright", "language-": "menu-language", "flip-": "menu-flip"}
 
 
 def menu_openers(tag):
@@ -89,7 +90,7 @@ def menu_openers(tag):
     while True:
         # Choice rows only (power-auto-20, bright-2, language-cs), not look-alikes such as the bright-chip.
         page = MENU_ROW_PAGE.get(tag) or next((p for pre, p in MENU_PREFIX_PAGE.items() if tag.startswith(pre)
-                                               and (tag[len(pre):].isdigit() or pre == "language-")), None)
+                                               and (tag[len(pre):].isdigit() or pre in ("language-", "flip-"))), None)
         if not page:
             return chain
         chain.insert(0, page)
@@ -2299,8 +2300,10 @@ def menu_groups_checks(d):
     pages = [  # (opener taps after ⋯, page logName, rows expected on it, screenshot)
         ([], "main", ["menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
                       "menu-language", "menu-about-diagnostics"], "90-menu"),
-        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-bright"],
+        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-flip", "menu-bright"],
          "91-menu-screen-power"),
+        (["menu-screen-power", "menu-flip"], "flip", ["menu-back", "flip-off", "flip-mirror", "flip-upsideDown", "flip-turnedRound"],
+         "92d-menu-flip"),
         (["menu-screen-power", "menu-power-auto"], "power_auto",
          ["menu-back"] + [f"power-auto-{p}" for p in (0, 10, 15, 20, 25, 30, 40, 50)], "92-menu-power-auto"),
         (["menu-screen-power", "menu-bright"], "bright", ["menu-back"] + [f"bright-{n}" for n in range(5)], "92b-menu-bright"),

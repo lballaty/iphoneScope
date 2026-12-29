@@ -106,9 +106,8 @@ object EditWork {
         return s
     }
 
-    private fun orientationOf(read: () -> java.io.InputStream?): Int = read()?.use {
-        ExifInterface(it).rotationDegrees
-    } ?: 0
+    /** The full EXIF orientation (1–8): mirrored forms too, which Flip picture writes (review E13 2026-12-27). */
+    private fun orientationOf(read: () -> java.io.InputStream?): Int = ReviewLoader.readOrientation(read)
 
     /** The upright picture for the preview, at most 1600 px on its long side. */
     fun previewSource(context: Context, lib: ReviewLibrary, p: ReviewPhoto, start: EditStart): EditedImage {
@@ -122,7 +121,7 @@ object EditWork {
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PhotoEditPipeline.PREVIEW_LONG_SIDE) sample *= 2
         val raw = open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             ?: throw IOException("the photo could not be decoded")
-        val b = lib.rotated(raw, orientationOf(open))
+        val b = ReviewLoader.upright(raw, orientationOf(open))
         val w = b.width; val h = b.height
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, 0, 0, w, h)
@@ -136,7 +135,8 @@ object EditWork {
     /** Decodes [jpeg] upright and applies [edits] at full size. The pixel array is changed in place. */
     private fun render(lib: ReviewLibrary, jpeg: ByteArray, edits: PhotoEdits): EditedImage {
         val raw = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IOException("the original could not be decoded")
-        val b = lib.rotated(raw, ExifInterface(ByteArrayInputStream(jpeg)).rotationDegrees)
+        // Upright with the mirror applied too, so the saved edit (written with orientation 1) is the picture as shown.
+        val b = ReviewLoader.upright(raw, ReviewLoader.readOrientation { ByteArrayInputStream(jpeg) })
         val w = b.width; val h = b.height
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, 0, 0, w, h)

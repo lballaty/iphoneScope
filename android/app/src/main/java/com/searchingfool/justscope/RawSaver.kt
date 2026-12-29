@@ -30,7 +30,7 @@ object RawSaver {
 
     /** Writes [image] (RAW_SENSOR) as a DNG named [baseName].dng. Closes nothing: the caller closes the image. */
     fun save(context: Context, chars: CameraCharacteristics, result: CaptureResult, image: Image, orientation: Int, baseName: String,
-             position: GeoPosition? = null): Uri {
+             position: GeoPosition? = null, flip: FlipMode = FlipMode.OFF): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$baseName.dng")
             put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
@@ -42,7 +42,8 @@ object RawSaver {
             ?: throw IOException("gallery refused a new RAW entry")
         try {
             DngCreator(chars, result).use { dng ->
-                dng.setOrientation(exifOrientation(orientation))
+                // Flip picture (FlipMode.kt): EXIF only, the mode taken at the press and carried with the shot.
+                dng.setOrientation(flip.composeExif(exifOrientation(orientation)))
                 // "Record location and direction": the DNG's own GPS position (DngCreator writes latitude,
                 // longitude and the fix time; the processed partner carries the direction and detail).
                 position?.let { p ->

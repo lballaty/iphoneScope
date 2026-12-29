@@ -417,6 +417,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // The drift arrow (same JSON names as the iPhone's RemoteState: degrees, leavesIn); the page has its own switch.
         o.put("driftArrow", ui.driftArrow?.toJson() ?: JSONObject.NULL)
         o.put("driftArrowSupported", true)
+        // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
+        // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
+        o.put("flip", controller.flip.value.key)
         o.put("mode", s.shootMode.name)
         o.put("timer", s.timerSeconds)
         o.put("zoom", s.zoom.toDouble())
