@@ -17592,6 +17592,17 @@
         }
       }
     },
+    "SearchingFool Publishing, opens the website" : {
+      "comment" : "VoiceOver label of the publisher notice in About: a link to the publisher's applications page",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SearchingFool Publishing, otevře webovou stránku"
+          }
+        }
+      }
+    },
     "Select Framing" : {
       "localizations" : {
         "cs" : {

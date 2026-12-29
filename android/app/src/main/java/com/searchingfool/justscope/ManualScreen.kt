@@ -5,6 +5,8 @@
 //              browser; the manual itself never loads anything from the internet.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               publisherlink): the closing SearchingFool Publishing link opens through PublisherLinks.open
 
 package com.searchingfool.justscope
 
@@ -105,6 +107,8 @@ fun ManualScreen(anchor: String? = null, onClose: () -> Unit) {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url
                             if (url.scheme == "file") return false   // the manual's own pages and anchors
+                            // The publisher line at the end: logged, and a phone without a browser is told so.
+                            if (url.toString() == PublisherLinks.appsPage) { PublisherLinks.open(ctx, "manual"); return true }
                             // Outside links open in the browser, never inside the manual.
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 .onFailure { DiagnosticsLog.warn("manual.link_failed", mapOf("message" to it.message)) }

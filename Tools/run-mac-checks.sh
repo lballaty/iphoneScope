@@ -37,6 +37,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): LiveLumaCheck (shared grey copy from the Y plane against Core Image; focus read back)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, motiondrift): MotionTriggerCheck (Armed does not fire on drift, light ramps or noise; fires on an object entering while drifting)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb flippreview fork, E13): FlipModeCheck
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, publisherlink): PublisherLinksCheck (the publisher page address, About's link, and every copy of the address the same)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -64,6 +65,7 @@ CHECKS=(
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
+  "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"

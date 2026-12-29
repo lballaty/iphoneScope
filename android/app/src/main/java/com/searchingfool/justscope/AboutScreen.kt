@@ -7,6 +7,8 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): Send feedback next to Send diagnostics (FeedbackSend.kt)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               publisherlink): the SearchingFool Publishing line links to the publisher's applications page (PublisherLinks.kt)
 
 package com.searchingfool.justscope
 
@@ -38,7 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -58,7 +64,13 @@ fun AboutScreen(onClose: () -> Unit) {
             AboutButton(stringResource(R.string.done), "about-done", onClose)
         }
         Text(stringResource(R.string.about_text), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-        Text("justScope · SearchingFool Publishing", color = th.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        // The publisher's applications page (PublisherLinks.kt), in the browser: link colour, underlined, 48 dp tall.
+        val publisherLabel = stringResource(R.string.publisher_link_label)
+        Text("justScope · SearchingFool Publishing", color = th.action, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
+            modifier = Modifier.padding(top = 4.dp)
+                .clickable(onClickLabel = publisherLabel, role = Role.Button) { PublisherLinks.open(context, "about") }
+                .semantics { contentDescription = publisherLabel }
+                .padding(vertical = 14.dp).testTag("about-publisher"))
         Text(stringResource(R.string.version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = th.text, fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp).testTag("about-version"))
         // The exact build (iPhone d2f184a): Git revision baked in at build time; "-dirty" = built with local changes.

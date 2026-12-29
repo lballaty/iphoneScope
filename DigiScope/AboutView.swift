@@ -11,6 +11,8 @@
 //               themes-everywhere): colours from the theme's roles (Design/Themes.md)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): Mac Help → Send feedback; the About hint names Send feedback too
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               publisherlink): "by SearchingFool Publishing" is a link to the publisher's applications page (PublisherLinks.swift)
 //
 
 import SwiftUI
@@ -45,7 +47,21 @@ struct AboutView: View {
     /// Which screen opened it, for the log: "camera phone", "remote", "iPad remote", "Mac".
     var openedFrom: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     private let info = AppVersion.current
+
+    /// Opens the publisher's page in the system browser and logs the screen only (no personal data).
+    private func openPublisherPage() {
+        let screen = "About, \(openedFrom)"
+        guard let url = PublisherLinks.appsPage else {
+            CaptureDiagnostics.mark("publisher page address invalid (\(screen))", level: .error)
+            return
+        }
+        CaptureDiagnostics.mark(PublisherLinks.logText(screen: screen), level: .info)
+        openURL(url) { accepted in
+            if !accepted { CaptureDiagnostics.mark("publisher page did not open (\(screen))", level: .warning) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -54,7 +70,19 @@ struct AboutView: View {
                     VStack(spacing: 6) {
                         Image(systemName: "scope").font(.system(size: 44)).foregroundStyle(.tint)
                         Text(verbatim: "justScope").font(.title2.bold())
-                        Text("by SearchingFool Publishing").font(.subheadline).foregroundStyle(.themeDim)
+                        // The publisher's applications page (PublisherLinks.swift), in the default browser on the Mac.
+                        Button {
+                            openPublisherPage()
+                        } label: {
+                            Text("by SearchingFool Publishing").font(.subheadline).underline()
+                                .foregroundStyle(.themeAction)
+                                .multilineTextAlignment(.center)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("SearchingFool Publishing, opens the website"))
+                        .accessibilityAddTraits(.isLink)
+                        .accessibilityIdentifier("about.publisher")
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
