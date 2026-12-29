@@ -10,6 +10,9 @@
 //              Pure Kotlin (unit-tested in CaptureGeoTest); the Android sources are in GeoSource.kt.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, geofix): no position worse than 100 m is recorded (was 1000 m; lead decision, LocationPlan
+//               PHOTO_MAX_ACCURACY_M), and the reason says so
 
 package com.searchingfool.justscope
 
@@ -59,7 +62,8 @@ data class CaptureGeo(
 
     companion object {
         const val MAX_POSITION_AGE_MS = 600_000L
-        const val MAX_HORIZONTAL_ACCURACY_M = 1000.0
+        /** No position worse than this is recorded (LocationPlan.PHOTO_MAX_ACCURACY_M; lead decision 2026-12-29). */
+        const val MAX_HORIZONTAL_ACCURACY_M = 100.0
         const val MAX_VERTICAL_ACCURACY_M = 200.0
         const val MAX_AIM_AGE_MS = 1_000L
         /** Above this elevation the compass direction of the camera axis is meaningless (sky or ground). */
@@ -125,8 +129,10 @@ data class CaptureGeo(
             when {
                 !p.latitude.isFinite() || !p.longitude.isFinite() || p.latitude !in -90.0..90.0 || p.longitude !in -180.0..180.0 ->
                     out += "location: invalid coordinates"
-                !(p.horizontalAccuracyM > 0) || p.horizontalAccuracyM > MAX_HORIZONTAL_ACCURACY_M ->
+                !(p.horizontalAccuracyM > 0) ->
                     out += fmt("location: accuracy %.0f m not usable", p.horizontalAccuracyM)
+                p.horizontalAccuracyM > MAX_HORIZONTAL_ACCURACY_M ->
+                    out += fmt("location: fix ±%.0f m worse than the %.0f m limit", p.horizontalAccuracyM, MAX_HORIZONTAL_ACCURACY_M)
                 age > maxAgeMs || age < -60_000 ->
                     out += fmt("location: fix %.0f s old (limit %.0f s)", age / 1000.0, maxAgeMs / 1000.0)
                 else -> {

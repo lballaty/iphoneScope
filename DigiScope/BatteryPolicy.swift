@@ -21,6 +21,9 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              battery review fixes): Once per session deadline without a fix; seed, shot, stationary and late-fix rules
 //              (the same limits as Android's LocationPlan in feat/batterypackageandroid 73da93a)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              geofix): photo accuracy rule (50 m preferred, best up to 100 m at the end of the wait, worse left out:
+//              decideShotFix) and fixUsableNow for the status, the same as Android
 //
 
 import Foundation
@@ -134,8 +137,89 @@ struct LocationPlan: Equatable {
 
     /// A fix made at `fixTime` that arrived after a press at `press` may replace the photo's position.
     static func lateFixForShot(press: Date, fixTime: Date, accuracyM: Double) -> Bool {
+        lateFixInWindow(press: press, fixTime: fixTime) && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    /// A fix made at `fixTime` is close enough in time to a press at `press` to be the photo's (any accuracy).
+    static func lateFixInWindow(press: Date, fixTime: Date) -> Bool {
         fixTime >= press.addingTimeInterval(-shotFixMaxAge) && fixTime <= press.addingTimeInterval(shotWait)
-            && accuracyM >= 0 && accuracyM <= shotFixMaxAccuracyM
+    }
+
+    // MARK: Photo accuracy rule (lead decision 2026-12-29; Android LocationPlan.decideShotFix, the same rule)
+    // Prefer a fix of 50 m or better. When none arrives within the photo's wait (1.5 s after the press), the best fix
+    // made within a minute of the press is written if it is 100 m or better, with its accuracy in the photo (EXIF
+    // GPSHPositioningError). Worse than 100 m is left out in every mode: a field log showed a ±349 m fix written.
+
+    /// The best fix written when no 50 m one came in time.
+    static let shotFallbackMaxAccuracyM = 100.0
+    /// No photo or video carries a position worse than this (CaptureGeo.maxHorizontalAccuracyM is the same).
+    static let photoMaxAccuracyM = shotFallbackMaxAccuracyM
+
+    /// Where a photo's position comes from, decided when its metadata is written.
+    enum ShotSource: Equatable { case late, press, none }
+
+    /// What a photo's position is, and the log line saying exactly that: `log` starts "location recorded" when a
+    /// position is written and "location not recorded" when not; `omitted` is the reason kept with the left-out parts.
+    struct ShotDecision: Equatable {
+        let source: ShotSource
+        let accuracyM: Double?
+        let log: String
+        let omitted: String?
+    }
+
+    /// The photo's position at the end of its wait ("When I move"): the press fix (`pressFixStationary`: one the phone
+    /// has not moved away from) and `lateFix`, the best fix seen since the press (a different one, any accuracy). Order: a
+    /// 50 m fix made in the window, then the press fix if good for a photo, then the better of the two if 100 m or
+    /// better, else nothing, with the reason.
+    static func decideShotFix(press: Date, pressFix: (time: Date, accuracyM: Double)?, pressFixStationary: Bool,
+                              lateFix: (time: Date, accuracyM: Double)?) -> ShotDecision {
+        let m: (Double) -> String = { String(format: "%.0f", $0) }
+        var late: Double?
+        if let l = lateFix, l.accuracyM >= 0, lateFixInWindow(press: press, fixTime: l.time) { late = l.accuracyM }
+        let pressAge = pressFix.map { press.timeIntervalSince($0.time) }
+        if let late, late <= shotFixMaxAccuracyM {
+            return ShotDecision(source: .late, accuracyM: late, log: "location recorded: fresh fix ±\(m(late)) m", omitted: nil)
+        }
+        let pressGood = shotFixGood(age: pressAge, accuracyM: pressFix?.accuracyM)
+        if let p = pressFix, pressGood || pressFixStationary {
+            return ShotDecision(source: .press, accuracyM: p.accuracyM,
+                                log: "location recorded: press fix ±\(m(p.accuracyM)) m\(pressGood ? "" : " (no movement since it was made)")", omitted: nil)
+        }
+        var press: Double?
+        if let p = pressFix, let age = pressAge, age >= -60, age <= shotFixMaxAge, p.accuracyM >= 0 { press = p.accuracyM }
+        // The better of the two (the late one on a tie: it is newer).
+        var best: (source: ShotSource, accuracyM: Double)?
+        if let late { best = (.late, late) }
+        if let press, best.map({ press < $0.accuracyM }) ?? true { best = (.press, press) }
+        if let best, best.accuracyM <= shotFallbackMaxAccuracyM {
+            return ShotDecision(source: best.source, accuracyM: best.accuracyM,
+                                log: "location recorded: best available fix ±\(m(best.accuracyM)) m (\(best.source == .late ? "fresh" : "press") fix; "
+                                    + "none within \(m(shotFixMaxAccuracyM)) m in \(String(format: "%.1f", shotWait)) s; accuracy written into the photo)",
+                                omitted: nil)
+        }
+        let why: String
+        if let best {
+            why = "best fix ±\(m(best.accuracyM)) m worse than the \(m(shotFallbackMaxAccuracyM)) m limit"
+        } else if let age = pressAge {
+            why = "last fix \(Int(age)) s old, none within \(Int(shotFixMaxAge)) s of the photo"
+        } else {
+            why = "no fix"
+        }
+        return ShotDecision(source: .none, accuracyM: nil, log: "location not recorded: \(why)", omitted: "location: \(why)")
+    }
+
+    /// The status says "recording" only when a photo taken now would carry the cached fix: at most 100 m, and young
+    /// enough for the mode (When I move: a minute, or one the phone has not moved away from; Once per session: the
+    /// session's own fix, any other `maxPositionAge`; Always precise: `maxPositionAge`). Found 2026-12-29 on Android: a
+    /// two-hour-old cached fix counted as recording while photos left it out.
+    static func fixUsableNow(mode: LocationMode, age: TimeInterval?, accuracyM: Double?, stationary: Bool, sessionFix: Bool,
+                             maxPositionAge: TimeInterval) -> Bool {
+        guard let age, let accuracyM, age >= -60, accuracyM > 0, accuracyM <= photoMaxAccuracyM else { return false }
+        switch mode {
+        case .whenMoving: return stationary || age <= shotFixMaxAge
+        case .oncePerSession: return sessionFix || age <= maxPositionAge
+        case .alwaysPrecise: return age <= maxPositionAge
+        }
     }
 
     var logText: String {

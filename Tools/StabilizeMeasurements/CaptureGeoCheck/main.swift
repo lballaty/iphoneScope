@@ -16,6 +16,8 @@
 //                /tmp/geocheck /tmp/geocheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 // Created: 2026-12-13
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               geofix): no position worse than 100 m
 //
 
 import AVFoundation
@@ -49,6 +51,13 @@ check(stale.validated(now: now).position == nil && stale.validated(now: now).aim
 check(stale.validated(now: now, positionMaxAge: .infinity).position != nil, "the same fix kept when the location setting says it is still current (tracking with a distance filter, or one fix per session)")
 var vague = full; vague.position?.horizontalAccuracyM = 5000
 check(vague.validated(now: now).position == nil, "vague fix (5 km) dropped")
+// Lead decision 2026-12-29: no position worse than 100 m (a field log showed a ±349 m fix written); 100 m itself is kept.
+var coarse = full; coarse.position?.horizontalAccuracyM = 349
+let coarseV = coarse.validated(now: now)
+check(coarseV.position == nil && coarseV.omitted.contains("location: fix ±349 m worse than the 100 m limit"),
+      "a ±349 m fix is left out, and the reason says so (\(coarseV.omitted))")
+var edge = full; edge.position?.horizontalAccuracyM = 100
+check(edge.validated(now: now).position != nil, "a ±100 m fix is kept (its accuracy goes into the photo)")
 var invalid = full; invalid.position?.horizontalAccuracyM = -1
 check(invalid.validated(now: now).position == nil, "invalid accuracy (-1, Core Location's 'no fix') dropped")
 var noAlt = full; noAlt.position?.verticalAccuracyM = -1

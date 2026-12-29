@@ -55,6 +55,8 @@
 #               is open (not just no larger), the open line is required, and a tap outside and a swipe down close it
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 #               lucky_checks: the target hint is shown; the photo's record says "Lucky (whole picture)"
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               geofix): location checks read location.written (what went into the photo) and check location.shot_fix agrees
 
 import argparse
 import json
@@ -2046,10 +2048,15 @@ def location_checks(d):
     close_setups(d)
 
     s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
-    snap = d.wait_event("location.snapshot", 15, after_seq=s)
+    # location.written says what went into the photo (2026-12-29: the press line said "recorded" for a fix later left out).
+    snap = d.wait_event("location.written", 15, after_seq=s)
     saved = d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
     text = snap["details"].get("recorded", "") if snap else ""
     d.check("photo records the location", "location recorded" in text, text)
+    shot = d.wait_event("location.shot_fix", 1, after_seq=s)
+    if shot:   # the press waited for a fresh fix: its line agrees with what was written
+        res = shot["details"].get("result", "")
+        d.check("location.shot_fix agrees with what was written", res.startswith("location recorded") == ("location recorded" in text), res)
     d.check("coordinates never in the log", str(TEST_LAT)[:5] not in json.dumps(d.events()) and str(TEST_LON)[:5] not in json.dumps(d.events()))
     exif = latest_photo_exif(d, "location-photo.jpg") if saved else {}
     lat, lon = exif.get("GPSLatitude"), exif.get("GPSLongitude")
@@ -2071,7 +2078,7 @@ def location_checks(d):
     d.shell(f"pm revoke {PKG} android.permission.ACCESS_COARSE_LOCATION")
     d.launch(clear=False); time.sleep(1.0)
     s = d.last_seq(); d.tap("shutter")
-    snap = d.wait_event("location.snapshot", 15, after_seq=s)
+    snap = d.wait_event("location.written", 15, after_seq=s)
     saved = d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
     text = snap["details"].get("recorded", "") if snap else ""
     d.check("revoked: photo saved without position", saved and "location: not allowed" in text, text)
