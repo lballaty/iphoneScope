@@ -2155,4 +2155,9 @@ struct EyepieceRingInfo: Codable, Equatable {
     var offsetY: Double
     /// The exposure correction in use for metering on the image only (EV, 0 when none).
     var meteringCorrection: Double
+    /// The camera phone's Flip picture mode (FlipMode raw value), so a remote picks the same turn for the hint; nil from
+    /// a camera without it (= off).
+    var flip: String? = nil
+
+    var flipMode: FlipMode { flip.flatMap(FlipMode.init(rawValue:)) ?? .off }
 }

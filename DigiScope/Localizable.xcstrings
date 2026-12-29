@@ -3023,6 +3023,28 @@
         }
       }
     },
+    "Black on the left: turn the phone a little clockwise" : {
+      "comment" : "Fit to eyepiece hint with the picture flipped: the turn that moves the real image",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Černý okraj vlevo: otočte telefon trochu po směru hodinových ručiček"
+          }
+        }
+      }
+    },
+    "Black on the right: turn the phone a little anticlockwise" : {
+      "comment" : "Fit to eyepiece hint with the picture flipped: the turn that moves the real image",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Černý okraj vpravo: otočte telefon trochu proti směru hodinových ručiček"
+          }
+        }
+      }
+    },
     "Black on the right: turn the phone a little clockwise" : {
       "localizations" : {
         "cs" : {
@@ -7469,6 +7491,28 @@
         }
       }
     },
+    "Flip picture" : {
+      "comment" : "⋯ menu: flip or mirror the live picture and photos for a star diagonal or refractor",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otočit obraz"
+          }
+        }
+      }
+    },
+    "Flip picture can't change while the camera is taking photos or video" : {
+      "comment" : "Message: the Flip picture choice was refused during a capture, Repeat or video recording",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otočení obrazu nejde změnit, když fotoaparát fotí nebo natáčí"
+          }
+        }
+      }
+    },
     "Focus" : {
       "comment" : "Control panel tab",
       "localizations" : {
@@ -10767,6 +10811,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minus půl"
+          }
+        }
+      }
+    },
+    "Mirror (left–right)" : {
+      "comment" : "Flip picture choice: swap left and right, as a star diagonal shows",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zrcadlit (vlevo–vpravo)"
           }
         }
       }
@@ -21571,6 +21626,17 @@
         }
       }
     },
+    "Turned round" : {
+      "comment" : "Flip picture choice: turn the picture half a turn, as a refractor without a diagonal shows",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otočit o půl otáčky"
+          }
+        }
+      }
+    },
     "Turns the camera phone's shutter back on" : {
       "localizations" : {
         "cs" : {
@@ -21908,6 +21974,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mění se, jak chodíte; u každé fotky přesná. Šetří baterii."
+          }
+        }
+      }
+    },
+    "Upside down" : {
+      "comment" : "Flip picture choice: swap top and bottom",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vzhůru nohama"
           }
         }
       }

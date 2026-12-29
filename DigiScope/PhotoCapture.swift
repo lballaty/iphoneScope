@@ -71,18 +71,24 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     /// Guards the two one-time calls, which can come from iOS's queue or from abandon().
     private let lock = NSLock()
     private var finished = false
-    /// Written into the processed photo by the camera's own file writer (no re-encode); never into RAW.
+    /// The location, written into the processed photo by the camera's own file writer (no re-encode); never into RAW.
+    /// (The flip goes into both: the RAW file's orientation too.)
     private let geo: CaptureGeo?
     /// Binds the photo's position to its press when the press had no fix good for a photo ("When I move", battery package
     /// review 2026-12-27): called once, on iOS's photo queue (never main), when the first part of the photo arrives; it
     /// waits at most until 1.5 s after the press. nil: `geo` as it is.
     private let resolveGeo: (() -> CaptureGeo?)?
     private var resolved: CaptureGeo??
+    /// Flip picture (FlipMode.swift) in the photo's own (display) space, taken when the shutter was pressed: composed
+    /// into the file's EXIF orientation by the same writer (no re-encode, no pixel cost). For a photo held landscape the
+    /// caller passes FlipMode.forPhoto(captureAngle:), so it matches the live frames.
+    private let flip: FlipMode
 
-    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, onCaptured: (() -> Void)? = nil,
-         completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current,
+         onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
         self.geo = geo
         self.resolveGeo = resolveGeo
+        self.flip = flip
         self.onCaptured = onCaptured
         self.completion = completion
     }
@@ -140,13 +146,19 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         // RAW: the camera's bytes exactly. Processed photo: the camera's file with EXIF GPS added through
         // AVFoundation's customiser (replacement metadata), so the image is not re-encoded.
         var data: Data?
-        if !photo.isRawPhoto, let gps = photoGeo()?.gpsDictionary {
-            data = photo.fileDataRepresentation(with: GPSCustomizer(gps: gps))
+        let gps = photo.isRawPhoto ? nil : photoGeo()?.gpsDictionary
+        if gps != nil || flip != .off {
+            let customizer = MetadataCustomizer(gps: gps, flip: flip)
+            data = photo.fileDataRepresentation(with: customizer)
+            // Logged only once the writer has produced the file with it (review E13 2026-12-27).
+            if data != nil, let change = customizer.orientationChange {
+                CaptureDiagnostics.mark("flip: \(photo.isRawPhoto ? "RAW" : "photo") \(photo.resolvedSettings.uniqueID) orientation \(change.was) -> \(change.now) (\(flip.logName), EXIF only)")
+            }
             if data == nil {
-                // Never lose the photo for its location: the camera's plain file, logged (the Photos item
+                // Never lose the photo for its location or flip: the camera's plain file, logged (the Photos item
                 // still gets the location when saved).
                 data = photo.fileDataRepresentation()
-                CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): EXIF GPS could not be added by the camera's writer; photo kept without it",
+                CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): the camera's writer could not add \(gps != nil ? "EXIF GPS" : "")\(gps != nil && flip != .off ? " and " : "")\(flip != .off ? "the flip (\(flip.logName))" : ""); photo kept without it",
                                         level: .warning)
             }
         } else {
@@ -174,13 +186,30 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     }
 }
 
-/// Adds the EXIF GPS dictionary to the camera's own metadata for the file it writes.
-private final class GPSCustomizer: NSObject, AVCapturePhotoFileDataRepresentationCustomizer {
-    let gps: [CFString: Any]
-    init(gps: [CFString: Any]) { self.gps = gps }
+/// Adds the EXIF GPS dictionary, and composes the flip into the orientation, in the camera's own metadata for the file
+/// it writes (no re-encode).
+private final class MetadataCustomizer: NSObject, AVCapturePhotoFileDataRepresentationCustomizer {
+    let gps: [CFString: Any]?
+    let flip: FlipMode
+    /// The orientation change made, for the caller to log once the writer has used it (it may still refuse).
+    private(set) var orientationChange: (was: UInt32, now: UInt32)?
+    init(gps: [CFString: Any]?, flip: FlipMode) { self.gps = gps; self.flip = flip }
     func replacementMetadata(for photo: AVCapturePhoto) -> [String: Any]? {
         var metadata = photo.metadata
-        metadata[kCGImagePropertyGPSDictionary as String] = Dictionary(uniqueKeysWithValues: gps.map { ($0.key as String, $0.value) })
+        if let gps {
+            metadata[kCGImagePropertyGPSDictionary as String] = Dictionary(uniqueKeysWithValues: gps.map { ($0.key as String, $0.value) })
+        }
+        if flip != .off {
+            let raw = (metadata[kCGImagePropertyOrientation as String] as? NSNumber)?.uint32Value ?? 1
+            let was = CGImagePropertyOrientation(rawValue: raw) ?? .up
+            let now = flip.composed(was)
+            metadata[kCGImagePropertyOrientation as String] = NSNumber(value: now.rawValue)
+            if var tiff = metadata[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
+                tiff[kCGImagePropertyTIFFOrientation as String] = NSNumber(value: now.rawValue)
+                metadata[kCGImagePropertyTIFFDictionary as String] = tiff
+            }
+            orientationChange = (was.rawValue, now.rawValue)
+        }
         return metadata
     }
 }

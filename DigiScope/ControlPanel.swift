@@ -942,13 +942,22 @@ struct ControlPanel: View {
     /// image right on the screen, so black on the left asks for a turn anticlockwise. Which way to slide the phone for
     /// black at the top or bottom is not measured yet, so those name the slide only. Upright-screen directions (the
     /// finder reads the portrait picture as shown). Same words as Android; logged by CameraModel.ringMeasured.
+    /// Flip picture (FlipMode): the ring is measured on the flipped frames, so the side named is the side shown; the
+    /// turn is chosen on the camera's own picture, because the turn moves the real image (Mirror and Turned round swap
+    /// left and right, so "black on the left" then asks for a clockwise turn).
     static func ringHint(_ ring: EyepieceRingInfo) -> LocalizedStringResource? {
-        switch EyepieceRing.side(offsetX: ring.offsetX, offsetY: ring.offsetY) {
-        case .blackLeft: return "Black on the left: turn the phone a little anticlockwise"
-        case .blackRight: return "Black on the right: turn the phone a little clockwise"
+        let flip = ring.flipMode
+        guard let shown = EyepieceRing.side(offsetX: ring.offsetX, offsetY: ring.offsetY) else { return nil }
+        let turnClockwise = flip.physicalSide(ofShown: shown) == .blackRight
+        switch shown {
+        case .blackLeft:
+            return turnClockwise ? "Black on the left: turn the phone a little clockwise"
+                                 : "Black on the left: turn the phone a little anticlockwise"
+        case .blackRight:
+            return turnClockwise ? "Black on the right: turn the phone a little clockwise"
+                                 : "Black on the right: turn the phone a little anticlockwise"
         case .blackTop: return "Black at the top: slide the phone in the adapter"
         case .blackBottom: return "Black at the bottom: slide the phone in the adapter"
-        case nil: return nil
         }
     }
 

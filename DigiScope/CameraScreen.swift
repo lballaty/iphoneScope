@@ -957,6 +957,8 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
+                               screen.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
+                                                                                set: { camera.setFlipMode(FlipMode.at($0)) })))
                                screen.append(TipsSetting.menuRow(isOn: $tipsOn))
                                done([
                                    .toggle(String(localized: "Grid"), isOn: $showGrid),

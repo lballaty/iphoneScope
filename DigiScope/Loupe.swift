@@ -75,9 +75,11 @@ struct LoupeArea: Codable, Equatable {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// Portrait picture point to the back camera's sensor point (the sensor is landscape).
-    static func devicePoint(fromPicturePoint p: CGPoint) -> CGPoint {
-        CGPoint(x: p.y, y: 1 - p.x)
+    /// Portrait picture point (as shown, so flipped when Flip picture is on) to the back camera's sensor point (the
+    /// sensor is landscape, and never flipped: focus and exposure points are the camera's own).
+    static func devicePoint(fromPicturePoint p: CGPoint, flip: FlipMode = FlipMode.current) -> CGPoint {
+        let q = flip.unflipped(p)
+        return CGPoint(x: q.y, y: 1 - q.x)
     }
 }
 
@@ -515,8 +517,9 @@ enum LoupeSelfTest {
         let moved = LoupeArea.centre.dragged(by: CGSize(width: 0.4, height: -0.4))
         check("drag", near(moved.x, 0.4) && near(moved.y, 0.6))
 
-        // Sensor point matches the remote's existing focusAt conversion.
-        let d = LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: 0.25, y: 0.75))
+        // Sensor point matches the remote's existing focusAt conversion (unflipped: the expected values are Off's, and the
+        // check must not depend on the user's Flip picture; review E13 2026-12-27).
+        let d = LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: 0.25, y: 0.75), flip: .off)
         check("device point", near(d.x, 0.75) && near(d.y, 0.75))
 
         // Camera phone screen: the screen's middle shows the area centre; taps map back exactly.

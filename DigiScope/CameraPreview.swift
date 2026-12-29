@@ -50,9 +50,14 @@ struct CameraPreview: UIViewRepresentable {
         init(parent: CameraPreview) { self.parent = parent }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let view = (gesture.view as? PreviewHost)?.preview else { return }
-            let point = gesture.location(in: view)
-            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            guard let host = gesture.view as? PreviewHost else { return }
+            let view = host.preview
+            // The camera point comes from the preview's own (un-flipped) coordinates: the view carries the flip
+            // transform, so location(in: view) is the point in the camera's picture. The point drawn on screen (the
+            // focus box) is where the finger is: the host's coordinates, which match the preview's shown frame
+            // (review E13 2026-12-27: the box was drawn on the opposite side with Flip picture on).
+            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: gesture.location(in: view))
+            let point = gesture.location(in: host)
             // Touch log: where the finger was and what it does (the preview is the whole frame).
             // The screen position too: with the loupe's 4x scale the local point says nothing about where the finger was
             // (field report 2026-12-15: taps on the top bar arrived here as "outside the photo").
@@ -68,9 +73,11 @@ struct CameraPreview: UIViewRepresentable {
         }
 
         @objc func handleHold(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let view = (gesture.view as? PreviewHost)?.preview, let onHold = parent.onHold else { return }
-            let point = gesture.location(in: view)
-            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            guard gesture.state == .began, let host = gesture.view as? PreviewHost, let onHold = parent.onHold else { return }
+            let view = host.preview
+            // As handleTap: camera point from the un-flipped preview, drawn point where the finger is.
+            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: gesture.location(in: view))
+            let point = gesture.location(in: host)
             let screen = gesture.location(in: nil)
             CaptureDiagnostics.mark(String(format: "touch: camera preview hold at %.0f,%.0f pt of %.0fx%.0f, screen %.0f,%.0f (camera point %.2f,%.2f)",
                                            point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,
@@ -83,12 +90,31 @@ struct CameraPreview: UIViewRepresentable {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
 
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            applyFlip()
+            NotificationCenter.default.addObserver(forName: FlipMode.changed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applyFlip() }
+            }
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             // The app is portrait-only, so the preview is always rotated for portrait.
             if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(90) {
                 connection.videoRotationAngle = 90
             }
+        }
+
+        /// The flipped picture (FlipMode.swift): a transform on this view, so no pixel is touched. A tap's location in
+        /// this view comes back through the transform, so the layer's camera-point conversion stays right.
+        func applyFlip() {
+            let mode = FlipMode.current
+            let s = mode.previewScale
+            transform = CGAffineTransform(scaleX: s.x, y: s.y)
+            CaptureDiagnostics.mark("flip: preview view \(mode.logName) (view transform \(Int(s.x)),\(Int(s.y)), no pixel cost)")
         }
     }
 
@@ -112,8 +138,9 @@ struct CameraPreview: UIViewRepresentable {
             guard preview.superview !== self else { return }
             let from = preview.superview == nil ? "nothing (first screen)" : "the previous screen"
             preview.removeFromSuperview()
-            preview.frame = bounds
-            preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            // Bounds and centre, not frame: the view may carry the flip transform (FlipMode), and a view's frame is
+            // undefined under a transform. Laid out in layoutSubviews, so no autoresizing.
+            place()
             addSubview(preview)
             CaptureDiagnostics.mark("camera preview: the live picture's layer taken over from \(from), no reconnect [PREVIEW_LAYER_REUSED]")
         }
@@ -125,7 +152,12 @@ struct CameraPreview: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            if preview.superview === self { preview.frame = bounds }
+            if preview.superview === self { place() }
+        }
+
+        private func place() {
+            preview.bounds = CGRect(origin: .zero, size: bounds.size)
+            preview.center = CGPoint(x: bounds.midX, y: bounds.midY)
         }
     }
 }

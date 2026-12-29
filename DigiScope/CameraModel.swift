@@ -144,6 +144,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
     @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    /// The flipped picture for star diagonals and refractors (FlipMode.swift). Kept between launches.
+    @Published private(set) var flipMode: FlipMode = FlipMode.current
     // Video recording
     @Published var isRecording = false
     @Published var recordingSeconds = 0
@@ -1506,6 +1508,7 @@ final class CameraModel: NSObject, ObservableObject {
             prepareCapture()
             warmUpProcessing()
             applyVideoStabilization()
+            applyFlip(FlipMode.current, reason: "camera started")
             // Losing the camera (call, another app, background) ends and saves a recording.
             interruptionObserver = NotificationCenter.default.addObserver(
                 forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
@@ -2485,6 +2488,23 @@ final class CameraModel: NSObject, ObservableObject {
         applyVideoStabilization()
     }
 
+    /// The flip a photo gets at this capture angle (nil: portrait, as the coordinator's default), logged when it differs
+    /// from the menu's choice (held landscape).
+    nonisolated func photoFlip(captureAngle: CGFloat?) -> FlipMode {
+        let chosen = FlipMode.current
+        let flip = chosen.forPhoto(captureAngle: captureAngle ?? 90)
+        if flip != chosen {
+            CaptureDiagnostics.mark(String(format: "flip: photo held landscape (capture angle %.0f°): %@ written as %@ to match the live picture",
+                                           captureAngle ?? 90, chosen.logName, flip.logName))
+        }
+        return flip
+    }
+
+    /// The flip a photo taken now gets (the phone's present hold).
+    func currentPhotoFlip() -> FlipMode {
+        photoFlip(captureAngle: rotationCoordinator?.videoRotationAngleForHorizonLevelCapture)
+    }
+
     /// How to turn live-stream frames (sensor landscape) upright for a Lucky photo: level with the horizon,
     /// as photos are (the live view itself always uses portrait).
     func luckyOrientation() -> CGImagePropertyOrientation {
@@ -2506,6 +2526,58 @@ final class CameraModel: NSObject, ObservableObject {
         stabilizeVideo = on
         UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
         applyVideoStabilization()
+    }
+
+    /// Flip picture (E13, FlipMode.swift). The preview view, the live frames and the photos all change together.
+    func setFlipMode(_ mode: FlipMode) {
+        guard mode != flipMode else { return }
+        // Not mid-run: a video clip, a stack, Lucky or dark frames taken half one way and half the other would not
+        // line up (review E13 2026-12-27), and reconfiguring the frame connection mid-clip is a needless risk.
+        // Repeat too: between its shots isBusy is false, and a timelapse would mix flips.
+        if isRecording || isBusy || isRepeating {
+            let why = isRecording ? "recording video" : isRepeating ? "Repeat is running" : "taking photos"
+            CaptureDiagnostics.mark("flip: change to \(mode.logName) refused while \(why) (asked by \(commandSource))", level: .warning)
+            show("Flip picture can't change while the camera is taking photos or video")
+            NotificationCenter.default.post(name: FlipMode.changed, object: nil)
+            return
+        }
+        let old = flipMode
+        flipMode = mode
+        FlipMode.current = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: FlipMode.key)
+        CaptureDiagnostics.mark("flip: picture \(old.logName) -> \(mode.logName) (asked by \(commandSource))")
+        NotificationCenter.default.post(name: FlipMode.changed, object: nil)
+        applyFlip(mode, reason: "changed")
+    }
+
+    /// The live frames' connection (analysis, remote picture, Lucky, video): the camera pipeline mirrors and turns
+    /// them, so no feature has to. Unsupported: the frames stay unflipped and the log says so (the preview and photos
+    /// still flip, so the picture shown would disagree with what is measured: logged as an error to find on a device).
+    private func applyFlip(_ mode: FlipMode, reason: String) {
+        sessionQueue.async {
+            guard let connection = self.videoOutput.connection(with: .video) else {
+                CaptureDiagnostics.mark("flip: no live-frame connection yet (\(reason))", level: .warning)
+                return
+            }
+            let want = mode.frameConnection
+            var path: [String] = []
+            if connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = want.mirrored
+                path.append("mirrored \(want.mirrored)")
+            } else if want.mirrored {
+                path.append("mirroring NOT supported")
+            }
+            if connection.isVideoRotationAngleSupported(want.rotation) {
+                connection.videoRotationAngle = want.rotation
+                path.append("rotation \(Int(want.rotation))°")
+            } else {
+                path.append("rotation \(Int(want.rotation))° NOT supported")
+            }
+            let ok = !path.contains { $0.contains("NOT") }
+            CaptureDiagnostics.mark("flip: live frames \(mode.logName) by the camera pipeline: \(path.joined(separator: ", ")) (\(reason))",
+                                    level: ok ? .info : .error)
+        }
     }
 
     /// Video stabilization on the live frames, only in video mode (it adds a little delay and crops).
@@ -3932,11 +4004,14 @@ final class CameraModel: NSObject, ObservableObject {
         try mountingRefusesPhoto()
         return try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
-                if let connection = self.photoOutput.connection(with: .video),
-                   let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
+                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
+                // Flip picture at the press, in the photo's own space: held landscape, Mirror and Upside down trade
+                // places so the photo matches the live frames, Lucky and the preview (review E13 2026-12-27).
+                let photoFlip = self.photoFlip(captureAngle: captureAngle)
                 // iOS throws (and the app closed) for Bayer RAW at any zoom but 1x: "When
                 // specifying Bayer raw capture, the videoZoomFactor of the video device must be
                 // set to 1.0" (iPhone 12, 2026-12-10). Zoomed in, the photo is taken without RAW.
@@ -3969,7 +4044,7 @@ final class CameraModel: NSObject, ObservableObject {
                 let geo = shotGeo.geo
                 if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
                 let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
-                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, onCaptured: onCaptured) { result in
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -4080,7 +4155,8 @@ final class CameraModel: NSObject, ObservableObject {
             focusAutoOnly: true,
             eyepieceRing: eyepieceRing.map { r in
                 EyepieceRingInfo(fitZoom: EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)), offsetX: r.offsetX,
-                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias))
+                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias),
+                                 flip: flipMode == .off ? nil : flipMode.rawValue)
             },
             fitToEyepieceSupported: true,
             diagnosticsSupported: true,
@@ -4197,8 +4273,10 @@ final class CameraModel: NSObject, ObservableObject {
         case .setWhiteBalance(let t, let ti): setWhiteBalance(temperature: t, tint: ti)
         case .setZoom(let value): setZoom(CGFloat(value))
         case .focusAt(let x, let y):
-            // Portrait picture point -> camera sensor point (back camera, sensor is landscape).
-            tapToFocus(atDevicePoint: CGPoint(x: y, y: 1 - x))
+            // Portrait picture point as the remote shows it (flipped when Flip picture is on) -> camera sensor point
+            // (back camera, sensor landscape, never flipped). Review E13 2026-12-27: the hardcoded (y, 1 - x) focused
+            // the opposite side of the frame with Mirror, Upside down or Turned round.
+            tapToFocus(atDevicePoint: LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: x, y: y), flip: flipMode))
         case .setPreviewLoupe(let on):
             // A remote on an older build: its loupe is always the centre.
             setStreamLoupe(on, area: .centre)
@@ -4254,8 +4332,8 @@ final class CameraModel: NSObject, ObservableObject {
             handleSetup(action)
         case .controlsTestStep(let id, let check): controlsTestStep(id, check: check, source: source)
         case .lockAEAFAt(let x, let y):
-            // Portrait picture point -> camera sensor point, as focusAt.
-            lockAEAF(atDevicePoint: CGPoint(x: y, y: 1 - x))
+            // Portrait picture point as shown -> camera sensor point, un-flipped, as focusAt.
+            lockAEAF(atDevicePoint: LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: x, y: y), flip: flipMode))
         case .lastPhoto(let action):
             let model = self
             Task { @MainActor in
@@ -4934,7 +5012,8 @@ extension CameraModel {
         if hintKey != lastRingHint {
             lastRingHint = hintKey
             let offset = ringWatch.published.map { String(format: "%+.2f,%+.2f", $0.offsetX, $0.offsetY) } ?? "none"
-            CaptureDiagnostics.mark("eyepiece ring: hint \(side.map { "\"\(EyepieceRing.hintEnglish($0))\"" } ?? "none") (screen offset \(offset))")
+            let flipNote = flipMode == .off ? "" : ", flip \(flipMode.logName)"
+            CaptureDiagnostics.mark("eyepiece ring: hint \(side.map { "\"\(flipMode.ringHintEnglish($0))\"" } ?? "none") (screen offset \(offset)\(flipNote))")
         }
     }
 

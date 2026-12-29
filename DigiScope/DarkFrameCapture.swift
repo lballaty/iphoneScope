@@ -40,6 +40,9 @@ extension CameraModel {
         isCapturing = true
         defer { isCapturing = false; darkProgress = nil }
         let held = await holdCameraSettings()
+        // Each shot's file carries the current Flip picture in its orientation; the master is undone back to the
+        // camera's own orientation below, so it fits a stack taken with any flip (review E13 2026-12-27).
+        let shotFlip = currentPhotoFlip()
         var shots: [Data] = []
         do {
             for i in 1...DarkFrames.frameCount {
@@ -55,7 +58,7 @@ extension CameraModel {
         restoreCameraSettings(held)
         let context = luckyContext
         let made = await Task.detached(priority: .userInitiated) { () -> (CIImage, Double, Int, Int, Int)? in
-            let images = shots.compactMap { PhotoTools.uprightImage($0) }
+            let images = shots.compactMap { PhotoTools.uprightImage($0) }.map { shotFlip.applied(to: $0) }
             guard images.count == shots.count, let master = DarkFrames.master(images) else { return nil }
             let m = DarkFrames.measure(master, context: context)
             return (master, m.mean, m.hotPixels, Int(master.extent.width), Int(master.extent.height))
@@ -96,8 +99,12 @@ extension CameraModel {
 
     /// The kept master and its description, for a Stack about to be combined (main).
     func darkForStack() -> (master: CIImage, info: DarkFrameInfo)? {
-        guard darkFrame != nil, let dir = try? DarkFrames.folder() else { return nil }
-        return DarkFrames.load(from: dir)
+        guard darkFrame != nil, let dir = try? DarkFrames.folder(), let kept = DarkFrames.load(from: dir) else { return nil }
+        // The master is kept in the camera's own orientation (no flip); the stack's frames are taken now, with the
+        // current Flip picture, so the master gets the same flip before it is subtracted (review E13 2026-12-27).
+        let flip = currentPhotoFlip()
+        if flip != .off { CaptureDiagnostics.mark("dark frames: master flipped to match the stack (\(flip.logName))") }
+        return (flip.applied(to: kept.master), kept.info)
     }
 
     /// Stack frames with the master subtracted when it matches; the log line says what was done.
@@ -132,7 +139,9 @@ extension CameraModel {
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             // The user's own dark frames and camera settings, put back at the end (devices are returned as found;
             // the test's manual 1/30 s ISO 400 once carried into the next test parts, device slot 2026-12-12).
-            let found = darkForStack()
+            // As kept on disk (camera orientation, no flip): darkForStack() gives it the current flip for a stack, and
+            // putting that back would bake the flip into the master (review E13 2026-12-27).
+            let found = darkFrame == nil ? nil : (try? DarkFrames.folder()).flatMap { DarkFrames.load(from: $0) }
             let foundSettings = currentSettings()
             CaptureDiagnostics.mark("dark test: manual 1/30 s ISO 400 for this launch, Stack mode; dark frames found: \(found?.info.summary ?? "none")")
             setManualExposure(duration: 1.0 / 30, iso: 400)
