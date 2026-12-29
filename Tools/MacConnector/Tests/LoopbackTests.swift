@@ -1,6 +1,6 @@
 // File: Tools/MacConnector/Tests/LoopbackTests.swift
 // Description: Mac loopback test of the connector (no phone, no app copy): a fake camera phone on the real
-//              DigiScope/NWLink.swift (role camera, test-only Bonjour type _dscope-mcp._tcp, so it never meets the
+//              DigiScope/NWLink.swift (role camera, per-run test Bonjour type, so it never meets the
 //              phones) answers commands the way the camera does and publishes its state; the connector joins it
 //              as a remote and the MCP tools are called through MCPServer exactly as Claude would call them.
 //              Checks: connect; answers identical to the App Intents' (same shared handlers); rate limit; a long
@@ -262,7 +262,8 @@ func call(_ server: MCPServer, _ id: Int, _ tool: String, _ args: [String: Any] 
 
 @MainActor
 func run() async {
-    LinkTuning.networkServiceType = "_dscope-mcp._tcp"
+    LinkTuning.networkServiceType = ProcessInfo.processInfo.environment["JUSTSCOPE_LOOPBACK_TYPE"]
+        ?? "_js" + UUID().uuidString.prefix(8).lowercased() + "._tcp"
     CaptureDiagnostics.echo = false
     let camera = FakeCamera()
     camera.start()

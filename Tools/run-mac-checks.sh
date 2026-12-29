@@ -28,6 +28,8 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote): LightRemoteCheck (older phones as the remote, E6)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): BatteryPolicyCheck (location modes, live-picture rate, still scene, cool-down)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18): SessionLogCheck (Review's session log CSV and summary)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16): TipsCheck (the "!" tips' rules)
@@ -83,6 +85,8 @@ CHECKS=(
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
+  "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
+  "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
 )
@@ -127,6 +131,12 @@ fi
 if wanted RepeatGuard; then
   if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
   else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
+fi
+# LayoutCheckSettle: the device layout oracle compares only settled layouts and still fails a real picture change
+# (build 10 run 12: the panel and More… state reach the log ~30 ms after the picture; test-check-layout-logs.py).
+if wanted LayoutCheckSettle; then
+  if python3 -I Tools/DeviceTests/test-check-layout-logs.py "$ROOT" > "$OUT/LayoutCheckSettle.log" 2>&1; then report LayoutCheckSettle 1
+  else report LayoutCheckSettle 0 "$(tail -1 "$OUT/LayoutCheckSettle.log") ($OUT/LayoutCheckSettle.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).

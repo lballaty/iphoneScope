@@ -9,7 +9,8 @@ import Foundation
 import MultipeerConnectivity
 enum LinkTuning {
     static var inviteTimeout = 10.0
-    static var networkServiceType = "_dscope-test._tcp"
+    static var networkServiceType = ProcessInfo.processInfo.environment["JUSTSCOPE_LOOPBACK_TYPE"]
+        ?? "_js" + UUID().uuidString.prefix(8).lowercased() + "._tcp"
     static let answerWait = 2.0
     static let silentSkip = 30.0
     /// Set by the test (the app reads -diagLinkPreferCamera); the app's last-camera memory is not used here.

@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask each time" : {
+      "comment" : "When justScope starts: show the start screen",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Zeptat se" } } }
+    },
+    "Camera" : {
+      "comment" : "Start screen and default role: this iPhone is the camera phone",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Kamera" } } }
+    },
+    "Default role" : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Výchozí role" } } }
+    },
+    "How will you use this iPhone?" : {
+      "comment" : "Start screen title: camera or remote",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Jak tento iPhone použijete?" } } }
+    },
+    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště." } } }
+    },
+    "This iPhone" : {
+      "comment" : "Settings: section with settings of this iPhone only",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone" } } }
+    },
+    "This iPhone controls another iPhone that takes the photos." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone ovládá jiný iPhone, který fotí." } } }
+    },
+    "This iPhone takes the photos, on the scope or in your hand." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce." } } }
+    },
+    "To stop being asked, change Settings → When justScope starts." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Aby se už neptal, změňte Nastavení → Při spuštění." } } }
+    },
+    "Use my default" : {
+      "comment" : "When justScope starts: open in the default role",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít výchozí" } } }
+    },
+    "Use the last one" : {
+      "comment" : "When justScope starts: open in the role last used",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít poslední" } } }
+    },
+    "When justScope starts" : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Při spuštění" } } }
+    },
     "" : {
       "shouldTranslate" : false
     },
@@ -2582,6 +2624,29 @@
         }
       }
     },
+    "Assistants is off until you turn it on." : {
+      "comment" : "Assistants screen, while Assistants is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistenti jsou vypnutí, dokud je nezapnete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Assistenten sind aus, bis du sie einschaltest."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Os Assistentes estão desligados até os ligar."
+          }
+        }
+      }
+    },
     "Assistants…" : {
       "localizations" : {
         "cs" : {
@@ -2600,6 +2665,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Assistentes…"
+          }
+        }
+      }
+    },
+    "Assistants… (Off)" : {
+      "comment" : "Mac menu item (Review's ⋯ menu and the Photo menu) while Assistants is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistenti… (vypnuto)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten… (Aus)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistentes… (Desligado)"
           }
         }
       }
@@ -7414,6 +7502,17 @@
         }
       }
     },
+    "Flip picture can't change while the camera is taking photos or video" : {
+      "comment" : "Message: the Flip picture choice was refused during a capture, Repeat or video recording",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otočení obrazu nejde změnit, když fotoaparát fotí nebo natáčí"
+          }
+        }
+      }
+    },
     "Focus" : {
       "comment" : "Control panel tab",
       "localizations" : {
@@ -9265,6 +9364,29 @@
         }
       }
     },
+    "Light remote (older phones)" : {
+      "comment" : "Remote ⋯ menu, Screen and power: fewer live pictures a second for an older remote phone",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šetrný ovladač (starší telefony)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leichte Fernbedienung (ältere Telefone)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Comando leve (telefones mais antigos)"
+          }
+        }
+      }
+    },
     "Lining up %lld sharpest of %lld…" : {
       "localizations" : {
         "cs" : {
@@ -9463,6 +9585,39 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Localização não permitida (ou Serviços de localização desativados): ative-a em Definições › Privacidade e segurança › Serviços de localização › justScope. A direção (magnética) e a elevação continuam a ser registadas."
+          }
+        }
+      }
+    },
+    "Location: always precise" : {
+      "comment" : "Settings sheet, Location: the most accurate position all the time (most battery)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: vždy přesně"
+          }
+        }
+      }
+    },
+    "Location: once per session" : {
+      "comment" : "Settings sheet, Location: one position when the camera starts, then location stops",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: jednou za relaci"
+          }
+        }
+      }
+    },
+    "Location: when I move" : {
+      "comment" : "Settings sheet, Location: keep the position updated as the person walks, precise around each photo (default)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: když se pohybuji"
           }
         }
       }
@@ -9934,6 +10089,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Posição da lupa"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on, so Field power saver is on too" : {
+      "comment" : "Message (2 s): iOS Low Power Mode turned the app's Field power saver on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nízké spotřeby je zapnutý, proto je zapnutá i úspora energie v terénu"
           }
         }
       }
@@ -11514,6 +11680,29 @@
         }
       }
     },
+    "New: let an AI assistant help sort your photos – ⋯ → Assistants…" : {
+      "comment" : "One-time tip in Review on the Mac. ⋯ is the More menu; Assistants… is its item.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novinka: nechte si s tříděním fotek pomoct AI asistentem – ⋯ → Asistenti…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu: Lass dir von einem KI-Assistenten beim Sortieren deiner Fotos helfen – ⋯ → Assistenten…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Novo: deixe um assistente de IA ajudar a organizar as suas fotografias – ⋯ → Assistentes…"
+          }
+        }
+      }
+    },
     "Newest first" : {
       "localizations" : {
         "cs" : {
@@ -12907,6 +13096,17 @@
         }
       }
     },
+    "One position when the camera starts, then location stops. Best on a tripod." : {
+      "comment" : "Settings sheet, Location: what 'once per session' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedna poloha po spuštění fotoaparátu, pak se poloha vypne. Nejlepší na stativu."
+          }
+        }
+      }
+    },
     "Only photos taken with justScope can be deleted here." : {
       "localizations" : {
         "cs" : {
@@ -13208,6 +13408,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "iPhone quente – vista melhorada desativada para arrefecer; fotografias continuam melhoradas"
+          }
+        }
+      }
+    },
+    "Phone hot – waiting a moment before the next run to let it cool" : {
+      "comment" : "Message (2 s): Lucky or Stack waits up to a minute before starting because the phone is hot",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je horký – další snímání začne za chvíli, až trochu vychladne"
           }
         }
       }
@@ -16074,6 +16285,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Direita"
+          }
+        }
+      }
+    },
+    "Run cancelled" : {
+      "comment" : "Message (2 s): a Lucky or Stack run waiting for the phone to cool was cancelled (the shutter pressed again, or Repeat stopped)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímání zrušeno"
           }
         }
       }
@@ -20286,6 +20508,17 @@
         }
       }
     },
+    "The most accurate position all the time. Uses the most battery." : {
+      "comment" : "Settings sheet, Location: what 'always precise' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejpřesnější poloha po celou dobu. Spotřebuje nejvíc baterie."
+          }
+        }
+      }
+    },
     "The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20548,6 +20781,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O tema em uso não pode ser apagado. Escolha outro primeiro."
+          }
+        }
+      }
+    },
+    "Then set up your assistant app with the steps below." : {
+      "comment" : "Assistants screen, under Turn on.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potom nastavte aplikaci asistenta podle kroků níže."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richte danach deine Assistenten-App mit den Schritten unten ein."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Depois configure a app do assistente com os passos abaixo."
           }
         }
       }
@@ -21280,6 +21536,29 @@
         }
       }
     },
+    "Turn on Assistants" : {
+      "comment" : "Button on the Assistants screen while it is off.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapnout Asistenty"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten einschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ligar os Assistentes"
+          }
+        }
+      }
+    },
     "Turn on Low Power Mode (Settings → Battery)." : {
       "localizations" : {
         "cs" : {
@@ -21688,6 +21967,17 @@
         }
       }
     },
+    "Updates as you walk; precise around each photo. Saves battery." : {
+      "comment" : "Settings sheet, Location: what 'when I move' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mění se, jak chodíte; u každé fotky přesná. Šetří baterii."
+          }
+        }
+      }
+    },
     "Upside down" : {
       "comment" : "Flip picture choice: swap top and bottom",
       "localizations" : {
@@ -21728,6 +22018,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Usar este iPhone como câmara"
+          }
+        }
+      }
+    },
+    "Use this phone as camera instead" : {
+      "comment" : "Remote waiting screen: button that turns this iPhone into the camera phone (it opened as remote)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít raději tento iPhone jako kameru"
           }
         }
       }
@@ -22315,6 +22616,29 @@
         }
       }
     },
+    "What an assistant can do" : {
+      "comment" : "Section header on the Assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Co asistent umí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was ein Assistent kann"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O que um assistente pode fazer"
+          }
+        }
+      }
+    },
     "What happened" : {
       "localizations" : {
         "cs" : {
@@ -22552,6 +22876,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia inteira"
+          }
+        }
+      }
+    },
+    "With Assistants on, an AI assistant app on this Mac (such as Claude Desktop or ChatGPT for Mac) can help you sort your photos. It can see your photo list and how each photo was taken, open a photo here, flag or reject photos, and apply edits. It can't see the pictures themselves or where they were taken, and it can never delete, share or send a photo. Undoing an edit always asks you first. Nothing leaves this Mac unless the assistant app sends it on, and that app's own privacy policy then applies." : {
+      "comment" : "Assistants screen: what an assistant can and can't do. Claude Desktop and ChatGPT for Mac are product names.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Když jsou Asistenti zapnutí, může vám aplikace s AI asistentem na tomto Macu (třeba Claude Desktop nebo ChatGPT pro Mac) pomoct třídit fotky. Vidí seznam fotek a jak byla každá pořízena, může tu fotku otevřít, fotky označit nebo odmítnout a použít úpravy. Samotné obrázky ani místo pořízení nevidí a fotku nikdy nesmaže, nesdílí ani neodešle. Vrácení úpravy se vás vždy nejdřív zeptá. Nic neopustí tento Mac, dokud to aplikace asistenta sama neodešle; pak platí její vlastní zásady ochrany soukromí."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit eingeschalteten Assistenten kann eine KI-Assistenten-App auf diesem Mac (etwa Claude Desktop oder ChatGPT für Mac) beim Sortieren deiner Fotos helfen. Sie sieht die Fotoliste und wie jedes Foto aufgenommen wurde, kann hier ein Foto öffnen, Fotos markieren oder ablehnen und Bearbeitungen anwenden. Die Bilder selbst und den Aufnahmeort sieht sie nicht, und sie kann nie ein Foto löschen, teilen oder senden. Das Rückgängigmachen einer Bearbeitung fragt dich immer zuerst. Nichts verlässt diesen Mac, außer die Assistenten-App sendet es weiter; dann gilt deren eigene Datenschutzerklärung."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Com os Assistentes ligados, uma app de assistente de IA neste Mac (como o Claude Desktop ou o ChatGPT para Mac) pode ajudar a organizar as suas fotografias. Vê a lista de fotografias e como cada uma foi tirada, pode abrir aqui uma fotografia, marcar ou rejeitar fotografias e aplicar edições. Não vê as imagens nem onde foram tiradas, e nunca pode apagar, partilhar ou enviar uma fotografia. Desfazer uma edição pergunta-lhe sempre primeiro. Nada sai deste Mac a não ser que a app do assistente o envie; aplica-se então a política de privacidade dessa app."
           }
         }
       }

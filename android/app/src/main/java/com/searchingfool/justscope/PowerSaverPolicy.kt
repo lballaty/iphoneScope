@@ -10,6 +10,7 @@
 //              Pure Kotlin, JVM-tested (PowerSaverPolicyTest); CameraController, MotionMonitor and CameraScreen apply it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 (batterypackageandroid): 10 frames a second while the picture is still (research recommendation 5)
 
 package com.searchingfool.justscope
 
@@ -25,21 +26,27 @@ object PowerSaverPolicy {
     /** Whether the camera may run slower now. */
     fun idleCap(saver: Boolean, busy: Boolean): Boolean = saver && !busy
 
+    /** The camera's frame rate while the saver is on, nothing is being taken and the picture has been still 10 s (BatteryPolicy.kt StillScene). */
+    const val STILL_CAMERA_FPS = 10
+
     /**
      * The AE target frame-rate range to ask for while capped (null: the camera's own rate, or no range at or under
-     * 15 fps offered). The fastest range whose top is at most 15; of those, the one reaching lowest (darker scenes
-     * keep their longer exposures).
+     * the cap offered). The fastest range whose top is at most 15 (10 while the picture is [still]); of those, the
+     * one reaching lowest (darker scenes keep their longer exposures). No range at or under 10 offered: the 15 rule.
      */
-    fun cameraFpsRange(ranges: List<Pair<Int, Int>>, capped: Boolean): Pair<Int, Int>? {
+    fun cameraFpsRange(ranges: List<Pair<Int, Int>>, capped: Boolean, still: Boolean = false): Pair<Int, Int>? {
         if (!capped) return null
-        val fit = ranges.filter { it.second in 1..IDLE_CAMERA_FPS && it.first <= it.second }
-        val top = fit.maxOfOrNull { it.second } ?: return null
-        return fit.filter { it.second == top }.minBy { it.first }
+        fun under(cap: Int): Pair<Int, Int>? {
+            val fit = ranges.filter { it.second in 1..cap && it.first <= it.second }
+            val top = fit.maxOfOrNull { it.second } ?: return null
+            return fit.filter { it.second == top }.minBy { it.first }
+        }
+        return (if (still) under(STILL_CAMERA_FPS) else null) ?: under(IDLE_CAMERA_FPS)
     }
 
-    /** Manual exposure: the frame duration while capped (at least 1/15 s), else what it was. */
-    fun frameDurationNs(exposureNs: Long, normalNs: Long, capped: Boolean): Long =
-        if (capped) maxOf(normalNs, exposureNs, 1_000_000_000L / IDLE_CAMERA_FPS) else normalNs
+    /** Manual exposure: the frame duration while capped (at least 1/15 s, 1/10 s while still), else what it was. */
+    fun frameDurationNs(exposureNs: Long, normalNs: Long, capped: Boolean, still: Boolean = false): Long =
+        if (capped) maxOf(normalNs, exposureNs, 1_000_000_000L / (if (still) STILL_CAMERA_FPS else IDLE_CAMERA_FPS)) else normalNs
 
     fun motionHz(saver: Boolean): Int = if (saver) SAVER_MOTION_HZ else MOTION_HZ
 

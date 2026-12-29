@@ -11,6 +11,8 @@
 //              Pure Foundation/CoreGraphics, tested on a Mac (Tools/PowerSaver/PowerSaverPolicyCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, feat/powersaver)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): 10 fps while the scene is still; Low Power Mode turns the saver on
 //
 
 import CoreGraphics
@@ -26,10 +28,22 @@ enum PowerSaverPolicy {
     static let dimShare: CGFloat = 0.6
     static let dimFloor: CGFloat = 0.25
 
+    /// The camera's rate with the power saver when the picture and the phone have been still and untouched for 10 s
+    /// (battery package 2026-12-27, StaticScene in BatteryPolicy.swift).
+    static let stillCameraFPS = 10.0
+
     /// The frame-rate cap for the camera (nil: the camera's own full rate). A shot (single, burst, stack, Lucky,
     /// Repeat) or a recording always gets the full rate: Lucky Moon counts on 30 frames a second.
-    static func cameraFPSCap(saver: Bool, capturing: Bool, recording: Bool) -> Double? {
-        saver && !capturing && !recording ? idleCameraFPS : nil
+    static func cameraFPSCap(saver: Bool, capturing: Bool, recording: Bool, still: Bool = false) -> Double? {
+        guard saver, !capturing, !recording else { return nil }
+        return still ? stillCameraFPS : idleCameraFPS
+    }
+
+    /// Low Power Mode turns the power saver on by itself, like the battery threshold (battery package 2026-12-27).
+    static func automatic(lowPowerMode: Bool, battery: Int?, threshold: Int) -> Bool {
+        if lowPowerMode { return true }
+        guard threshold > 0, let battery else { return false }
+        return battery <= threshold
     }
 
     static func motionRate(saver: Bool) -> Double { saver ? saverMotionRate : motionRate }

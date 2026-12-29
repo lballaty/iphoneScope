@@ -202,7 +202,8 @@ extension CameraModel {
         let held = await holdCameraSettings()
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
         var setup = recordSetupInPhotos ? setupRecord(mode: .longStack, trigger: trigger) : nil
-        let geo = captureGeo.snapshot()
+        // The press's position; a fresh fix the press asked for ("When I move") is bound when the result is saved.
+        let geoShot = captureGeo.shotGeo()
         isLongStacking = true
         longStackStopReason = nil
         // Self-check: a shutter press now stops the stack, and must not be held up by the "start anyway?"
@@ -314,7 +315,7 @@ extension CameraModel {
         }
         setup?.framesTaken = taken
         setup?.framesUsed = outcome.combined
-        let stamped = await stampCombined(data, record: setup, geo: geo, label: "long stack")
+        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "long stack")
         let saved = stamped.photo.processed ?? data
         let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved (long, \(outcome.combined) frames)" : "stack save failed: \(saveError ?? "")",

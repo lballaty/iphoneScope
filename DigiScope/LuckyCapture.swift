@@ -53,7 +53,8 @@ extension CameraModel {
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
         var setup = recordSetupInPhotos ? setupRecord(mode: .lucky, trigger: trigger) : nil
         setup?.target = target.rawValue
-        let geo = captureGeo.snapshot()
+        // The press's position; a fresh fix the press asked for ("When I move") is bound when the result is saved.
+        let geoShot = captureGeo.shotGeo()
 
         let summary: LuckyRunner.Summary = await withCheckedContinuation { continuation in
             lucky.start(plan, progress: { [weak self] n in self?.burstProgress = n }) { continuation.resume(returning: $0) }
@@ -130,7 +131,7 @@ extension CameraModel {
         }
         setup?.framesTaken = summary.measured
         setup?.framesUsed = result.used.count
-        let stamped = await stampCombined(data, record: setup, geo: geo, label: "lucky")
+        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "lucky")
         let saved = stamped.photo.processed ?? data
         let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(saved.count) bytes)" : "lucky save failed: \(saveError ?? "")",
