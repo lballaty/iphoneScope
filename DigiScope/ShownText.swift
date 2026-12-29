@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): haze
 //              level and motion sensitivity Low/High on their own keys (Czech gender); ready-made configuration names
 //              shown in the phone's language (ReadyMade, NamedConfiguration/SetupsState shownName)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopemode): the E23 scenes' names; Action shown as Birds in flight in Scope; the mode names (ScopeMode)
 //
 import Foundation
 
@@ -246,13 +248,22 @@ extension ReadyMade {
     /// A ready-made configuration's name (ReadyMadeConfigurations.swift); nil for an unknown id (a newer phone's).
     static func localizedName(id: String) -> LocalizedStringResource? {
         switch id {
-        case "action": LocalizedStringResource("Action", comment: "Ready-made configuration name: for moving subjects (burst, fast shutter)")
+        // E23: in Scope the existing Action is shown as Birds in flight (design §3); No scope has its own Action.
+        case "action": LocalizedStringResource("Birds in flight", comment: "Ready-made configuration name (Scope mode): birds and other fast subjects through the scope (burst, fast shutter)")
         case "moon": LocalizedStringResource("Moon", comment: "Ready-made configuration name: lucky imaging of the Moon")
         case "planets": LocalizedStringResource("Planets", comment: "Ready-made configuration name: lucky imaging of planets")
         case "stars": LocalizedStringResource("Stars", comment: "Ready-made configuration name: long stack of the night sky")
         case "nightScene": LocalizedStringResource("Night scene", comment: "Ready-made configuration name: long stack of a landscape at night")
-        case "meteors": LocalizedStringResource("Meteors", comment: "Ready-made configuration name: 1 s photos one after another for an hour, to catch meteors (shooting stars)")
-        case "aurora": LocalizedStringResource("Aurora", comment: "Ready-made configuration name: short night photos every 2 s for a timelapse of the northern lights")
+        case "meteors", "nsMeteors": LocalizedStringResource("Meteors", comment: "Ready-made configuration name: 1 s photos one after another for an hour, to catch meteors (shooting stars)")
+        case "aurora", "nsAurora": LocalizedStringResource("Aurora", comment: "Ready-made configuration name: short night photos every 2 s for a timelapse of the northern lights")
+        // E23 Scope / No scope scenes (ScopeScenes.swift).
+        case "birds": LocalizedStringResource("Birds and wildlife", comment: "Ready-made configuration name (Scope mode): single photos of birds and animals through the scope, Steady timer")
+        case "landscape", "nsLandscape": LocalizedStringResource("Landscape", comment: "Ready-made configuration name: distant scenery, focus at infinity")
+        case "nsNight": LocalizedStringResource("Night", comment: "Ready-made configuration name (No scope mode): a short-shutter stack for night scenes without a scope")
+        case "nsAction": LocalizedStringResource("Action", comment: "Ready-made configuration name: for moving subjects (burst, fast shutter)")
+        case "nsPortrait": LocalizedStringResource("Portrait", comment: "Ready-made configuration name (No scope mode): people, on the telephoto lens")
+        case "nsMacro": LocalizedStringResource("Close-up", comment: "Ready-made configuration name (No scope mode): small things photographed from close by")
+        case "nsBacklit": LocalizedStringResource("Backlit", comment: "Ready-made configuration name (No scope mode): a subject with bright light behind it")
         default: nil
         }
     }
@@ -303,6 +314,16 @@ extension SetupsState {
 
     /// The list in the order of the names shown (Czech names sort differently from the stored English ones).
     var shownConfigurations: [ConfigurationInfo] { SetupLibrary.sortedByName(configurations, \.shownName) }
+
+    /// The full list in groups (E23): the camera phone's current mode first (always, so "Save current settings as new…"
+    /// sits under it), the other mode when it has any; one group without a heading from an older camera phone.
+    var shownConfigurationSections: [(mode: ScopeMode?, configs: [ConfigurationInfo])] {
+        let all = shownConfigurations
+        guard let raw = scopeMode else { return [(nil, all)] }
+        let current = ScopeMode.from(raw)
+        let mine = all.filter { ScopeMode.from($0.mode) == current }, other = all.filter { ScopeMode.from($0.mode) != current }
+        return other.isEmpty ? [(current, mine)] : [(current, mine), (current.other, other)]
+    }
 }
 
 extension SetupLibrary {

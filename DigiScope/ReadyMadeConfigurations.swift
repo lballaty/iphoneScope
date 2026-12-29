@@ -11,6 +11,8 @@
 //              themselves are in ShownText.swift. Same ids and rules as Android (Setups.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code)
 // Created: 2026-12-25
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the E23 scenes per mode (birds, landscape, ns…)
 //
 
 import Foundation
@@ -20,6 +22,12 @@ enum ReadyMade {
     static let all: [(id: String, name: String)] = [
         ("action", "Action"), ("moon", "Moon"), ("planets", "Planets"), ("stars", "Stars"), ("nightScene", "Night scene"),
         ("meteors", "Meteors"), ("aurora", "Aurora"),
+        // E23 Scope / No scope scenes (ScopeScenes.swift, Design/Scope-Modes.md §3); No scope ones' stored names carry
+        // "(no scope)" so they never collide with the Scope ones, and are shown without it.
+        ("birds", "Birds and wildlife"), ("landscape", "Landscape"),
+        ("nsNight", "Night (no scope)"), ("nsAction", "Action (no scope)"), ("nsLandscape", "Landscape (no scope)"),
+        ("nsPortrait", "Portrait"), ("nsMacro", "Close-up"), ("nsBacklit", "Backlit"),
+        ("nsMeteors", "Meteors (no scope)"), ("nsAurora", "Aurora (no scope)"),
     ]
     /// Version of the id migration a saved library has had (SetupLibrary.readyMadeIds).
     static let migrationVersion = 1

@@ -1,0 +1,242 @@
+//
+// File: Tools/ScopeMode/ScopeModeCheck/main.swift
+// Description: Scope / No scope modes on the Mac (plan E23, Design/Scope-Modes.md; DigiScope/ScopeMode.swift): the mode
+//              values (unknown ones read as Scope), what each mode shows, when a switch is refused, the commands No scope
+//              refuses, the lens lock rule, the camera choice, the lens buttons and user zoom on real lens layouts, the
+//              level line's tilt, the one-time migration and its counts, the presets per mode (the shutter hold, the
+//              quick choice, All settings… headings), the scenes per mode, the log lines and the self-check; then a scan
+//              of the app's source that FAILS when the Zoom tab, the Focus tab, the camera, the remote or the lists stop
+//              consulting the mode, and when mounting stops refusing a switch.
+//              Build: xcrun swiftc -o /tmp/ScopeModeCheck Tools/ScopeMode/ScopeModeCheck/main.swift DigiScope/ScopeMode.swift \
+//                     DigiScope/QuickSettings.swift DigiScope/ReadyMadeConfigurations.swift DigiScope/MountingMode.swift
+//              Run:   /tmp/ScopeModeCheck DigiScope      (run by Tools/run-mac-checks.sh). Exit 1 on any failure.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
+// Created: 2026-12-29
+//
+
+import Foundation
+
+var failures = 0
+func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+    if ok { print("PASS \(label)") } else { print("FAIL \(label): \(detail())"); failures += 1 }
+}
+
+// MARK: The mode
+
+check("raw values are the shared names", ScopeMode.scope.rawValue == "scope" && ScopeMode.noScope.rawValue == "noScope")
+check("settings key", ScopeMode.key == "scopeMode")
+check("absent (every existing user) reads as Scope", ScopeMode.from(nil) == .scope)
+check("unknown (a newer phone's) reads as Scope", ScopeMode.from("tripod") == .scope && !ScopeMode.isKnown("tripod"))
+check("known values", ScopeMode.from("noScope") == .noScope && ScopeMode.isKnown("scope"))
+check("other", ScopeMode.scope.other == .noScope && ScopeMode.noScope.other == .scope)
+check("record names (photos, session log)", ScopeMode.scope.recordName == "Scope" && ScopeMode.noScope.recordName == "No scope")
+
+// MARK: What each mode shows
+
+let scopeAids = ScopeAids.of(.scope), noAids = ScopeAids.of(.noScope)
+check("Scope keeps today's aids", scopeAids.fitToEyepiece && scopeAids.scopeFocusAssistant && scopeAids.eyepieceRing
+      && scopeAids.scopeAimCalibration && scopeAids.driftArrowDefault && !scopeAids.levelIndicator && !scopeAids.lensButtons
+      && scopeAids.shakeScale == 1)
+check("No scope hides the scope's aids", !noAids.fitToEyepiece && !noAids.scopeFocusAssistant && !noAids.eyepieceRing
+      && !noAids.scopeAimCalibration)
+check("No scope: drift arrow off by default (Q3), level on (Q4), lens buttons", !noAids.driftArrowDefault && noAids.levelIndicator
+      && noAids.lensButtons)
+check("No scope: looser shake limits", noAids.shakeScale > 1, "\(noAids.shakeScale)")
+check("drift arrow keys: Scope keeps the existing one", ScopeAids.driftArrowKey(.scope) == "driftArrow"
+      && ScopeAids.driftArrowKey(.noScope) == "driftArrow.noScope")
+check("level line key", ScopeAids.levelIndicatorKey == "levelIndicator")
+
+// MARK: When a switch is refused
+
+typealias Busy = ScopeModeRules.Busy
+check("idle: allowed", ScopeModeRules.refusal(Busy()) == nil)
+check("mounting refuses (mounting never switches mode)", ScopeModeRules.refusal(Busy(mounting: true)) == "mounting")
+check("mounting named first", ScopeModeRules.refusal(Busy(mounting: true, recording: true)) == "mounting")
+check("recording", ScopeModeRules.refusal(Busy(recording: true)) == "recording")
+check("Repeat", ScopeModeRules.refusal(Busy(repeating: true)) == "repeating")
+check("long stack", ScopeModeRules.refusal(Busy(longStacking: true)) == "long stack")
+check("a photo", ScopeModeRules.refusal(Busy(capturing: true)) == "capturing")
+check("a timer", ScopeModeRules.refusal(Busy(countingDown: true)) == "timer")
+
+check("No scope refuses Fit to eyepiece", ScopeModeRules.refuses(kind: "fitZoomToEyepiece", startsScopeFocus: false, in: .noScope))
+check("No scope refuses starting the scope focus assistant", ScopeModeRules.refuses(kind: "setScopeFocus", startsScopeFocus: true, in: .noScope))
+check("No scope still stops a running assistant", !ScopeModeRules.refuses(kind: "setScopeFocus", startsScopeFocus: false, in: .noScope))
+check("No scope keeps the rest (zoom, shutter, Lucky)", !["setZoom", "shutter", "setLuckyTarget", "setCaptureMode", "setMounting"]
+      .contains { ScopeModeRules.refuses(kind: $0, startsScopeFocus: false, in: .noScope) })
+check("Scope refuses nothing", !ScopeModeRules.refuses(kind: "fitZoomToEyepiece", startsScopeFocus: true, in: .scope)
+      && !ScopeModeRules.refuses(kind: "setScopeFocus", startsScopeFocus: true, in: .scope))
+
+check("lens locked during a run in No scope", ScopeModeRules.lensLocked(mode: .noScope, running: true))
+check("lens switching automatic between photos", !ScopeModeRules.lensLocked(mode: .noScope, running: false))
+check("Scope: nothing to lock (one lens)", !ScopeModeRules.lensLocked(mode: .scope, running: true))
+
+// MARK: Camera choice
+
+let all: Set<String> = [ScopeLens.triple, ScopeLens.dualWide, ScopeLens.wideAngle]
+check("Scope: the main lens alone, always", ScopeLens.deviceChoice(.scope, available: all) == ScopeLens.wideAngle)
+check("No scope: the triple camera on a Pro", ScopeLens.deviceChoice(.noScope, available: all) == ScopeLens.triple)
+check("No scope: dual wide on an iPhone 12/13", ScopeLens.deviceChoice(.noScope, available: [ScopeLens.dualWide, ScopeLens.wideAngle]) == ScopeLens.dualWide)
+check("No scope: dual (wide + tele)", ScopeLens.deviceChoice(.noScope, available: [ScopeLens.dual, ScopeLens.wideAngle]) == ScopeLens.dual)
+check("No scope: one lens only → the main lens", ScopeLens.deviceChoice(.noScope, available: [ScopeLens.wideAngle]) == ScopeLens.wideAngle)
+check("device type names are AVFoundation's", ScopeLens.triple == "AVCaptureDeviceTypeBuiltInTripleCamera"
+      && ScopeLens.wideAngle == "AVCaptureDeviceTypeBuiltInWideAngleCamera")
+
+// MARK: Lens buttons and user zoom (switch-over zooms as the phones report them)
+
+typealias Info = ScopeLens.Info
+let pro13 = Info(lenses: [.ultraWide, .wide, .telephoto], switchOvers: [2, 6], isVirtual: true)
+check("13 Pro: wide factor 2 (1x = the main lens)", pro13.wideFactor == 2)
+check("13 Pro: buttons 0.5 1 3", pro13.lensButtons == [0.5, 1, 3], "\(pro13.lensButtons)")
+check("13 Pro: lowest 0.5", pro13.minUserZoom == 0.5)
+check("13 Pro: lens by zoom", pro13.lens(atUserZoom: 0.5) == .ultraWide && pro13.lens(atUserZoom: 0.99) == .ultraWide
+      && pro13.lens(atUserZoom: 1) == .wide && pro13.lens(atUserZoom: 2.9) == .wide && pro13.lens(atUserZoom: 3) == .telephoto
+      && pro13.lens(atUserZoom: 12) == .telephoto)
+check("13 Pro: a scene's lens → its zoom", pro13.userZoom(of: .telephoto) == 3 && pro13.userZoom(of: .ultraWide) == 0.5
+      && pro13.userZoom(of: .wide) == 1)
+let dualWide = Info(lenses: [.ultraWide, .wide], switchOvers: [2], isVirtual: true)
+check("iPhone 12/13: buttons 0.5 1, no telephoto", dualWide.lensButtons == [0.5, 1] && dualWide.userZoom(of: .telephoto) == nil)
+let dual = Info(lenses: [.wide, .telephoto], switchOvers: [2], isVirtual: true)
+check("dual (wide + tele): 1x is the camera's 1x, tele 2x", dual.wideFactor == 1 && dual.lensButtons == [1, 2] && dual.minUserZoom == 1)
+let max15 = Info(lenses: [.ultraWide, .wide, .telephoto], switchOvers: [2, 10], isVirtual: true)
+check("15 Pro Max: tele 5x", max15.lensButtons == [0.5, 1, 5], "\(max15.lensButtons)")
+let max12 = Info(lenses: [.ultraWide, .wide, .telephoto], switchOvers: [2, 5], isVirtual: true)
+check("12 Pro Max: tele 2.5x", max12.lensButtons == [0.5, 1, 2.5], "\(max12.lensButtons)")
+let unordered = Info(lenses: [.wide, .ultraWide], switchOvers: [2], isVirtual: true)
+check("first lens not the ultra wide: no wide factor", unordered.wideFactor == 1)
+check("main lens alone: no buttons, factor 1", Info.mainOnly.lensButtons.isEmpty && Info.mainOnly.wideFactor == 1
+      && Info.mainOnly.userZoom(of: .wide) == 1 && Info.mainOnly.userZoom(of: .ultraWide) == nil)
+check("user zoom → the camera's zoom", ScopeLens.deviceZoom(user: 0.5, wideFactor: 2) == 1 && ScopeLens.deviceZoom(user: 3, wideFactor: 2) == 6)
+check("the camera's zoom → user zoom", ScopeLens.userZoom(device: 6, wideFactor: 2) == 3 && ScopeLens.userZoom(device: 4, wideFactor: 1) == 4)
+check("Scope: zoom unchanged (factor 1)", ScopeLens.deviceZoom(user: 2.4, wideFactor: 1) == 2.4)
+check("a bad factor never shrinks the zoom", ScopeLens.deviceZoom(user: 2, wideFactor: 0) == 2)
+
+// MARK: Level line
+
+check("level upright", ScopeLevel.tilt(rollDeg: 0) == 0)
+check("tilted 3°", ScopeLevel.tilt(rollDeg: 3) == 3)
+check("held sideways, 2° off", abs(ScopeLevel.tilt(rollDeg: 92) - 2) < 1e-9 && abs(ScopeLevel.tilt(rollDeg: -88) - 2) < 1e-9)
+check("upside down counts as level", abs(ScopeLevel.tilt(rollDeg: 180)) < 1e-9)
+check("never past 45°", (-180...180).allSatisfy { abs(ScopeLevel.tilt(rollDeg: Double($0))) <= 45 })
+check("0.5° steps", ScopeLevel.shown(rollDeg: 1.26) == 1.5 && ScopeLevel.shown(rollDeg: 1.24) == 1.0)
+check("within 1° shows level", ScopeLevel.isLevel(0.5) && !ScopeLevel.isLevel(1.0))
+check("a bad reading is level, not a crash", ScopeLevel.tilt(rollDeg: .nan) == 0)
+
+// MARK: Migration
+
+let m = ScopeModeMigration.migrated(configurationModes: [nil, nil, "noScope"], framingModes: [nil, "scope"])
+check("migration marks every unmarked configuration scope, keeps a set one", m.configurations == ["scope", "scope", "noScope"])
+check("migration marks framings too", m.framings == ["scope", "scope"])
+check("migration counts", m.counts == ScopeModeMigration.Counts(configurationsMarked: 2, configurationsKept: 1, framingsMarked: 1, framingsKept: 1))
+let again = ScopeModeMigration.migrated(configurationModes: m.configurations, framingModes: m.framings)
+check("migration again changes nothing", again.configurations == m.configurations && again.counts.configurationsMarked == 0
+      && again.counts.framingsMarked == 0)
+let empty = ScopeModeMigration.migrated(configurationModes: [], framingModes: [])
+check("an empty library stays empty", empty.configurations.isEmpty && empty.framings.isEmpty)
+check("migration log names the counts", ScopeModeLog.migration(m.counts)
+      == "scope mode: migration [SCOPE_MODE_MIGRATION] v1 – configurations: 2 marked scope, 1 kept; framings: 1 marked scope, 1 kept",
+      ScopeModeLog.migration(m.counts))
+
+// MARK: Presets per mode
+
+let names = ["Action", "Moon", "Birds 2", "Portrait", "Backlit", "Family"]
+let modes: [String?] = ["scope", "scope", nil, "noScope", "noScope", "noScope"]
+check("Scope's names (unmarked counts as Scope)", ScopeModePresets.names(in: .scope, names: names, modes: modes) == ["Action", "Moon", "Birds 2"])
+check("No scope's names", ScopeModePresets.names(in: .noScope, names: names, modes: modes) == ["Portrait", "Backlit", "Family"])
+let secs = ScopeModePresets.sections(current: .noScope, names: names, modes: modes)
+check("All settings…: both, the current mode first", secs.map(\.mode) == [.noScope, .scope] && secs[0].names.count == 3)
+check("All settings…: an empty mode has no heading", ScopeModePresets.sections(current: .noScope, names: ["Moon"], modes: ["scope"]).map(\.mode) == [.scope])
+let readyMade = ["Action": "action", "Moon": "moon", "Portrait": "nsPortrait", "Backlit": "nsBacklit"]
+let noScopeHold = QuickSettings.presets(pinned: ["Moon", "Family"], recent: ["Birds 2", "Backlit"],
+                                        all: ScopeModePresets.names(in: .noScope, names: names, modes: modes), readyMade: readyMade)
+check("the shutter hold in No scope: its pins first, the other mode's pin left out",
+      noScopeHold.map(\.name) == ["Family", "Portrait", "Backlit"], "\(noScopeHold.map(\.name))")
+check("the shutter hold in No scope: sources", noScopeHold.map(\.source) == [.pinned, .readyMade, .readyMade])
+let scopeHold = QuickSettings.presets(pinned: ["Moon", "Family"], recent: ["Birds 2", "Backlit"],
+                                      all: ScopeModePresets.names(in: .scope, names: names, modes: modes), readyMade: readyMade)
+check("the shutter hold in Scope: pinned, ready-made, recent of Scope only", scopeHold.map(\.name) == ["Moon", "Action", "Birds 2"],
+      "\(scopeHold.map(\.name))")
+let quick = QuickSettings.list(pinned: ["Portrait"], recent: ["Moon"], all: ScopeModePresets.names(in: .scope, names: names, modes: modes))
+check("the quick choice in Scope leaves No scope's pin out", quick.map(\.name) == ["Moon", "Action", "Birds 2"], "\(quick.map(\.name))")
+
+// MARK: Scenes per mode
+
+let readyIds = Set(ReadyMade.all.map(\.id))
+check("every ready-made id belongs to exactly one mode", readyIds == Set(ScopeScenes.scope + ScopeScenes.noScope)
+      && Set(ScopeScenes.scope).isDisjoint(with: ScopeScenes.noScope), "\(readyIds.symmetricDifference(ScopeScenes.scope + ScopeScenes.noScope))")
+check("Scope scenes: the existing ones plus birds and landscape",
+      ScopeScenes.scope == ["action", "moon", "planets", "stars", "nightScene", "meteors", "aurora", "birds", "landscape"])
+check("No scope scenes (design §3)", ScopeScenes.noScope == ["nsNight", "nsAction", "nsLandscape", "nsPortrait", "nsMacro", "nsBacklit", "nsMeteors", "nsAurora"])
+check("no Sun scene in either mode", !(ScopeScenes.scope + ScopeScenes.noScope).contains { $0.lowercased().contains("sun") })
+check("mode of a ready-made id", ScopeScenes.mode(ofReadyMade: "moon") == .scope && ScopeScenes.mode(ofReadyMade: "nsPortrait") == .noScope
+      && ScopeScenes.mode(ofReadyMade: "comet") == nil)
+check("Lucky stays in No scope's reach (Q2): Lucky is not refused there",
+      !ScopeModeRules.refuses(kind: "setLuckyTarget", startsScopeFocus: false, in: .noScope))
+check("stored names unique (No scope ones never collide with Scope ones)",
+      Set(ReadyMade.all.map { $0.name.lowercased() }).count == ReadyMade.all.count)
+check("scenes offered key", ScopeScenes.offeredKey == "scopeModeScenesOffered")
+let nsAll = ScopeScenes.noScope.map { ScopeModePresets.names(in: .noScope, names: [ReadyMade.storedName(id: $0) ?? ""], modes: ["noScope"]) }
+check("No scope's ready-made have stored names", nsAll.allSatisfy { $0.first?.isEmpty == false })
+
+// MARK: Log lines
+
+check("launch line", ScopeModeLog.launch(.scope, saved: nil) == "scope mode: at launch [SCOPE_MODE_LAUNCH] mode=scope (saved: none)")
+check("launch line with an unknown saved value", ScopeModeLog.launch(.scope, saved: "tripod").contains("'tripod' (unknown, read as scope)"))
+check("switch line", ScopeModeLog.switched(from: .scope, to: .noScope, by: "remote", lens: .wide, zoom: 1)
+      == "scope mode: switched [SCOPE_MODE_SWITCH] scope -> noScope by=remote lens=wide zoom=1.00")
+check("refused line", ScopeModeLog.refused(to: "noScope", by: "camera phone", reason: "recording")
+      == "scope mode: refused [SCOPE_MODE_REFUSED] to=noScope by=camera phone reason=recording")
+check("camera line", ScopeModeLog.camera(mode: .noScope, device: "Back Triple Camera", info: pro13, raw: false, seconds: 0.41)
+      == "scope mode: camera [SCOPE_MODE_CAMERA] mode=noScope device=Back Triple Camera lenses=[ultraWide, wide, telephoto] buttons=[0.5, 1, 3] wideFactor=2.00 raw=no took=0.41s",
+      ScopeModeLog.camera(mode: .noScope, device: "Back Triple Camera", info: pro13, raw: false, seconds: 0.41))
+check("lens line", ScopeModeLog.lens(from: .wide, to: .telephoto, zoom: 3, seconds: 0.28, mode: .noScope)
+      == "scope mode: lens [SCOPE_MODE_LENS] wide -> telephoto zoom=3.00 took=0.28s mode=noScope")
+check("lens lock line", ScopeModeLog.lensLock(true, lens: .wide, mode: .noScope, supported: true)
+      == "scope mode: lens switching [SCOPE_MODE_LENS_LOCK] locked (run) lens=wide mode=noScope")
+check("presets after mounting line", ScopeModeLog.presetsAfterMounting(mode: .noScope, phone: "camera phone", rows: 6)
+      == "scope mode: presets after mounting [SCOPE_MODE_PRESETS_AFTER_MOUNTING] mode=noScope phone=camera phone rows=6")
+let pass = ScopeModeLog.selfCheck(mode: .noScope, fitShown: false, focusHelperShown: false, ringSearch: false, cameraIsMainOnly: false)
+check("self-check passes when No scope hides the aids", pass.ok && pass.line.contains("SELF-CHECK PASS [SCOPE_MODE_SELF_CHECK]"), pass.line)
+let fail = ScopeModeLog.selfCheck(mode: .noScope, fitShown: true, focusHelperShown: false, ringSearch: true, cameraIsMainOnly: false)
+check("self-check fails when Fit or the ring search is left on", !fail.ok && fail.line.contains("Fit to eyepiece shown")
+      && fail.line.contains("ring search on"), fail.line)
+check("self-check fails when Scope is not on the main lens alone",
+      !ScopeModeLog.selfCheck(mode: .scope, fitShown: true, focusHelperShown: true, ringSearch: true, cameraIsMainOnly: false).ok)
+
+// MARK: Mounting
+
+check("mounting refuses a switch (it never switches mode)", MountingRules.refusedCommands.contains("setScopeMode")
+      && !MountingRules.allows(kind: "setScopeMode"))
+
+// MARK: The app's source consults the mode
+
+let root = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "DigiScope"
+func source(_ file: String) -> String { (try? String(contentsOfFile: "\(root)/\(file)", encoding: .utf8)) ?? "" }
+let panel = source("ControlPanel.swift"), model = source("CameraModel.swift"), link = source("RemoteLink.swift")
+let setups = source("Setups.swift"), cameraScreen = source("CameraScreen.swift"), remoteScreen = source("RemoteScreen.swift")
+check("source: files read", !panel.isEmpty && !model.isEmpty && !link.isEmpty && !setups.isEmpty, "run with the DigiScope folder as argument")
+check("Zoom tab: Fit to eyepiece by the mode rule", panel.contains("} else if Self.showsFitToEyepiece(state) {")
+      && panel.contains("canFitToEyepiece: Bool { Self.showsFitToEyepiece(state) }"))
+check("Zoom tab: lens buttons by the mode", panel.contains("ForEach(Self.zoomButtons(state)"))
+check("Zoom tab: the slider from the lowest lens", panel.contains("state.minZoom ?? 1"))
+check("Focus tab: the scope focus assistant by the mode rule", panel.contains("if Self.showsScopeFocusAssistant(state) {"))
+check("camera: No scope's refusals before the commands run", model.contains("if refusedInScopeMode(command, source: source) { return }"))
+check("camera: setScopeMode handled", model.contains("case .setScopeMode(let raw): setScopeMode(raw: raw, source: source)"))
+check("camera: no ring search in No scope", model.contains("if wantRing && frameRingSearch {"))
+check("camera: the mode's camera at start", model.contains("Self.scopeCamera(for: startMode)"))
+check("camera: user zoom → the camera's zoom", model.contains("self.deviceZoom(forUser: clamped)"))
+check("camera: lens lock follows runs", model.contains("Publishers.CombineLatest4($isCapturing, $isRecording, $isRepeating, $isLongStacking)"))
+check("camera: the migration at start", model.contains("marked.migrateScopeModes()"))
+check("camera: the mode in the state", model.contains("scopeMode: scopeMode.rawValue,"))
+check("remote command and state fields", link.contains("case setScopeMode(String)") && link.contains("var scopeMode: String? = nil")
+      && link.contains("var lensZooms: [Double]? = nil") && link.contains("var minZoom: Double? = nil"))
+check("lists: the shutter hold filtered by mode", setups.contains("all: namesInMode, readyMade: readyMade"))
+check("lists: the quick choice filtered by mode", setups.contains("quick: lib.quickList(in: scopeMode)"))
+check("lists: a preset of the other mode switches mode", setups.contains("setScopeMode(configMode, source: \"preset\""))
+check("lists: a framing switches to its mode (Q1)", setups.contains("setScopeMode(framingMode, source: \"framing\""))
+check("camera screen and remote show the switch", cameraScreen.contains("ScopeModeSwitch(mode: camera.scopeMode")
+      && remoteScreen.contains("link.send(.setScopeMode(next.rawValue))"))
+check("Q9: the preset list after mounting (camera and remote)", cameraScreen.contains("PresetListRequest.ask(phone: \"camera phone\")")
+      && panel.contains("PresetListRequest.ask(phone: presetPhone)"))
+
+print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")
+exit(failures == 0 ? 0 : 1)

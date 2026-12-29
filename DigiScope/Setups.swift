@@ -22,6 +22,10 @@
 //              configurations carry the theme ("Appearance"); "Pinned" / "Unpinned" messages
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): locationMode in the state and setLocationMode
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): Scope / No scope (E23): configurations and framings carry their mode (one-time
+//               migration to scope), the quick choice and the shutter hold list the current mode's, All settings… both
+//               under headings; loading one of the other mode or choosing a framing switches mode and says so
 //
 
 import Foundation
@@ -71,7 +75,8 @@ struct CameraConfiguration: Codable, Equatable {
             default: return false
             }
         }
-        if !near(a.zoom, b.zoom, 0.02) { out.append("zoom") }
+        // A ready-made No scope scene names a lens, not a zoom (E23): its zoom differs per phone, so it is not compared.
+        if a.lensChoice == nil && b.lensChoice == nil && !near(a.zoom, b.zoom, 0.02) { out.append("zoom") }
         if !near(a.lockedLensPosition, b.lockedLensPosition, 0.02) { out.append("focus") }
         if !near(a.manualDuration, b.manualDuration, (b.manualDuration ?? 0) * 0.03)
             || !near(a.manualISO, b.manualISO, 2) { out.append("exposure") }
@@ -109,6 +114,9 @@ struct NamedConfiguration: Codable, Equatable {
     /// language. nil: the user's own name, shown as typed (also once a ready-made one is renamed). Optional, so lists
     /// saved before 2026-12-25 still read (they get ids once, SetupLibrary.migrateReadyMadeIds).
     var readyMade: String? = nil
+    /// The mode it was saved in, "scope" or "noScope" (E23, ScopeMode.swift). nil only before the one-time migration
+    /// (SetupLibrary.migrateScopeModes), and read as scope.
+    var mode: String? = nil
 }
 
 /// A physical setup: name, the 5 field values, and the configuration it loads (by name).
@@ -118,6 +126,9 @@ struct Framing: Codable, Equatable, Identifiable {
     /// Name of the linked configuration; nil = none. Kept when that configuration is deleted,
     /// so the framing can show it as missing.
     var configuration: String?
+    /// The mode it was saved in (E23 Q1: a framing remembers its mode, and choosing it switches to it); nil only before
+    /// the migration or from an older remote's new framing (then the camera phone's current mode).
+    var mode: String? = nil
     var id: String { name }
 }
 
@@ -140,6 +151,25 @@ struct SetupLibrary: Codable, Equatable {
     var recentConfigurations: [String]?
     /// Ready-made ids migration done (ReadyMade.migrationVersion); nil in lists saved before 2026-12-25.
     var readyMadeIds: Int?
+    /// Scope / No scope migration done (ScopeModeMigration.version); nil in lists saved before E23.
+    var scopeModes: Int?
+
+    /// Once per saved library (E23): every configuration and framing without a mode is marked scope, today's behaviour.
+    /// Nothing else changes. Returns the log line with the counts, or nil when already done.
+    mutating func migrateScopeModes() -> String? {
+        guard (scopeModes ?? 0) < ScopeModeMigration.version else { return nil }
+        let out = ScopeModeMigration.migrated(configurationModes: configurations.map(\.mode), framingModes: framings.map(\.mode))
+        for i in configurations.indices { configurations[i].mode = out.configurations[i] }
+        for i in framings.indices { framings[i].mode = out.framings[i] }
+        scopeModes = ScopeModeMigration.version
+        return ScopeModeLog.migration(out.counts)
+    }
+
+    /// The quick choice for a mode: only that mode's configurations (pins and recent of the other mode left out).
+    func quickList(in mode: ScopeMode) -> [(name: String, source: QuickSettings.Source)] {
+        QuickSettings.list(pinned: pinnedConfigurations ?? [], recent: recentConfigurations ?? [],
+                           all: ScopeModePresets.names(in: mode, names: configurations.map(\.name), modes: configurations.map(\.mode)))
+    }
 
     /// Once per saved library: entries whose stored name is exactly a ready-made name get its id, so they are shown in
     /// the phone's language. Names, settings, framings, selection, pins and the recent list are not touched. Returns
@@ -222,6 +252,8 @@ struct SetupsState: Codable, Equatable {
         /// The ready-made id (NamedConfiguration.readyMade): each phone shows the name in its own language. Nil from
         /// an older camera phone, or for the user's own names.
         var readyMade: String? = nil
+        /// The configuration's mode ("scope" / "noScope", E23); nil from an older camera phone (read as scope).
+        var mode: String? = nil
         var id: String { name }
     }
     var configurations: [ConfigurationInfo]
@@ -265,14 +297,34 @@ struct SetupsState: Codable, Equatable {
     /// The most recently loaded configurations, newest first, for the shutter hold's presets (QuickSettings.presets).
     /// Nil from a camera phone before 2026-12-26: the remote's list then has the pinned and ready-made ones only.
     var recent: [String]? = nil
+    /// The camera phone's mode, by which the quick choice and the shutter hold's list are filtered (E23). Nil from an
+    /// older camera phone: no filtering.
+    var scopeMode: String? = nil
 
     /// The shutter hold's list (QuickSettings.presets): pinned, ready-made, recent; computed on each phone from the
-    /// camera phone's lists, so an older camera phone still gets one.
+    /// camera phone's lists, so an older camera phone still gets one. Only the camera phone's current mode's
+    /// configurations (E23; all of them from an older camera phone, which sends no mode).
     var presets: [(name: String, source: QuickSettings.PresetSource)] {
         var readyMade: [String: String] = [:]
         for c in configurations { if let id = c.readyMade { readyMade[c.name] = id } }
-        return QuickSettings.presets(pinned: pinned ?? [], recent: recent ?? [], all: configurations.map(\.name), readyMade: readyMade)
+        return QuickSettings.presets(pinned: pinned ?? [], recent: recent ?? [], all: namesInMode, readyMade: readyMade)
     }
+
+    /// The configurations of the camera phone's current mode (all of them from an older camera phone).
+    var namesInMode: [String] {
+        guard let raw = scopeMode else { return configurations.map(\.name) }
+        return ScopeModePresets.names(in: ScopeMode.from(raw), names: configurations.map(\.name), modes: configurations.map(\.mode))
+    }
+
+    /// All settings…: both modes, the current one first, under their headings (one group from an older camera phone).
+    var sections: [(mode: ScopeMode?, names: [String])] {
+        guard let raw = scopeMode else { return [(nil, configurations.map(\.name))] }
+        return ScopeModePresets.sections(current: ScopeMode.from(raw), names: configurations.map(\.name),
+                                         modes: configurations.map(\.mode)).map { ($0.mode, $0.names) }
+    }
+
+    /// A configuration's mode by its stored name (scope when not marked or not found).
+    func mode(of name: String) -> ScopeMode { ScopeMode.from(configurations.first { $0.name == name }?.mode) }
 
     /// The camera's changed list plus "timer" when this phone's timer differs from the configuration's.
     func changedItems(timer: Int?) -> [String] {
@@ -362,7 +414,8 @@ extension CameraModel {
         }
         return SetupsState(
             // The list line in the camera phone's language (sent as text, as before).
-            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary, readyMade: $0.readyMade) },
+            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary, readyMade: $0.readyMade,
+                                                           mode: ScopeMode.from($0.mode).rawValue) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
@@ -374,9 +427,10 @@ extension CameraModel {
             aimStatus: aimStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
             timerLoad: setupsTimerLoad,
-            quick: lib.quickList.map(\.name),
+            quick: lib.quickList(in: scopeMode).map(\.name),
             pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil },
-            recent: (lib.recentConfigurations ?? []).filter { lib.configuration(named: $0) != nil })
+            recent: (lib.recentConfigurations ?? []).filter { lib.configuration(named: $0) != nil },
+            scopeMode: scopeMode.rawValue)
     }
 
     /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).
@@ -415,7 +469,8 @@ extension CameraModel {
             let name = SetupLibrary.clean(raw)
             guard validNewName(name, existing: setups.takenConfigurationNames(except: nil), kind: "configuration") else { return }
             let config = withTimer(currentConfiguration(), timer, from: from)
-            setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
+            // Saved in the current mode (E23): listed under it and loading it switches to it.
+            setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, mode: scopeMode.rawValue)], \.name)
             // The selected configuration stays selected (operator: "saved under a new name not
             // affecting the current one"); with none selected, the new one becomes the selection.
             if setups.selectedConfiguration == nil { setups.selectedConfiguration = name }
@@ -429,7 +484,10 @@ extension CameraModel {
             }
             let config = withTimer(currentConfiguration(), timer, from: from)
             setups.configurations[i].configuration = config
-            CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary)")
+            // The current settings belong to the current mode (E23).
+            let wasMode = ScopeMode.from(setups.configurations[i].mode)
+            setups.configurations[i].mode = scopeMode.rawValue
+            CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary); mode \(scopeMode.rawValue)\(wasMode != scopeMode ? " (was \(wasMode.rawValue))" : "")")
             show("Configuration “\(setups.shownName(ofConfiguration: name))” updated")
 
         case .loadConfiguration(let name):
@@ -491,6 +549,10 @@ extension CameraModel {
                 i < framing.fields.count ? String(framing.fields[i].trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) : ""
             }
             if let c = framing.configuration, SetupLibrary.clean(c).isEmpty { framing.configuration = nil }
+            // Its mode (E23 Q1): an edit keeps the framing's own; a new one (or one from an older remote, which sends
+            // none) is the current mode's.
+            let originalMode = original.flatMap { setups.framing(named: $0)?.mode }
+            framing.mode = ScopeMode.from(framing.mode ?? originalMode ?? scopeMode.rawValue).rawValue
             let others = setups.framings.map(\.name).filter { $0 != original }
             guard validNewName(framing.name, existing: others, kind: "framing") else { return }
             var lib = setups
@@ -503,12 +565,19 @@ extension CameraModel {
             lib.framings = SetupLibrary.sortedByName(lib.framings, \.name)
             setups = lib
             let link = framing.configuration.map { "“\($0)”\(setups.configuration(named: $0) == nil ? " (not found)" : "")" } ?? "none"
-            CaptureDiagnostics.mark("setups: framing “\(framing.name)” \(original == nil ? "added" : "edited\(original != framing.name ? " (was “\(original!)”)" : "")"), from the \(from); configuration \(link); fields [\(CaptureDiagnostics.userTextList(framing.fields))]")
+            CaptureDiagnostics.mark("setups: framing “\(framing.name)” \(original == nil ? "added" : "edited\(original != framing.name ? " (was “\(original!)”)" : "")"), from the \(from); configuration \(link); mode \(framing.mode ?? "scope"); fields [\(CaptureDiagnostics.userTextList(framing.fields))]")
 
         case .selectFraming(let name):
             guard let framing = setups.framing(named: name) else {
                 setupsProblem("Framing “\(name)” not found", from: from)
                 return
+            }
+            // E23 Q1: choosing a framing switches to its mode (refused while mounting or taking pictures: then nothing
+            // is selected or loaded, and the message says why).
+            let framingMode = ScopeMode.from(framing.mode)
+            if framingMode != scopeMode {
+                CaptureDiagnostics.mark(ScopeModeLog.framing(DiagnosticsText.userText(name), is: framingMode, from: scopeMode))
+                guard setScopeMode(framingMode, source: "framing", carrySettings: framing.configuration == nil) else { return }
             }
             setups.selectedFraming = name
             guard let config = framing.configuration else {
@@ -637,7 +706,24 @@ extension CameraModel {
                           : "Not loaded while taking a photo – try again after it", from: from)
             return
         }
-        let c = named.configuration
+        // E23: a configuration of the other mode switches mode first (by "preset"), and the message says so. The new
+        // camera is opened before the settings below reach it (both go through the session queue in order).
+        let configMode = ScopeMode.from(named.mode)
+        var switchedMode = false
+        if configMode != scopeMode {
+            CaptureDiagnostics.mark(ScopeModeLog.preset(DiagnosticsText.userText(name), is: configMode, from: scopeMode))
+            guard setScopeMode(configMode, source: "preset", carrySettings: false) else { return }
+            switchedMode = true
+        }
+        var c = named.configuration
+        // A ready-made No scope scene names a lens, not a zoom: the zoom of that lens on this phone (1x without it).
+        if let raw = c.camera.lensChoice, let lens = ScopeLens.Kind(rawValue: raw) {
+            let info = lensInfoForMode(configMode)
+            let z = info.userZoom(of: lens) ?? 1
+            CaptureDiagnostics.mark(String(format: "scope mode: preset lens %@ -> zoom %.2f on this phone (lenses [%@])", raw, z,
+                                           info.lenses.map(\.rawValue).joined(separator: ", ")))
+            c.camera.zoom = z
+        }
         // Night mode changes the whole screen: the message says so (operator 2026-12-19: a configuration turned the
         // screen red with nothing saying why or how to undo it).
         let nightChange: Bool? = c.nightMode != nightMode ? c.nightMode : nil
@@ -667,6 +753,11 @@ extension CameraModel {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
         switch nightChange {
+        case _ where switchedMode:
+            // The mode switch first: it changes the most (E23 design §5: "Loading a preset from the other mode
+            // switches mode, and says so").
+            let modeName = String(localized: configMode.shownName)
+            show("Configuration “\(shown)” loaded – switched to \(modeName)")
         case true?: show("Configuration “\(shown)” loaded – night mode on (⋯ menu to turn off)")
         case false?: show("Configuration “\(shown)” loaded – night mode off")
         case nil where themeOutcome?.changed == true:

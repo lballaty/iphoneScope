@@ -5,6 +5,8 @@
 //              file name.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E18)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): the last "Scope mode" column (E23)
 //
 
 import Foundation
@@ -17,7 +19,7 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
 let t0 = Date(timeIntervalSince1970: 1_767_000_000)   // 2025-12-29 09:20:00 UTC
 var a = SessionLogRow(date: t0.addingTimeInterval(120), fileName: "justScope_b.heic", session: "Dawn", framing: "Railing, east",
                       configuration: "Birds", mode: "Single", flagged: true, latitude: 38.690831, longitude: -9.216671,
-                      elevationDeg: 12.34, headingDeg: 271.0)
+                      elevationDeg: 12.34, headingDeg: 271.0, scopeMode: "No scope")
 let b = SessionLogRow(date: t0, fileName: "justScope_a.heic", session: "Dawn", framing: nil, configuration: "He said \"hi\"",
                       mode: "Burst", rejected: true)
 let c = SessionLogRow(date: nil, fileName: "no-date.jpg")
@@ -36,7 +38,7 @@ for separator in ["\r", "\n", "\r\n"] {
 
 let csv = SessionLog.csv([a, c, b])
 let lines = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
-check("header first", lines.first == "Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg)",
+check("header first, Scope mode last (E23)", lines.first == "Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg),Scope mode",
       lines.first ?? "")
 check("one row per photo", lines.count == 4, "\(lines.count)")
 check("oldest first, no date last", lines[1].contains("justScope_a") && lines[2].contains("justScope_b") && lines[3].contains("no-date"))
@@ -44,8 +46,8 @@ check("time in UTC ISO 8601", lines[1].hasPrefix("2025-12-29T09:20:00Z,"), lines
 check("a comma is quoted", lines[2].contains("\"Railing, east\""), lines[2])
 check("quotes are doubled", lines[1].contains("\"He said \"\"hi\"\"\""), lines[1])
 check("marked flagged / rejected", lines[2].contains(",flagged,") && lines[1].contains(",rejected,"))
-check("numbers with a point, trailing zeros dropped", lines[2].hasSuffix(",38.690831,-9.216671,12.3,271"), lines[2])
-check("no location when the photo has none", lines[1].hasSuffix(",,,,"), lines[1])
+check("numbers with a point, trailing zeros dropped; the scope mode last", lines[2].hasSuffix(",38.690831,-9.216671,12.3,271,No scope"), lines[2])
+check("no location and no scope mode when the photo has none", lines[1].hasSuffix(",,,,,"), lines[1])
 check("number never uses a comma", SessionLog.number(1234.5, digits: 1) == "1234.5")
 check("CRLF line ends (RFC 4180)", csv.hasSuffix("\r\n") && csv.contains("\r\n"))
 

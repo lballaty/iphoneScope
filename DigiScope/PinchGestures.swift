@@ -11,6 +11,8 @@
 //              "touch: three-finger pinch focus lens 0.500 → 0.560 (remote)", and why a pinch was ignored.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-18)
 // Created: 2026-12-18
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopemode): pinch zoom down to the camera phone's minZoom (0.5× in No scope, E23)
 //
 
 import SwiftUI
@@ -64,7 +66,7 @@ struct PinchControls: UIViewRepresentable {
         var parent: PinchControls
         private var segment = -1
         private var kind: PinchMapping.Kind?
-        private var startZoom = 1.0, maxZoom = 1.0, startLens = 0.5
+        private var startZoom = 1.0, maxZoom = 1.0, minZoom = 1.0, startLens = 0.5
         private var lastZoom: Double?, lastLens: Double?
         private var lastSend = Date.distantPast
         private var ignoredReason: String?
@@ -116,6 +118,7 @@ struct PinchControls: UIViewRepresentable {
             }
             startZoom = state.zoom
             maxZoom = state.maxZoom
+            minZoom = state.minZoom ?? 1
             startLens = Double(state.lensPosition)
             if kind == .focus, state.scopeFocus != nil {
                 ignoredReason = "the scope focus assistant holds the lens"
@@ -128,7 +131,7 @@ struct PinchControls: UIViewRepresentable {
             guard final || Date().timeIntervalSince(lastSend) >= 1.0 / 30 else { return }
             switch kind {
             case .zoom:
-                let value = PinchMapping.zoom(start: startZoom, scale: scale, maxZoom: maxZoom)
+                let value = PinchMapping.zoom(start: startZoom, scale: scale, maxZoom: maxZoom, minZoom: minZoom)
                 guard abs(value - (lastZoom ?? startZoom)) >= 0.005 else { return }
                 lastZoom = value
                 lastSend = Date()
