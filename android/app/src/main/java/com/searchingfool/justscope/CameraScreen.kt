@@ -28,6 +28,8 @@
 //               Night (menu and the ⋯ hold) is the Night theme
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): ⋯ → Send feedback below Send diagnostics (FeedbackSend.kt)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               Lucky target Whole picture / Small bright object, label above, hint under it; one Lucky note
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               android-menu-groups): the ⋯ menu in pages (MenuGroups.kt, the iPhone's build 9 grouping): eight rows,
 //               Screen and power › and About and diagnostics ›, choice lists as pages; logs menu.shown, menu.submenu,
@@ -1378,16 +1380,17 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
         }
     }) {
         // The chosen mode's own settings first, as on the iPhone: Lucky's target.
+        // E30: Whole picture / Small bright object (were Moon / Planet), with what the chosen one is for under them. The
+        // label sits above the choice so the two longer names fit 320 dp in Czech too.
         if (s.shootMode == ShootMode.LUCKY) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.target), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
-                val targets = LuckyImaging.Target.entries
-                Choice(listOf(stringResource(R.string.lucky_moon), stringResource(R.string.lucky_planet)), targets.indexOf(s.luckyTarget),
-                    "lucky-target") { i -> c.updateSettings { it.copy(luckyTarget = targets[i]) } }
-            }
+            Text(stringResource(R.string.target), color = Dim, fontSize = 12.sp, maxLines = 1)
+            val targets = LuckyImaging.Target.entries
+            Choice(listOf(stringResource(R.string.lucky_moon), stringResource(R.string.lucky_planet)), targets.indexOf(s.luckyTarget),
+                "lucky-target") { i -> c.updateSettings { it.copy(luckyTarget = targets[i]) } }
             val t = s.luckyTarget
-            Note(stringResource(if (t == LuckyImaging.Target.MOON) R.string.lucky_note_moon else R.string.lucky_note_planet,
-                t.frameCount, LuckyImaging.keepCount(t.frameCount, t.keepFraction)), lines = 5)
+            Text(stringResource(if (t == LuckyImaging.Target.MOON) R.string.lucky_hint_moon else R.string.lucky_hint_planet),
+                color = Dim, fontSize = 12.sp, maxLines = 2, modifier = Modifier.testTag("lucky-target-hint"))
+            Note(stringResource(R.string.lucky_note, t.frameCount, LuckyImaging.keepCount(t.frameCount, t.keepFraction)), lines = 5)
         }
         // Stack: its frame count (12 = the normal Stack, more = a long astro stack) and its dark frames.
         if (s.shootMode == ShootMode.STACK) {

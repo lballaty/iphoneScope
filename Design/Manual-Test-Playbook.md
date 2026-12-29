@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): G15 Lucky targets Whole picture / Small bright object. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -574,13 +574,13 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   5. Open the **Dark** menu again and tap **Remove dark frames**.
   - Expect: the menu reads **Kept ▾** after taking them, and the stack note mentions them. In a lit room it refuses ("too bright"). (also automated: dark.sh)
 
-- [ ] **G15. Lucky: Moon and Planet** (camera phone, remote)
+- [ ] **G15. Lucky: Whole picture and Small bright object** (camera phone, remote)
   1. Choose **Lucky**.
-  2. Tap **More…**, choose **Target: Moon**, tap **Done**.
+  2. Tap **More…**, choose **Target: Whole picture**, tap **Done**.
   3. Set a shutter of 1/100 s or faster.
   4. Tap the shutter.
-  5. Repeat with **Planet**.
-  - Expect: Moon takes 200 frames from the live picture and combines the sharpest; Planet takes 400. One combined photo each. (also automated: lucky.sh)
+  5. Repeat with **Small bright object**.
+  - Expect: under the target, "Moon, landscape, large subjects" (Whole picture) or "Planet, distant light" (Small bright object). Whole picture takes 200 frames from the live picture and combines the sharpest; Small bright object takes 400. One combined photo each. The message says "Saved Lucky: best 20 of 200" and the photo's caption "Lucky best 20 of 200": never Moon or Planet (E30). In Czech: Celý obraz / Malý jasný objekt. (also automated: lucky.sh)
 
 - [ ] **G16. Video and stabilizing** (camera phone, remote)
   1. Choose **Video**.

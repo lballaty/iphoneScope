@@ -20,6 +20,8 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
                 připravené konfigurace uvedeny českými názvy (Akce, Měsíc, Planety, Hvězdy, Noční scéna), jak je
                 aplikace nyní zobrazuje
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+                cíle Lucky Celý obraz / Malý jasný objekt (dříve Měsíc / Planeta), k čemu který je
 -->
 <html lang="cs">
 <head>
@@ -513,8 +515,15 @@ ostré fotky.</p>
   <li>Stiskněte spoušť. Na spoušti běží „Lucky 120 z 200“. Telefon se nesmí hýbat (časovač <span class="ui">Klid</span>).</li>
   <li>Výsledná fotka má v popisu, kolik nejlepších snímků z kolika použila.</li>
 </ol>
-<p>Cíl Lucky (<span class="ui">Měsíc</span> / <span class="ui">Planeta</span>) změníte v <span class="ui">Focení</span> →
-<span class="ui">Více…</span>. Měsíc: 200 snímků, použije se 10 % nejlepších; planeta: 400 snímků, 5 %.</p>
+<p>Co Lucky fotí, vyberete v <span class="ui">Focení</span> → <span class="ui">Více…</span> → <span class="ui">Cíl</span>:</p>
+<ul>
+  <li><span class="ui">Celý obraz</span> (Měsíc, krajina, velké objekty): objekt vyplňuje obraz. 200 snímků, použije se
+      10 % nejlepších. To je obvyklá volba, i pro vzdálenou krajinu nebo budovu v chvějícím se vzduchu.</li>
+  <li><span class="ui">Malý jasný objekt</span> (planeta, vzdálené světlo): malý jasný bod na tmavém pozadí.
+      400 snímků, použije se 5 % nejlepších.</li>
+</ul>
+<p>Zpráva o uložení i popis fotky říkají „Lucky“, nikdy Měsíc ani planetu, takže fotka něčeho jiného není označená
+špatně.</p>
 <div class="note">Lucky funguje jen s krátkým časem (1/100 s nebo kratším); aplikace upozorní, když je delší.
 Nejlepší je noc, kdy hvězdy málo blikají (klidný vzduch).</div>
 </section>
@@ -994,9 +1003,11 @@ tlačítko je i na kartě Zoom v ovládání z počítače.</p>
 <table>
   <tr><td><span class="ui">Režim</span></td><td><span class="ui">Jeden</span> (jedna fotka), <span class="ui">Série</span>
       (několik, ponechá nejostřejší), <span class="ui">Skládání</span> (složí více fotek do jedné čistší),
-      <span class="ui">Video</span>, <span class="ui">Lucky</span> (Měsíc a planety).</td></tr>
+      <span class="ui">Video</span>, <span class="ui">Lucky</span> (nejostřejší okamžiky z mnoha snímků: Měsíc,
+      planety, vzdálená krajina).</td></tr>
   <tr><td><span class="ui">Více…</span></td><td>Počet fotek série a kolik ponechat; počet snímků skládání (12, 50, 100,
-      200, 300) a temné snímky; cíl Lucky; <span class="ui">I RAW (DNG)</span> (navíc nezpracovaný soubor pro úpravy na
+      200, 300) a temné snímky; cíl Lucky (<span class="ui">Celý obraz</span> nebo <span class="ui">Malý jasný
+      objekt</span>); <span class="ui">I RAW (DNG)</span> (navíc nezpracovaný soubor pro úpravy na
       počítači; jen režim Jeden a zoom 1×); <span class="ui">Stabilizovat video</span>; <span class="ui">Rychlá
       závěrka</span>; <span class="ui">Rychlá série</span> (z živého obrazu, asi 30 za sekundu); <span class="ui">Předzáznam</span>
       (uloží až 2 s před stiskem). Žlutá tečka u Více… = něco uvnitř není na obvyklé hodnotě.</td></tr>

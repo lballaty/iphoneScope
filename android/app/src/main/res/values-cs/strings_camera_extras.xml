@@ -5,6 +5,8 @@
                Wording from the iPhone app's Czech (Localizable.xcstrings, release/build6), "iPhone" as "telefon".
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
   Created: 2026-12-25
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+               lucky_saved_few names no Lucky target
 -->
 <resources>
     <string name="bright_view">Jasný náhled (jen displej)</string>
@@ -59,7 +61,7 @@
     </plurals>
 
     <!-- Lucky a Skládání, když se srovnala méně než polovina snímků (iPhone FewFramesLinedUp, 2026-12-26). -->
-    <string name="lucky_saved_few">Uloženo: Lucky %1$s jen ze snímků: %2$d z %3$d – záběr se pohnul. Držte dalekohled v klidu (časovač Klid).</string>
+    <string name="lucky_saved_few">Uloženo: Lucky jen ze snímků: %1$d z %2$d – záběr se pohnul. Držte dalekohled v klidu (časovač Klid).</string>
     <plurals name="stack_saved_few">
         <item quantity="one">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
         <item quantity="few">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
