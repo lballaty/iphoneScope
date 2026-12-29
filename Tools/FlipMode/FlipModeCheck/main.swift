@@ -150,6 +150,27 @@ for mode in FlipMode.allCases {
     check("dark taken \(mode.logName): hot pixels line up with a stack in every flip", pairsOK)
 }
 
+// Second review E13 2026-12-27, finding 1: a photo held at any capture angle matches Lucky and the preview.
+// Lucky: the flipped live frame (frameOp on the sensor's landscape frame) turned upright by luckyOrientation(angle).
+// Photo: the sensor frame turned upright for the angle by the photo output, then the flip composed in the photo's own
+// space (FlipMode.forPhoto). They must be the same picture. At 90° (portrait) that is also the preview (quarter turn).
+let angleOrientation: [(CGFloat, M)] = [(0, (1, 0, 0, 1)), (90, (0, -1, 1, 0)), (180, (-1, 0, 0, -1)), (270, (0, 1, -1, 0))]
+for (angle, o) in angleOrientation {
+    for mode in FlipMode.allCases {
+        let lucky = mul(o, frameOp(mode))
+        let photo = mul(portraitFlip(mode.forPhoto(captureAngle: angle)), o)
+        check("capture angle \(Int(angle))°, \(mode.logName): photo matches Lucky", eq(photo, lucky), "photo \(photo), lucky \(lucky)")
+        if angle == 90 { check("\(mode.logName): portrait photo matches the preview", eq(photo, mul(quarter, frameOp(mode)))) }
+    }
+}
+// The bug itself: composing the menu's flip unchanged at 0° gives a picture turned 180° from Lucky in Mirror.
+check("unswapped Mirror at 0° would be turned 180° from Lucky (the bug)",
+      eq(mul(portraitFlip(.mirror), (1, 0, 0, 1)), mul((-1, 0, 0, -1), mul((1, 0, 0, 1), frameOp(.mirror)))))
+check("forPhoto leaves portrait alone", FlipMode.allCases.allSatisfy { $0.forPhoto(captureAngle: 90) == $0 && $0.forPhoto(captureAngle: 270) == $0 })
+check("forPhoto swaps Mirror and Upside down held landscape",
+      FlipMode.mirror.forPhoto(captureAngle: 0) == .upsideDown && FlipMode.upsideDown.forPhoto(captureAngle: 180) == .mirror
+      && FlipMode.turnedRound.forPhoto(captureAngle: 0) == .turnedRound && FlipMode.off.forPhoto(captureAngle: 180) == .off)
+
 // Low finding: the logged ring hint uses the same turn as the screen's hint.
 for mode in FlipMode.allCases {
     for side in [EyepieceRing.Side.blackLeft, .blackRight] {

@@ -42,7 +42,7 @@ extension CameraModel {
         let held = await holdCameraSettings()
         // Each shot's file carries the current Flip picture in its orientation; the master is undone back to the
         // camera's own orientation below, so it fits a stack taken with any flip (review E13 2026-12-27).
-        let shotFlip = FlipMode.current
+        let shotFlip = currentPhotoFlip()
         var shots: [Data] = []
         do {
             for i in 1...DarkFrames.frameCount {
@@ -102,7 +102,7 @@ extension CameraModel {
         guard darkFrame != nil, let dir = try? DarkFrames.folder(), let kept = DarkFrames.load(from: dir) else { return nil }
         // The master is kept in the camera's own orientation (no flip); the stack's frames are taken now, with the
         // current Flip picture, so the master gets the same flip before it is subtracted (review E13 2026-12-27).
-        let flip = FlipMode.current
+        let flip = currentPhotoFlip()
         if flip != .off { CaptureDiagnostics.mark("dark frames: master flipped to match the stack (\(flip.logName))") }
         return (flip.applied(to: kept.master), kept.info)
     }
@@ -139,7 +139,9 @@ extension CameraModel {
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             // The user's own dark frames and camera settings, put back at the end (devices are returned as found;
             // the test's manual 1/30 s ISO 400 once carried into the next test parts, device slot 2026-12-12).
-            let found = darkForStack()
+            // As kept on disk (camera orientation, no flip): darkForStack() gives it the current flip for a stack, and
+            // putting that back would bake the flip into the master (review E13 2026-12-27).
+            let found = darkFrame == nil ? nil : (try? DarkFrames.folder()).flatMap { DarkFrames.load(from: $0) }
             let foundSettings = currentSettings()
             CaptureDiagnostics.mark("dark test: manual 1/30 s ISO 400 for this launch, Stack mode; dark frames found: \(found?.info.summary ?? "none")")
             setManualExposure(duration: 1.0 / 30, iso: 400)

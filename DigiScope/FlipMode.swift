@@ -115,6 +115,22 @@ enum FlipMode: String, CaseIterable, Sendable {
 
     // MARK: Photos
 
+    /// The flip to compose into a photo taken at this horizon-level capture angle (degrees, as
+    /// AVCaptureDevice.RotationCoordinator gives it: 90 portrait, 270 portrait upside down, 0 and 180 landscape), so the
+    /// photo matches the live frames, Lucky and the preview. The live frames are flipped on the sensor's picture as the
+    /// portrait preview shows it; a photo is flipped in its own upright space. Held landscape, the photo's left–right
+    /// is the portrait picture's top–bottom, so Mirror and Upside down trade places (review E13 2026-12-27: landscape
+    /// photos came out turned 180° against Lucky and the preview). Turned round is the same either way.
+    func forPhoto(captureAngle: CGFloat) -> FlipMode {
+        let quarter = ((Int(captureAngle.rounded()) % 360) + 360) % 360
+        guard quarter == 0 || quarter == 180 else { return self }
+        switch self {
+        case .mirror: return .upsideDown
+        case .upsideDown: return .mirror
+        default: return self
+        }
+    }
+
     /// The photo's EXIF orientation with the flip composed after it: the file's pixels are untouched, and every
     /// viewer shows the flipped picture.
     func composed(_ orientation: CGImagePropertyOrientation) -> CGImagePropertyOrientation {

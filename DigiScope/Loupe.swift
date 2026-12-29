@@ -517,8 +517,9 @@ enum LoupeSelfTest {
         let moved = LoupeArea.centre.dragged(by: CGSize(width: 0.4, height: -0.4))
         check("drag", near(moved.x, 0.4) && near(moved.y, 0.6))
 
-        // Sensor point matches the remote's existing focusAt conversion.
-        let d = LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: 0.25, y: 0.75))
+        // Sensor point matches the remote's existing focusAt conversion (unflipped: the expected values are Off's, and the
+        // check must not depend on the user's Flip picture; review E13 2026-12-27).
+        let d = LoupeArea.devicePoint(fromPicturePoint: CGPoint(x: 0.25, y: 0.75), flip: .off)
         check("device point", near(d.x, 0.75) && near(d.y, 0.75))
 
         // Camera phone screen: the screen's middle shows the area centre; taps map back exactly.

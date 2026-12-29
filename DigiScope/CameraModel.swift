@@ -2475,6 +2475,23 @@ final class CameraModel: NSObject, ObservableObject {
         applyVideoStabilization()
     }
 
+    /// The flip a photo gets at this capture angle (nil: portrait, as the coordinator's default), logged when it differs
+    /// from the menu's choice (held landscape).
+    nonisolated func photoFlip(captureAngle: CGFloat?) -> FlipMode {
+        let chosen = FlipMode.current
+        let flip = chosen.forPhoto(captureAngle: captureAngle ?? 90)
+        if flip != chosen {
+            CaptureDiagnostics.mark(String(format: "flip: photo held landscape (capture angle %.0f°): %@ written as %@ to match the live picture",
+                                           captureAngle ?? 90, chosen.logName, flip.logName))
+        }
+        return flip
+    }
+
+    /// The flip a photo taken now gets (the phone's present hold).
+    func currentPhotoFlip() -> FlipMode {
+        photoFlip(captureAngle: rotationCoordinator?.videoRotationAngleForHorizonLevelCapture)
+    }
+
     /// How to turn live-stream frames (sensor landscape) upright for a Lucky photo: level with the horizon,
     /// as photos are (the live view itself always uses portrait).
     func luckyOrientation() -> CGImagePropertyOrientation {
@@ -2503,8 +2520,10 @@ final class CameraModel: NSObject, ObservableObject {
         guard mode != flipMode else { return }
         // Not mid-run: a video clip, a stack, Lucky or dark frames taken half one way and half the other would not
         // line up (review E13 2026-12-27), and reconfiguring the frame connection mid-clip is a needless risk.
-        if isRecording || isBusy {
-            CaptureDiagnostics.mark("flip: change to \(mode.logName) refused while \(isRecording ? "recording video" : "taking photos") (asked by \(commandSource))", level: .warning)
+        // Repeat too: between its shots isBusy is false, and a timelapse would mix flips.
+        if isRecording || isBusy || isRepeating {
+            let why = isRecording ? "recording video" : isRepeating ? "Repeat is running" : "taking photos"
+            CaptureDiagnostics.mark("flip: change to \(mode.logName) refused while \(why) (asked by \(commandSource))", level: .warning)
             show("Flip picture can't change while the camera is taking photos or video")
             NotificationCenter.default.post(name: FlipMode.changed, object: nil)
             return
@@ -3972,11 +3991,14 @@ final class CameraModel: NSObject, ObservableObject {
         try mountingRefusesPhoto()
         return try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
-                if let connection = self.photoOutput.connection(with: .video),
-                   let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
+                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
+                // Flip picture at the press, in the photo's own space: held landscape, Mirror and Upside down trade
+                // places so the photo matches the live frames, Lucky and the preview (review E13 2026-12-27).
+                let photoFlip = self.photoFlip(captureAngle: captureAngle)
                 // iOS throws (and the app closed) for Bayer RAW at any zoom but 1x: "When
                 // specifying Bayer raw capture, the videoZoomFactor of the video device must be
                 // set to 1.0" (iPhone 12, 2026-12-10). Zoomed in, the photo is taken without RAW.
@@ -4009,7 +4031,7 @@ final class CameraModel: NSObject, ObservableObject {
                 let geo = shotGeo.geo
                 if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
                 let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
-                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, onCaptured: onCaptured) { result in
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
