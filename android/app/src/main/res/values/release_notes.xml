@@ -12,6 +12,7 @@
 -->
 <resources>
     <string-array name="release_versions" translatable="false">
+        <item>1.1.0</item>
         <item>1.0.0</item>
         <item>0.3.0</item>
         <item>0.2.1</item>
@@ -19,6 +20,7 @@
         <item>0.1.0</item>
     </string-array>
     <array name="release_notes_ids" translatable="false">
+        <item>@array/release_1_1_0</item>
         <item>@array/release_1_0_0</item>
         <item>@array/release_0_3_0</item>
         <item>@array/release_0_2_1</item>
@@ -26,10 +28,27 @@
         <item>@array/release_0_1_0</item>
     </array>
 
+    <string-array name="release_1_1_0">
+        <item>Scope and No scope: switch at the top of the screen, or on the computer page. Scope works as before, with the main lens and the scope aids. No scope is for the phone on its own: the Zoom tab has the phone\'s lens buttons, the lens stays the same during a run, and Fit to eyepiece and Scope focus assistant are hidden. Photos taken in No scope say so in their caption.</item>
+        <item>In No scope, a line across the picture shows when the phone is held level (⋯ → Screen and power → Level), and the drift arrow is off unless you turn it on there.</item>
+        <item>Each mode has its own presets: configurations and framings remember the mode they were saved in, and holding the shutter lists the current mode\'s. Loading one from the other mode switches mode first and says so. When you finish mounting mode, the current mode\'s presets open so you can pick one.</item>
+        <item>New ready-made configurations: Meteors (1-second photos one after another for an hour, so a shooting star lands in one of them) and Aurora (a photo every 2 seconds for half an hour, made into a timelapse); Birds and wildlife and Landscape for Scope; Night, Action, Landscape, Portrait, Close-up, Backlit, Meteors and Aurora for No scope. Action is now called Birds in flight.</item>
+        <item>Flip picture (⋯ → Screen and power): Off, Mirror (left–right) for a star diagonal, Upside down, or Turned round for a scope without a diagonal. The live picture, the computer page and the saved photos all follow it. Photos keep the camera\'s own pixels, so any photo editor can turn them back.</item>
+        <item>The motion trigger (Armed) no longer takes photos when the whole view drifts in a scope without tracking, or when the light changes slowly. A bird or a plane crossing the view still sets it off.</item>
+        <item>The More… cards on the Colour and Shoot tabs slide up over the bottom of the screen instead of shrinking the live picture.</item>
+        <item>Lucky\'s targets are now Whole picture (Moon, landscape, large subjects) and Small bright object (planet, distant light). Messages and captions no longer name the Moon, for example \"Saved Lucky: best 20 of 200\".</item>
+        <item>Lucky and Stack line up the frames using only the picture inside the eyepiece circle, so a subject drifting across the view still lines up.</item>
+        <item>Photo location: a photo gets a position accurate to 50 m when there is one. If none arrives in time, the best position within 100 m is written together with its accuracy, and anything less accurate is left out. An old saved position no longer stops the app from finding a fresh one for the first photo.</item>
+        <item>Tips: a small \"!\" at the top right of the picture offers a short tip when one applies, such as trying Stack when it is dark, making the picture darker when part of it is pure white, or using the Steady timer when the picture shakes. Tap it to read the tip, with Don\'t show this tip and OK. ⋯ → Screen and power → Tips turns them all off.</item>
+        <item>Review: press and hold to choose photos, then Share → Session log for a table (CSV file) and a short summary of their times, places, directions and setups.</item>
+        <item>In About, the line \"justScope · SearchingFool Publishing\" opens the publisher\'s page with its other apps.</item>
+    </string-array>
+
     <string-array name="release_1_0_0">
         <item>First version on Google Play.</item>
         <item>Send feedback (⋯ menu and About): write to us with a suggestion or a problem, next to Send diagnostics.</item>
         <item>The ⋯ menu is in groups and fits small screens without scrolling.</item>
+        <item>Remembered computers: a computer that connected with this phone\'s pairing code reconnects without it, even after the remote was switched off. Other computers still need the code, so phones and computers near each other never mix. ⋯ → About and diagnostics → Remote from a computer lists them, each with Forget.</item>
         <item>Hold the shutter for presets: your pinned configurations, the ready-made ones and the ones used recently. One tap loads one; the hold never takes a photo. Works from the computer page too.</item>
         <item>Mounting mode (lock button beside the shutter): while you put the phone on the scope the shutter is off, the zoom is 1× and the focus is at infinity, and touches do nothing. Hold Done to finish; your zoom, focus and exposure come back. The computer page can turn it on and off too. Shoot → More… → Side buttons take a photo can be switched off for a clamp that presses them.</item>
         <item>Review: swipe left or right on a photo for the next or previous one; the photo follows your finger, the same as on the iPhone.</item>
@@ -37,6 +56,9 @@
         <item>Lifting your fingers after a pinch no longer focuses where the last finger was.</item>
         <item>Lucky and Stack tell you when fewer than half of their frames lined up, so you know to hold the scope still.</item>
         <item>Field power saver saves more: while nothing is being taken the camera runs slower, the motion sensor is read less often and the screen is dimmed to 60 % of your brightness. Everything comes back when you switch it off or leave the app.</item>
+        <item>Field power saver now turns on by itself. ⋯ → Screen and power → Power saver setting: Off, Automatic or Always on. Automatic is the default: while the phone is unplugged, the saver turns on at 50 % or less, or when Android\'s Battery saver is on, and turns off again when you plug the phone in. A short message says when it switches, and the Power saver chip shows while it is on. If you had chosen an Auto power saver at level, Automatic keeps that level; if you had chosen Off, it stays Off.</item>
+        <item>Less battery in the field: the phone stops drawing its picture while its screen is dark; the computer page asks only for the live pictures it needs (more while you use it, fewer when idle, none while its tab is hidden); the live picture pauses during Lucky and long stacks, and a warm phone rests up to 30 seconds before the next run, counting down on screen; with the power saver on and nothing moving for 10 seconds, the camera slows to 10 frames a second.</item>
+        <item>Location updates (Settings → Location, when Record location and direction is on): When I move (the default; it saves battery and gets a precise position when you take a photo), Once per session, or Always precise (as before).</item>
         <item>Drift arrow: at high magnification without a tracking mount, a small arrow at the bottom of the picture shows which way the subject is drifting and how soon it leaves the view. ⋯ → Screen and power → Drift arrow; the computer page shows it too.</item>
     </string-array>
 
