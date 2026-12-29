@@ -20,6 +20,8 @@
 //              ready-made configuration's name in any language refused for a new or renamed one
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): logPresets, the shutter hold's preset list in the log
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               geofix): location.written says what went into each photo; a press waiting for a fresh fix logs "atPress"
 
 package com.searchingfool.justscope
 
@@ -3082,7 +3084,11 @@ class CameraController(private val context: Context) {
 
     private fun snapshotGeo(what: String): CaptureGeo? {
         val g = geo.snapshotForShot() ?: return null
-        DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
+        // Truthful (2026-12-29): a press still waiting for a fresh fix has not decided its position yet; the photo's
+        // location.written line says what went in.
+        if (geo.waitsForFreshFix(g)) DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "atPress" to g.logText,
+            "position" to "decided when the photo is saved (waits up to ${LocationPlan.SHOT_WAIT_MS} ms for a fresh fix)"))
+        else DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
         return g
     }
 
@@ -3097,6 +3103,8 @@ class CameraController(private val context: Context) {
         // "When I move": the position bound to the shot (a fix within 1 min and 50 m of the press, waiting up to 1.5 s
         // after the press on this save thread for the precise fix the press asked for), else left out (review 2026-12-27).
         val g = geo.refineForShot(pressGeo)
+        // What goes into this photo, exactly (the press line may have been written before the position was decided).
+        if (g != null) DiagnosticsLog.info("location.written", mapOf("recorded" to g.logText))
         // Every saved photo: check it really is in the gallery (as on the iPhone). Videos and timelapses are
         // checked by their callers once published (this runs before they appear in the gallery).
         if (published) checkJustTaken(uri)

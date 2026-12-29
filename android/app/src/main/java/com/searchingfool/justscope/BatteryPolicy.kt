@@ -20,6 +20,10 @@
 //                end, waits out the rest of those 30 s first (a countdown on screen).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, batterypackageandroid)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, geofix): photo accuracy rule (50 m preferred, best up to 100 m on timeout, worse left out:
+//               decideShotFix), SEED_MAX_AGE_MS for the start fix (startNeedsFreshFix), usableNow for the status, and
+//               "Once per session" keeps only its own session's fix for 6 h
 
 package com.searchingfool.justscope
 
@@ -103,12 +107,99 @@ object LocationPlan {
 
     /** A fix made at [fixTimeMs] that arrived after a press at [pressMs] may replace the photo's position. */
     fun lateFixForShot(pressMs: Long, fixTimeMs: Long, accuracyM: Double?): Boolean =
-        fixTimeMs >= pressMs - SHOT_FIX_MAX_AGE_MS && fixTimeMs <= pressMs + SHOT_WAIT_MS &&
-            accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
+        lateFixInWindow(pressMs, fixTimeMs) && accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
 
-    /** The oldest fix still recorded in a photo for this mode. */
-    fun maxFixAgeMs(mode: LocationMode): Long =
-        if (mode == LocationMode.ONCE) ONCE_FIX_VALID_MS else CaptureGeo.MAX_POSITION_AGE_MS
+    /** A fix made at [fixTimeMs] is close enough in time to a press at [pressMs] to be the photo's (any accuracy). */
+    fun lateFixInWindow(pressMs: Long, fixTimeMs: Long): Boolean =
+        fixTimeMs >= pressMs - SHOT_FIX_MAX_AGE_MS && fixTimeMs <= pressMs + SHOT_WAIT_MS
+
+    // ---- Photo accuracy rule (lead decision 2026-12-29, the same on the iPhone) ----
+    // Prefer a fix of 50 m or better. When none arrives within the photo's wait (1.5 s after the press), the best fix
+    // made within a minute of the press is written if it is 100 m or better, with its accuracy in the photo (EXIF
+    // GPSHPositioningError). Worse than 100 m is left out in every mode: an iPhone field log showed a ±349 m fix written.
+    /** The best fix written when no 50 m one came in time. */
+    const val SHOT_FALLBACK_MAX_ACCURACY_M = 100.0
+    /** No photo or video carries a position worse than this (CaptureGeo.MAX_HORIZONTAL_ACCURACY_M is the same). */
+    const val PHOTO_MAX_ACCURACY_M = SHOT_FALLBACK_MAX_ACCURACY_M
+
+    /** Where a photo's position comes from, decided when its metadata is written. */
+    enum class ShotSource { LATE, PRESS, NONE }
+
+    /**
+     * What a photo's position is, and the log line saying exactly that. [log] starts "location recorded" when a
+     * position is written and "location not recorded" when it is not; [omitted] is the reason kept with the photo's
+     * left-out parts (null when written).
+     */
+    data class ShotDecision(val source: ShotSource, val accuracyM: Double?, val log: String, val omitted: String?)
+
+    private fun m(a: Double) = String.format(java.util.Locale.US, "%.0f", a)
+
+    /**
+     * The photo's position at the end of its wait ("When I move"). The press fix ([pressFixTimeMs], [pressFixAccuracyM];
+     * [pressFixStationary]: one the phone has not moved away from) and [lateFixTimeMs]/[lateFixAccuracyM], the best fix
+     * seen since the press (a different one from the press fix, any accuracy). Order: a 50 m fix made in the window,
+     * then the press fix if good for a photo, then the better of the two if 100 m or better, else nothing, with why.
+     */
+    fun decideShotFix(pressMs: Long, pressFixTimeMs: Long?, pressFixAccuracyM: Double?, pressFixStationary: Boolean,
+                      lateFixTimeMs: Long?, lateFixAccuracyM: Double?): ShotDecision {
+        val late = if (lateFixTimeMs != null && lateFixAccuracyM != null && lateFixAccuracyM >= 0 &&
+            lateFixInWindow(pressMs, lateFixTimeMs)) lateFixAccuracyM else null
+        val pressAge = pressFixTimeMs?.let { pressMs - it }
+        if (late != null && late <= SHOT_FIX_MAX_ACCURACY_M)
+            return ShotDecision(ShotSource.LATE, late, "location recorded: fresh fix ±${m(late)} m", null)
+        val pressGood = shotFixGood(pressAge, pressFixAccuracyM)
+        if (pressFixAccuracyM != null && (pressGood || pressFixStationary))
+            return ShotDecision(ShotSource.PRESS, pressFixAccuracyM,
+                "location recorded: press fix ±${m(pressFixAccuracyM)} m${if (!pressGood) " (no movement since it was made)" else ""}", null)
+        val press = if (pressAge != null && pressAge in -60_000L..SHOT_FIX_MAX_AGE_MS && pressFixAccuracyM != null &&
+            pressFixAccuracyM >= 0) pressFixAccuracyM else null
+        // The better of the two (the late one on a tie: it is newer).
+        val best = listOfNotNull(late?.let { ShotSource.LATE to it }, press?.let { ShotSource.PRESS to it }).minByOrNull { it.second }
+        if (best != null && best.second <= SHOT_FALLBACK_MAX_ACCURACY_M)
+            return ShotDecision(best.first, best.second,
+                "location recorded: best available fix ±${m(best.second)} m (${if (best.first == ShotSource.LATE) "fresh" else "press"} fix; " +
+                    "none within ${m(SHOT_FIX_MAX_ACCURACY_M)} m in ${SHOT_WAIT_MS / 1000.0} s; accuracy written into the photo)", null)
+        val why = when {
+            best != null -> "best fix ±${m(best.second)} m worse than the ${m(SHOT_FALLBACK_MAX_ACCURACY_M)} m limit"
+            pressAge != null -> "last fix ${pressAge / 1000} s old, none within ${SHOT_FIX_MAX_AGE_MS / 1000} s of the photo"
+            else -> "no fix"
+        }
+        return ShotDecision(ShotSource.NONE, null, "location not recorded: $why", "location: $why")
+    }
+
+    /**
+     * A fix older than this does not count as current: it never completes "Once per session", a last-known one is not
+     * kept in "When I move" or "Once per session", and at start it does not stand in for a fresh fix (the iPhone's
+     * LocationPlan.seedMaxAge, 120 s). Found 2026-12-29: a two-hour-old cached fix stopped "When I move" asking for one
+     * at start, so the first photo lost its position.
+     */
+    const val SEED_MAX_AGE_MS = 120_000L
+
+    /** "When I move" at start: a fresh precise fix is asked for unless the cached one is at most 2 min old and 50 m. */
+    fun startNeedsFreshFix(cachedAgeMs: Long?, cachedAccuracyM: Double?): Boolean =
+        cachedAgeMs == null || cachedAgeMs > SEED_MAX_AGE_MS || cachedAgeMs < -60_000L ||
+            cachedAccuracyM == null || cachedAccuracyM < 0 || cachedAccuracyM > SHOT_FIX_MAX_ACCURACY_M
+
+    /**
+     * The status says "recording" only when a photo taken now would carry the cached fix: at most 100 m, and young
+     * enough for the mode (When I move: a minute, or one the phone has not moved away from; Once per session: the
+     * session's own fix for 6 h, any other 10 min; Always precise: 10 min).
+     */
+    fun usableNow(mode: LocationMode, ageMs: Long?, accuracyM: Double?, stationary: Boolean, sessionFix: Boolean): Boolean {
+        if (ageMs == null || ageMs < -60_000L || accuracyM == null || !(accuracyM > 0) || accuracyM > PHOTO_MAX_ACCURACY_M) return false
+        return when (mode) {
+            LocationMode.WHEN_MOVING -> stationary || ageMs <= SHOT_FIX_MAX_AGE_MS
+            else -> ageMs <= maxFixAgeMs(mode, sessionFix)
+        }
+    }
+
+    /**
+     * The oldest fix still recorded in a photo for this mode. "Once per session" keeps only its session's fix
+     * ([sessionFix]: made after the session started) for 6 h; any other (a last-known one) for the usual 10 min, as
+     * on the iPhone.
+     */
+    fun maxFixAgeMs(mode: LocationMode, sessionFix: Boolean = true): Long =
+        if (mode == LocationMode.ONCE && sessionFix) ONCE_FIX_VALID_MS else CaptureGeo.MAX_POSITION_AGE_MS
 
     /** "When I move": a periodic single check is due (nothing arrived for [REFRESH_MS] because the phone is still). */
     fun refreshDue(mode: LocationMode, fixAgeMs: Long?): Boolean =

@@ -4,14 +4,14 @@
 **Description:** Assignment 2026-12-13-worker-d03fd7-02: what justScope records about where a photo or video was taken and which way the scope pointed, how each input is checked, where it is written, what was tested on simulators, and the physical checks still needed. Status: **built on `feat/capturelocation`; Mac and simulator tested; physical sensor checks pending (devices with the operator).**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 **Created:** 2026-12-13
-**Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): scope-aim calibration (section 1). Earlier: Claude Opus 5.5 (iphonescope worker-d03fd7): cached fix tied to the permission in force (lead review 14:22); check counts
+**Last Updated:** 2026-12-29
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, geofix): section 7, location updates and a photo's position accuracy (lead decision 2026-12-29). Earlier: (iphonescope lead-f11abb, scope aim): scope-aim calibration (section 1). Earlier: Claude Opus 5.5 (iphonescope worker-d03fd7): cached fix tied to the permission in force (lead review 14:22); check counts
 
 ## 1. What is recorded
 
 | Item | Source on the camera phone | Checked before it is recorded | Left out when |
 |---|---|---|---|
-| Position (latitude, longitude, horizontal accuracy, fix time) | Core Location, foreground "while using" access with **Precise Location** | accuracy > 0 and ≤ 1000 m, coordinates valid, fix ≤ 10 min old, and **the permission in force now allows a precise position** | no permission, approximate location only, no fix yet, stale or vague fix |
+| Position (latitude, longitude, horizontal accuracy, fix time) | Core Location, foreground "while using" access with **Precise Location** | accuracy > 0 and ≤ 100 m (1000 m until 2026-12-29, section 7), coordinates valid, fix ≤ 10 min old (section 7 for the location settings), and **the permission in force now allows a precise position** | no permission, approximate location only, no fix yet, stale or vague fix |
 | GPS altitude (above mean sea level, vertical accuracy) | Core Location `altitude` | vertical accuracy > 0 and ≤ 200 m | no valid vertical accuracy (e.g. the simulator) |
 | Camera elevation (angle of the rear camera axis above the horizon) | device-motion attitude, gravity | sample ≤ 1 s old | no motion sample |
 | Camera direction (compass bearing of the rear camera axis) | device-motion attitude in a north-referenced frame: true north with location access, magnetic north without | compass calibrated (high, medium or low); camera within 75° of level | uncalibrated compass; camera pointing nearly straight up or down |
@@ -90,7 +90,38 @@ The always-on log records permission changes ("permission Location: was not aske
 7. In iPhone Settings, set justScope's location to **Never**, turn the switch on, take a Single: saved, no position, direction **magnetic**.
 8. Set it back to **While Using the App** with **Precise Location** off, take a Single: no position (status says approximate). Turn Precise Location on again, wait for **Recording…**, take a Single: position recorded.
 
-## 7. Risks
+## 7. Location updates and a photo's position accuracy (battery package, decided 2026-12-29)
+
+The battery package (plan E25 / E25b) reads location less often. Its setting, **Location updates**, has three choices: **When I move** (the default), **Once per session** and **Always precise**. Two defects were found on Android on 2026-12-29 (commit c0cdbb8, also on build 11). Both rules below are the same on iPhone and Android (`LocationPlan` in `BatteryPolicy.swift` and `BatteryPolicy.kt`).
+
+**Defect 1: a stale cached fix.** With location turned on in **When I move**, Android asked for a fresh fix at start only when no position was cached at all. A cached fix from about two hours earlier counted, so no fresh fix was requested. The first photo then lost its position: the fresh fix at the shutter took 3.6 s, and the photo waits only 1.5 s.
+
+- **Rule:** a cached fix older than 2 minutes (`SEED_MAX_AGE_MS`, the iPhone's `seedMaxAge`) or worse than 50 m does not stand in for a fresh one. Android asks for a precise fix at start unless the cached one passes. The iPhone already asked for a precise fix at the start of every session.
+- Outside **Always precise**, Android also no longer keeps a last-known fix over 2 minutes old; the iPhone already refused these.
+- **Once per session** keeps only its own session's fix for 6 hours. Any fix from before the session gets the normal 10 minutes. Before this, Android could write a last-known fix that was 2 hours old.
+- **The status says "Recording location…" only when a photo taken now would carry the cached fix**: at most 100 m, and young enough for the setting (`usableNow` / `fixUsableNow`). It is re-checked every minute on Android and every 5 s on the iPhone, and each change is logged (`location.status`, or `location status:` on the iPhone).
+
+**Defect 2: the photo accuracy rule.** In **When I move**, a photo kept only fixes accurate to 50 m. The emulator's ±100 m fix was logged as "location recorded (±100 m)" and then left out of the photo.
+
+- **Lead's decision:**
+  - Prefer a fix of **50 m or better**.
+  - If none arrives within the photo's wait (1.5 s after the press), write the **best fix made within a minute of the press, up to 100 m**, with its accuracy in the photo (EXIF `GPSHPositioningError`).
+  - **Worse than 100 m is left out in every mode** (`CaptureGeo` maximum horizontal accuracy, lowered from 1000 m). An iPhone field log had shown a ±349 m fix being written.
+- **Order** (`decideShotFix`):
+  1. a 50 m fix made in the window (this one ends the wait early);
+  2. the press fix, if it is good for a photo (at most 60 s old and 50 m), or one the phone has not moved away from;
+  3. the better of the press fix and the best fix seen during the wait, if it is 100 m or better;
+  4. otherwise nothing, with the reason.
+- **The logs say what was written.**
+  - Each photo's line (`location.shot_fix` on Android, `location for a shot:` on the iPhone) is worked out from the position actually returned. It reads "location recorded: …" with the accuracy, or "location not recorded: best fix ±349 m worse than the 100 m limit" (or "last fix 61 s old …", or "no fix").
+  - On Android, `location.written` gives the full record that went into each photo. A press that is still waiting logs `atPress`, not `recorded`.
+- **Battery cost:** at most one extra precise single fix each time the camera starts with a stale cache (Android `getCurrentLocation`, high accuracy, capped at 30 s). Nothing changes while the camera runs, and no wait gets longer.
+- **Tests:**
+  - Android: `ShotLocationPolicyTest` (stale cache, 50 m preferred, 100 m only on timeout with the accuracy in EXIF, over 100 m dropped, truthful logs, status).
+  - iPhone: `BatteryPolicyCheck` (the same cases) and `CaptureGeoCheck` (the 100 m limit).
+  - Emulator: the location check reads `location.written` and checks that `location.shot_fix` agrees.
+
+## 8. Risks
 
 - The rotation-matrix convention (camera axis from the third row) is verified on the Mac by construction, **not yet against a real compass**. Step 3 above is the test. If the bearing comes out mirrored or 180° off, the fix is one line in `CaptureGeo.cameraAxis`.
 - A metal scope, tripod or adapter disturbs the magnetometer. The calibration level is recorded, but a "high" calibration can still be biased by a nearby fixed magnetic field.

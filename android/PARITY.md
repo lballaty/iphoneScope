@@ -143,6 +143,7 @@ Branch `feat/androidparity2`. Each row: what the iPhone does, what Android does,
 
 ## 7. Change log
 
+- 2026-12-29 (geofix): location, the same rule on both phones (Design/Capture-Location-And-Direction.md section 7): a cached fix over 2 min old or worse than 50 m no longer stops the fresh fix at start (a two-hour-old one did, so the first photo lost its position); the status says recording only when a photo would carry the fix; a photo prefers 50 m, else the best fix up to 100 m at the end of its 1.5 s wait (accuracy in EXIF), else none; nothing worse than 100 m in any mode; `location.shot_fix` and the new `location.written` say what was written. Tests: ShotLocationPolicyTest.
 - 2026-12-27 (batterypackageandroid): battery package: preview off while dark, Location updates setting, browser-requested stream rate with heat and run pauses, saver with the system's Battery saver, 10 fps when still, cool-down between runs (section 0b). Tests: BatteryPolicyTest. Measuring: POWER-MEASUREMENT.md.
 - 2026-12-26 (androidparity2): drift arrow on the picture and the browser remote, ⋯ → Screen and power → Drift arrow (section 0b). Tests: DriftArrowTest, DriftMeasureTest, MenuGroupsTest.
 - 2026-12-26 (androidparity2): stronger Field power saver: camera 15 fps idle, gyroscope half rate, screen dimmed (section 0b). Tests: PowerSaverPolicyTest.
