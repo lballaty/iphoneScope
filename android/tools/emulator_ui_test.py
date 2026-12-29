@@ -55,6 +55,10 @@
 #               is open (not just no larger), the open line is required, and a tap outside and a swipe down close it
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 #               lucky_checks: the target hint is shown; the photo's record says "Lucky (whole picture)"
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b12 check): the ready-made configurations offered at first launch include Meteors and Aurora (plan E10);
+#               the clicker name-field check scrolls to Save as new (seven configurations push it to the edge); the
+#               Lucky stop-early check waits out the battery package's cool-down on a warm phone (the emulator is)
 
 import argparse
 import json
@@ -248,7 +252,7 @@ def run(d):
         return
     night = [e["details"] for e in d.events() if e.get("event") == "setups.night_added"]
     d.check("night configurations offered once at first launch, read back the same",
-            sorted(n["name"] for n in night) == sorted(["Moon", "Planets", "Stars", "Night scene"]) and all(n["selfCheck"] == "PASS" for n in night),
+            sorted(n["name"] for n in night) == sorted(["Moon", "Planets", "Stars", "Night scene", "Meteors", "Aurora"]) and all(n["selfCheck"] == "PASS" for n in night),
             json.dumps(night))
     time.sleep(1.5)
     d.screenshot("01-start")
@@ -1660,7 +1664,7 @@ def clicker_and_back_checks(d):
     d.check("clicker key with Setups open takes no photo", not took and d.wait_event("shutter.key_ignored", 3, after_seq=s))
     # Typing a name still works with the clicker's keys: Space and Enter go to the text field (MainActivity's focus
     # holder for the clicker keys must not take focus from it). Not saved: Back hides the keyboard, Back closes it.
-    d.tap("config-new"); time.sleep(0.6); d.tap("name-field")
+    scroll_to(d, "config-new"); d.tap("config-new"); time.sleep(0.6); d.tap("name-field")
     s = d.last_seq()
     d.shell("input text Clk"); d.shell("input keyevent KEYCODE_SPACE"); d.shell("input text Two"); time.sleep(0.6)
     took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
@@ -2179,7 +2183,13 @@ def lucky_checks(d):
             str(x.get("ImageDescription", "")).startswith("justScope Lucky (whole picture): best") and x.get("Orientation") in (1, 3, 6, 8),
             f"{x.get('ImageDescription')} orientation {x.get('Orientation')}")
     # A press during the run stops it; the frames so far are combined.
-    s = d.last_seq(); d.tap("shutter"); time.sleep(2.0); d.tap("shutter")
+    # A warm phone (the emulator reports thermal headroom 0.90, over 0.85) waits out the 30 s cool-down first (battery
+    # package); a press during that countdown cancels it, so the stopping press comes after the run has started.
+    s = d.last_seq(); d.tap("shutter")
+    cool = d.wait_event("battery.cool_down", 2, after_seq=s)
+    if cool:
+        time.sleep(cool["details"].get("waitS", 30) + 1.0)
+    time.sleep(2.0); d.tap("shutter")
     fr = d.wait_event("lucky.frames", 10, after_seq=s)
     d.check("Lucky: a press stops the run early", fr and fr["details"].get("stop") == "stopped", json.dumps(fr.get("details")) if fr else "")
     sv = d.wait_event("lucky.saved", 40, after_seq=s)
