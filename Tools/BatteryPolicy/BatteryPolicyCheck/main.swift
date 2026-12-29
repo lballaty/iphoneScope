@@ -10,6 +10,9 @@
 //              Build and run: swiftc -o /tmp/bp-check Tools/BatteryPolicy/BatteryPolicyCheck/main.swift DigiScope/BatteryPolicy.swift
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               geofix): a photo's accuracy (50 m preferred, up to 100 m on timeout, worse left out, truthful logs) and
+//               the status's usable-fix rule
 //
 
 import Foundation
@@ -66,6 +69,60 @@ gate(!LocationPlan.lateFixForShot(press: at(100), fixTime: at(30), accuracyM: 6)
 gate(!LocationPlan.lateFixForShot(press: at(100), fixTime: at(100.5), accuracyM: 80), "a late fix worse than 50 m is not bound")
 gate(LocationPlan.shotWait == 1.5 && LocationPlan.shotFixMaxAge == 60 && LocationPlan.shotFixMaxAccuracyM == 50 && LocationPlan.seedMaxAge == 120,
      "same limits as Android (1.5 s wait, 60 s, 50 m, 2 min seed)")
+
+print("== A photo's accuracy (lead decision 2026-12-29; Android ShotLocationPolicyTest)")
+let pr = at(1000)
+var dec = LocationPlan.decideShotFix(press: pr, pressFix: (at(990), 90), pressFixStationary: false, lateFix: (at(1000.8), 40))
+gate(dec.source == .late && dec.accuracyM == 40, "50 m preferred: a 40 m fix 0.8 s after the press beats a 90 m press fix")
+dec = LocationPlan.decideShotFix(press: pr, pressFix: (at(970), 20), pressFixStationary: false, lateFix: (at(1000.5), 90))
+gate(dec.source == .press, "a press fix good for a photo is kept over a 90 m late one")
+gate(LocationPlan.lateFixForShot(press: pr, fixTime: at(1000.5), accuracyM: 50) && !LocationPlan.lateFixForShot(press: pr, fixTime: at(1000.5), accuracyM: 100),
+     "only a 50 m fix ends the wait early; 100 m waits for the timeout")
+dec = LocationPlan.decideShotFix(press: pr, pressFix: (at(995), 100), pressFixStationary: false, lateFix: nil)
+gate(dec.source == .press && dec.accuracyM == 100 && dec.log.hasPrefix("location recorded: best available fix ±100 m")
+     && dec.log.contains("accuracy written into the photo") && dec.omitted == nil,
+     "up to 100 m on timeout: the emulator's ±100 m fix is written, its accuracy in the photo (\(dec.log))")
+dec = LocationPlan.decideShotFix(press: pr, pressFix: (at(995), 95), pressFixStationary: false, lateFix: (at(1001), 70))
+gate(dec.source == .late && dec.accuracyM == 70, "the better of a 95 m press fix and a 70 m late one")
+dec = LocationPlan.decideShotFix(press: pr, pressFix: nil, pressFixStationary: false, lateFix: (at(1000.7), 349))
+gate(dec.source == .none && dec.log == "location not recorded: best fix ±349 m worse than the 100 m limit"
+     && dec.omitted == "location: best fix ±349 m worse than the 100 m limit", "worse than 100 m left out (the field log's ±349 m): \(dec.log)")
+dec = LocationPlan.decideShotFix(press: pr, pressFix: (at(939), 80), pressFixStationary: false, lateFix: nil)
+gate(dec.source == .none && dec.log == "location not recorded: last fix 61 s old, none within 60 s of the photo", "a press fix over a minute old is no fallback: \(dec.log)")
+let decisions = [
+    LocationPlan.decideShotFix(press: pr, pressFix: (at(995), 12), pressFixStationary: false, lateFix: nil),
+    LocationPlan.decideShotFix(press: pr, pressFix: nil, pressFixStationary: false, lateFix: (at(1000.9), 8)),
+    LocationPlan.decideShotFix(press: pr, pressFix: (at(995), 100), pressFixStationary: false, lateFix: nil),
+    LocationPlan.decideShotFix(press: pr, pressFix: (at(-800), 12), pressFixStationary: true, lateFix: nil),
+    LocationPlan.decideShotFix(press: pr, pressFix: nil, pressFixStationary: false, lateFix: (at(1000.7), 349)),
+    LocationPlan.decideShotFix(press: pr, pressFix: nil, pressFixStationary: false, lateFix: nil),
+    LocationPlan.decideShotFix(press: pr, pressFix: nil, pressFixStationary: false, lateFix: (at(1005), 8)),
+]
+gate(decisions.allSatisfy { d in
+    let written = d.source != .none
+    return d.log.hasPrefix("location recorded") == written && d.log.hasPrefix("location not recorded") == !written
+        && (d.accuracyM != nil) == written && (d.omitted == nil) == written
+        && (d.accuracyM.map { d.log.contains(String(format: "±%.0f m", $0)) } ?? true)
+}, "logs are truthful: 'recorded' exactly when a position is written, with its accuracy")
+gate(decisions[5].log == "location not recorded: no fix" && decisions[6].log == "location not recorded: no fix",
+     "no fix, or one made 5 s after the press: not recorded")
+gate(decisions[3].log.contains("no movement since it was made"), "a stationary press fix is kept and says why")
+gate(LocationPlan.photoMaxAccuracyM == 100, "no photo carries a fix worse than 100 m")
+
+print("== The status says recording only with a usable fix")
+gate(!LocationPlan.fixUsableNow(mode: .whenMoving, age: 7200, accuracyM: 12, stationary: false, sessionFix: false, maxPositionAge: 600),
+     "a two-hour-old cached fix is not 'recording' (the Android field case)")
+gate(LocationPlan.fixUsableNow(mode: .whenMoving, age: 5, accuracyM: 12, stationary: false, sessionFix: false, maxPositionAge: 600), "a fresh fix is")
+gate(LocationPlan.fixUsableNow(mode: .whenMoving, age: 1800, accuracyM: 12, stationary: true, sessionFix: false, maxPositionAge: 600),
+     "an old fix the phone has not moved away from is")
+gate(!LocationPlan.fixUsableNow(mode: .whenMoving, age: 5, accuracyM: 150, stationary: false, sessionFix: false, maxPositionAge: 600), "a 150 m fix is not")
+gate(LocationPlan.fixUsableNow(mode: .oncePerSession, age: 7200, accuracyM: 12, stationary: false, sessionFix: true, maxPositionAge: 600)
+     && !LocationPlan.fixUsableNow(mode: .oncePerSession, age: 7200, accuracyM: 12, stationary: false, sessionFix: false, maxPositionAge: 600),
+     "Once per session: its own fix lasts, one from before the session does not")
+gate(!LocationPlan.fixUsableNow(mode: .alwaysPrecise, age: 7200, accuracyM: 5, stationary: false, sessionFix: false, maxPositionAge: 600),
+     "Always precise: 10 minutes")
+let fresh = LocationPlan.plan(mode: .whenMoving, wanted: true, now: at(7203), startedAt: at(7200), bestAccuracyM: nil, boostUntil: nil)
+gate(fresh.run && fresh.accuracyM == 0, "a new session asks for a precise fix whatever is cached (best accuracy reset at session start)")
 var move = LocationPlan.plan(mode: .whenMoving, wanted: true, now: at(3), startedAt: at(0), bestAccuracyM: nil, boostUntil: nil)
 gate(move.run && move.accuracyM == 0, "When I move: a precise first fix")
 move = LocationPlan.plan(mode: .whenMoving, wanted: true, now: at(30), startedAt: at(0), bestAccuracyM: 8, boostUntil: nil)

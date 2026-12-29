@@ -17,6 +17,8 @@
 //              aimSource and calibration fields, the log says whose axis
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): validated(now:positionMaxAge:) for the location modes
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               geofix): no position worse than 100 m is recorded (was 1000 m), and the reason says so
 //
 
 import AVFoundation
@@ -78,7 +80,9 @@ struct CaptureGeo: Equatable {
     /// Limits for a usable input. A digiscope stands still, so a fix a few minutes old is still where the
     /// scope is; a fix older than this, or vaguer, is left out.
     static let maxPositionAge: TimeInterval = 600
-    static let maxHorizontalAccuracyM = 1000.0
+    /// No position worse than this is recorded (LocationPlan.photoMaxAccuracyM; lead decision 2026-12-29: a field log
+    /// showed a ±349 m fix written; was 1000 m).
+    static let maxHorizontalAccuracyM = 100.0
     static let maxVerticalAccuracyM = 200.0
     /// The attitude sample must be this fresh (device motion runs at ~30 Hz).
     static let maxAimAge: TimeInterval = 1
@@ -99,8 +103,11 @@ struct CaptureGeo: Equatable {
             if !(-90...90).contains(p.latitude) || !(-180...180).contains(p.longitude)
                 || !p.latitude.isFinite || !p.longitude.isFinite {
                 out.omitted.append("location: invalid coordinates")
-            } else if !(p.horizontalAccuracyM > 0) || p.horizontalAccuracyM > Self.maxHorizontalAccuracyM {
+            } else if !(p.horizontalAccuracyM > 0) {
                 out.omitted.append(String(format: "location: accuracy %.0f m not usable", p.horizontalAccuracyM))
+            } else if p.horizontalAccuracyM > Self.maxHorizontalAccuracyM {
+                out.omitted.append(String(format: "location: fix ±%.0f m worse than the %.0f m limit", p.horizontalAccuracyM,
+                                          Self.maxHorizontalAccuracyM))
             } else if age > positionMaxAge || age < -60 {
                 out.omitted.append(String(format: "location: fix %.0f s old (limit %.0f s)", age, positionMaxAge))
             } else {

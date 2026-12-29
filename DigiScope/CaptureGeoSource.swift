@@ -19,6 +19,11 @@
 //              stationary fix kept, session generations, late callbacks dropped, positions cleared on a mode change
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopemode): the scope-aim calibration is not used in No scope (useAimCalibration, E23)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              geofix): a photo prefers a 50 m fix, else the best up to 100 m at the end of its wait, else none
+//              (LocationPlan.decideShotFix, the same as Android), and the log says what is written; the status says
+//              recording only when a photo would carry the cached fix (hasUsableFix, logged on change); no wait for a
+//              fresh fix when a precise position is not allowed
 //
 
 import CoreLocation
@@ -69,6 +74,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     private var applied: LocationPlan?
     private var wantedBefore = false
     private var planTimer: Timer?
+    /// Whether the status last said recording (main), so a change is logged and shown once.
+    private var lastUsable = false
 
     init(motion: MotionMonitor) {
         self.motion = motion
@@ -159,6 +166,14 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         // True north needs location access (Core Motion works out the declination from a position itself); it keeps working
         // after these updates stop in Once per session. Without access the direction is magnetic (logged as such).
         let frame = motion.setReference(on ? (authorised ? .trueNorth : .magneticNorth) : .none)
+        // The status follows whether a photo would carry the fix (re-read every 5 s while wanted): logged and shown on change.
+        let usable = wanted && hasUsableFix
+        if usable != lastUsable {
+            lastUsable = usable
+            let p = positions.current().position
+            CaptureDiagnostics.mark("location status: \(usable ? "recording" : "no usable fix")\(p.map { String(format: " (cached fix %.0f s old, ±%.0f m)", now.timeIntervalSince($0.time), $0.horizontalAccuracyM) } ?? "")")
+            onChange?()
+        }
         let summary = "setting \(isEnabled ? "on" : "off"), camera \(cameraRunning ? "running" : "stopped"), permission \(Self.name(manager.authorizationStatus))\(manager.accuracyAuthorization == .reducedAccuracy ? " (approximate)" : ""), direction \(frame)"
         if summary != lastLoggedSummary {
             lastLoggedSummary = summary
@@ -221,6 +236,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         let press: Date
         /// "When I move" and no fix good for a photo at the press: bind a late fix (resolve).
         let pending: Bool
+        /// The cached fix at the press as it was (before validation), for resolve's decision.
+        var pressFix: CaptureGeo.Position? = nil
     }
 
     /// The snapshot for a photo, a Lucky or Stack run, a video or a timelapse pressed now (any queue). In "When I move" a
@@ -233,43 +250,61 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         let cached = positions.current().position
         let good = cached.map { LocationPlan.shotFixGood(age: now.timeIntervalSince($0.time), accuracyM: $0.horizontalAccuracyM)
             || LocationPlan.stationaryFixGood(fixTime: $0.time, trackingSince: since, accuracyM: $0.horizontalAccuracyM) } ?? false
-        if good { return ShotGeo(geo: geo, press: now, pending: false) }
+        // Nothing to wait for without a precise position allowed (the reason is in the snapshot already).
+        if good || !positions.currentPermission.allowsPrecise { return ShotGeo(geo: geo, press: now, pending: false) }
         DispatchQueue.main.async { [weak self] in self?.wantFreshFix(force: true) }
         CaptureDiagnostics.mark(String(format: "location for a shot: no fix good for a photo at the press (%@); a precise fix asked for, the position waits up to %.1f s",
                                        cached.map { String(format: "last %.0f s old, ±%.0f m", now.timeIntervalSince($0.time), $0.horizontalAccuracyM) } ?? "none",
                                        LocationPlan.shotWait))
-        return ShotGeo(geo: geo, press: now, pending: true)
+        return ShotGeo(geo: geo, press: now, pending: true, pressFix: cached)
     }
 
-    /// The shot's position bound to the press (any queue; waits only off the main thread, until 1.5 s after the press):
-    /// a fix made within 60 s before and 1.5 s after the press, at least 50 m accurate, else the press snapshot's fix if
-    /// it is good for a photo, else no position (logged). Not pending: the press snapshot as it is.
+    /// The shot's position bound to the press (any queue; waits only off the main thread, until 1.5 s after the press for
+    /// a fix of 50 m or better made within 60 s before and 1.5 s after the press). Then LocationPlan.decideShotFix (lead
+    /// decision 2026-12-29, the same as Android): the press fix if good for a photo, else the best fix up to 100 m (its
+    /// accuracy goes into the photo), else no position. The log line is read off what is returned, so it says exactly what
+    /// is written. Not pending: the press snapshot as it is.
     func resolve(_ shot: ShotGeo) -> CaptureGeo? {
         guard shot.pending, var geo = shot.geo else { return shot.geo }
         guard isEnabled else { return nil }
         let deadline = shot.press.addingTimeInterval(LocationPlan.shotWait)
         let mayWait = !Thread.isMainThread
-        let accept: (CaptureGeo.Position) -> Bool = {
-            $0 != shot.geo?.position && LocationPlan.lateFixForShot(press: shot.press, fixTime: $0.time, accuracyM: $0.horizontalAccuracyM)
+        // The best fix seen since the press that is not the press fix (any accuracy); a 50 m one ends the wait.
+        var late: CaptureGeo.Position?
+        let accept: (CaptureGeo.Position) -> Bool = { p in
+            if p != shot.pressFix, p.horizontalAccuracyM >= 0, LocationPlan.lateFixInWindow(press: shot.press, fixTime: p.time),
+               late.map({ p.horizontalAccuracyM < $0.horizontalAccuracyM }) ?? true {
+                late = p
+            }
+            return late.map { LocationPlan.lateFixForShot(press: shot.press, fixTime: $0.time, accuracyM: $0.horizontalAccuracyM) } ?? false
         }
-        let late = mayWait ? positions.waitForFix(until: deadline, accept: accept) : positions.current().position.flatMap { accept($0) ? $0 : nil }
+        if mayWait { _ = positions.waitForFix(until: deadline, accept: accept) } else if let p = positions.current().position { _ = accept(p) }
         let waited = Date().timeIntervalSince(shot.press)
-        if let late {
-            geo.position = late
+        lock.lock(); let since = trackingSinceLocked; lock.unlock()
+        let pressFix = shot.pressFix
+        let stationary = pressFix.map { LocationPlan.stationaryFixGood(fixTime: $0.time, trackingSince: since, accuracyM: $0.horizontalAccuracyM) } ?? false
+        let d = LocationPlan.decideShotFix(press: shot.press, pressFix: pressFix.map { ($0.time, $0.horizontalAccuracyM) },
+                                           pressFixStationary: stationary, lateFix: late.map { ($0.time, $0.horizontalAccuracyM) })
+        switch d.source {
+        case .late:
+            // Validated like any snapshot (GPS altitude only with a valid vertical accuracy).
+            geo.position = late.flatMap { CaptureGeo(position: $0).validated(now: Date(), positionMaxAge: .infinity).position }
             geo.omitted.removeAll { $0.hasPrefix("location") }
-            CaptureDiagnostics.mark(String(format: "location for a shot: fresh fix used (±%.0f m, made %.1f s after the press)",
-                                           late.horizontalAccuracyM, late.time.timeIntervalSince(shot.press)))
-            return geo
+        case .press:
+            break   // the snapshot's own (validated) fix
+        case .none:
+            // With no fix at all, the snapshot's own reason (not allowed, no fix yet …) is kept.
+            if pressFix != nil || late != nil {
+                geo.position = nil
+                geo.omitted.removeAll { $0.hasPrefix("location") }
+                if let why = d.omitted { geo.omitted.append(why) }
+            }
         }
-        if let p = geo.position, LocationPlan.shotFixGood(age: shot.press.timeIntervalSince(p.time), accuracyM: p.horizontalAccuracyM) {
-            CaptureDiagnostics.mark(String(format: "location for a shot: press fix kept (waited %.1f s%@)", waited, mayWait ? "" : ", main thread: no wait"))
-            return geo
-        }
-        geo.position = nil
-        geo.omitted.removeAll { $0.hasPrefix("location") }
-        geo.omitted.append("location: no fix within 1 min and 50 m of the photo")
-        CaptureDiagnostics.mark(String(format: "location for a shot: position left out, no fix within 1 min and 50 m (waited %.1f s%@)",
-                                       waited, mayWait ? "" : ", main thread: no wait"), level: .warning)
+        let reasons = geo.omitted.filter { $0.hasPrefix("location") }.joined(separator: "; ")
+        let result = geo.position != nil ? d.log
+            : "location not recorded: " + (reasons.isEmpty ? "no fix" : String(reasons.dropFirst(reasons.hasPrefix("location: ") ? 10 : 0)))
+        CaptureDiagnostics.mark(String(format: "location for a shot: %@ (waited %.1f s%@)", result, waited, mayWait ? "" : ", main thread: no wait"),
+                                level: geo.position != nil ? .info : .warning)
         return geo
     }
 
@@ -285,7 +320,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         if manager.accuracyAuthorization == .reducedAccuracy {
             return String(localized: "Approximate location only: turn on Precise Location in Settings › justScope › Location.")
         }
-        return positions.hasFix ? String(localized: "Recording location, direction and elevation.")
+        return hasUsableFix ? String(localized: "Recording location, direction and elevation.")
             : String(localized: "Waiting for a position fix…")
     }
 
@@ -301,7 +336,17 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         if manager.accuracyAuthorization == .reducedAccuracy {
             return "Approximate location only: turn on Precise Location in Settings › justScope › Location."
         }
-        return positions.hasFix ? "Recording location, direction and elevation." : "Waiting for a position fix…"
+        return hasUsableFix ? "Recording location, direction and elevation." : "Waiting for a position fix…"
+    }
+
+    /// A photo taken now would carry the cached fix (LocationPlan.fixUsableNow), which is what "Recording" means (any
+    /// queue). Not merely "a fix is cached": one from an earlier camera session can be far too old (Android, 2026-12-29).
+    var hasUsableFix: Bool {
+        guard let p = positions.current().position else { return false }
+        lock.lock(); let mode = modeLocked, start = sessionStartLocked, since = trackingSinceLocked; lock.unlock()
+        return LocationPlan.fixUsableNow(mode: mode, age: Date().timeIntervalSince(p.time), accuracyM: p.horizontalAccuracyM,
+                                         stationary: LocationPlan.stationaryFixGood(fixTime: p.time, trackingSince: since, accuracyM: p.horizontalAccuracyM),
+                                         sessionFix: p.time >= start.addingTimeInterval(-1), maxPositionAge: CaptureGeo.maxPositionAge)
     }
 
     // MARK: - Scope aim calibration (port of Android's GeoSource.calibrateAim)
