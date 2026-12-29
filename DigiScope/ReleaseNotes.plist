@@ -18,6 +18,8 @@
             <string>Mounting mode (the shield button beside the shutter, on the phone or the remote): while you put the phone on the scope, the shutter is off, the zoom is 1× and focus is at infinity, and the screen ignores touches.</string>
             <string>Lucky and Stack tell you when most frames could not be lined up because the view moved. At 100 % in Review a small photo sits in the middle. Positions read clearly with a decimal comma.</string>
             <string>Locked focus stays where you set it after the app has been in the background, and lifting your fingers after a pinch no longer refocuses on the spot they left.</string>
+            <string>Switch between camera and remote at the top of the three-dot menu: Use this phone as remote, or Use this phone as camera. While a remote is still looking for its camera, Use this phone as camera instead is on its waiting screen.</string>
+            <string>Choose how an iPhone opens in Settings, under This iPhone, When justScope starts: Use my default (Camera or Remote), Ask each time, or Use the last one.</string>
         </array>
     </dict>
     <dict>
