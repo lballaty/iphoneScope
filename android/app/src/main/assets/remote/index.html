@@ -45,6 +45,9 @@
                 the scope phone's battery in the header (E5): a round percentage indicator captioned with the phone,
                 read aloud with its name; a dash and an empty ring once the state is older than BATT_STALE_MS (never
                 the last percentage). The computer's own battery is not shown (not reliably available to a page)
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, b11battery):
+                More… → Field power saver setting Off / Automatic (the default) / Always on in place of "Auto power
+                saver at" (command options.powerMode; the phone sends options.powerMode and choices.powerLevel)
 -->
 <html lang="en">
 <head>
@@ -553,9 +556,9 @@ const T = {
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
-    powerSaver: "Field power saver", powerAuto: "Auto power saver at",
+    powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
     streamPaused: "Taking photos – live picture paused", systemSaver: "On because the phone's Battery saver is on",
-    powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Auto: switches on by itself at that battery level while the phone is unplugged.",
+    powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Automatic (the default): switches on by itself while the phone is unplugged and its battery is at that level or less, or the phone's Battery saver is on.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
     readyMade: { action: "Action", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene" },
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
@@ -623,9 +626,9 @@ const T = {
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
-    powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie při",
+    powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
     streamPaused: "Fotí se – živý obraz je pozastaven", systemSaver: "Zapnuto, protože je v telefonu zapnutý Spořič baterie",
-    powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
+    powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky (výchozí): zapne se sama, když telefon není na nabíječce a baterie je na této úrovni nebo níž, nebo když je v telefonu zapnutý Spořič baterie.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
     readyMade: { action: "Akce", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna" },
     changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
@@ -982,7 +985,8 @@ function buildPhoneChoices() {
   seg("preSeg", CH.preCapture, preText, v => cmd({ cmd: "shootOptions", preCapture: v }));
   seg("brightSeg", Array.from({ length: CH.brightMax + 1 }, (_, i) => i), v => v === 0 ? t().off : "+" + v, v => cmd({ cmd: "options", brightView: v }));
   select("rFps", CH.fps, v => String(v));
-  select("pAuto", CH.powerThresholds || [0, 10, 15, 20, 25, 30, 40, 50], v => v === 0 ? t().off : v + " %");
+  // Field power saver setting (build 11): Off / Automatic (at the phone's level, 50 % unless picked before) / Always on.
+  select("pAuto", ["off", "automatic", "on"], v => v === "off" ? t().off : v === "on" ? t().powerAlways : t().powerAutomatic(CH.powerLevel || 50));
 }
 /** The tab shown before More… opened: its Close goes back to it. */
 let tabBeforeMore = "focus";
@@ -1084,7 +1088,7 @@ $("themeSel").addEventListener("change", e => cmd({ cmd: "theme", id: e.target.v
 // A screen darkened by the field power saver counts as off: the click turns it on (and the saver off, as the iPhone).
 toggle("oScreenOff", s => cmd({ cmd: "options", screenOff: !(s.options.screenDark ?? s.options.screenOff) }));
 toggle("oPower", s => cmd({ cmd: "options", powerSaver: !s.options.powerSaver }));
-$("pAuto").addEventListener("change", e => cmd({ cmd: "options", powerThreshold: Number(e.target.value) }));
+$("pAuto").addEventListener("change", e => cmd({ cmd: "options", powerMode: e.target.value }));
 toggle("oRaw", s => cmd({ cmd: "shootOptions", raw: !s.shoot.raw }));
 toggle("oStab", s => cmd({ cmd: "shootOptions", videoStabilization: !s.shoot.videoStabilization }));
 toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
@@ -1488,7 +1492,7 @@ function renderRound2(s) {
   // Field power saver: the screen shows dark while it darkens it; Bright view is hidden while it is on (as the iPhone).
   if (op.powerSaver !== undefined) {
     on("oPower", op.powerSaver); on("oScreenOff", op.screenDark);
-    if (document.activeElement !== $("pAuto")) $("pAuto").value = String(op.powerThreshold);
+    if (document.activeElement !== $("pAuto")) $("pAuto").value = op.powerMode || (op.powerThreshold === 0 ? "off" : "automatic");
     $("brightRow").style.display = op.powerSaver ? "none" : "";
     // Battery package: say why the saver came on by itself (the phone's Battery saver).
     $("oPower").title = op.systemSaver && op.powerSaver ? t().systemSaver : "";

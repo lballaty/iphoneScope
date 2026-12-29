@@ -33,7 +33,17 @@
 
     <!-- Field power saver -->
     <string name="power_saver">Field power saver</string>
-    <string name="power_auto">Auto power saver at</string>
-    <string name="power_percent">%1$d %%</string>
+    <!-- The setting (build 11): Off / Automatic (default) / Always on; Automatic = unplugged and at most this % or Battery saver -->
+    <string name="power_mode">Power saver setting</string>
+    <string name="power_mode_automatic">Automatic (%1$d %% or less)</string>
+    <!-- Short values beside "Power saver setting ›" (as short as "Off", so the Czech label never wraps onto them) -->
+    <string name="power_mode_auto_short">Auto</string>
+    <string name="power_mode_on_short">On</string>
+    <string name="power_mode_on">Always on</string>
+    <!-- Messages when Automatic switches it (2.5 s on the camera screen) -->
+    <string name="power_auto_on">Battery at %1$d %%, so Field power saver is on</string>
+    <string name="power_auto_on_system">Android\'s Battery saver is on, so Field power saver is on too</string>
+    <string name="power_auto_off_charging">Charging, so Field power saver is off</string>
+    <string name="power_auto_off">Field power saver is off</string>
     <string name="power_chip">Power saver</string>
 </resources>

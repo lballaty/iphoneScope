@@ -431,7 +431,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
                             pick { c.setDriftArrow(!driftOn, "menu") }
                         }
-                        tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
+                        tag.startsWith("power-mode-") -> FieldPowerMode.fromKey(tag.removePrefix("power-mode-"))?.let { m ->
+                            PowerModeChoiceRow(c, m) { closeMenu("chosen", tag) }
+                        }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
                         tag.startsWith("bright-") -> {
                             val n = tag.removePrefix("bright-").toInt()
@@ -505,7 +507,7 @@ private fun MenuSubmenu(label: String, tag: String, on: Boolean = false, value: 
 private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.MAIN -> stringResource(R.string.more)
     MenuPage.SCREEN_POWER -> stringResource(R.string.menu_screen_power)
-    MenuPage.POWER_AUTO -> stringResource(R.string.power_auto)
+    MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)

@@ -779,9 +779,9 @@ extension XCUIApplication {
     /// phone. The role switch moved to the top level on 2026-12-27 (operator: it could not be found in About).
     static let menuSubmenus: [(group: [String], rows: [String])] = [
         (["Screen and power", "Displej a napájení"],
-         ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Auto power saver at", "Bright view (screen only)",
+         ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Power saver setting", "Bright view (screen only)",
           "Drift arrow",
-          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Šipka pohybu"]),
+          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Nastavení úspory energie", "Šipka pohybu"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
          ["About justScope", "Send diagnostics", "Send feedback", "View the log",
           "O aplikaci justScope", "Odeslat diagnostiku", "Odeslat zpětnou vazbu", "Zobrazit protokol"]),

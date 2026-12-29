@@ -1628,6 +1628,16 @@ class CameraController(private val context: Context) {
         }
         // Battery package: a dark screen drops the preview from the camera's request (and the browser leaving wakes it).
         powerSaver.onScreenDarkChange = { onScreenDarkChanged() }
+        // Automatic (build 11): an automatic switch says so on the camera screen (the log line is FieldPowerSaver's).
+        powerSaver.onNotice = { on, systemSaver, percent ->
+            val text = when {
+                on && systemSaver -> str(R.string.power_auto_on_system)
+                on -> str(R.string.power_auto_on, percent ?: 0)   // Automatic is on only while unplugged, so percent is known
+                percent == null -> str(R.string.power_auto_off_charging)
+                else -> str(R.string.power_auto_off)
+            }
+            _state.update { it.copy(message = text) }
+        }
         motion.setRate(PowerSaverPolicy.motionHz(powerSaver.state.value.on), "start")
     }
 

@@ -75,16 +75,16 @@ MENU_ROW_PAGE = {
     "menu-log": "menu-about-diagnostics",
     "menu-remote": "menu-about-diagnostics",
 }
-MENU_PREFIX_PAGE = {"power-auto-": "menu-power-auto", "bright-": "menu-bright", "language-": "menu-language"}
+MENU_PREFIX_PAGE = {"power-mode-": "menu-power-auto", "bright-": "menu-bright", "language-": "menu-language"}
 
 
 def menu_openers(tag):
     """The rows to tap, after ⋯, to show `tag`'s page: [] for a row on the first page or not in the ⋯ menu."""
     chain = []
     while True:
-        # Choice rows only (power-auto-20, bright-2, language-cs), not look-alikes such as the bright-chip.
+        # Choice rows only (power-mode-automatic, bright-2, language-cs), not look-alikes such as the bright-chip.
         page = MENU_ROW_PAGE.get(tag) or next((p for pre, p in MENU_PREFIX_PAGE.items() if tag.startswith(pre)
-                                               and (tag[len(pre):].isdigit() or pre == "language-")), None)
+                                               and (tag[len(pre):].isdigit() or pre in ("language-", "power-mode-"))), None)
         if not page:
             return chain
         chain.insert(0, page)
@@ -1713,7 +1713,7 @@ def remote_power_saver_checks(d, post, get):
     d.check("remote: field power saver off", st == 200 and d.wait_event("power_saver.change", 5, lambda x: x.get("on") is False, s))
     time.sleep(0.8)
     d.check("phone screen back on", not d.find("screen-off"))
-    post("/api/cmd", {"cmd": "options", "powerThreshold": 0})
+    post("/api/cmd", {"cmd": "options", "powerMode": "automatic"})   # back to the default setting
 
 
 def photos_power_checks(d):
@@ -1797,15 +1797,15 @@ def photos_power_checks(d):
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
     s = d.last_seq(); d.tap("power-saver-chip"); time.sleep(0.5)
     d.check("tap on the chip switches it off", not d.find("power-saver-chip") and d.wait_event("power_saver.change", 3, lambda x: x.get("on") is False, s))
-    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-auto-20"); time.sleep(0.4)
+    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-mode-automatic"); time.sleep(0.4)
     s = d.last_seq()
     unplug_battery(d); d.shell("dumpsys battery set level 15"); time.sleep(2.0)
-    d.check("battery 15 % unplugged with Auto at 20 %: power saver switches on",
+    d.check("battery 15 % unplugged with Automatic (50 %): power saver switches on",
             d.wait_event("power_saver.change", 5, lambda x: x.get("on") is True, s) and d.find("power-saver-chip"))
     s = d.last_seq(); d.shell("dumpsys battery set level 60"); d.shell("dumpsys battery set ac 1"); time.sleep(2.0)
     d.check("charged above the level: power saver off again", d.wait_event("power_saver.change", 5, lambda x: x.get("on") is False, s))
     d.shell("dumpsys battery reset")
-    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-auto-0")
+    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-mode-automatic")   # the default
     # Czech labels fit (320 dp is checked by the lead's narrow-screen run).
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
     d.tap("menu"); time.sleep(0.4)
@@ -2294,7 +2294,7 @@ def menu_groups_checks(d):
         (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-bright"],
          "91-menu-screen-power"),
         (["menu-screen-power", "menu-power-auto"], "power_auto",
-         ["menu-back"] + [f"power-auto-{p}" for p in (0, 10, 15, 20, 25, 30, 40, 50)], "92-menu-power-auto"),
+         ["menu-back"] + [f"power-mode-{m}" for m in ("off", "automatic", "on")], "92-menu-power-auto"),
         (["menu-screen-power", "menu-bright"], "bright", ["menu-back"] + [f"bright-{n}" for n in range(5)], "92b-menu-bright"),
         (["menu-language"], "language", ["menu-back", "language-phone", "language-en", "language-cs"], "92c-menu-language"),
         (["menu-about-diagnostics"], "about_diagnostics", ["menu-back", "menu-about", "menu-manual", "menu-diagnostics",

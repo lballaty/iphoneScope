@@ -1,48 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Ask each time" : {
-      "comment" : "When justScope starts: show the start screen",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Zeptat se" } } }
-    },
-    "Camera" : {
-      "comment" : "Start screen and default role: this iPhone is the camera phone",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Kamera" } } }
-    },
-    "Default role" : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Výchozí role" } } }
-    },
-    "How will you use this iPhone?" : {
-      "comment" : "Start screen title: camera or remote",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Jak tento iPhone použijete?" } } }
-    },
-    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště." } } }
-    },
-    "This iPhone" : {
-      "comment" : "Settings: section with settings of this iPhone only",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone" } } }
-    },
-    "This iPhone controls another iPhone that takes the photos." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone ovládá jiný iPhone, který fotí." } } }
-    },
-    "This iPhone takes the photos, on the scope or in your hand." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce." } } }
-    },
-    "To stop being asked, change Settings → When justScope starts." : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Aby se už neptal, změňte Nastavení → Při spuštění." } } }
-    },
-    "Use my default" : {
-      "comment" : "When justScope starts: open in the default role",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít výchozí" } } }
-    },
-    "Use the last one" : {
-      "comment" : "When justScope starts: open in the role last used",
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít poslední" } } }
-    },
-    "When justScope starts" : {
-      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Při spuštění" } } }
-    },
     "" : {
       "shouldTranslate" : false
     },
@@ -2384,6 +2342,17 @@
         }
       }
     },
+    "Always on" : {
+      "comment" : "Field power saver setting",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vždy zapnuto"
+          }
+        }
+      }
+    },
     "Angle above the horizon (°)" : {
       "localizations" : {
         "cs" : {
@@ -2601,6 +2570,17 @@
         }
       }
     },
+    "Ask each time" : {
+      "comment" : "When justScope starts: show the start screen",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeptat se"
+          }
+        }
+      }
+    },
     "Assistants" : {
       "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope.",
       "localizations" : {
@@ -2812,6 +2792,17 @@
         }
       }
     },
+    "Automatic (%@ or less)" : {
+      "comment" : "Field power saver setting: on by itself on battery at or below this charge, or in Low Power Mode",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automaticky (%@ a méně)"
+          }
+        }
+      }
+    },
     "Back to default" : {
       "localizations" : {
         "cs" : {
@@ -2897,6 +2888,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bateria 12%"
+          }
+        }
+      }
+    },
+    "Battery at %@, so Field power saver is on" : {
+      "comment" : "Message (2 s): the Automatic setting turned the Field power saver on; %@ is the battery charge, e.g. 50 %",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie na %@, proto je zapnutá úspora energie v terénu"
           }
         }
       }
@@ -3430,6 +3432,17 @@
         }
       }
     },
+    "Camera" : {
+      "comment" : "Default role: camera phone\nStart screen: this iPhone is the camera phone",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
+          }
+        }
+      }
+    },
     "Camera Status" : {
       "localizations" : {
         "cs" : {
@@ -3899,6 +3912,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Alterar…"
+          }
+        }
+      }
+    },
+    "Charging, so Field power saver is off" : {
+      "comment" : "Message (2 s): the camera phone was plugged in, so the Automatic setting turned the Field power saver off",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nabíjí se, proto je úspora energie v terénu vypnutá"
           }
         }
       }
@@ -5349,6 +5373,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Luz do dia"
+          }
+        }
+      }
+    },
+    "Default role" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Výchozí role"
           }
         }
       }
@@ -6997,6 +7031,17 @@
         }
       }
     },
+    "Field power saver is off" : {
+      "comment" : "Message (2 s): the Automatic setting turned the Field power saver off",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úspora energie v terénu je vypnutá"
+          }
+        }
+      }
+    },
     "Filtered: %lld of %lld" : {
       "localizations" : {
         "cs" : {
@@ -8567,6 +8612,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jak chcete justScope na tomto Macu používat?"
+          }
+        }
+      }
+    },
+    "How will you use this iPhone?" : {
+      "comment" : "Start screen title: camera or remote",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jak tento iPhone použijete?"
           }
         }
       }
@@ -14455,6 +14511,17 @@
         }
       }
     },
+    "Power saver setting" : {
+      "comment" : "⋯ menu: Field power saver Off / Automatic / Always on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení úspory energie"
+          }
+        }
+      }
+    },
     "Praise" : {
       "localizations" : {
         "cs" : {
@@ -15508,7 +15575,7 @@
       }
     },
     "Remote" : {
-      "comment" : "Save photos on: the phone or iPad that controls the camera phone",
+      "comment" : "Default role: remote\nSave photos on: the phone or iPad that controls the camera phone\nStart screen: this iPhone controls another one",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -20620,6 +20687,16 @@
         }
       }
     },
+    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště."
+          }
+        }
+      }
+    },
     "Then set up your assistant app with the steps below." : {
       "comment" : "Assistants screen, under Turn on.",
       "localizations" : {
@@ -20695,6 +20772,37 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta compilação ainda não inclui o auxiliar. Ele vem com a app para Mac assinada; até lá, estes passos não estabelecem ligação."
+          }
+        }
+      }
+    },
+    "This iPhone" : {
+      "comment" : "Settings: section with settings of this iPhone only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone"
+          }
+        }
+      }
+    },
+    "This iPhone controls another iPhone that takes the photos." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone ovládá jiný iPhone, který fotí."
+          }
+        }
+      }
+    },
+    "This iPhone takes the photos, on the scope or in your hand." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce."
           }
         }
       }
@@ -21261,6 +21369,16 @@
         }
       }
     },
+    "To stop being asked, change Settings → When justScope starts." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aby se už neptal, změňte Nastavení → Při spuštění."
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "cs" : {
@@ -21776,6 +21894,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mění se, jak chodíte; u každé fotky přesná. Šetří baterii."
+          }
+        }
+      }
+    },
+    "Use my default" : {
+      "comment" : "When justScope starts: open in the default role",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít výchozí"
+          }
+        }
+      }
+    },
+    "Use the last one" : {
+      "comment" : "When justScope starts: open in the role last used",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít poslední"
           }
         }
       }
@@ -22502,6 +22642,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kdy"
+          }
+        }
+      }
+    },
+    "When justScope starts" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při spuštění"
           }
         }
       }

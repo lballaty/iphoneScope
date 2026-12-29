@@ -144,7 +144,7 @@ enum MountingRules {
     static let allowedCommands: Set<String> = [
         "setMounting", "frameAck", "dismissWarning", "setPreviewLoupe", "setPreviewLoupeArea", "moveLoupe",
         "resetFocusBest", "logFocusReading", "setPreviewEnhanced", "setViewBoost", "setNightMode", "setScreenDark",
-        "setFieldPowerSaver", "setFieldPowerThreshold", "controlsTestStep", "lastPhoto", "setTheme", "setStreamRate",
+        "setFieldPowerSaver", "setFieldPowerThreshold", "setFieldPowerMode", "controlsTestStep", "lastPhoto", "setTheme", "setStreamRate",
     ]
     /// The allowed commands that only shape the remote's own live picture stream (its loupe crop, the next frame,
     /// the live pictures' look): a remote left open may send them at any time, so the mounting touch test

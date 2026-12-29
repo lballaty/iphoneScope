@@ -137,6 +137,8 @@ enum RemoteCommand: Codable, Equatable {
     /// Conserve power on the camera phone for the current session.
     case setFieldPowerSaver(Bool)
     case setFieldPowerThreshold(Int)
+    /// The Field power saver setting (build 11): FieldPowerMode raw value, "off", "automatic" or "on". Saved on the camera.
+    case setFieldPowerMode(String)
     /// Saved framings and configurations: save, load, rename, delete, select (Setups.swift).
     case setups(SetupAction)
     /// Diagnostics only (-diagRemoteControlsTest): a controls-test step starts (check false) or is
@@ -259,6 +261,8 @@ struct RemoteState: Codable, Equatable {
     /// Nil for a camera on an older build.
     var fieldPowerSaver: Bool? = nil
     var fieldPowerThreshold: Int? = nil
+    /// The Field power saver setting (FieldPowerMode raw value); nil from a camera on build 10 or older.
+    var fieldPowerMode: String? = nil
     /// Saved framings and configurations, held by the camera phone. Optional: a camera phone on
     /// an older build sends none, and the remote says so instead of failing to read the state.
     var setups: SetupsState? = nil

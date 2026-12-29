@@ -28,7 +28,14 @@
     <string name="release_notes_none">Poznámky k verzím nejsou k dispozici.</string>
 
     <string name="power_saver">Úspora energie v terénu</string>
-    <string name="power_auto">Automatická úspora energie při</string>
-    <string name="power_percent">%1$d %%</string>
+    <string name="power_mode">Nastavení úspory energie</string>
+    <string name="power_mode_automatic">Automaticky (%1$d %% a méně)</string>
+    <string name="power_mode_auto_short">Auto</string>
+    <string name="power_mode_on_short">Zap.</string>
+    <string name="power_mode_on">Vždy zapnuto</string>
+    <string name="power_auto_on">Baterie na %1$d %%, proto je zapnutá úspora energie v terénu</string>
+    <string name="power_auto_on_system">Spořič baterie Androidu je zapnutý, proto je zapnutá i úspora energie v terénu</string>
+    <string name="power_auto_off_charging">Nabíjí se, proto je úspora energie v terénu vypnutá</string>
+    <string name="power_auto_off">Úspora energie v terénu je vypnutá</string>
     <string name="power_chip">Úspora energie</string>
 </resources>
