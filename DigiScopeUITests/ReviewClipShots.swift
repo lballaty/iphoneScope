@@ -74,6 +74,33 @@ final class ReviewClipShots: XCTestCase {
         print("C7INFO screenshot \(name)")
     }
 
+    // MARK: Device checks
+
+    /// The device's battery level as the status bar says it (the iPad Pro is on battery: used only above 30%).
+    func testBatteryLevel() throws {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let items = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'battery'"))
+        for e in items.allElementsBoundByIndex.prefix(4) { print("C7INFO battery: \(e.label) \(e.value ?? "")") }
+        print("C7INFO battery level (UIDevice in runner): see status bar lines above")
+    }
+
+    /// Hand-back: deletes exactly the Photos items test mode recorded (-diagDeleteTestPhotos) and confirms iOS's alert.
+    func testDeleteTestPhotos() throws {
+        app.launchArguments = ["-diagCapture", "YES", "-isRemoteMode", ProcessInfo.processInfo.environment["C7_REMOTE"] ?? "NO",
+                               "-diagDeleteTestPhotos", "YES", "-diagLinkPreferCamera", "none"] + look
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let delete = springboard.buttons["Delete"].firstMatch
+        if delete.waitForExistence(timeout: 20) {
+            print("C7INFO delete alert: \(springboard.alerts.firstMatch.label)")
+            delete.tap()
+            print("C7INFO delete confirmed")
+        } else {
+            print("C7INFO no delete alert within 20 s")
+        }
+        pause(4)
+    }
+
     // MARK: C7
 
     /// The camera phone: Single mode and Auto focus, then held open (awake, lit) while it is recorded.
