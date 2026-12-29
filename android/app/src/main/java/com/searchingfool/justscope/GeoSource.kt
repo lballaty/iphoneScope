@@ -225,6 +225,8 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     /** The scope's axis in the phone's frame, found after mounting (ScopeAim); null: the phone camera's is recorded. */
     private val _aimCalibration = MutableStateFlow(AimCalibration.fromJson(prefs.getString("aimCalibration", null)))
     val aimCalibration: StateFlow<AimCalibration?> = _aimCalibration
+    /** E23: the scope aim calibration applies (Scope); false in No scope, where the camera's direction is recorded. */
+    @Volatile var scopeAimApplies: Boolean = true
     @Volatile private var calibration = "uncalibrated"
     private val gravity = FloatArray(3); private val geomag = FloatArray(3)
     private var haveGravity = false; private var haveGeomag = false
@@ -535,7 +537,8 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         why?.let { omitted += it }
         var aim: GeoAim? = null
         val a = axis
-        val cal = _aimCalibration.value
+        // E23: in No scope the camera's own direction is the aim (the scope calibration is kept for Scope).
+        val cal = _aimCalibration.value?.takeIf { scopeAimApplies }
         if (a == null) omitted += "aim: no orientation sample"
         else {
             // The scope's axis when calibrated on this mounting, else the phone camera's.

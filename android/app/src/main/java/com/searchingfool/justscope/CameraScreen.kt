@@ -32,6 +32,10 @@
 //               android-menu-groups): the ⋯ menu in pages (MenuGroups.kt, the iPhone's build 9 grouping): eight rows,
 //               Screen and power › and About and diagnostics ›, choice lists as pages; logs menu.shown, menu.submenu,
 //               menu.closed and the self-check menu.page_fits (the page shown needs no scrolling)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): Scope / No scope (E23): the switch first in the top bar (one button on a phone, both
+//               parts on a tablet); No scope's Zoom tab (lens buttons, slider across them, no Fit to eyepiece), no scope
+//               focus assistant, the level, the mode's quick choice and presets; the preset list after mounting (Q9)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): a hold on the shutter opens the preset list (PresetMenu); its press takes no photo
 
@@ -204,6 +208,15 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     LaunchedEffect(ui.message) {
         if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
     }
+    // E23 Q9: finishing mounting on this phone opens the current mode's preset list (Done on the remote opens the page's).
+    val presetsPrompt by controller.presetsPrompt.collectAsStateWithLifecycle()
+    var presetsPromptSeen by remember { mutableStateOf(controller.presetsPrompt.value?.seq ?: 0) }
+    LaunchedEffect(presetsPrompt) {
+        val p = presetsPrompt ?: return@LaunchedEffect
+        if (p.seq <= presetsPromptSeen) return@LaunchedEffect
+        presetsPromptSeen = p.seq
+        if (!p.remote) { controller.logPresets("shown", null, "after mounting"); presetsOpen = true }
+    }
     // Mounting mode: whatever was open over the picture closes; only the banner, the picture and Done remain.
     LaunchedEffect(ui.mounting) {
         if (ui.mounting) {
@@ -244,7 +257,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 else -> false
             }
             if (sliderShown) add(Hold.SLIDER)
-            if (tabName == "Zoom" && (caps?.zoomMax ?: 1f) > 1.01f) add(Hold.ZOOM_1X)
+            // Hold 1× = Fit to eyepiece: Scope only (in No scope the hold just returns to 1×, nothing to teach).
+            if (tabName == "Zoom" && (caps?.zoomMax ?: 1f) > 1.01f && s.cameraMode == CameraMode.SCOPE) add(Hold.ZOOM_1X)
         }
     }
     // System requests the browser remote asked for (move the last photo to the trash) are shown here, on the phone.
@@ -370,7 +384,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
         DiagnosticsLog.info("menu.submenu", mapOf("action" to "back", "page" to menuPage.logName, "to" to to.logName))
         menuPage = to
     }
-    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED)
+    val levelOn by c.levelOn.collectAsStateWithLifecycle()
+    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED, noScope = s.cameraMode == CameraMode.NO_SCOPE)
     LaunchedEffect(menu, menuPage) {
         if (!menu) return@LaunchedEffect
         menuScroll.scrollTo(0)
@@ -384,6 +399,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
         if (over == 0) DiagnosticsLog.info("menu.page_fits", details) else DiagnosticsLog.warn("menu.page_fits", details)
     }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Scope / No scope (E23): first in the top bar; one button on a phone, both parts on a tablet.
+        ModeSwitch(s.cameraMode) { c.setCameraMode(it, "camera phone") }
         // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
         // 470a70e). The test tag stays "ind-AF".
         val focusHeld = ui.afLocked || s.focusMode == FocusMode.MANUAL
@@ -431,6 +448,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // The drift arrow on the picture (where the subject drifts, and when it leaves the view).
                         tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
                             pick { c.setDriftArrow(!driftOn, "menu") }
+                        }
+                        // E23 No scope: the level line (levelIndicator, on by default).
+                        tag == "menu-level" -> MenuToggle(stringResource(R.string.menu_level), levelOn, tag) {
+                            pick { c.setLevelIndicator(!levelOn, "menu") }
                         }
                         // The "!" tips on the picture (TipBadge.kt, plan E16).
                         tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
@@ -486,6 +507,43 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                     }
                 }
             }
+        }
+    }
+}
+
+/** Narrower than this, the mode switch is one button (icon over its short name); wider, both parts with full names. */
+private const val MODE_SPLIT_FROM_DP = 600
+
+/**
+ * The Scope / No scope switch (E23 design section 7). On a phone: one button, the current mode's icon over its short
+ * name ("Scope" / "No scope", Czech "Dalek." / "Bez"); a tap switches. On a tablet (600 dp and wider): both parts,
+ * the current one filled. TalkBack: "Mode: Scope. Double-tap to switch to No scope."
+ */
+@Composable
+private fun ModeSwitch(mode: CameraMode, onSwitch: (CameraMode) -> Unit) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= MODE_SPLIT_FROM_DP
+    val scopeName = stringResource(R.string.mode_scope)
+    val noScopeName = stringResource(R.string.mode_no_scope)
+    val name = { m: CameraMode -> if (m == CameraMode.SCOPE) scopeName else noScopeName }
+    val icon = { m: CameraMode -> if (m == CameraMode.SCOPE) "🔭" else "📷" }
+    val a11y = stringResource(R.string.mode_a11y, name(mode), name(mode.other))
+    if (wide) {
+        Row(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) { contentDescription = a11y }.testTag("mode-switch-wide")) {
+            CameraMode.entries.forEach { m ->
+                val on = m == mode
+                Text("${icon(m)} ${name(m)}", color = if (on) th.onOn else th.text, fontSize = 13.sp, maxLines = 1,
+                    modifier = Modifier.background(if (on) Yellow else Color.Transparent).clickable { if (!on) onSwitch(m) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp).testTag(if (m == CameraMode.SCOPE) "mode-scope" else "mode-noscope"))
+            }
+        }
+    } else {
+        val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
+        Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+            .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y }
+            .padding(horizontal = 4.dp, vertical = 1.dp).testTag("mode-switch"), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(icon(mode), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
+            Text(short, color = th.text, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, modifier = Modifier.testTag("mode-label"))
         }
     }
 }
@@ -575,7 +633,8 @@ private fun LoupeIcon(on: Boolean, tag: String, onClick: () -> Unit) {
 private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () -> Unit, modifier: Modifier) {
     val setups by c.setups.collectAsStateWithLifecycle()
     val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
-    val quick = setups.quickList
+    // The current mode's configurations only (E23); All settings… lists both.
+    val quick = setups.quickList(s.cameraMode)
     // Ready-made configurations by their name in the chosen language; the stored name is what is loaded and pinned.
     val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
     var open by remember { mutableStateOf(false) }
@@ -804,6 +863,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
             DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
+            // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
+            // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
+            if (s.cameraMode == CameraMode.NO_SCOPE && !s.loupe && !ui.mounting) ui.levelTilt?.let { tilt ->
+                LevelIndicator(tilt, flip, Modifier.align(Alignment.Center))
+            }
             // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
@@ -813,7 +877,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     ui.countdown != null || ui.waitingSteady || ui.progress != null,
                 autoExposure = s.exposureMode != ExposureMode.MANUAL, iso = ui.readout.iso ?: 100,
                 meanBrightness = ui.frameStats?.let { Tips.meanBrightness(it.histogram) },
-                clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING)
+                clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING,
+                noScope = s.cameraMode == CameraMode.NO_SCOPE, levelTilt = ui.levelTilt)
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
             TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
@@ -874,14 +939,16 @@ private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard,
                         caps == null -> "no camera yet"
                         kind == PinchMapping.Kind.FOCUS && u.scopeFocusOn -> "the scope focus assistant holds the lens"
                         kind == PinchMapping.Kind.FOCUS && !caps.manualFocus -> "this camera has no manual focus"
-                        kind == PinchMapping.Kind.ZOOM && caps.zoomMax <= 1.01f -> "this camera has no zoom"
+                        kind == PinchMapping.Kind.ZOOM && caps.bounds(u.settings.cameraMode).let { it.max - it.min } <= 0.01f -> "this camera has no zoom"
                         else -> null
                     }
                     val nearest = caps?.minFocusDiopters ?: 0f
                     val diopters = if (u.settings.focusMode == FocusMode.MANUAL) u.settings.focusDiopters
                         else (u.readout.focusDiopters ?: u.settings.focusDiopters)
-                    session.begin(kind, tracker.segment, u.settings.zoom.toDouble(), (caps?.zoomMax ?: 1f).toDouble(),
-                        PinchMapping.lensFromDiopters(diopters, nearest), why)
+                    // The mode's zoom range (E23: No scope reaches the ultra wide below 1×).
+                    val zb = caps?.bounds(u.settings.cameraMode)
+                    session.begin(kind, tracker.segment, u.settings.zoom.toDouble(), (zb?.max ?: 1f).toDouble(),
+                        PinchMapping.lensFromDiopters(diopters, nearest), why, minZoom = (zb?.min ?: 1f).toDouble())
                     DiagnosticsLog.info("touch.pinch_began", mapOf("kind" to kind.name.lowercase(), "fingers" to down.size,
                         "phone" to "camera phone", "note" to "other touches on the picture cancelled"))
                     lastScale = tracker.scale
@@ -896,6 +963,32 @@ private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard,
             }
             if (tracker.active) e.changes.forEach { it.consume() }
         }
+    }
+}
+
+/**
+ * The No scope level (E23 Q4): a short horizon line through the middle of the picture, turned against the phone's tilt
+ * so it lies along the real horizon, lit within 1° (LevelMath), and the tilt in degrees under it. Mirrored with the
+ * picture when Flip picture mirrors it.
+ */
+@Composable
+private fun LevelIndicator(tilt: Double, flip: FlipMode, modifier: Modifier) {
+    val level = LevelMath.isLevel(tilt)
+    // Lit in the theme's On colour when level (as every "on" state), the text colour while tilted; Night keeps it red.
+    val colour = if (level) th.on else th.text
+    val shadow = th.background.copy(alpha = 0.5f)
+    val text = String.format(java.util.Locale.US, "%+.1f°", tilt).replace("+0.0", "0.0").replace("-0.0", "0.0")
+    val desc = stringResource(R.string.level_a11y, text)
+    Column(modifier.semantics(mergeDescendants = true) { contentDescription = desc }.testTag("level"),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.width(140.dp).height(28.dp).graphicsLayer { scaleX = flip.scaleX; rotationZ = -tilt.toFloat() * flip.scaleX * flip.scaleY }) {
+            val y = size.height / 2
+            drawLine(shadow, Offset(0f, y + 1.5f), Offset(size.width, y + 1.5f), 4f)
+            drawLine(colour, Offset(0f, y), Offset(size.width * 0.38f, y), 3f)
+            drawLine(colour, Offset(size.width * 0.62f, y), Offset(size.width, y), 3f)
+        }
+        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp).testTag("level-text"))
     }
 }
 
@@ -1029,7 +1122,7 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
     val s = ui.settings
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
         when (CameraSettings.TABS[s.tab]) {
-            "Zoom" -> {
+            "Zoom" -> if (s.cameraMode == CameraMode.NO_SCOPE) NoScopeZoomPanel(s, caps, c) else {
                 if (caps.zoomMax <= 1.01f) Note(stringResource(R.string.no_zoom))
                 else {
                     LabeledSlider(stringResource(R.string.zoom), String.format(java.util.Locale.US, "%.1fx", s.zoom), s.zoom, 1f..caps.zoomMax, "zoom") { v ->
@@ -1113,6 +1206,40 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The Zoom tab in No scope (E23): the phone's lens buttons (0.5×, 1×, 3×/5× where it has them; a hold on 1× just
+ * returns to 1×) and the slider across them; no Fit to eyepiece. A phone that shows apps one lens: the slider on the
+ * main lens and a note saying so. While a run is going on the lens stays (the camera refuses and says so).
+ */
+@Composable
+private fun NoScopeZoomPanel(s: CameraSettings, caps: CameraCaps, c: CameraController) {
+    val b = caps.bounds(CameraMode.NO_SCOPE)
+    val lenses = caps.lensButtons(CameraMode.NO_SCOPE)
+    if (b.max - b.min <= 0.01f) { Note(stringResource(R.string.no_zoom)); return }
+    LabeledSlider(stringResource(R.string.zoom), String.format(java.util.Locale.US, "%.1fx", s.zoom), s.zoom, b.min..b.max, "zoom") { v ->
+        c.updateSettings { it.copy(zoom = v) }
+    }
+    if (lenses.isEmpty()) { Note(stringResource(R.string.lens_one)); return }
+    val lit = LensChoice.litButton(s.zoom, lenses)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.lens), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+        lenses.forEach { lens ->
+            val on = lens == lit
+            Text(lens.label, color = if (on) th.onOn else th.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+                    .background(if (on) Yellow else Color.Transparent)
+                    .pressAndHold(stringResource(R.string.hold_action_default, lens.label), enabled = lens.kind == LensKind.WIDE) {
+                        c.holdFitToEyepiece("screen")   // No scope: back to 1×
+                    }
+                    .clickable {
+                        DiagnosticsLog.info("lens.button", mapOf("lens" to lens.kind.key, "ratio" to lens.ratio, "from" to s.zoom))
+                        c.updateSettings { it.copy(zoom = lens.ratio) }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp).testTag("lens-" + lens.kind.key + "-" + lens.label.removeSuffix("×")))
         }
     }
 }
@@ -1555,7 +1682,8 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     }
     // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-        SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
+        // Scope only (E23): No scope has no scope focus knob to guide.
+        if (ScopeModeRules.showsScopeFocus(s.cameraMode)) SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
         Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1758,12 +1886,15 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
 @Composable
 private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen: Boolean) -> Unit, onSetups: () -> Unit) {
     val setups by c.setups.collectAsStateWithLifecycle()
-    val presets = setups.presetList
+    val mode = c.state.collectAsStateWithLifecycle().value.settings.cameraMode
+    // The current mode's presets, pinned first (E23); the title names the mode.
+    val presets = setups.presetList(mode)
     val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     DropdownMenu(expanded = expanded, onDismissRequest = { onClose(false) },
         modifier = Modifier.widthIn(max = 280.dp).semantics { testTagsAsResourceId = true }.testTag("presets-menu")) {
-        Text(stringResource(R.string.presets_title), color = th.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        Text(stringResource(R.string.presets_title_mode, stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope else R.string.mode_no_scope)),
+            color = th.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() })
         if (presets.isEmpty()) Text(stringResource(R.string.presets_none), color = th.dim, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("presets-none"))

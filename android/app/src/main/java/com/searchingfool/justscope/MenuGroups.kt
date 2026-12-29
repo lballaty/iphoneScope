@@ -61,7 +61,7 @@ object MenuGroups {
      * The rows of [page] in order, by test tag (the back row not included). [saverOn]: the field power saver is on
      * (Bright view is hidden then). [canChooseLanguage]: Android 13 and later. [languages]: AppLanguage.SUPPORTED.
      */
-    fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>): List<String> = when (page) {
+    fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>, noScope: Boolean = false): List<String> = when (page) {
         MenuPage.MAIN -> listOfNotNull(
             "menu-grid", "menu-warnings", "menu-night", "menu-appearance",
             MenuPage.SCREEN_POWER.tag,
@@ -70,8 +70,9 @@ object MenuGroups {
             MenuPage.ABOUT_DIAGNOSTICS.tag,
         )
         // The drift arrow switch (Design/Night-and-Astro.md section 8) after the power rows, as the iPhone's.
-        MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift", "menu-tips",
-            MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
+        // E23: in No scope the level line's switch follows the drift arrow's (that mode's own switch).
+        MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift",
+            "menu-level".takeIf { noScope }, "menu-tips", MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
         MenuPage.POWER_AUTO -> FieldPowerRules.THRESHOLDS.map(::powerAutoTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
         MenuPage.FLIP -> FlipMode.entries.map(::flipTag)

@@ -27,6 +27,8 @@ data class SessionLogRow(
     val longitude: Double? = null,
     val elevationDeg: Double? = null,
     val headingDeg: Double? = null,
+    /** E23: "Scope" / "No scope" (empty for photos from before the modes). */
+    val scopeMode: String? = null,
 ) {
     val hasLocation get() = latitude != null && longitude != null
 }
@@ -43,7 +45,9 @@ object SessionLog {
     }
 
     val HEADER = listOf("Time (UTC)", "File", "Session", "Framing", "Configuration", "Mode", "Marked",
-        "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)")
+        "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)",
+        // E23: last, as on the iPhone (Design/Scope-Modes.md section 6).
+        "Scope mode")
 
     private fun utc(pattern: String) = SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
@@ -69,7 +73,7 @@ object SessionLog {
         val lines = mutableListOf(HEADER.joinToString(",") { field(it) })
         for (r in ordered(rows)) {
             lines += listOf(time(r.takenMs), r.fileName ?: "", r.session ?: "", r.framing ?: "", r.configuration ?: "", r.mode ?: "",
-                marked(r), number(r.latitude, 6), number(r.longitude, 6), number(r.elevationDeg, 1), number(r.headingDeg, 1))
+                marked(r), number(r.latitude, 6), number(r.longitude, 6), number(r.elevationDeg, 1), number(r.headingDeg, 1), r.scopeMode ?: "")
                 .joinToString(",") { field(it) }
         }
         return lines.joinToString("\r\n") + "\r\n"

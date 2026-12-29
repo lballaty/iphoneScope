@@ -6,6 +6,9 @@
 //              to the current camera's limits by CameraController, not here.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): cameraMode, key "scopeMode" (Scope / No scope, E23; missing = Scope), zoom may go below 1x (No scope's
+//               ultra wide; CameraController clamps it to the mode's range)
 
 package com.searchingfool.justscope
 
@@ -17,6 +20,8 @@ enum class ExposureMode { AUTO, MANUAL }
 enum class TapMode { FOCUS_EXPOSURE, FOCUS, EXPOSURE }
 
 data class CameraSettings(
+    /** Scope or No scope (ScopeMode.kt, plan E23). Part of every configuration, so a preset records its mode. */
+    val cameraMode: CameraMode = CameraMode.SCOPE,
     val zoom: Float = 1f,
     val focusMode: FocusMode = FocusMode.AUTO,
     /** Manual focus distance in diopters (0 = infinity). */
@@ -128,6 +133,7 @@ data class CameraSettings(
     }
 
     fun toMap(): Map<String, Any> = mapOf(
+        CameraMode.SETTINGS_KEY to cameraMode.key,
         "zoom" to zoom,
         "focusMode" to focusMode.name,
         "focusDiopters" to focusDiopters,
@@ -187,6 +193,8 @@ data class CameraSettings(
 
     companion object {
         const val STEADY = -1
+        /** Lowest zoom kept (No scope's ultra wide is about 0.5x-0.7x); the mode's own range is applied by the camera. */
+        const val ZOOM_FLOOR = 0.1f
         /** Slowest choices: any, 1/250, 1/500, 1/1000 s. */
         val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
         val PRE_CAPTURE_CHOICES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
@@ -205,7 +213,9 @@ data class CameraSettings(
             val d = CameraSettings()
             fun <T> get(key: String, def: T, conv: (Any) -> T?): T = m[key]?.let { runCatching { conv(it) }.getOrNull() } ?: def
             return CameraSettings(
-                zoom = get("zoom", d.zoom) { (it as Number).toFloat() }.coerceAtLeast(1f),
+                // Missing (saved before E23) or unknown: Scope, so nothing changes for existing users.
+                cameraMode = CameraMode.of(m[CameraMode.SETTINGS_KEY]),
+                zoom = get("zoom", d.zoom) { (it as Number).toFloat() }.coerceAtLeast(ZOOM_FLOOR),
                 focusMode = get("focusMode", d.focusMode) { FocusMode.valueOf(it as String) },
                 focusDiopters = get("focusDiopters", d.focusDiopters) { (it as Number).toFloat() }.coerceAtLeast(0f),
                 exposureMode = get("exposureMode", d.exposureMode) { ExposureMode.valueOf(it as String) },

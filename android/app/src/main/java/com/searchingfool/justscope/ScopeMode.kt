@@ -1,0 +1,243 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/ScopeMode.kt
+// Description: Scope / No scope modes (plan E23, design E23-Scope-NoScope-Modes.md; lead's answers 2026-12-29):
+//              - CameraMode: the two modes, stored as "scope" / "noScope" (settings key "scopeMode", the names shared with
+//                iOS in Design/Scope-Modes.md), Scope for everyone who had the app before (nothing changes until No
+//                scope is chosen);
+//              - ScopeModeLog: the log lines both platforms write (same words and codes);
+//              - ScopeModeRules: what each mode shows and allows (Fit to eyepiece, the scope focus assistant, the
+//                eyepiece ring, scope aim, the level, the drift arrow's default, the shake dot's tolerance, the zoom
+//                range, the lens lock during runs, when a switch is refused) and the self-check;
+//              - LensChoice: the No scope lens buttons (0.5x, 1x, 3x/5x) from the phone's physical lenses behind its
+//                logical multi-camera; none (buttons hidden) when the phone shows apps only one back lens;
+//              - LevelMath: the No scope level (horizon) from the accelerometer.
+//              Research and battery: the lens is chosen by CONTROL_ZOOM_RATIO on the logical multi-camera the app
+//              already opens (Android multi-camera API: the camera switches its physical lens itself as the ratio
+//              crosses each lens's range, one lens streaming at a time), so No scope costs what Scope costs; no second
+//              camera stream, no new per-frame work. The level reads the accelerometer at the UI rate (~16 Hz, the
+//              cheapest motion sensor) only while No scope is on and the camera runs.
+//              Pure Kotlin (no Android types), unit-tested in ScopeModeTest.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
+// Created: 2026-12-29
+
+package com.searchingfool.justscope
+
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** The camera's two modes. [key] is what is stored (settings, configurations, framings, the remote); [logName] is logged. */
+enum class CameraMode(val key: String, val logName: String) {
+    SCOPE("scope", "Scope"),
+    NO_SCOPE("noScope", "No scope");
+
+    val other: CameraMode get() = if (this == SCOPE) NO_SCOPE else SCOPE
+
+    companion object {
+        /** The shared settings key (Design/Scope-Modes.md section 1, the same on iOS); absent = Scope. */
+        const val SETTINGS_KEY = "scopeMode"
+
+        /** A stored key; anything missing or unknown is Scope (what every phone had before E23). */
+        fun of(key: Any?): CameraMode = entries.firstOrNull { it.key == key } ?: SCOPE
+    }
+}
+
+/** Which physical lens a button (or a zoom) is on. [key]: the shared name (remote, logs, "lensChoice"); [recordName]: the photo's setup record. */
+enum class LensKind(val key: String, val recordName: String) {
+    ULTRA_WIDE("ultraWide", "ultra wide"), WIDE("wide", "wide"), TELE("telephoto", "telephoto");
+
+    companion object { fun of(key: Any?): LensKind? = entries.firstOrNull { it.key == key } }
+}
+
+/** One No scope lens button: the lens and the zoom ratio that selects it on the logical camera. */
+data class LensButton(val kind: LensKind, val ratio: Float) {
+    val label: String get() = LensChoice.label(ratio)
+}
+
+object LensChoice {
+    /** A lens this much shorter than the main one is an ultra wide; this much longer a telephoto. */
+    const val ULTRA_WIDE_BELOW = 0.8f
+    const val TELE_ABOVE = 1.5f
+    /** At most two telephoto buttons (e.g. 3x and 10x), the iPhone's limit of lens buttons. */
+    const val MAX_TELE = 2
+
+    /** "0.5×", "1×", "2.5×", "5×". */
+    fun label(ratio: Float): String {
+        val r = (ratio * 10).roundToInt() / 10f
+        return (if (r % 1f == 0f) r.toInt().toString() else String.format(java.util.Locale.US, "%.1f", r)) + "×"
+    }
+
+    /**
+     * The No scope lens buttons from the 35 mm-equivalent focal lengths [eqs] of the physical lenses behind the
+     * logical back camera ([mainIndex]: the main lens; see CameraMath.mainLensIndex) and the logical camera's zoom ratio
+     * range [ratioMin]..[ratioMax]. The ultra wide is offered only when the ratio range reaches below 1 (the camera
+     * really switches to it), at the range's lower end; each telephoto at its focal-length ratio rounded up to the next
+     * half (4.7 → 5×, 2.9 → 3×: at or past the ratio where the camera switches to it, as the phone's own camera labels
+     * it), when within range. Empty when the phone shows apps a single lens (the buttons are hidden then): the
+     * graceful fallback.
+     */
+    fun buttons(eqs: List<Float>, mainIndex: Int, ratioMin: Float, ratioMax: Float): List<LensButton> {
+        if (eqs.size < 2 || mainIndex !in eqs.indices) return emptyList()
+        val main = eqs[mainIndex]
+        if (main <= 0f) return emptyList()
+        val others = eqs.filterIndexed { i, e -> i != mainIndex && e > 0f }
+        val out = mutableListOf(LensButton(LensKind.WIDE, 1f))
+        if (ratioMin < 0.95f && others.any { it < main * ULTRA_WIDE_BELOW }) {
+            out += LensButton(LensKind.ULTRA_WIDE, ratioMin)
+        }
+        others.filter { it >= main * TELE_ABOVE }.map { kotlin.math.ceil(it / main * 2f - 0.05f) / 2f }.distinct().sorted()
+            .filter { it <= ratioMax + 0.001f }.take(MAX_TELE).forEach { out += LensButton(LensKind.TELE, it) }
+        return if (out.size < 2) emptyList() else out.sortedBy { it.ratio }
+    }
+
+    /** The lens a zoom ratio uses: the button with the highest ratio at or below it (wide when there are no buttons). */
+    fun lensAt(zoom: Float, buttons: List<LensButton>): LensKind =
+        buttons.filter { it.ratio <= zoom + 0.01f }.maxByOrNull { it.ratio }?.kind
+            ?: buttons.minByOrNull { it.ratio }?.kind ?: LensKind.WIDE
+
+    /** The button lit at this zoom (its ratio within 1 %), or null. */
+    fun litButton(zoom: Float, buttons: List<LensButton>): LensButton? =
+        buttons.firstOrNull { abs(it.ratio - zoom) <= it.ratio * 0.01f + 0.001f }
+
+    /** The ratio of a lens kind on this phone (a scene's lens), or [fallback] when the phone has no such lens. */
+    fun ratioFor(kind: LensKind, buttons: List<LensButton>, fallback: Float = 1f): Float =
+        buttons.filter { it.kind == kind }.minByOrNull { it.ratio }?.ratio ?: fallback
+}
+
+/** The zoom a mode allows. */
+data class ZoomBounds(val min: Float, val max: Float) {
+    fun clamp(z: Float): Float = z.coerceIn(min, max)
+}
+
+object ScopeModeRules {
+    /** The shake dot's limits are this much looser in No scope (a hand or a tripod at 1x, not a 40x scope; x3 as iOS). */
+    const val NO_SCOPE_SHAKE_SCALE = 3f
+
+    /**
+     * The zoom range: Scope stays on the main lens (1x up to the main-lens limit, as before E23); No scope uses the
+     * logical camera's whole ratio range ([ratioMin]..[ratioMax]) so the camera switches lens itself. Cameras without a
+     * zoom ratio (crop or in-app zoom) keep the Scope range in both modes.
+     */
+    fun zoomBounds(mode: CameraMode, zoomKind: ZoomKind, mainLimit: Float, ratioMin: Float, ratioMax: Float): ZoomBounds {
+        val scope = ZoomBounds(1f, maxOf(1f, mainLimit))
+        if (mode == CameraMode.SCOPE || zoomKind != ZoomKind.RATIO) return scope
+        return ZoomBounds(minOf(1f, ratioMin.coerceAtLeast(0.1f)), maxOf(1f, ratioMax, mainLimit))
+    }
+
+    fun showsFitToEyepiece(mode: CameraMode) = mode == CameraMode.SCOPE
+    fun showsScopeFocus(mode: CameraMode) = mode == CameraMode.SCOPE
+    /** Eyepiece-circle metering, histogram and blown areas inside the circle: Scope only (No scope: whole frame). */
+    fun readsEyepieceRing(mode: CameraMode) = mode == CameraMode.SCOPE
+    fun showsAimCalibration(mode: CameraMode) = mode == CameraMode.SCOPE
+    /** The level (horizon) indicator, operator Q4: No scope only. */
+    fun showsLevel(mode: CameraMode) = mode == CameraMode.NO_SCOPE
+    /** The drift arrow is on by default in Scope and off in No scope (Q3); each mode keeps its own switch. */
+    fun driftArrowDefault(mode: CameraMode) = mode == CameraMode.SCOPE
+    fun shakeScale(mode: CameraMode) = if (mode == CameraMode.NO_SCOPE) NO_SCOPE_SHAKE_SCALE else 1f
+
+    /** Lens changes are blocked during a run in No scope, so a Burst, Stack, Lucky run, video or Repeat never jumps lens. */
+    fun lensLocked(mode: CameraMode, running: Boolean) = mode == CameraMode.NO_SCOPE && running
+
+    /**
+     * Why a mode switch is refused now (the shared reason word for the log line), or null (Design/Scope-Modes.md section
+     * 5): mounting, a photo being taken, a video, Repeat, a long stack or Lucky run, a timer counting down. A running
+     * scope focus assistant does not refuse it: the switch stops it.
+     */
+    fun switchRefusal(mounting: Boolean, capturing: Boolean, recording: Boolean, repeating: Boolean, astro: Boolean,
+                      countdown: Boolean): String? = when {
+        mounting -> "mounting"
+        recording -> "recording"
+        repeating -> "repeat"
+        astro -> "long stack"
+        capturing -> "photo"
+        countdown -> "timer"
+        else -> null
+    }
+
+    /**
+     * The self-check after each switch and at launch (design section 8): in No scope Fit to eyepiece and the scope focus
+     * helper are hidden and no ring is used; in Scope the lens is the main one (zoom within the main-lens range).
+     * Returns the failures (empty = PASS).
+     */
+    fun selfCheck(mode: CameraMode, fitShown: Boolean, scopeFocusShown: Boolean, scopeFocusRunning: Boolean, ringUsed: Boolean,
+                  zoom: Float, mainLimit: Float): List<String> = buildList {
+        if (mode == CameraMode.NO_SCOPE) {
+            if (fitShown) add("Fit to eyepiece shown in No scope")
+            if (scopeFocusShown) add("scope focus assistant offered in No scope")
+            if (scopeFocusRunning) add("scope focus assistant running in No scope")
+            if (ringUsed) add("eyepiece ring metering in use in No scope")
+        } else {
+            if (zoom < 0.999f) add("zoom %.2f is below 1x (not the main lens) in Scope".format(java.util.Locale.US, zoom))
+            if (zoom > maxOf(1f, mainLimit) + 0.001f) add("zoom %.2f is past the main lens's limit %.2f in Scope".format(java.util.Locale.US, zoom, mainLimit))
+        }
+    }
+
+}
+
+/**
+ * The always-on log lines, in the words and codes both platforms write (Design/Scope-Modes.md section 6). Names the
+ * person typed never appear: a configuration is "‹text N›" (its place in the list).
+ */
+object ScopeModeLog {
+    private fun f2(v: Float) = String.format(java.util.Locale.US, "%.2f", v)
+    private fun s2(ms: Long) = String.format(java.util.Locale.US, "%.2fs", ms / 1000.0)
+    private fun zooms(b: List<LensButton>) = b.joinToString(", ", "[", "]") { LensChoice.label(it.ratio).removeSuffix("×") }
+
+    fun launch(mode: CameraMode, saved: String?) = "scope mode: at launch [SCOPE_MODE_LAUNCH] mode=${mode.key} (saved: ${saved ?: "none"})"
+    fun switched(from: CameraMode, to: CameraMode, by: String, lens: LensKind, zoom: Float) =
+        "scope mode: switched [SCOPE_MODE_SWITCH] ${from.key} -> ${to.key} by=$by lens=${lens.key} zoom=${f2(zoom)}"
+    fun refused(to: CameraMode, by: String, reason: String) = "scope mode: refused [SCOPE_MODE_REFUSED] to=${to.key} by=$by reason=$reason"
+    /** Android: the logical camera (one in both modes; No scope widens its zoom range), its lenses and buttons. */
+    fun camera(mode: CameraMode, device: String, lenses: List<LensKind>, buttons: List<LensButton>, raw: Boolean, tookMs: Long) =
+        "scope mode: camera [SCOPE_MODE_CAMERA] mode=${mode.key} device=$device lenses=${lenses.joinToString(", ", "[", "]") { it.key }} " +
+            "buttons=${zooms(buttons)} wideFactor=1.00 raw=${if (raw) "yes" else "no"} took=${s2(tookMs)}"
+    fun lens(from: LensKind, to: LensKind, zoom: Float, tookMs: Long, mode: CameraMode) =
+        "scope mode: lens [SCOPE_MODE_LENS] ${from.key} -> ${to.key} zoom=${f2(zoom)} took=${s2(tookMs)} mode=${mode.key}"
+    fun lensLock(locked: Boolean, why: String, lens: LensKind, mode: CameraMode) =
+        "scope mode: lens switching [SCOPE_MODE_LENS_LOCK] ${if (locked) "locked" else "automatic"} ($why) lens=${lens.key} mode=${mode.key}"
+    fun migration(configsMarked: Int, configsKept: Int, framingsMarked: Int, framingsKept: Int) =
+        "scope mode: migration [SCOPE_MODE_MIGRATION] v1 – configurations: $configsMarked marked scope, $configsKept kept; " +
+            "framings: $framingsMarked marked scope, $framingsKept kept"
+    fun preset(index: Int, mode: CameraMode, from: CameraMode) =
+        "scope mode: preset [SCOPE_MODE_PRESET] “‹text $index›” is ${mode.key}: switching from ${from.key}"
+    fun presetsAfterMounting(mode: CameraMode, phone: String, rows: Int) =
+        "scope mode: presets after mounting [SCOPE_MODE_PRESETS_AFTER_MOUNTING] mode=${mode.key} phone=$phone rows=$rows"
+    fun selfCheck(pass: Boolean, mode: CameraMode, fitShown: Boolean, focusHelperShown: Boolean, ringOn: Boolean, camera: String,
+                  failures: List<String> = emptyList()) =
+        "scope mode: SELF-CHECK ${if (pass) "PASS" else "FAIL"} [SCOPE_MODE_SELF_CHECK] mode=${mode.key} fit=${if (fitShown) "shown" else "hidden"} " +
+            "focusHelper=${if (focusHelperShown) "shown" else "hidden"} ring=${if (ringOn) "on" else "off"} camera=$camera" +
+            if (failures.isEmpty()) "" else " failures=${failures.joinToString("; ")}"
+}
+
+/** The No scope level (horizon), from gravity. */
+object LevelMath {
+    /** Within this many degrees the level shows as level (green). */
+    const val LEVEL_WITHIN_DEG = 1.0
+    /** Shown changes smaller than this are not redrawn (the screen updates only when it moves). */
+    const val STEP_DEG = 0.5
+
+    /**
+     * The phone's tilt from level in degrees for an upright phone (portrait; positive = turned clockwise), from the
+     * accelerometer's x/y/z (m/s², device axes). Null when the phone lies nearly flat (pointing up or down: no horizon).
+     */
+    fun rollDegrees(ax: Float, ay: Float, az: Float): Double? {
+        val g = sqrt((ax * ax + ay * ay + az * az).toDouble())
+        if (g < 1e-3) return null
+        if (abs(az) / g > 0.85) return null
+        // atan2 of x against y: 0 upright, +90 lying on its left side; turned to landscape the nearest of ±90 is level.
+        val deg = Math.toDegrees(atan2(ax.toDouble(), ay.toDouble()))
+        return deg
+    }
+
+    /** Tilt from the nearest level orientation (upright, upside down or either landscape), −45..45 degrees. */
+    fun fromNearestLevel(rollDeg: Double): Double {
+        var d = rollDeg % 90.0
+        if (d > 45) d -= 90 else if (d < -45) d += 90
+        return d
+    }
+
+    fun isLevel(tiltDeg: Double) = abs(tiltDeg) <= LEVEL_WITHIN_DEG
+
+    /** The value shown (rounded to [STEP_DEG]); the screen updates only when this changes. */
+    fun shown(tiltDeg: Double): Double = (tiltDeg / STEP_DEG).roundToInt() * STEP_DEG
+}

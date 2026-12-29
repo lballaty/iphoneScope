@@ -390,7 +390,8 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
             val e = index[p.id]
             SessionLogRow(takenMs = p.takenMs, fileName = p.name, session = e?.session, framing = e?.framing,
                 configuration = e?.configuration, mode = e?.kind?.key, flagged = p.favorite, rejected = lib.rejects.isRejected(p.id),
-                latitude = e?.latitude, longitude = e?.longitude, elevationDeg = e?.elevationDeg, headingDeg = e?.headingDeg)
+                latitude = e?.latitude, longitude = e?.longitude, elevationDeg = e?.elevationDeg, headingDeg = e?.headingDeg,
+                scopeMode = e?.scopeMode)
         }
         val words = SessionLog.Words(
             title = context.getString(R.string.session_log_title),

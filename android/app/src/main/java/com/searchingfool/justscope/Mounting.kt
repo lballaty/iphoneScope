@@ -210,6 +210,8 @@ object MountingRules {
         is RemoteCommand.Exposure, is RemoteCommand.Iso, is RemoteCommand.ExposureTime, is RemoteCommand.Slowest,
         is RemoteCommand.WbMode, is RemoteCommand.WbTemp, is RemoteCommand.WbTint, is RemoteCommand.UseFraming,
         is RemoteCommand.LoadConfig, is RemoteCommand.ShootOptions -> MountingDecision.REFUSE
+        // Mounting never switches mode (E23 standing decision): Scope / No scope waits until Done.
+        is RemoteCommand.SetCameraMode -> MountingDecision.REFUSE
     }
 }
 

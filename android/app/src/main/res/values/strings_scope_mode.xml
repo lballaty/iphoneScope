@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_scope_mode.xml
+  Description: English strings for Scope / No scope (plan E23, design E23-Scope-NoScope-Modes.md): the switch, its
+               messages, the No scope lens buttons and level, the scenes per mode and the Settings headings. Czech in
+               values-cs/strings_scope_mode.xml (the operator's Q6 names: Dalekohled / Bez dalekohledu, short Dalek. / Bez).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
+  Created: 2026-12-29
+-->
+<resources>
+    <string name="mode_scope">Scope</string>
+    <string name="mode_no_scope">No scope</string>
+    <string name="mode_scope_short">Scope</string>
+    <string name="mode_no_scope_short">No scope</string>
+    <string name="mode_a11y">Mode: %1$s. Double-tap to switch to %2$s.</string>
+    <string name="mode_now_scope">Scope: main lens, scope aids on</string>
+    <string name="mode_now_no_scope">No scope: the phone\'s lenses, normal autofocus</string>
+    <string name="mode_refused_busy">Switch the mode when the photo, video or run has finished</string>
+    <string name="mode_refused_mounting">Mounting mode keeps the mode. Tap Done first.</string>
+    <string name="lens_locked">The lens stays the same until the run ends</string>
+    <string name="fit_scope_only">Fit to eyepiece is for Scope mode</string>
+    <string name="scope_focus_scope_only">The scope focus assistant is for Scope mode</string>
+    <string name="config_loaded_no_scope">Loaded %1$s, switched to No scope</string>
+    <string name="config_loaded_scope">Loaded %1$s, switched to Scope</string>
+    <string name="lens">Lens</string>
+    <string name="lens_one">This phone shows apps one back lens, so zoom stays on the main lens.</string>
+    <string name="level_a11y">Level: %1$s degrees</string>
+    <string name="tip_shake_hand">The picture is shaking. Hold the phone with both hands or lean on something, use the Steady timer, or take the photo from a remote.</string>
+    <string name="tip_level">The phone is tilted. Turn it until the line across the picture lights up.</string>
+    <string name="presets_title_mode">Presets · %1$s</string>
+    <string name="setups_heading_mode">%1$s presets</string>
+    <string name="ready_made_birds">Birds and wildlife</string>
+    <string name="ready_made_landscape">Landscape</string>
+    <string name="ready_made_night">Night</string>
+    <string name="ready_made_ns_action">Action</string>
+    <string name="ready_made_portrait">Portrait</string>
+    <string name="ready_made_macro">Close-up</string>
+    <string name="menu_level">Level</string>
+    <string name="ready_made_backlit">Backlit</string>
+</resources>

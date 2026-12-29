@@ -169,7 +169,9 @@ class SetupsTest {
         .copy(configInUse = "Moon", pinned = listOf("Moon", "Day"), recent = listOf("Action"), actionAdded = true, nightAdded = true)
 
     @Test fun readyMadeIdsMatchTheIphone() {
-        assertEquals(listOf("action", "moon", "planets", "stars", "nightScene", "meteors", "aurora"), en.keys.toList())
+        // E23 added the scenes per mode after the original seven (ScopeModeTest checks them).
+        assertEquals(listOf("action", "moon", "planets", "stars", "nightScene", "meteors", "aurora") +
+            ReadyMade.SCOPE_SCENE_IDS + ReadyMade.NO_SCOPE_SCENE_IDS, en.keys.toList())
         assertEquals("Night scene", en["nightScene"]); assertEquals("moon", ReadyMade.idOf("Moon"))
         assertEquals(null, ReadyMade.idOf("moon")); assertEquals(null, ReadyMade.idOf("Day"))
         for (id in en.keys) assertTrue(id, ReadyMade.res(id) != null)
@@ -245,15 +247,32 @@ class SetupsTest {
 
     /** The shown names in strings.xml (en, cs) and on the browser remote (T.en, T.cs) are the ones the tests use. */
     @Test fun readyMadeNamesInBothLanguages() {
-        fun strings(dir: String) = Regex("""<string name="ready_made_(\w+)">([^<]*)</string>""")
-            .findAll(java.io.File("src/main/res/$dir/strings.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        fun strings(dir: String) = listOf("strings.xml", "strings_scope_mode.xml").flatMap { f ->
+            Regex("""<string name="ready_made_(\w+)">([^<]*)</string>""").findAll(java.io.File("src/main/res/$dir/$f").readText()).toList()
+        }.associate { it.groupValues[1] to it.groupValues[2] }
+        // What each ready-made id shows (E23: Action is shown as "Birds in flight" in Scope; the No scope scenes are
+        // stored with "(no scope)" and shown without it), and its string resource.
+        val shownEn = mapOf("action" to "Birds in flight", "moon" to "Moon", "planets" to "Planets", "stars" to "Stars",
+            "nightScene" to "Night scene", "meteors" to "Meteors", "aurora" to "Aurora", "birds" to "Birds and wildlife",
+            "landscape" to "Landscape", "nsNight" to "Night", "nsAction" to "Action", "nsLandscape" to "Landscape",
+            "nsPortrait" to "Portrait", "nsMacro" to "Close-up", "nsBacklit" to "Backlit", "nsMeteors" to "Meteors", "nsAurora" to "Aurora")
+        val shownCs = mapOf("action" to "Ptáci v letu", "moon" to "Měsíc", "planets" to "Planety", "stars" to "Hvězdy",
+            "nightScene" to "Noční scéna", "meteors" to "Meteory", "aurora" to "Polární záře", "birds" to "Ptáci a zvířata",
+            "landscape" to "Krajina", "nsNight" to "Noc", "nsAction" to "Akce", "nsLandscape" to "Krajina", "nsPortrait" to "Portrét",
+            "nsMacro" to "Zblízka", "nsBacklit" to "Protisvětlo", "nsMeteors" to "Meteory", "nsAurora" to "Polární záře")
         val keys = mapOf("action" to "action", "moon" to "moon", "planets" to "planets", "stars" to "stars", "nightScene" to "night_scene",
-            "meteors" to "meteors", "aurora" to "aurora")
+            "meteors" to "meteors", "aurora" to "aurora", "birds" to "birds", "landscape" to "landscape", "nsNight" to "night",
+            "nsAction" to "ns_action", "nsLandscape" to "landscape", "nsPortrait" to "portrait", "nsMacro" to "macro", "nsBacklit" to "backlit",
+            "nsMeteors" to "meteors", "nsAurora" to "aurora")
+        assertEquals(en.keys, keys.keys)
         val enRes = strings("values"); val csRes = strings("values-cs")
-        for ((id, key) in keys) { assertEquals(en[id], enRes[key]); assertEquals(cs[id], csRes[key]) }
+        for ((id, key) in keys) { assertEquals(id, shownEn[id], enRes[key]); assertEquals(id, shownCs[id], csRes[key]) }
+        // The browser remote shows the same names (its T.readyMade in English and Czech).
         val page = java.io.File("src/main/assets/remote/index.html").readText()
-        assertTrue(page.contains("readyMade: { " + en.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" } + " }"))
-        assertTrue(page.contains("readyMade: { " + cs.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" } + " }"))
+        for (id in keys.keys) {
+            assertTrue("en $id", page.contains("$id: \"${shownEn[id]}\""))
+            assertTrue("cs $id", page.contains("$id: \"${shownCs[id]}\""))
+        }
     }
 
     @Test fun captionEncodings() {

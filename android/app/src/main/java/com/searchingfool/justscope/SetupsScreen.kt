@@ -11,6 +11,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
 //              ready-made configurations shown in the chosen language (stored name still loaded, pinned and linked);
 //              configurations listed in the order of their shown names; Rename… starts from the shown name
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): E23: configurations under two headings, the current mode's first (nothing hidden for
+//               good; loading one of the other mode switches mode); each framing shows its mode; scope aim in Scope only
 
 package com.searchingfool.justscope
 
@@ -71,11 +74,16 @@ fun fieldLabel(name: String): String = when (name) {
     else -> name
 }
 
+/** A mode's name in the phone's language (E23: Scope / No scope, Czech Dalekohled / Bez dalekohledu). */
+@Composable
+fun modeName(mode: CameraMode): String = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope else R.string.mode_no_scope)
+
 /** Setting keys grouped into the names the user knows from the tabs. */
 @Composable
 fun changeLabels(keys: List<String>): String = keys.map { k ->
     when {
         k == "zoom" -> stringResource(R.string.zoom)
+        k == CameraMode.SETTINGS_KEY -> stringResource(R.string.mode_scope) + " / " + stringResource(R.string.mode_no_scope)
         k.startsWith("focus") -> stringResource(R.string.tab_focus)
         k in setOf("exposureMode", "evIndex", "iso", "exposureNs") -> stringResource(R.string.tab_exposure)
         k.startsWith("wb") -> stringResource(R.string.white_balance)
@@ -151,8 +159,9 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
             Column(Modifier.padding(vertical = 3.dp)) {
                 Column(Modifier.fillMaxWidth().clickable { c.useFraming(f.name) }.testTag("framing-$i")) {
                     Text((if (f.name == m.framingInUse) "● " else "") + f.name, color = th.text, fontSize = 15.sp)
-                    Text(if (m.configs.containsKey(f.config)) shown(f.config) else stringResource(R.string.not_found, f.config),
-                        color = if (m.configs.containsKey(f.config)) SheetDim else Orange, fontSize = 12.sp)
+                    // E23 Q1: the framing's mode (choosing it switches to that mode), then its configuration.
+                    Text(modeName(f.mode) + " · " + (if (m.configs.containsKey(f.config)) shown(f.config) else stringResource(R.string.not_found, f.config)),
+                        color = if (m.configs.containsKey(f.config)) SheetDim else Orange, fontSize = 12.sp, modifier = Modifier.testTag("framing-mode-$i"))
                 }
                 Row {
                     SheetButton(stringResource(R.string.edit), "framing-edit-$i") { dialog = SetupDialog.EditFraming(f) }
@@ -163,8 +172,14 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         SheetButton(stringResource(R.string.new_framing), "framing-new") { dialog = SetupDialog.EditFraming(null) }
 
         Section(stringResource(R.string.configurations), "help-configurations") { onHelp(Manual.SETUPS) }
-        // In the order of the shown names; the test tags keep each configuration's place in the saved list.
-        m.configsByShownName(label).forEach { name ->
+        // E23: two headings, the current mode's first; in the order of the shown names within each. The test tags keep
+        // each configuration's place in the saved list.
+        val byName = m.configsByShownName(label)
+        listOf(ui.settings.cameraMode, ui.settings.cameraMode.other).forEach { mode ->
+          val names = byName.filter { m.modeOf(it) == mode }
+          if (names.isNotEmpty()) Text(stringResource(R.string.setups_heading_mode, modeName(mode)), color = SheetDim, fontSize = 13.sp,
+              fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp).testTag("configs-heading-${mode.key}"))
+          names.forEach { name ->
             val i = m.configs.keys.indexOf(name)
             // Name on its own line (full width, tap to load), its actions below: fits 320 dp in every language.
             Column(Modifier.padding(vertical = 3.dp)) {
@@ -188,6 +203,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                     SheetButton(stringResource(R.string.delete), "config-delete-$i") { dialog = SetupDialog.ConfirmDeleteConfig(name) }
                 }
             }
+          }
         }
         SheetButton(stringResource(R.string.save_as_new), "config-new") { dialog = SetupDialog.NewConfig }
         Text(stringResource(R.string.configs_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -254,7 +270,9 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                 LocationMode.ALWAYS_PRECISE -> R.string.location_always_note
             }), color = SheetDim, fontSize = 12.sp, modifier = Modifier.testTag("location-mode-note"))
             // Scope aim: calibrated after each mounting (the phone can sit at an angle to the scope, e.g. on an
-            // angled eyepiece); until then the phone camera's direction is recorded.
+            // angled eyepiece); until then the phone camera's direction is recorded. Scope only (E23: in No scope the
+            // camera's own direction is the aim).
+            if (ScopeModeRules.showsAimCalibration(ui.settings.cameraMode)) {
             val cal = aimCal
             Text(if (cal == null) stringResource(R.string.aim_not_calibrated)
                 else stringResource(R.string.aim_calibrated,
@@ -268,6 +286,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
             Row {
                 SheetButton(stringResource(R.string.calibrate_aim), "aim-calibrate") { aimMessage = null; calibrating = true }
                 if (cal != null) SheetButton(stringResource(R.string.clear_calibration), "aim-clear") { c.geo.clearAimCalibration() }
+            }
             }
         }
         Text(stringResource(R.string.location_note), color = SheetDim, fontSize = 12.sp)

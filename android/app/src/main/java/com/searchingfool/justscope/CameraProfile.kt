@@ -39,10 +39,18 @@ data class CameraProfile(
     val awbLock: Boolean? = null,
     val manualWb: Boolean? = null,
     val raw: Boolean? = null,
+    /** E23 No scope: the logical camera's zoom ratio range and its lens buttons (ratios), so the lens buttons show on the
+     *  emulator as on the phone. Short profile: "zoomRatioRange": [0.5, 30], "lensRatios": [0.5, 1, 5]. */
+    val zoomMin: Float? = null,
+    val zoomMaxAll: Float? = null,
+    val lenses: List<LensButton>? = null,
 ) {
     /** The phone's caps as the profile describes them; outputs, sizes and zoom method stay the emulator's. */
     fun applyTo(hw: CameraCaps): CameraCaps = hw.copy(
         zoomMax = zoomMax ?: hw.zoomMax,
+        zoomMin = zoomMin ?: hw.zoomMin,
+        zoomMaxAll = zoomMaxAll ?: maxOf(hw.zoomMaxAll, zoomMax ?: hw.zoomMax),
+        lenses = lenses ?: hw.lenses,
         manualFocus = manualFocus ?: hw.manualFocus,
         minFocusDiopters = minFocusDiopters ?: hw.minFocusDiopters,
         manualExposure = manualExposure ?: hw.manualExposure,
@@ -58,7 +66,8 @@ data class CameraProfile(
     fun fieldsSet(): List<String> = listOfNotNull(
         zoomMax?.let { "zoomMax" }, manualFocus?.let { "manualFocus" }, minFocusDiopters?.let { "minFocusDiopters" },
         manualExposure?.let { "manualExposure" }, isoMin?.let { "iso" }, exposureMinNs?.let { "exposure" },
-        evMin?.let { "ev" }, aeLock?.let { "aeLock" }, awbLock?.let { "awbLock" }, manualWb?.let { "manualWb" }, raw?.let { "raw" })
+        evMin?.let { "ev" }, aeLock?.let { "aeLock" }, awbLock?.let { "awbLock" }, manualWb?.let { "manualWb" }, raw?.let { "raw" },
+        zoomMin?.let { "zoomRatioRange" }, lenses?.let { "lenses" })
 
     companion object {
         const val FILE = "camera-profile.json"
@@ -95,7 +104,18 @@ data class CameraProfile(
             evMin = o.optIntOrNull("evMin"), evMax = o.optIntOrNull("evMax"), evStep = o.optFloatOrNull("evStep"),
             aeLock = o.optBoolOrNull("aeLock"), awbLock = o.optBoolOrNull("awbLock"), manualWb = o.optBoolOrNull("manualWb"),
             raw = o.optBoolOrNull("raw"),
+            zoomMin = o.optJSONArray("zoomRatioRange")?.optDouble(0)?.toFloat(),
+            zoomMaxAll = o.optJSONArray("zoomRatioRange")?.optDouble(1)?.toFloat(),
+            lenses = o.optJSONArray("lensRatios")?.let { a -> lensButtons((0 until a.length()).map { a.getDouble(it).toFloat() }) },
         )
+
+        /** Lens buttons from a profile's ratios (below 1 = ultra wide, 1 = main, above = telephoto); none for one ratio. */
+        fun lensButtons(ratios: List<Float>): List<LensButton> {
+            val b = ratios.distinct().sorted().map { r ->
+                LensButton(when { r < 0.95f -> LensKind.ULTRA_WIDE; r > 1.05f -> LensKind.TELE; else -> LensKind.WIDE }, r)
+            }
+            return if (b.size < 2) emptyList() else b
+        }
 
         // Camera2 constants, so parsing needs no Android classes.
         private const val FACING_BACK = 1
@@ -125,9 +145,13 @@ data class CameraProfile(
                 val s = sizeF(pc.optString("android.sensor.info.physicalSize", "")) ?: return@mapNotNull null
                 CameraMath.equivalentFocal(f, s.first, s.second)
             }
+            var lenses: List<LensButton> = emptyList()
+            val ratioMax = zoomMax
             if (zoom != null && eqs.size >= 2) {
                 val main = CameraMath.mainLensIndex(eqs)
                 zoomMax = CameraMath.mainLensZoomLimit(eqs[main], eqs.filterIndexed { i, _ -> i != main }, zoomMax)
+                // E23 No scope: the phone's lens buttons, computed as the phone itself does (LensChoice).
+                lenses = LensChoice.buttons(eqs, main, zoom.first.toFloat(), zoom.second.toFloat())
             }
             val iso = intRange(c.optString("android.sensor.info.sensitivityRange", ""))
             val exp = range(c.optString("android.sensor.info.exposureTimeRange", ""))
@@ -149,6 +173,7 @@ data class CameraProfile(
                 awbLock = c.optBoolean("android.control.awbLockAvailable"),
                 manualWb = capsList.contains(CAP_MANUAL_POST) && ints(c, "android.control.awbAvailableModes").contains(AWB_OFF),
                 raw = capsList.contains(CAP_RAW) && level == LEVEL_3,
+                zoomMin = zoom?.first?.toFloat(), zoomMaxAll = ratioMax, lenses = lenses,
             )
         }
 

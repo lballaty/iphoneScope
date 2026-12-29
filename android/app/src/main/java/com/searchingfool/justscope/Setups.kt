@@ -17,6 +17,12 @@
 //              language; the stored English name stays the key; one-time migration tags existing ones (logged)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): presetList, the shutter hold's presets
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): Scope / No scope (plan E23): each configuration records its mode ("cameraMode") and each
+//               framing remembers one (Q1); the one-time migration marks everything saved before as Scope (logged with
+//               counts); the quick choice and the shutter hold list only the current mode's; the scenes per mode
+//               (Scope: Birds and wildlife, Landscape, Action shown as Birds in flight; No scope: Night, Action,
+//               Landscape, Portrait, Close-up, Backlit, Meteors, Aurora; a scene's lens as "lensChoice"), offered once
 
 package com.searchingfool.justscope
 
@@ -34,7 +40,18 @@ import java.io.File
 object ReadyMade {
     /** id → stored (English) name. */
     val STORED: Map<String, String> = linkedMapOf("action" to "Action", "moon" to "Moon", "planets" to "Planets",
-        "stars" to "Stars", "nightScene" to "Night scene", "meteors" to "Meteors", "aurora" to "Aurora")
+        "stars" to "Stars", "nightScene" to "Night scene", "meteors" to "Meteors", "aurora" to "Aurora",
+        // E23 Scope scenes.
+        "birds" to "Birds and wildlife", "landscape" to "Landscape",
+        // E23 No scope scenes: their own stored names (the keys must differ from the Scope ones), shown without the suffix.
+        "nsNight" to "Night (no scope)", "nsAction" to "Action (no scope)", "nsLandscape" to "Landscape (no scope)",
+        "nsPortrait" to "Portrait", "nsMacro" to "Close-up", "nsBacklit" to "Backlit",
+        "nsMeteors" to "Meteors (no scope)", "nsAurora" to "Aurora (no scope)")
+
+    /** The E23 scenes (offered once, by SetupsModel.scenesAdded), Scope ones then No scope ones; ids and stored names
+     *  as iOS (Design/Scope-Modes.md section 3). */
+    val SCOPE_SCENE_IDS = listOf("birds", "landscape")
+    val NO_SCOPE_SCENE_IDS = listOf("nsNight", "nsAction", "nsLandscape", "nsPortrait", "nsMacro", "nsBacklit", "nsMeteors", "nsAurora")
 
     /** The id of a ready-made stored name (exact, case-sensitive), or null. */
     fun idOf(storedName: String): String? = STORED.entries.firstOrNull { it.value == storedName }?.key
@@ -47,6 +64,15 @@ object ReadyMade {
         "nightScene" -> R.string.ready_made_night_scene
         "meteors" -> R.string.ready_made_meteors
         "aurora" -> R.string.ready_made_aurora
+        "birds" -> R.string.ready_made_birds
+        "landscape", "nsLandscape" -> R.string.ready_made_landscape
+        "nsNight" -> R.string.ready_made_night
+        "nsAction" -> R.string.ready_made_ns_action
+        "nsPortrait" -> R.string.ready_made_portrait
+        "nsMacro" -> R.string.ready_made_macro
+        "nsBacklit" -> R.string.ready_made_backlit
+        "nsMeteors" -> R.string.ready_made_meteors
+        "nsAurora" -> R.string.ready_made_aurora
         else -> null
     }
 
@@ -62,7 +88,8 @@ object ReadyMade {
     }
 }
 
-data class Framing(val name: String, val details: List<String>, val config: String)
+/** [mode]: the mode the framing belongs to (Q1: choosing it switches to that mode); Scope for framings saved before E23. */
+data class Framing(val name: String, val details: List<String>, val config: String, val mode: CameraMode = CameraMode.SCOPE)
 
 data class SetupsModel(
     val configs: Map<String, Map<String, Any>> = emptyMap(),
@@ -87,12 +114,55 @@ data class SetupsModel(
     /** Meteors and Aurora (build 12, plan E10) have been offered: their own flag, so a phone that already had the
      *  night ones gets them too. */
     val skyAdded: Boolean = false,
+    /** E23: the one-time migration that marked every configuration and framing saved before it as Scope has run. */
+    val modesTagged: Boolean = false,
+    /** E23: the scenes per mode (ReadyMade.SCOPE_SCENE_IDS, NO_SCOPE_SCENE_IDS) have been offered (once per install). */
+    val scenesAdded: Boolean = false,
 ) {
-    /** The quick choice as the Settings button shows it (five at most). */
-    val quickList: List<QuickSettings.Item> get() = QuickSettings.list(pinned, recent, configs.keys.toList())
+    /** The mode a configuration belongs to (its "cameraMode"; Scope when missing or unknown). */
+    fun modeOf(name: String): CameraMode = CameraMode.of(configs[name]?.get(CameraMode.SETTINGS_KEY))
 
-    /** The shutter hold's preset list (QuickSettings.presets): pinned, ready-made, recent; ten at most. */
-    val presetList: List<QuickSettings.Preset> get() = QuickSettings.presets(pinned, recent, configs.keys.toList(), readyMade)
+    /** The configurations of [mode], in the library's order. */
+    fun configsOf(mode: CameraMode): List<String> = configs.keys.filter { modeOf(it) == mode }
+
+    /** The quick choice as the Settings button shows it in [mode] (five at most, that mode's configurations only). */
+    fun quickList(mode: CameraMode): List<QuickSettings.Item> = QuickSettings.list(pinned, recent, configsOf(mode))
+
+    /** The shutter hold's preset list in [mode] (QuickSettings.presets: pinned, ready-made, recent; ten at most; that mode's only). */
+    fun presetList(mode: CameraMode): List<QuickSettings.Preset> = QuickSettings.presets(pinned, recent, configsOf(mode), readyMade)
+
+    /**
+     * The one-time E23 migration (design section 5): every configuration without a mode gets "cameraMode": "scope"
+     * (framings are Scope already: Framing.mode defaults to it). Null when it has run; otherwise the model and the
+     * counts (configurations marked, framings, configurations that had a mode already).
+     */
+    fun withModes(): Pair<SetupsModel, Map<String, Int>>? {
+        if (modesTagged) return null
+        var marked = 0
+        val next = configs.mapValues { (_, c) ->
+            if (c.containsKey(CameraMode.SETTINGS_KEY)) c else { marked++; c + (CameraMode.SETTINGS_KEY to CameraMode.SCOPE.key) }
+        }
+        return Pair(copy(configs = LinkedHashMap(next), framings = framings.map { it.copy(mode = CameraMode.SCOPE) }, modesTagged = true),
+            mapOf("configsMarked" to marked, "framings" to framings.size, "configsWithMode" to configs.size - marked))
+    }
+
+    /**
+     * The E23 scenes, offered once with the night ones' rules: each whose name is free is added (never over a user's
+     * name, any letter case); deleting or renaming one keeps it gone. [lenses]: this phone's No scope lens buttons (a
+     * scene's lens is set as its zoom ratio; a phone without that lens gets 1x). Returns the model and per scene whether
+     * it was added.
+     */
+    fun withScenesOnce(base: CameraSettings, lenses: List<LensButton>, evStep: Float = 1f / 6): Pair<SetupsModel, List<Pair<String, Boolean>>> {
+        if (scenesAdded) return Pair(this, emptyList())
+        var next = configs
+        var ids = readyMade
+        val outcome = sceneConfigs(base, lenses, evStep).map { (name, c) ->
+            val taken = next.keys.any { it.equals(name, ignoreCase = true) }
+            if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
+            name to !taken
+        }
+        return Pair(copy(configs = next, scenesAdded = true, readyMade = ids), outcome)
+    }
 
     /** What a configuration is shown as: a ready-made one in the viewing language ([label]: id → name), others as stored. */
     fun shownName(name: String, label: (String) -> String): String = readyMade[name]?.let(label) ?: name
@@ -144,7 +214,8 @@ data class SetupsModel(
             // Numbers compare as numbers: a saved 0 (read back from JSON) equals the live 0.0f.
             fun same(a: Any?, b: Any?) = if (a is Number && b is Number) kotlin.math.abs(a.toDouble() - b.toDouble()) < 1e-6
                 else a?.toString() == b?.toString()
-            return config.keys.filter { k -> !same(now[k], config[k]) }.sorted()
+            // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
+            return config.keys.filter { k -> k != LENS_CHOICE && !same(now[k], config[k]) }.sorted()
         }
 
         /**
@@ -153,7 +224,7 @@ data class SetupsModel(
          * 15 keep 3, continuous AF and auto exposure (lock cleared, EV 0), tap focuses only, no timer, Repeat off,
          * not armed, RAW off, Fast shutter on, Slowest 1/1000 s, high-speed burst on, 1 s pre-capture.
          */
-        fun actionConfig(base: CameraSettings): Map<String, Any> = configOf(base.copy(
+        fun actionConfig(base: CameraSettings): Map<String, Any> = configOf(base.copy(cameraMode = CameraMode.SCOPE,
             shootMode = ShootMode.BURST, burstShots = 15, burstKeep = 3, focusMode = FocusMode.AUTO,
             exposureMode = ExposureMode.AUTO, aeLocked = false, evIndex = 0, tapMode = TapMode.FOCUS, timerSeconds = 0,
             repeatOn = false, armed = false, raw = false, fastShutter = true, slowestNs = 1_000_000L, highSpeedBurst = true,
@@ -178,7 +249,7 @@ data class SetupsModel(
          */
         fun skyConfigs(base: CameraSettings): List<Pair<String, Map<String, Any>>> {
             fun sky(exposureNs: Long, iso: Int, every: Int, minutes: Int, timelapse: Boolean) = configOf(base.copy(
-                shootMode = ShootMode.SINGLE, exposureMode = ExposureMode.MANUAL, exposureNs = exposureNs, iso = iso,
+                cameraMode = CameraMode.SCOPE, shootMode = ShootMode.SINGLE, exposureMode = ExposureMode.MANUAL, exposureNs = exposureNs, iso = iso,
                 aeLocked = false, evIndex = 0, wbLocked = false, wbManual = false, raw = false, trigger = TriggerSensitivity.OFF,
                 armed = false, nightMode = true, zoom = 1f, repeatOn = true, repeatEvery = every, repeatShots = 0,
                 repeatMinutes = minutes, repeatTimelapse = timelapse, repeatFps = 15, repeatTrails = false,
@@ -191,7 +262,7 @@ data class SetupsModel(
 
         fun nightConfigs(base: CameraSettings): List<Pair<String, Map<String, Any>>> {
             fun night(mode: ShootMode, exposureNs: Long, iso: Int, red: Boolean, detail: Int?, target: LuckyImaging.Target = LuckyImaging.Target.MOON,
-                      frames: Int = Stacker.FRAMES) = configOf(base.copy(
+                      frames: Int = Stacker.FRAMES) = configOf(base.copy(cameraMode = CameraMode.SCOPE,
                 shootMode = mode, luckyTarget = target, stackFrames = frames, exposureMode = ExposureMode.MANUAL, exposureNs = exposureNs,
                 iso = iso, aeLocked = false, evIndex = 0, wbLocked = false, wbManual = false, raw = false, trigger = TriggerSensitivity.OFF,
                 armed = false, repeatOn = false, nightMode = red, detail = detail ?: base.detail))
@@ -202,6 +273,57 @@ data class SetupsModel(
                 "Night scene" to night(ShootMode.STACK, 250_000_000L, 800, red = true, detail = null, frames = 50),
             )
         }
+
+        /**
+         * The E23 scenes (design section 3; starting points, to be tuned in testing), each built from the current
+         * settings with RAW, Repeat and the motion trigger off and the mode it belongs to:
+         * - Scope: Birds and wildlife = Single, Steady timer, Haze Low, a tap sets focus and exposure; Landscape = Single,
+         *   Haze Low, focus at infinity.
+         * - No scope (auto focus and exposure unless said): Night = Stack (12), auto exposure; Action = the Action
+         *   configuration on the telephoto where there is one; Landscape = Single, focus at infinity, ultra wide where
+         *   there is one, Haze off; Portrait = Single, telephoto where there is one, tap = focus + exposure, Detail off
+         *   (no fake blur, Q5); Close-up = Single, 1x, autofocus (the phone itself switches to its close-focus lens where
+         *   it does); Backlit = Single, EV +0.7, Shadows up, Highlights held, tap = focus + exposure; Meteors and Aurora =
+         *   the Scope ones on the ultra wide where there is one.
+         * A No scope scene names its lens as "lensChoice" (ultraWide / wide / telephoto, the shared name): loading it
+         * sets this phone's zoom for that lens (CameraController.loadConfig); the zoom saved beside it is the fallback.
+         * [evStep]: the camera's EV step (Backlit's +0.7). Grid, peaking and exposure warnings belong to the phone, never
+         * to a configuration, so the scenes leave them.
+         */
+        fun sceneConfigs(base: CameraSettings, lenses: List<LensButton>, evStep: Float = 1f / 6): List<Pair<String, Map<String, Any>>> {
+            val wide = LensChoice.ratioFor(LensKind.ULTRA_WIDE, lenses)
+            val tele = LensChoice.ratioFor(LensKind.TELE, lenses)
+            fun lens(k: LensKind) = mapOf(LENS_CHOICE to k.key)
+            val ev07 = if (evStep > 0f) kotlin.math.round(0.7f / evStep).toInt() else 0
+            val plain = base.copy(raw = false, repeatOn = false, armed = false, trigger = TriggerSensitivity.OFF, aeLocked = false,
+                evIndex = 0, exposureMode = ExposureMode.AUTO, focusMode = FocusMode.AUTO, wbLocked = false, wbManual = false,
+                nightMode = false, fastShutter = false, highSpeedBurst = false, preCaptureS = 0f)
+            val scope = plain.copy(cameraMode = CameraMode.SCOPE)
+            val no = plain.copy(cameraMode = CameraMode.NO_SCOPE, haze = 0)
+            val single = ShootMode.SINGLE
+            val sky = skyConfigs(base).associate { (n, c) -> n to c }
+            fun noScopeSky(name: String) = sky.getValue(name) + mapOf(CameraMode.SETTINGS_KEY to CameraMode.NO_SCOPE.key, "zoom" to wide) +
+                lens(LensKind.ULTRA_WIDE)
+            return listOf(
+                "Birds and wildlife" to configOf(scope.copy(shootMode = single, timerSeconds = CameraSettings.STEADY, haze = 1,
+                    tapMode = TapMode.FOCUS_EXPOSURE)),
+                "Landscape" to configOf(scope.copy(shootMode = single, haze = 1, focusMode = FocusMode.MANUAL, focusDiopters = 0f)),
+                "Night (no scope)" to configOf(no.copy(shootMode = ShootMode.STACK, stackFrames = Stacker.FRAMES, zoom = 1f)) + lens(LensKind.WIDE),
+                "Action (no scope)" to (actionConfig(base) + mapOf(CameraMode.SETTINGS_KEY to CameraMode.NO_SCOPE.key, "zoom" to tele, "haze" to 0) +
+                    lens(LensKind.TELE)),
+                "Landscape (no scope)" to configOf(no.copy(shootMode = single, focusMode = FocusMode.MANUAL, focusDiopters = 0f, zoom = wide)) +
+                    lens(LensKind.ULTRA_WIDE),
+                "Portrait" to configOf(no.copy(shootMode = single, zoom = tele, tapMode = TapMode.FOCUS_EXPOSURE, detail = 0)) + lens(LensKind.TELE),
+                "Close-up" to configOf(no.copy(shootMode = single, zoom = 1f, tapMode = TapMode.FOCUS)) + lens(LensKind.WIDE),
+                "Backlit" to configOf(no.copy(shootMode = single, zoom = 1f, tapMode = TapMode.FOCUS_EXPOSURE, evIndex = ev07,
+                    shadows = 4, highlights = 4)) + lens(LensKind.WIDE),
+                "Meteors (no scope)" to noScopeSky("Meteors"),
+                "Aurora (no scope)" to noScopeSky("Aurora"),
+            )
+        }
+
+        /** A No scope scene's lens (the shared key; not a camera setting, so changes() never counts it). */
+        const val LENS_CHOICE = "lensChoice"
     }
 
     /**
@@ -280,7 +402,7 @@ data class SetupsModel(
     fun toJson(): JSONObject = JSONObject().apply {
         put("configs", JSONObject().also { o -> configs.forEach { (k, v) -> o.put(k, JSONObject(v)) } })
         put("framings", JSONArray(framings.map { f ->
-            JSONObject().put("name", f.name).put("details", JSONArray(f.details)).put("config", f.config) }))
+            JSONObject().put("name", f.name).put("details", JSONArray(f.details)).put("config", f.config).put("mode", f.mode.key) }))
         put("fieldNames", JSONArray(fieldNames))
         put("framingInUse", framingInUse ?: JSONObject.NULL)
         put("configInUse", configInUse ?: JSONObject.NULL)
@@ -293,6 +415,9 @@ data class SetupsModel(
         put("readyMade", JSONObject(readyMade))
         put("readyMadeIds", readyMadeIds)
         put("skyAdded", skyAdded)
+        // The shared names (Design/Scope-Modes.md): "scopeModes": 1 = the migration ran; the scenes offered.
+        if (modesTagged) put("scopeModes", 1)
+        put("scopeModeScenesOffered", scenesAdded)
     }
 }
 
@@ -324,7 +449,9 @@ object SetupsStore {
             (0 until a.length()).map { i ->
                 val f = a.getJSONObject(i)
                 val d = f.optJSONArray("details")
-                Framing(f.getString("name"), (0 until (d?.length() ?: 0)).map { d!!.getString(it) }, f.optString("config"))
+                // "mode": optional, framings saved before E23 have none (Scope).
+                Framing(f.getString("name"), (0 until (d?.length() ?: 0)).map { d!!.getString(it) }, f.optString("config"),
+                    CameraMode.of(f.opt("mode")))
             }
         } ?: emptyList()
         val fields = o.optJSONArray("fieldNames")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: SetupsModel.DEFAULT_FIELDS
@@ -339,7 +466,22 @@ object SetupsStore {
             readyMade = o.optJSONObject("readyMade")?.let { r -> r.keys().asSequence().associateWith { r.getString(it) } } ?: emptyMap(),
             readyMadeIds = o.optBoolean("readyMadeIds", false),
             // Optional: files saved before build 12 have none.
-            skyAdded = o.optBoolean("skyAdded", false))
+            skyAdded = o.optBoolean("skyAdded", false),
+            // Optional: files saved before E23 have neither; migrateModes marks them.
+            modesTagged = o.optInt("scopeModes", 0) >= 1,
+            scenesAdded = o.optBoolean("scopeModeScenesOffered", false))
+    }
+
+    /**
+     * Marks every configuration and framing saved before E23 as Scope, once (SetupsModel.withModes), and logs the counts
+     * (design section 5: "the change happens once and is logged with counts"). The caller saves the result.
+     */
+    fun migrateModes(m: SetupsModel): SetupsModel {
+        val (next, counts) = m.withModes() ?: return m
+        DiagnosticsLog.info("scope_mode.migration", counts + mapOf("code" to "SCOPE_MODE_MIGRATION",
+            "line" to ScopeModeLog.migration(counts.getValue("configsMarked"), counts.getValue("configsWithMode"),
+                counts.getValue("framings"), 0)))
+        return next
     }
 
     /**
@@ -447,9 +589,11 @@ object SetupCaption {
      * as on the iPhone (2026-12-17), so searching the gallery for either finds the photo.
      */
     fun caption(mode: ShootMode, framing: String?, config: String?, changed: Boolean, exposureNs: Long?, iso: Int?, zoom: Float,
-                w: Words = Words.EN, session: String? = null, photoName: String? = null): String =
+                w: Words = Words.EN, session: String? = null, photoName: String? = null, noScope: String? = null): String =
         listOfNotNull(
             "justScope",
+            // E23: a No scope photo says so (in the app's language); Scope captions stay as before.
+            noScope,
             w.mode.ifEmpty { mode.name.lowercase().replaceFirstChar { it.uppercase() } },
             framing?.let { "${w.framing} \"$it\"" },
             config?.let { "${w.config} \"$it\"" + if (changed) " (${w.changed})" else "" },

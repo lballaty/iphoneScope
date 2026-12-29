@@ -20,6 +20,12 @@
 //              ready-made configuration's name in any language refused for a new or renamed one
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): logPresets, the shutter hold's preset list in the log
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): Scope / No scope (plan E23, ScopeMode.kt). Scope keeps the main lens as above; No
+//               scope uses the logical camera's whole zoom ratio range (its lenses via the lens buttons), locked during
+//               runs, without the eyepiece ring, Fit to eyepiece, the scope focus assistant; its own drift arrow switch
+//               (off by default), looser shake limits and the level. Switches, lens changes (with their time), the
+//               migration and a self-check are logged; mounting offers the mode's presets after Done (Q9)
 
 package com.searchingfool.justscope
 
@@ -56,6 +62,8 @@ import kotlin.math.abs
 private const val MOUNTING_ON_KEY = "mountingMode.on"
 private const val MOUNTING_BY_KEY = "mountingMode.by"
 private const val SIDE_BUTTONS_KEY = "sideButtonsShutter"
+/** A No scope lens change not reached in this time is logged as slow (E23). */
+private const val LENS_CHANGE_TIMEOUT_MS = 3000L
 
 data class CameraCaps(
     val cameraId: String,
@@ -95,7 +103,18 @@ data class CameraCaps(
     val fpsRanges: List<Pair<Int, Int>> = emptyList(),
     /** Larger live-frame size used during Lucky runs (CameraMath.luckyStreamSize); null: Lucky uses [analysisSize]. */
     val luckySize: Size? = null,
-)
+    /** E23 No scope: the logical camera's whole zoom ratio range ([zoomMin] below 1 = its ultra wide) and its lens
+     *  buttons (LensChoice; empty when the phone shows apps one back lens). [zoomMax] stays the main-lens limit (Scope). */
+    val zoomMin: Float = 1f,
+    val zoomMaxAll: Float = zoomMax,
+    val lenses: List<LensButton> = emptyList(),
+) {
+    /** The zoom range [mode] allows on this camera (ScopeModeRules.zoomBounds). */
+    fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
+
+    /** The lens buttons shown in [mode]: No scope only, and only on a phone with more than one lens. */
+    fun lensButtons(mode: CameraMode): List<LensButton> = if (mode == CameraMode.NO_SCOPE && zoomKind == ZoomKind.RATIO) lenses else emptyList()
+}
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
 data class RepeatStatus(val taken: Int, val total: Int, val nextSeconds: Long, val battery: Int)
@@ -159,6 +178,8 @@ data class CameraUiState(
     val mounting: Boolean = false,
     /** The drift arrow's reading (DriftArrow.kt), or null while no steady drift is measured. */
     val driftArrow: DriftArrowReading? = null,
+    /** E23 No scope: the phone's tilt from level in degrees (LevelMath.shown), or null (Scope, flat, no sensor). */
+    val levelTilt: Double? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -300,6 +321,7 @@ class CameraController(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun openCamera() {
+        val openStartMs = SystemClock.elapsedRealtime()
         val t = HandlerThread("justScope-camera").also { it.start() }
         thread = t
         val h = Handler(t.looper)
@@ -320,6 +342,12 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
         DiagnosticsLog.info("camera.open", capsDetails(caps))
         if (profile != null) DiagnosticsLog.info("camera.profile_applied", capsDetails(shown) + mapOf("profile" to profile.name))
+        // E23: the camera as each mode uses it, the scenes per mode (they need this phone's lenses; offered once), then
+        // the mode's self-check.
+        DiagnosticsLog.info("scope_mode.camera", mapOf("code" to "SCOPE_MODE_CAMERA", "line" to ScopeModeLog.camera(clamped.cameraMode,
+            "logical camera ${caps.cameraId}", shown.lenses.map { it.kind }.ifEmpty { listOf(LensKind.WIDE) },
+            shown.lensButtons(clamped.cameraMode), caps.raw, SystemClock.elapsedRealtime() - openStartMs)))
+        mainHandler.post { offerModeScenesOnce(shown); selfCheck("camera open") }
         if (!reportWritten) { reportWritten = true; saver.execute { CameraReport.write(context) } }
         try {
             manager.openCamera(caps.cameraId, executor!!, object : CameraDevice.StateCallback() {
@@ -369,6 +397,7 @@ class CameraController(private val context: Context) {
         motion.start()
         warnings.start()
         geo.setCameraRunning(true)
+        mainHandler.post { updateLevel("camera started") }
         configureSession(camera, caps, null)
     }
 
@@ -546,6 +575,8 @@ class CameraController(private val context: Context) {
         resetDrift()
         previewSurface?.release()
         session = null; device = null; jpegReader = null; previewSurface = null
+        lensChange = null
+        updateLevel("camera closed")
         thread?.quitSafely(); thread = null; handler = null; executor = null
         _state.update { it.copy(ready = false, countdown = null, capturing = false) }
     }
@@ -569,8 +600,10 @@ class CameraController(private val context: Context) {
         val zoomRange = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
         val maxDigital = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f
         val zoomKind = CameraMath.zoomKind(zoomRange?.upper, maxDigital)
+        // Scope: the main-lens limit. No scope (E23): the whole ratio range, with lens buttons from the physical lenses.
+        val lensInfo = if (zoomKind == ZoomKind.RATIO) lensInfo(c, zoomRange!!.lower, zoomRange.upper) else null
         val zoomMax = when (zoomKind) {
-            ZoomKind.RATIO -> mainLensLimit(c, zoomRange!!.upper)
+            ZoomKind.RATIO -> lensInfo!!.first
             ZoomKind.CROP -> maxDigital
             ZoomKind.SOFTWARE -> CameraMath.SOFTWARE_ZOOM_MAX
         }
@@ -625,11 +658,32 @@ class CameraController(private val context: Context) {
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
             luckySize = lucky,
+            zoomMin = if (zoomKind == ZoomKind.RATIO) zoomRange!!.lower else 1f,
+            zoomMaxAll = if (zoomKind == ZoomKind.RATIO) zoomRange!!.upper else zoomMax,
+            lenses = lensInfo?.second ?: emptyList(),
         )
     }
 
+    /**
+     * The main-lens limit (Scope) and the No scope lens buttons (LensChoice) of the logical camera, from its physical
+     * lenses' focal lengths and its zoom ratio range. A phone that shows apps one lens: the whole range, no buttons
+     * (logged: the graceful fallback, design section 6).
+     */
+    private fun lensInfo(c: CameraCharacteristics, ratioMin: Float, ratioMax: Float): Pair<Float, List<LensButton>> {
+        val limit = mainLensLimit(c, ratioMax)
+        val eqs = lastLensEqs
+        val buttons = if (eqs.size >= 2) LensChoice.buttons(eqs, CameraMath.mainLensIndex(eqs), ratioMin, ratioMax) else emptyList()
+        DiagnosticsLog.info("lens.choice", mapOf("ratioRange" to "$ratioMin-$ratioMax", "physicalLenses" to eqs.size,
+            "buttons" to buttons.joinToString { "${it.kind.key} ${it.label}" }.ifEmpty { "none (one lens shown to apps: lens buttons hidden)" }))
+        return limit to buttons
+    }
+
+    /** The physical lenses' 35 mm-equivalent focal lengths found by the last mainLensLimit (empty: one lens). */
+    private var lastLensEqs: List<Float> = emptyList()
+
     /** Zoom limit that keeps the logical camera on its main lens (see CameraMath.mainLensZoomLimit). */
     private fun mainLensLimit(c: CameraCharacteristics, maxZoom: Float): Float {
+        lastLensEqs = emptyList()
         val physical = try { c.physicalCameraIds.toList() } catch (_: Exception) { emptyList() }
         if (physical.size < 2) return maxZoom
         val eqs = physical.mapNotNull { pid ->
@@ -642,6 +696,7 @@ class CameraController(private val context: Context) {
         }
         val main = CameraMath.mainLensIndex(eqs)
         if (main < 0) return maxZoom
+        lastLensEqs = eqs
         val limit = CameraMath.mainLensZoomLimit(eqs[main], eqs.filterIndexed { i, _ -> i != main }, maxZoom)
         DiagnosticsLog.info("camera.lenses", mapOf("equivalentFocalMm" to eqs.joinToString(), "mainIndex" to main, "zoomLimit" to limit))
         return limit
@@ -654,7 +709,8 @@ class CameraController(private val context: Context) {
     }
 
     private fun clampSettings(s: CameraSettings, c: CameraCaps) = s.copy(
-        zoom = s.zoom.coerceIn(1f, maxOf(1f, c.zoomMax)),
+        // Scope: 1x up to the main-lens limit; No scope: the logical camera's whole range (E23, ScopeModeRules.zoomBounds).
+        zoom = c.bounds(s.cameraMode).clamp(s.zoom),
         focusMode = if (c.manualFocus) s.focusMode else FocusMode.AUTO,
         focusDiopters = s.focusDiopters.coerceIn(0f, maxOf(0f, c.minFocusDiopters)),
         exposureMode = if (c.manualExposure) s.exposureMode else ExposureMode.AUTO,
@@ -670,6 +726,7 @@ class CameraController(private val context: Context) {
         "zoomKind" to c.zoomKind.name, "manualFocus" to c.manualFocus, "manualExposure" to c.manualExposure,
         "iso" to "${c.isoMin}-${c.isoMax}", "exposureNs" to "${c.exposureMinNs}-${c.exposureMaxNs}",
         "ev" to "${c.evMin}..${c.evMax} x ${c.evStep}", "aeLock" to c.aeLock, "awbLock" to c.awbLock,
+        "zoomRatioRange" to "${c.zoomMin}-${c.zoomMaxAll}", "lenses" to c.lenses.joinToString { it.label },
     )
 
     // ---- user actions ----------------------------------------------------------------------------
@@ -679,6 +736,17 @@ class CameraController(private val context: Context) {
         val before = _state.value.settings
         var next = change(before)
         if (caps != null) next = clampSettings(next, caps)
+        // E23: in No scope the lens (zoom) is locked while a run is going on, so it never jumps lens mid-run. Mounting
+        // sets 1x itself after stopping the run.
+        if (next.zoom != before.zoom && next.cameraMode == before.cameraMode && !mountingFlag &&
+            ScopeModeRules.lensLocked(before.cameraMode, runningForLens())) {
+            DiagnosticsLog.warn("scope_mode.lens_lock", mapOf("code" to "SCOPE_MODE_LENS_LOCK", "mode" to before.cameraMode.key,
+                "zoom" to before.zoom, "asked" to next.zoom, "line" to ScopeModeLog.lensLock(true, "run",
+                    LensChoice.lensAt(before.zoom, caps?.lensButtons(before.cameraMode) ?: emptyList()), before.cameraMode) +
+                    String.format(java.util.Locale.US, " asked=%.2f refused", next.zoom)))
+            _state.update { it.copy(message = str(R.string.lens_locked)) }
+            next = next.copy(zoom = before.zoom)
+        }
         if (next == before) return
         // Choosing manual focus or exposure replaces a tap lock of that kind.
         val dropAf = next.focusMode == FocusMode.MANUAL && before.focusMode != FocusMode.MANUAL
@@ -702,6 +770,8 @@ class CameraController(private val context: Context) {
         }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
+        if (next.cameraMode != before.cameraMode) modeChanged(before, next, modeSource ?: "settings")
+        if (caps != null) lensChangeStarted(before, next, caps)
         // Battery package: a change of settings counts as activity, so the camera leaves the still-picture 10 fps at once.
         stillResetAsked = true; pictureStill = false
         handler?.post { updateRepeating() }
@@ -983,6 +1053,12 @@ class CameraController(private val context: Context) {
 
     /** Hold on 1×: Fit to eyepiece (its own message when no ring is seen). */
     fun holdFitToEyepiece(source: String) {
+        // No scope (E23): holding 1× just returns to 1×.
+        if (!ScopeModeRules.showsFitToEyepiece(cameraMode)) {
+            DiagnosticsLog.info(PressHold.ZOOM_1X.event, mapOf("mode" to cameraMode.logName, "source" to source, "action" to "back to 1x"))
+            updateSettings { it.copy(zoom = 1f) }
+            return
+        }
         DiagnosticsLog.info(PressHold.ZOOM_1X.event, mapOf("ring" to (_state.value.eyepieceRing != null), "source" to source))
         fitToEyepiece("hold ($source)")
     }
@@ -1004,10 +1080,12 @@ class CameraController(private val context: Context) {
      */
     fun logPresets(result: String, row: Int?, source: String) {
         val m = _setups.value
-        val rows = m.presetList.joinToString(",") { p -> m.readyMade[p.name]?.let { "${p.source.logName}($it)" }
+        // The current mode's presets only (E23).
+        val list = m.presetList(cameraMode)
+        val rows = list.joinToString(",") { p -> m.readyMade[p.name]?.let { "${p.source.logName}($it)" }
             ?: "${m.configs.keys.indexOf(p.name)}:${p.source.logName}" }
-        DiagnosticsLog.info(PressHold.PRESETS.event, mapOf("result" to result, "row" to row, "count" to m.presetList.size,
-            "list" to rows, "source" to source))
+        DiagnosticsLog.info(PressHold.PRESETS.event, mapOf("result" to result, "row" to row, "count" to list.size,
+            "list" to rows, "source" to source, "mode" to cameraMode.logName))
     }
 
     /** The last-photo hold menu's actions (LastPhotoActions.kt), shared by the thumbnail and the browser remote. */
@@ -1353,9 +1431,11 @@ class CameraController(private val context: Context) {
         val s = st.settings
         val b = d.createCaptureRequest(template)
         b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-        // Zoom on the main lens. SOFTWARE zoom is applied to the picture on screen and to the saved photo instead.
+        // Zoom on the main lens (Scope) or across the lenses (No scope, E23: the logical camera switches lens itself).
+        // SOFTWARE zoom is applied to the picture on screen and to the saved photo instead.
         if (caps.zoomKind == ZoomKind.RATIO) {
-            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, s.zoom)
+            // Within this camera's real ratio range (a profile on the emulator may show a wider one).
+            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, s.zoom.coerceIn(caps.zoomMin, maxOf(caps.zoomMin, caps.zoomMaxAll)))
         } else if (caps.zoomKind == ZoomKind.CROP && s.zoom > 1f) {
             val w = (caps.activeWidth / s.zoom).toInt(); val hgt = (caps.activeHeight / s.zoom).toInt()
             val l = (caps.activeWidth - w) / 2; val t = (caps.activeHeight - hgt) / 2
@@ -1448,6 +1528,8 @@ class CameraController(private val context: Context) {
             val now = SystemClock.elapsedRealtime()
             // Every frame's own zoom, by sensor timestamp, for the eyepiece ring (EyepieceRing.kt FrameZoomLog).
             result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { frameZooms.record(it, appliedZoom(request, result)) }
+            // E23: only while a No scope lens change is pending (at most LENS_CHANGE_TIMEOUT_MS).
+            lensChange?.let { checkLensChange(it, result, now) }
             if (now - lastReadoutMs < 200) return
             lastReadoutMs = now
             val manualWb = _state.value.settings.wbManual
@@ -1531,8 +1613,10 @@ class CameraController(private val context: Context) {
     private var driftCheckMs = 0L
     private var driftZoom = Float.NaN
     private val driftPrefs = context.getSharedPreferences("drift_arrow", Context.MODE_PRIVATE)
-    private val _driftArrowOn = MutableStateFlow(driftPrefs.getBoolean("on", true))
-    /** ⋯ → Screen and power → Drift arrow (this phone's switch, on by default and saved, like Grid). */
+    // Each mode has its own switch (E23 Q3): "on" (Scope, on by default) and "on.noScope" (off by default).
+    private val _driftArrowOn = MutableStateFlow(driftPrefs.getBoolean(driftKey(_state.value.settings.cameraMode),
+        ScopeModeRules.driftArrowDefault(_state.value.settings.cameraMode)))
+    /** ⋯ → Screen and power → Drift arrow (this phone's switch for the current mode, saved, like Grid). */
     val driftArrowOn: StateFlow<Boolean> = _driftArrowOn
 
     private val tipsPrefs = context.getSharedPreferences("tips", Context.MODE_PRIVATE)
@@ -1589,9 +1673,10 @@ class CameraController(private val context: Context) {
 
     fun setDriftArrow(on: Boolean, source: String) {
         _driftArrowOn.value = on
-        driftPrefs.edit().putBoolean("on", on).apply()
-        DiagnosticsLog.info("drift_arrow.switch", mapOf("on" to on, "source" to source,
-            "line" to "drift arrow switched ${if (on) "on" else "off"} (camera phone)"))
+        val mode = cameraMode
+        driftPrefs.edit().putBoolean(driftKey(mode), on).apply()
+        DiagnosticsLog.info("drift_arrow.switch", mapOf("on" to on, "source" to source, "mode" to mode.logName,
+            "line" to "drift arrow switched ${if (on) "on" else "off"} in ${mode.logName} (camera phone)"))
     }
 
     /** Analysis thread: one picture match; once a second the arrow's state (logged whether or not it is shown). */
@@ -2137,7 +2222,8 @@ class CameraController(private val context: Context) {
             checkPicture(bytes, image.width, image.height, plane.rowStride, now, caps)
             // The eyepiece ring, twice a second on a 120 px wide grey copy (EyepieceRing.kt).
             // Read only from a frame whose own zoom is known and is the zoom asked for; otherwise the next frame tries.
-            if (now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS &&
+            // Scope only (E23): No scope has no eyepiece, so the ring is not looked for at all (less work, not more).
+            if (ScopeModeRules.readsEyepieceRing(_state.value.settings.cameraMode) && now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS &&
                 checkRing(bytes, image.width, image.height, plane.rowStride, image.timestamp, now, caps)) lastRingCheckMs = now
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
@@ -2162,7 +2248,8 @@ class CameraController(private val context: Context) {
             val ui = _state.value
             val exposureS = (ui.readout.exposureNs ?: 10_000_000L) / 1e9f
             val blur = ShakeJudge.blurPx(motion.rotationSpeed, caps.focalPx * ui.settings.zoom, imageShiftPxPerS, exposureS)
-            val shake = ShakeJudge.level(blur)
+            // No scope: looser limits for a hand or a tripod (E23; Scope keeps the magnified-scope limits).
+            val shake = ShakeJudge.level(blur / ScopeModeRules.shakeScale(ui.settings.cameraMode))
             if (shake != ui.shake) _state.update { it.copy(shake = shake) }
             // Motion trigger, about 5 checks a second while armed and nothing else is shooting.
             if (now - lastTriggerMs >= 200) {
@@ -2199,8 +2286,9 @@ class CameraController(private val context: Context) {
 
     // ---- Eyepiece ring (EyepieceRing.kt; the iPhone's CameraModel ringMeasured / fitZoomToEyepiece) -----
 
-    private val ringWatch = RingWatch()
-    private val ringKeeper = RingKeeper()
+    // Replaced (on the analysis thread) when No scope starts, so Scope later starts its ring reading afresh (E23).
+    private var ringWatch = RingWatch()
+    private var ringKeeper = RingKeeper()
     /** Each live frame's own zoom by sensor timestamp, filled from the capture results (camera thread). */
     private val frameZooms = FrameZoomLog()
     private var lastRingCheckMs = 0L
@@ -2300,6 +2388,13 @@ class CameraController(private val context: Context) {
         val ui = _state.value
         val caps = ui.caps
         val zoom = ui.settings.zoom.toDouble()
+        // No scope has no eyepiece (E23): Fit to eyepiece is hidden there; a remote asking for it is told so.
+        if (!ScopeModeRules.showsFitToEyepiece(ui.settings.cameraMode)) {
+            DiagnosticsLog.info("eyepiece.fit", mapOf("source" to source, "mode" to ui.settings.cameraMode.logName,
+                "line" to "eyepiece ring: Fit to eyepiece not offered in No scope; zoom left at %.2f".format(java.util.Locale.US, zoom)))
+            _state.update { it.copy(message = str(R.string.fit_scope_only)) }
+            return
+        }
         val r = publishedRing
         if (r == null || caps == null) {
             DiagnosticsLog.info("eyepiece.fit", mapOf("source" to source, "line" to String.format(java.util.Locale.US,
@@ -2389,6 +2484,11 @@ class CameraController(private val context: Context) {
         handler?.post {
             val ui = _state.value
             if (ui.scopeFocusOn) return@post
+            if (!ScopeModeRules.showsScopeFocus(ui.settings.cameraMode)) {
+                DiagnosticsLog.info("focus.helper_refused", mapOf("why" to "No scope mode (the assistant is for a scope's focus knob)"))
+                _state.update { it.copy(message = str(R.string.scope_focus_scope_only)) }
+                return@post
+            }
             if (!ui.ready || ui.capturing || ui.progress != null || recording || repeatRun != null || lucky != null || longRun != null ||
                 ui.countdown != null || ui.waitingSteady) {
                 DiagnosticsLog.info("focus.helper_refused", mapOf("why" to "camera not running or busy"))
@@ -3024,7 +3124,9 @@ class CameraController(private val context: Context) {
 
     // Ready-made configurations are built from the user's current settings, as on the iPhone.
     // Lists saved before 2026-12-25 first get their ready-made ids (once, logged), so the offers below see them.
-    private val _setups = MutableStateFlow(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context))
+    // E23: everything saved before the modes is marked Scope first (once, logged with counts), so existing users see
+    // nothing change until they choose No scope.
+    private val _setups = MutableStateFlow(SetupsStore.migrateModes(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context)))
         .withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
 
@@ -3045,7 +3147,16 @@ class CameraController(private val context: Context) {
 
     init {
         geo.setEnabled(_setups.value.recordLocation)
+        geo.scopeAimApplies = ScopeModeRules.showsAimCalibration(cameraMode)
         offerNightConfigurationsOnce()
+        // E23: the mode the app starts in (remembered across launches; Scope for everyone before), and the presets per mode.
+        _setups.value.let { m ->
+            val saved = context.getSharedPreferences("camera-settings", Context.MODE_PRIVATE).getString(CameraMode.SETTINGS_KEY, null)
+            DiagnosticsLog.info("scope_mode.launch", mapOf("code" to "SCOPE_MODE_LAUNCH", "line" to ScopeModeLog.launch(cameraMode, saved),
+                "mode" to cameraMode.key, "zoom" to _state.value.settings.zoom,
+                "scopeConfigs" to m.configsOf(CameraMode.SCOPE).size, "noScopeConfigs" to m.configsOf(CameraMode.NO_SCOPE).size,
+                "noScopeFramings" to m.framings.count { it.mode == CameraMode.NO_SCOPE }, "framings" to m.framings.size))
+        }
         Thread({ restoreLastPhoto() }, "last-photo-restore").start()
         mountingAtLaunch()
     }
@@ -3121,16 +3232,29 @@ class CameraController(private val context: Context) {
         // (older configurations), keeps the theme in use.
         val carry = ThemeCarry.load((c["nightMode"] as? Boolean) ?: before.nightMode, c["themeId"] as? String,
             before.nightMode, before.themeId, _themes.value)
-        updateSettings { SetupsModel.apply(c, it).copy(nightMode = carry.night, themeId = carry.themeId) }
+        // A preset of the other mode switches mode, and says so (E23 design section 5).
+        val presetMode = CameraMode.of(c[CameraMode.SETTINGS_KEY])
+        if (presetMode != before.cameraMode) DiagnosticsLog.info("scope_mode.preset", mapOf("code" to "SCOPE_MODE_PRESET",
+            "line" to ScopeModeLog.preset(_setups.value.configs.keys.indexOf(name), presetMode, before.cameraMode)))
+        // A No scope scene names its lens (lensChoice): this phone's zoom for it, 1x when it has no such lens.
+        val lensZoom = LensKind.of(c[SetupsModel.LENS_CHOICE])?.let { k ->
+            LensChoice.ratioFor(k, _state.value.caps?.lensButtons(CameraMode.NO_SCOPE) ?: emptyList()) }
+        modeSource = "preset"
+        try {
+            updateSettings { SetupsModel.apply(c, it).copy(nightMode = carry.night, themeId = carry.themeId).let { s -> lensZoom?.let { z -> s.copy(zoom = z) } ?: s } }
+        } finally { modeSource = null }
+        val modeSwitched = _state.value.settings.cameraMode.takeIf { it != before.cameraMode }
         // Night mode changes the whole screen: the message says so (iPhone cba89ab, operator 2026-12-19: a configuration
         // turned the screen red with nothing saying why or how to undo it).
         val nightAfter = _state.value.settings.nightMode
         val night = if (nightAfter != nightBefore) nightAfter else null
         changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
             "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"),
-            "theme" to if (carry.changed) _themes.value.logName(themeInUse()) else "unchanged")) { it.loaded(name) }
+            "theme" to if (carry.changed) _themes.value.logName(themeInUse()) else "unchanged",
+            "mode" to (modeSwitched?.let { "switched to ${it.logName}" } ?: "unchanged"))) { it.loaded(name) }
         val shown = shownConfigName(name)
         _state.update { it.copy(message = when {
+            modeSwitched != null -> str(if (modeSwitched == CameraMode.NO_SCOPE) R.string.config_loaded_no_scope else R.string.config_loaded_scope, shown)
             night == true -> str(R.string.config_loaded_night_on, shown)
             night == false -> str(R.string.config_loaded_night_off, shown)
             carry.changed -> str(R.string.config_loaded_theme, shown, themeName(themeInUse()))
@@ -3156,14 +3280,16 @@ class CameraController(private val context: Context) {
             return
         }
         changeSetups("setups.pin", mapOf("index" to index, "on" to on, "pinned" to next.pinned.size,
-            "quick" to next.quickList.joinToString { "${next.configs.keys.indexOf(it.name)}:${it.source.name.lowercase()}" })) { next }
+            "quick" to next.quickList(cameraMode).joinToString { "${next.configs.keys.indexOf(it.name)}:${it.source.name.lowercase()}" })) { next }
     }
 
     fun useFraming(name: String) {
         val f = _setups.value.framings.firstOrNull { it.name == name } ?: return
-        changeSetups("setups.use_framing", mapOf("index" to _setups.value.framings.indexOf(f))) { it.copy(framingInUse = name) }
+        changeSetups("setups.use_framing", mapOf("index" to _setups.value.framings.indexOf(f), "mode" to f.mode.logName)) { it.copy(framingInUse = name) }
         if (_setups.value.configs.containsKey(f.config)) loadConfig(f.config)
         else _state.update { it.copy(message = str(R.string.config_not_found)) }
+        // A framing remembers its mode (Q1): choosing it ends in that mode (after its configuration, which may carry another).
+        if (cameraMode != f.mode) setCameraMode(f.mode, "framing")
     }
 
     fun saveConfigNew(name: String) {
@@ -3180,8 +3306,13 @@ class CameraController(private val context: Context) {
             "keptReadyMade" to (_setups.value.readyMade[old] == wasReadyMade)))
     }
     fun deleteConfig(name: String) = changeSetups("setups.delete_config") { it.deleteConfig(name) }
-    fun saveFraming(oldName: String?, f: Framing) = changeSetups("setups.save_framing", mapOf("new" to (oldName == null))) {
-        if (oldName == null) it.addFraming(f) else it.replaceFraming(oldName, f)
+    fun saveFraming(oldName: String?, f: Framing) {
+        // A new framing belongs to the mode in use; an edited one keeps its own (E23 Q1).
+        val mode = oldName?.let { n -> _setups.value.framings.firstOrNull { it.name == n }?.mode } ?: cameraMode
+        changeSetups("setups.save_framing", mapOf("new" to (oldName == null), "mode" to mode.logName)) {
+            val fm = f.copy(mode = mode)
+            if (oldName == null) it.addFraming(fm) else it.replaceFraming(oldName, fm)
+        }
     }
     fun deleteFraming(name: String) = changeSetups("setups.delete_framing") { it.deleteFraming(name) }
     fun renameField(i: Int, name: String) = changeSetups("setups.rename_field", mapOf("field" to i)) {
@@ -3318,7 +3449,8 @@ class CameraController(private val context: Context) {
         // The caption is read by people (the app's language, a ready-made configuration's shown name); the settings
         // record below keeps the stored name.
         val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse?.let { m.shownName(it, ReadyMade.label(context)) }, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
-            SetupCaption.words(context, mode), session, photoName)
+            SetupCaption.words(context, mode), session, photoName,
+            noScope = if (_state.value.settings.cameraMode == CameraMode.NO_SCOPE) str(R.string.mode_no_scope) else null)
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
             put("app", "justScope Android ${BuildConfig.VERSION_NAME}")
@@ -3329,6 +3461,11 @@ class CameraController(private val context: Context) {
             changes?.let { put("changed", org.json.JSONArray(it)) }
             session?.let { put("sessionName", it) }
             photoName?.let { put("photoName", it) }
+            // E23: the mode and the lens (design section 5); the settings below carry "cameraMode" too.
+            val st = _state.value
+            // The shared record names: "scopeMode" Scope / No scope, "lens" ultra wide / wide / telephoto.
+            put("scopeMode", st.settings.cameraMode.logName)
+            put("lens", LensChoice.lensAt(st.settings.zoom, st.caps?.lensButtons(st.settings.cameraMode) ?: emptyList()).recordName)
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
@@ -3473,6 +3610,14 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(mounting = false) }
         DiagnosticsLog.info("mounting.off", mapOf("code" to "MOUNTING_OFF", "source" to source, "afterS" to t.afterSeconds,
             "line" to MountingLog.off(source, t.afterSeconds)))
+        // E23 Q9: finishing mounting opens the current mode's preset list where Done was pressed (the phone or the
+        // browser); picking nothing just closes it. The mode itself never changes here.
+        val prompt = PresetsPrompt((_presetsPrompt.value?.seq ?: 0) + 1, source)
+        _presetsPrompt.value = prompt
+        val rows = _setups.value.presetList(cameraMode).size
+        DiagnosticsLog.info("scope_mode.presets_after_mounting", mapOf("code" to "SCOPE_MODE_PRESETS_AFTER_MOUNTING", "mode" to cameraMode.key,
+            "where" to if (prompt.remote) "browser" else "phone", "count" to rows, "seq" to prompt.seq,
+            "line" to ScopeModeLog.presetsAfterMounting(cameraMode, if (prompt.remote) source else "camera phone", rows)))
         val restore = t.restore
         if (restore == null) {
             DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.nothingToRestore()))
@@ -3546,6 +3691,193 @@ class CameraController(private val context: Context) {
             if (ok) DiagnosticsLog.info("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "PASS", "line" to line))
             else DiagnosticsLog.error("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "FAIL", "line" to line))
         }, 3000)
+    }
+
+    // ---- Scope / No scope (ScopeMode.kt, plan E23, design E23-Scope-NoScope-Modes.md) -----------------------------------
+
+    /** Who asked for the mode change updateSettings is about to make (the switch, a preset, a framing, the remote). */
+    private var modeSource: String? = null
+
+    /** The preset list offered after mounting (Q9): [seq] grows each time; [remote] when Done came from the browser. */
+    data class PresetsPrompt(val seq: Int, val source: String) {
+        val remote: Boolean get() = source.startsWith("remote")
+    }
+    private val _presetsPrompt = MutableStateFlow<PresetsPrompt?>(null)
+    val presetsPrompt: StateFlow<PresetsPrompt?> = _presetsPrompt
+
+    /** The current mode. */
+    val cameraMode: CameraMode get() = _state.value.settings.cameraMode
+
+    /** A run that keeps the lens in No scope: a shot or burst being taken, Stack, Lucky, a long stack, video, Repeat. */
+    private fun runningForLens(): Boolean {
+        val ui = _state.value
+        return recording || repeatRun != null || lucky != null || longRun != null || hsFrames != null || darkCollect != null ||
+            ui.capturing || ui.progress != null
+    }
+
+    /**
+     * The Scope / No scope switch (the top bar's button, the remote's switch). Refused while mounting (mounting never
+     * switches mode) and while something is being taken; logged either way. A running scope focus assistant is
+     * stopped (as iOS). True when the mode is now [mode].
+     */
+    fun setCameraMode(mode: CameraMode, source: String): Boolean {
+        val ui = _state.value
+        val from = ui.settings.cameraMode
+        if (from == mode) {
+            DiagnosticsLog.info("scope_mode.unchanged", mapOf("mode" to mode.key, "source" to source))
+            return true
+        }
+        val why = ScopeModeRules.switchRefusal(mounting = mountingFlag, capturing = ui.capturing || ui.progress != null,
+            recording = recording, repeating = repeatRun != null, astro = lucky != null || longRun != null || darkCollect != null,
+            countdown = ui.countdown != null || ui.waitingSteady)
+        if (why != null) {
+            DiagnosticsLog.warn("scope_mode.refused", mapOf("code" to "SCOPE_MODE_REFUSED", "from" to from.key, "to" to mode.key,
+                "source" to source, "reason" to why, "line" to ScopeModeLog.refused(mode, source, why)))
+            _state.update { it.copy(message = str(if (mountingFlag) R.string.mode_refused_mounting else R.string.mode_refused_busy)) }
+            return false
+        }
+        if (ui.scopeFocusOn) stopScopeFocus("mode switch")
+        modeSource = source
+        try { updateSettings { it.copy(cameraMode = mode) } } finally { modeSource = null }
+        _state.update { it.copy(message = str(if (mode == CameraMode.NO_SCOPE) R.string.mode_now_no_scope else R.string.mode_now_scope)) }
+        return _state.value.settings.cameraMode == mode
+    }
+
+    /** After any change of mode (switch, preset, framing, remote): the scope aids follow, logged with lens and zoom. */
+    private fun modeChanged(before: CameraSettings, next: CameraSettings, source: String) {
+        val lenses = _state.value.caps?.lenses ?: emptyList()
+        val lensFrom = if (before.cameraMode == CameraMode.NO_SCOPE) LensChoice.lensAt(before.zoom, lenses) else LensKind.WIDE
+        val lensTo = if (next.cameraMode == CameraMode.NO_SCOPE) LensChoice.lensAt(next.zoom, lenses) else LensKind.WIDE
+        DiagnosticsLog.info("scope_mode.switch", mapOf("code" to "SCOPE_MODE_SWITCH", "from" to before.cameraMode.key, "to" to next.cameraMode.key,
+            "source" to source, "lensFrom" to lensFrom.key, "lensTo" to lensTo.key, "zoomFrom" to before.zoom, "zoomTo" to next.zoom,
+            "line" to ScopeModeLog.switched(before.cameraMode, next.cameraMode, source, lensTo, next.zoom)))
+        // A stopped-elsewhere assistant (a preset or framing loaded the other mode) is stopped here too.
+        if (next.cameraMode == CameraMode.NO_SCOPE && _state.value.scopeFocusOn) stopScopeFocus("mode switch")
+        if (!ScopeModeRules.readsEyepieceRing(next.cameraMode)) {
+            // No scope meters the whole frame: the ring and its metering correction go (read again back in Scope).
+            frameRing = null; publishedRing = null; ringBiasEv = 0.0
+            // The ring readers are used on the analysis thread only: replaced there (or here when no camera runs).
+            val fresh = { ringWatch = RingWatch(); ringKeeper = RingKeeper() }
+            analysisHandler?.post(fresh) ?: fresh()
+            _state.update { it.copy(eyepieceRing = null) }
+            handler?.post { updateRepeating() }
+        }
+        geo.scopeAimApplies = ScopeModeRules.showsAimCalibration(next.cameraMode)
+        // Each mode keeps its own drift arrow switch (on in Scope, off in No scope by default, Q3).
+        _driftArrowOn.value = driftPrefs.getBoolean(driftKey(next.cameraMode), ScopeModeRules.driftArrowDefault(next.cameraMode))
+        resetDrift()
+        updateLevel("mode ${next.cameraMode.logName}")
+        selfCheck("switch")
+    }
+
+    /** The always-on self-check (design section 8), after each switch and when the camera opens. */
+    private fun selfCheck(why: String) {
+        val ui = _state.value
+        val s = ui.settings
+        val fails = ScopeModeRules.selfCheck(s.cameraMode, fitShown = ScopeModeRules.showsFitToEyepiece(s.cameraMode),
+            scopeFocusShown = ScopeModeRules.showsScopeFocus(s.cameraMode), scopeFocusRunning = ui.scopeFocusOn,
+            ringUsed = publishedRing != null || ringBiasEv != 0.0, zoom = s.zoom, mainLimit = ui.caps?.zoomMax ?: Float.MAX_VALUE)
+        val buttons = ui.caps?.lensButtons(s.cameraMode) ?: emptyList()
+        // "virtual": No scope across the logical camera's lenses; "wide": the main lens only (Scope, or one lens).
+        val camera = if (s.cameraMode == CameraMode.NO_SCOPE && buttons.isNotEmpty()) "virtual" else "wide"
+        val line = ScopeModeLog.selfCheck(fails.isEmpty(), s.cameraMode, ScopeModeRules.showsFitToEyepiece(s.cameraMode),
+            ScopeModeRules.showsScopeFocus(s.cameraMode), ScopeModeRules.readsEyepieceRing(s.cameraMode), camera, fails)
+        val details = mapOf("code" to "SCOPE_MODE_SELF_CHECK", "mode" to s.cameraMode.key, "why" to why, "zoom" to s.zoom,
+            "lens" to LensChoice.lensAt(s.zoom, buttons).key, "line" to line)
+        if (fails.isEmpty()) DiagnosticsLog.info("scope_mode.self_check", details + mapOf("result" to "PASS"))
+        else DiagnosticsLog.error("scope_mode.self_check", details + mapOf("result" to "FAIL", "failures" to fails.joinToString("; ")))
+    }
+
+    // Lens change timing (design section 8: "each lens change, with the time it took"): only while one is pending, the
+    // capture results are read for the zoom and the active physical camera (no steady per-frame work).
+    private class LensChange(val from: LensKind, val to: LensKind, val zoom: Float, val startMs: Long) { var physicalBefore: String? = null }
+    @Volatile private var lensChange: LensChange? = null
+
+    private fun lensChangeStarted(before: CameraSettings, next: CameraSettings, caps: CameraCaps) {
+        val lenses = caps.lensButtons(next.cameraMode).ifEmpty { caps.lensButtons(before.cameraMode) }
+        if (lenses.isEmpty() || hwCaps?.zoomKind != ZoomKind.RATIO) return
+        val from = LensChoice.lensAt(before.zoom, lenses)
+        val to = LensChoice.lensAt(next.zoom, lenses)
+        if (from == to) return
+        lensChange = LensChange(from, to, next.zoom, SystemClock.elapsedRealtime())
+        DiagnosticsLog.info("lens.change_asked", mapOf("mode" to next.cameraMode.logName, "from" to from.key, "to" to to.key,
+            "zoomFrom" to before.zoom, "zoomTo" to next.zoom))
+    }
+
+    /** Camera thread, while a lens change is pending: done once a frame comes at the new zoom (logged with the time). */
+    private fun checkLensChange(lc: LensChange, result: CaptureResult, now: Long) {
+        val zoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO) ?: return
+        val physical = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+        val ms = now - lc.startMs
+        if (abs(zoom - lc.zoom) > 0.02f) {
+            if (lc.physicalBefore == null) lc.physicalBefore = physical
+            if (ms > LENS_CHANGE_TIMEOUT_MS) {
+                lensChange = null
+                DiagnosticsLog.warn("lens.change", mapOf("code" to "LENS_CHANGE_SLOW", "from" to lc.from.key, "to" to lc.to.key,
+                    "asked" to lc.zoom, "frameZoom" to zoom, "ms" to ms,
+                    "line" to "lens: ${lc.from.key} -> ${lc.to.key} not reached within $ms ms (frames still at ${"%.2f".format(java.util.Locale.US, zoom)}x)"))
+            }
+            return
+        }
+        lensChange = null
+        DiagnosticsLog.info("scope_mode.lens", mapOf("code" to "SCOPE_MODE_LENS", "from" to lc.from.key, "to" to lc.to.key, "zoom" to lc.zoom,
+            "ms" to ms, "physicalBefore" to lc.physicalBefore, "physicalNow" to physical,
+            "line" to ScopeModeLog.lens(lc.from, lc.to, lc.zoom, ms, cameraMode)))
+    }
+
+    /** "Level" in ⋯ → Screen and power (No scope only; the shared key levelIndicator, on by default, this phone's). */
+    private val levelPrefs = context.getSharedPreferences("level", Context.MODE_PRIVATE)
+    private val _levelOn = MutableStateFlow(levelPrefs.getBoolean("levelIndicator", true))
+    val levelOn: StateFlow<Boolean> = _levelOn
+
+    fun setLevelIndicator(on: Boolean, source: String) {
+        _levelOn.value = on
+        levelPrefs.edit().putBoolean("levelIndicator", on).apply()
+        DiagnosticsLog.info("level.switch", mapOf("on" to on, "source" to source, "line" to "level line switched ${if (on) "on" else "off"} (camera phone)"))
+        updateLevel("switch ${if (on) "on" else "off"}")
+    }
+
+    // The No scope level (Q4): the accelerometer at the UI rate, only while No scope is on and the camera runs.
+    private val levelMonitor = LevelMonitor(context) { tilt -> onLevel(tilt) }
+    private var levelWasLevel: Boolean? = null
+    private var levelLogMs = 0L
+
+    /** Starts or stops the level sensor for the current mode and camera state; [why] is logged. */
+    private fun updateLevel(why: String) {
+        val want = ScopeModeRules.showsLevel(cameraMode) && device != null && _levelOn.value
+        if (want == levelMonitor.running) return
+        if (want) levelMonitor.start() else { levelMonitor.stop(); _state.update { it.copy(levelTilt = null) } }
+        levelWasLevel = null
+        DiagnosticsLog.info("level.sensor", mapOf("on" to want, "why" to why, "available" to levelMonitor.available))
+    }
+
+    /** Sensor thread: the tilt shown changed (rounded to half a degree, so the screen redraws only then). */
+    private fun onLevel(tilt: Double?) {
+        _state.update { it.copy(levelTilt = tilt) }
+        val level = tilt?.let { LevelMath.isLevel(it) }
+        val now = SystemClock.elapsedRealtime()
+        if (level != levelWasLevel && now - levelLogMs >= 2000) {
+            levelWasLevel = level; levelLogMs = now
+            DiagnosticsLog.info("level.state", mapOf("tiltDeg" to tilt, "level" to level,
+                "line" to if (tilt == null) "level: phone flat, no horizon" else String.format(java.util.Locale.US, "level: %+.1f° (%s)", tilt, if (level == true) "level" else "tilted")))
+        }
+    }
+
+    /** The drift arrow's switch per mode: "on" (Scope, as before) and the shared key "driftArrow.noScope" (No scope). */
+    private fun driftKey(mode: CameraMode) = if (mode == CameraMode.SCOPE) "on" else "driftArrow.noScope"
+
+    /** The E23 scenes, once per install, when the camera has opened (a scene's lens needs this phone's lens buttons). */
+    private fun offerModeScenesOnce(caps: CameraCaps) {
+        val (next, outcome) = _setups.value.withScenesOnce(_state.value.settings, caps.lenses, caps.evStep)
+        if (outcome.isEmpty()) return
+        _setups.value = next
+        SetupsStore.save(context, next)
+        outcome.forEach { (name, added) ->
+            val c = next.configs[name]
+            if (added) DiagnosticsLog.info("setups.scene_added", mapOf("name" to name, "mode" to next.modeOf(name).logName,
+                "shoot" to c?.get("shootMode"), "zoom" to c?.get("zoom")))
+            else DiagnosticsLog.info("setups.scene_not_added", mapOf("name" to name, "why" to "a configuration of that name already exists (kept as it is)"))
+        }
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

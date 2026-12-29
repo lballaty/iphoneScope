@@ -64,7 +64,9 @@ class RemoteCommandsTest {
         assertEquals("UNKNOWN_COMMAND", refused("""{"cmd":"deleteAllPhotos"}"""))
         assertEquals("UNKNOWN_COMMAND", refused("""{"cmd":"setups"}"""))
         assertEquals("BAD_VALUE", refused("""{"cmd":"zoom","value":"2"}"""))
-        assertEquals("BAD_VALUE", refused("""{"cmd":"zoom","value":0.5}"""))
+        // 0.5 is No scope's ultra wide (E23); below the 0.1 floor is refused.
+        assertEquals(RemoteCommand.Zoom(0.5f), RemoteCommand.parse("""{"cmd":"zoom","value":0.5}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"zoom","value":0.05}"""))
         assertEquals("BAD_VALUE", refused("""{"cmd":"zoom","value":1e9}"""))
         assertEquals("BAD_VALUE", refused("""{"cmd":"zoom"}"""))
         assertEquals("BAD_VALUE", refused("""{"cmd":"timer","value":10}"""))

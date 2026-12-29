@@ -298,7 +298,7 @@
     <string name="save_here_confirm">Replace “%1$s” with the current settings?</string>
     <string name="delete_confirm">Delete “%1$s”?</string>
     <!-- Names of the ready-made configurations (Setups.kt ReadyMade), shown in the chosen language; stored in English. -->
-    <string name="ready_made_action">Action</string>
+    <string name="ready_made_action">Birds in flight</string>
     <string name="ready_made_moon">Moon</string>
     <string name="ready_made_planets">Planets</string>
     <string name="ready_made_stars">Stars</string>

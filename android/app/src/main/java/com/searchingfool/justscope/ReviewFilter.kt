@@ -116,6 +116,8 @@ data class ReviewIndexEntry(
     val aimFromScope: Boolean? = null,
     /** The photo carries a justScope setup record. */
     val hasRecord: Boolean = false,
+    /** E23: "Scope" / "No scope" from the setup record (null for photos taken before the modes); the session log's column. */
+    val scopeMode: String? = null,
 ) {
     val hasLocation get() = latitude != null && longitude != null
 
@@ -129,6 +131,7 @@ data class ReviewIndexEntry(
         headingDeg?.let { put("heading", it) }; elevationDeg?.let { put("elevation", it) }
         aimFromScope?.let { put("aimScope", it) }
         if (hasRecord) put("record", true)
+        scopeMode?.let { put("scopeMode", it) }
     }
 
     companion object {
@@ -138,7 +141,7 @@ data class ReviewIndexEntry(
             ReviewIndexEntry(o.getLong("id"), o.getString("sig"), str("name"), str("session"), str("framing"), str("config"),
                 str("text").orEmpty(), PhotoKind.ofKey(str("kind")), if (o.has("exposureNs")) o.getLong("exposureNs") else null,
                 if (o.has("iso")) o.getInt("iso") else null, dbl("zoom"), dbl("lat"), dbl("lon"), dbl("heading"), dbl("elevation"),
-                if (o.has("aimScope")) o.getBoolean("aimScope") else null, o.optBoolean("record", false))
+                if (o.has("aimScope")) o.getBoolean("aimScope") else null, o.optBoolean("record", false), str("scopeMode"))
         } catch (e: Exception) {
             null
         }
@@ -181,6 +184,8 @@ data class ReviewIndexEntry(
                 ReviewMapRule.heading(g), g["aimElevationDeg"]?.toDoubleOrNull()?.takeIf { it.isFinite() },
                 when (aimSource) { null -> null; "scope" -> true; else -> false },
                 setup != null || record.hasSetup,
+                // E23: the Android record's "scopeMode", else the iPhone's justscope: field of the same name.
+                scopeMode = s(setup, "scopeMode") ?: fields["scopeMode"],
             )
         }
 
