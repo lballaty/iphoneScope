@@ -45,6 +45,11 @@
                 the scope phone's battery in the header (E5): a round percentage indicator captioned with the phone,
                 read aloud with its name; a dash and an empty ring once the state is older than BATT_STALE_MS (never
                 the last percentage). The computer's own battery is not shown (not reliably available to a page)
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid):
+                Scope / No scope (E23): the switch in the header mirrors the phone (command setScopeMode, state scopeMode,
+                minZoom, lensZooms: the names shared with iOS, Design/Scope-Modes.md); No scope shows
+                the phone's lens buttons, the zoom range below 1×, hides Fit to eyepiece and its hint; the preset list
+                names the mode and opens after Done on this page (Q9); All settings… lists both modes under headings
   Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay):
                 More… lies over the controls column in every window wider than 900 px (as a third column above 1100 px
                 it pushed the picture aside); the picture keeps its size and place (remote_morecard_check.py)
@@ -79,8 +84,7 @@
   select { background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .seg { display:inline-flex; border:1px solid var(--dim); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
   .seg button { border:0; border-radius:0; padding:6px 10px; }
-  .seg button.on { background:var(--yellow); color:var(--onyellow); }
-  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
+  .seg button.on { background:var(--yellow); color:var(--onyellow); }  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
   header .title { font-weight:700; font-size:16px; }
   header .spacer { flex:1; }
   .ind { font-weight:700; color:var(--dim); }
@@ -257,6 +261,8 @@
       <span class="num" aria-hidden="true">–</span>
       <span class="cap" data-t="battScope" aria-hidden="true"></span>
     </span>
+    <!-- Scope / No scope (plan E23): mirrors the camera phone's mode; a click switches the phone. -->
+    <span class="seg hidden" id="cameraModeSeg" role="group"></span>
     <span class="ind" id="indAF">AF</span><span class="ind" id="indAE">AE</span><span class="ind" id="indWB">WB</span>
     <span class="spacer"></span>
     <button id="gridBtn" data-t="grid"></button>
@@ -373,8 +379,11 @@
             <button id="zoom1">1×</button>
             <span class="val" id="zoomVal"></span>
           </div>
-          <!-- The eyepiece's black ring (EyepieceRing.kt on the phone): zoom just far enough to crop it away. -->
-          <div class="row"><button id="fitEyepiece"></button></div>
+          <!-- No scope (E23): the phone's lens buttons (0.5×, 1×, 3×/5×); hidden in Scope and on one-lens phones. -->
+          <div class="row hidden" id="lensRow"><label data-t="lens"></label><span class="seg" id="lensSeg"></span></div>
+          <div class="note hidden" id="lensNote"></div>
+          <!-- The eyepiece's black ring (EyepieceRing.kt on the phone): zoom just far enough to crop it away. Scope only. -->
+          <div class="row" id="fitRow"><button id="fitEyepiece"></button></div>
           <div class="note" id="ringHint"></div>
         </div>
       </div>
@@ -572,7 +581,12 @@ const T = {
     streamPaused: "Taking photos – live picture paused", systemSaver: "On because the phone's Battery saver is on",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Auto: switches on by itself at that battery level while the phone is unplugged.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
-    readyMade: { action: "Action", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene", meteors: "Meteors", aurora: "Aurora" },
+    readyMade: { action: "Birds in flight", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene", meteors: "Meteors", aurora: "Aurora",
+      birds: "Birds and wildlife", landscape: "Landscape", nsNight: "Night", nsAction: "Action", nsLandscape: "Landscape", nsPortrait: "Portrait",
+      nsMacro: "Close-up", nsBacklit: "Backlit", nsMeteors: "Meteors", nsAurora: "Aurora" },
+    modeScope: "Scope", modeNoScope: "No scope", modeScopeShort: "Scope", modeNoScopeShort: "No scope", modeA11y: (m, o) => `Mode: ${m}. Click to switch to ${o}.`, lens: "Lens",
+    lensOne: "This phone shows apps one back lens, so zoom stays on the main lens.", presetsMode: m => `Presets · ${m}`,
+    setupsMode: m => `${m} presets`,
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
     quickChoice: "Quick choice", quickNote: "The phone's Settings button offers these five: pinned ones first (📌, pinned in Settings on the phone), then the most recently used.",
   },
@@ -644,7 +658,12 @@ const T = {
     streamPaused: "Fotí se – živý obraz je pozastaven", systemSaver: "Zapnuto, protože je v telefonu zapnutý Spořič baterie",
     powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
-    readyMade: { action: "Akce", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna", meteors: "Meteory", aurora: "Polární záře" },
+    readyMade: { action: "Ptáci v letu", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna", meteors: "Meteory", aurora: "Polární záře",
+      birds: "Ptáci a zvířata", landscape: "Krajina", nsNight: "Noc", nsAction: "Akce", nsLandscape: "Krajina", nsPortrait: "Portrét",
+      nsMacro: "Zblízka", nsBacklit: "Protisvětlo", nsMeteors: "Meteory", nsAurora: "Polární záře" },
+    modeScope: "Dalekohled", modeNoScope: "Bez dalekohledu", modeScopeShort: "Dalek.", modeNoScopeShort: "Bez", modeA11y: (m, o) => `Režim: ${m}. Kliknutím přepnete na ${o}.`, lens: "Objektiv",
+    lensOne: "Telefon ukazuje aplikacím jen jeden zadní objektiv, zoom proto zůstává na hlavním.", presetsMode: m => `Předvolby · ${m}`,
+    setupsMode: m => `Předvolby: ${m}`,
     changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
     quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
@@ -877,7 +896,7 @@ function pinchRestart() {
   if (pinch && (pinch.spent || pinch.kind === kind)) return;
   // Lens 0 = nearest … 1 = infinity; the page's focus position is the other way round (0 = infinity).
   pinch = kind && state ? { kind, base: spreadOf(), active: false, spent: false, zoom0: state.zoom, zoomMax: state.zoomMax,
-    lens0: 1 - state.focus.position, last: null } : null;
+    zoomMin: Math.min(1, typeof state.minZoom === "number" ? state.minZoom : 1), lens0: 1 - state.focus.position, last: null } : null;
 }
 box.addEventListener("pointerdown", e => {
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -891,8 +910,8 @@ box.addEventListener("pointermove", e => {
   if (!pinch.active && Math.abs(scale - 1) <= 0.06) return;
   pinch.active = true;
   if (pinch.kind === "zoom") {
-    if (state.zoomMax <= 1.01) return;
-    const z = Math.min(Math.max(pinch.zoom0 * scale, 1), Math.max(pinch.zoomMax, 1));
+    if (state.zoomMax - pinch.zoomMin <= 0.01) return;
+    const z = Math.min(Math.max(pinch.zoom0 * scale, pinch.zoomMin), Math.max(pinch.zoomMax, 1));
     if (pinch.last !== null && Math.abs(z - pinch.last) < 0.005) return;
     pinch.last = z; sendPinchZoom(z);
   } else {
@@ -1078,7 +1097,11 @@ document.addEventListener("keyup", e => { if (paired && e.code === "Space") e.pr
 const sendZoom = throttled(v => cmd({ cmd: "zoom", value: v }), 80);
 const zoomEl = $("zoom");
 zoomEl.addEventListener("input", () => { $("zoomVal").textContent = Number(zoomEl.value).toFixed(1) + "×"; sendZoom(Number(zoomEl.value)); });
-function zoomBy(f) { if (!state) return; const z = Math.min(state.zoomMax, Math.max(1, Math.round(state.zoom * f * 10) / 10)); cmd({ cmd: "zoom", value: z }); }
+function zoomBy(f) {
+  if (!state) return;
+  const lo = typeof state.minZoom === "number" ? state.minZoom : 1;   // E23: below 1× in No scope
+  const z = Math.min(state.zoomMax, Math.max(lo, Math.round(state.zoom * f * 10) / 10)); cmd({ cmd: "zoom", value: z });
+}
 $("zoomIn").addEventListener("click", () => zoomBy(1.25));
 $("zoomOut").addEventListener("click", () => zoomBy(0.8));
 $("zoom1").addEventListener("click", () => cmd({ cmd: "zoom", value: 1 }));
@@ -1270,7 +1293,9 @@ function closePresets(how) {
   $("presetMenu").style.display = "none"; presetsClosedAt = Date.now();
   if (how === "closed") cmd({ cmd: "hold", value: "presets", result: "closed" });
 }
-onHold($("shutter"), () => {
+onHold($("shutter"), () => openPresets());
+/** The preset list of the phone's current mode (setups.presets is already that mode's, E23), above the shutter. */
+function openPresets() {
   if (!state || !state.setups) return;
   const su = state.setups, ready = su.readyMade || {};
   const shown = n => (ready[n] && t().readyMade[ready[n]]) || n;
@@ -1289,14 +1314,15 @@ onHold($("shutter"), () => {
     });
     rows.appendChild(b);
   });
-  $("presetMenuTitle").textContent = t().presets; $("pmAll").textContent = t().allSettings;
+  $("presetMenuTitle").textContent = typeof state.scopeMode === "string" ? t().presetsMode(modeName(state.scopeMode)) : t().presets;
+  $("pmAll").textContent = t().allSettings;
   const m = $("presetMenu"); m.style.display = "block";
   // Above the shutter, kept inside the window.
   const r = $("shutter").getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(window.innerWidth - m.offsetWidth - 4, r.left + r.width / 2 - m.offsetWidth / 2)) + "px";
   m.style.top = Math.max(4, Math.min(window.innerHeight - m.offsetHeight - 4, r.top - m.offsetHeight - 6)) + "px";
   cmd({ cmd: "hold", value: "presets" });
-});
+}
 // A tap outside closes it (and takes no photo, see shutter()).
 document.addEventListener("pointerdown", e => { if (presetsOpen() && !$("presetMenu").contains(e.target)) closePresets("closed"); });
 $("pmAll").addEventListener("click", () => {
@@ -1355,6 +1381,48 @@ function applyTheme(th) {
   }
 }
 function span(text, cls) { const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; }
+
+// ---- Scope / No scope (plan E23): the switch mirrors the phone; No scope shows the lens buttons and hides Fit. ----
+const CAMERA_MODES = ["scope", "noScope"];
+let cameraModeKey = "", lensKey = "", presetsPromptSeen = null;
+function modeName(m) { return m === "noScope" ? t().modeNoScope : t().modeScope; }
+function renderCameraMode(s) {
+  // Shared state names (Design/Scope-Modes.md): scopeMode (absent from an older phone: no switch), minZoom, lensZooms.
+  const supported = typeof s.scopeMode === "string", mode = s.scopeMode || "scope", noScope = supported && mode === "noScope";
+  $("cameraModeSeg").classList.toggle("hidden", !supported);
+  if (supported) {
+    // A narrow window (a tablet upright) gets the short names, so the header's two parts stay on one line each.
+    const short = window.innerWidth < 1100;
+    const k = lang + mode + short;
+    if (k !== cameraModeKey) {
+      cameraModeKey = k;
+      seg("cameraModeSeg", CAMERA_MODES, m => (m === "scope" ? "🔭 " : "📷 ") + (short ? (m === "scope" ? t().modeScopeShort : t().modeNoScopeShort) : modeName(m)),
+        m => { if (state && state.scopeMode !== m) cmd({ cmd: "setScopeMode", value: m }); });
+      $("cameraModeSeg").setAttribute("aria-label", t().modeA11y(modeName(mode), modeName(mode === "scope" ? "noScope" : "scope")));
+    }
+    mark("cameraModeSeg", mode);
+    $("cameraModeSeg").querySelectorAll("button").forEach(b => b.disabled = !!s.mounting);
+  }
+  // Lens buttons (No scope, phones with more than one lens); Fit to eyepiece and its hint are Scope only.
+  const lenses = noScope ? (s.lensZooms || []) : [];
+  $("lensRow").classList.toggle("hidden", !lenses.length);
+  $("lensNote").classList.toggle("hidden", !(noScope && !lenses.length));
+  $("lensNote").textContent = t().lensOne;
+  const lk = lang + JSON.stringify(lenses);
+  if (lk !== lensKey) {
+    lensKey = lk;
+    // "0.6×", "1×", "5×" (one decimal only when needed, in the page's language).
+    seg("lensSeg", lenses, r => (Math.round(r * 10) / 10).toLocaleString(lang) + "×", r => cmd({ cmd: "zoom", value: r }));
+  }
+  const lit = lenses.find(r => Math.abs(r - s.zoom) <= r * 0.01 + 0.001);
+  mark("lensSeg", lit !== undefined ? lit : "");
+  $("lensSeg").querySelectorAll("button").forEach(b => b.disabled = !!s.lensLocked);
+  $("fitRow").classList.toggle("hidden", noScope);
+  $("ringHint").classList.toggle("hidden", noScope);
+  // Finishing mounting from this page opens this page's preset list (Q9), once per Done.
+  if (presetsPromptSeen === null) presetsPromptSeen = s.presetsPrompt || 0;
+  else if ((s.presetsPrompt || 0) > presetsPromptSeen) { presetsPromptSeen = s.presetsPrompt; openPresets(); }
+}
 function setSlider(id, min, max, value) { const e = $(id); if (dragging.has(id)) return; e.min = min; e.max = max; e.value = value; }
 
 function render(s) {
@@ -1382,10 +1450,12 @@ function render(s) {
   mark("modeSeg", s.mode); mark("timerSeg", s.timer); mark("trigSeg", s.trigger.sensitivity); mark("wbSeg", s.wb.mode);
   // countdown
   const cd = $("countdown"); cd.style.display = s.countdown != null ? "flex" : "none"; cd.textContent = s.countdown != null ? s.countdown : "";
-  // zoom
-  setSlider("zoom", 1, Math.max(1, s.zoomMax), s.zoom);
+  // zoom (E23: No scope's range starts below 1× at the ultra wide; older phones send no zoomMin)
+  const zMin = typeof s.minZoom === "number" ? s.minZoom : 1;
+  setSlider("zoom", zMin, Math.max(1, s.zoomMax), s.zoom);
   if (!dragging.has("zoom")) $("zoomVal").textContent = s.zoom.toFixed(1) + "×";
-  ["zoom", "zoomIn", "zoomOut", "zoom1", "fitEyepiece"].forEach(id => $(id).disabled = s.zoomMax <= 1.01);
+  ["zoom", "zoomIn", "zoomOut", "zoom1", "fitEyepiece"].forEach(id => $(id).disabled = s.zoomMax - zMin <= 0.01);
+  renderCameraMode(s);
   // eyepiece ring: the zoom Fit will set while a ring is seen, and the side of an off-centre circle
   const ring = s.eyepieceRing;
   $("fitEyepiece").textContent = ring ? t().fitEyepieceZoom(ring.fitZoom.toFixed(1)) : t().fitEyepiece;
@@ -1552,7 +1622,7 @@ function renderRound2(s) {
 /** Framings and configurations by name (user text: shown with textContent only). Rebuilt only when changed. */
 function renderSetups(su) {
   if (!su) return;
-  const key = lang + JSON.stringify(su);
+  const key = lang + JSON.stringify(su);   // su.scopeMode is in it: the mode orders the headings (E23)
   if (key === setupsKey) return;
   setupsKey = key;
   // Ready-made configurations (su.readyMade: stored name → id) in this page's language; the stored name is what is sent.
@@ -1576,6 +1646,19 @@ function renderSetups(su) {
   list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
   const byShown = [...su.configs].sort((a, b) => shown(a).localeCompare(shown(b), lang, { sensitivity: "accent" }));
   list("configList", byShown, su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
+  // E23: both modes' configurations, under two headings with the phone's current mode first (nothing hidden for good;
+  // choosing one of the other mode switches the phone). Phones without modes send no su.modes: one plain list.
+  if (su.modes && typeof su.scopeMode === "string") {
+    const e = $("configList"), buttons = [...e.querySelectorAll("button")], cur = su.scopeMode;
+    e.textContent = "";
+    [cur, cur === "scope" ? "noScope" : "scope"].forEach(m => {
+      const mine = buttons.filter(b => (su.modes[b.title] || "scope") === m);
+      if (!mine.length) return;
+      const h = span(t().setupsMode(modeName(m)), "note"); h.style.width = "100%"; h.style.fontWeight = "700"; e.appendChild(h);
+      mine.forEach(b => e.appendChild(b));
+    });
+    if (!buttons.length) e.appendChild(span(t().noneSaved, "note"));
+  }
   $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;
 }
 

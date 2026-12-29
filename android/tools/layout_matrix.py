@@ -39,6 +39,11 @@
 #               android-menu-groups): check (g) fits FAIL (a menu that needs scrolling), the ⋯ menu's pages
 #               (AND-MENU-SCREEN, AND-MENU-ABOUT-DIAGNOSTICS) and every menu entry going through them
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               scopemodeandroid): E23 Scope / No scope entries (AND-NOSCOPE-*, AND-SCOPE-MOUNTING-PRESETS), steps
+#               noscope / scope (through the visible switch), profile (lens buttons from a camera profile) and hold_long
+#               (mounting's Done); the restore between entries also puts back the level and drift switches and removes a
+#               loaded profile
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               morecardoverlay): check (h) preview kept (operator 2026-12-29: a More… card that shrank the picture was
 #               "useless"; the cards now slide out over it), step "mark_picture", and occlusion by a cover is not overlap
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
@@ -143,6 +148,26 @@ entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red ba
        ("sleep", 1.5), ("shell", "cmd statusbar collapse"), ("tap", "shutter"), ("sleep", 1.0)],
       cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset"),
                ("shell", "settings put global heads_up_notifications_enabled 1")])
+# E23 Scope / No scope: every new screen state. The lens buttons need a phone with several lenses: the Pixel 8 Pro
+# profile (android/profiles) gives the screen 0.5x / 1x / 5x; without it the emulator's one lens shows the note.
+NOSCOPE = [("noscope",)]
+LENSES = [("profile", "profiles/pixel-8-pro-estimate.json")]
+entry("AND-NOSCOPE-FOCUS", "No scope: top bar switch, Focus tab (no scope focus assistant), level line",
+      NOSCOPE + [("tap", "tab-Focus"), ("sleep", 1.0)])
+entry("AND-NOSCOPE-ZOOM-LENSES", "No scope: Zoom tab with the lens buttons (Pixel 8 Pro profile: 0.5x 1x 5x)",
+      LENSES + NOSCOPE + [("tap", "tab-Zoom"), ("expect", "lens-telephoto-5")])
+entry("AND-NOSCOPE-ZOOM-ONE-LENS", "No scope: Zoom tab on a one-lens camera (note, no lens buttons)",
+      NOSCOPE + [("tap", "tab-Zoom")])
+entry("AND-NOSCOPE-PRESETS", "No scope: shutter held, the No scope presets", NOSCOPE + [("hold", "shutter"), ("expect", "presets-menu")])
+entry("AND-NOSCOPE-QUICK", "No scope: Settings button's quick choice", NOSCOPE + [("tap", "setups-open")])
+entry("AND-NOSCOPE-SETUPS", "No scope: Settings screen (two headings, framings with their mode, no scope aim)",
+      NOSCOPE + [("setups",), ("expect", "configs-heading-noScope")])
+entry("AND-NOSCOPE-MENU-SCREEN", "No scope: ⋯ → Screen and power with the Level switch",
+      NOSCOPE + SCREEN_POWER + [("expect", "menu-level")])
+entry("AND-NOSCOPE-MOUNTING-PRESETS", "No scope: mounting finished, the preset list opens (Q9)",
+      NOSCOPE + [("tap", "mounting-on"), ("sleep", 1.0), ("hold_long", "mounting-done"), ("expect", "presets-menu")])
+entry("AND-SCOPE-MOUNTING-PRESETS", "Scope: mounting finished, the preset list opens (Q9)",
+      [("tap", "mounting-on"), ("sleep", 1.0), ("hold_long", "mounting-done"), ("expect", "presets-menu")])
 # Settings (Setups), its quick choice and dialogs.
 entry("AND-SETUPS-QUICK", "Settings button: quick choice list", [("tap", "setups-open")])
 entry("AND-SETUPS", "Settings screen (framings, configurations, fields)", [("setups",)])
@@ -314,7 +339,13 @@ class Matrix(Device):
     # persist across restarts, so an entry that turns one on changed every entry after it (run 2026-12-25: after
     # AND-STATE-FULLSCREEN 220 screens could not be reached). They are saved once after the first clean start and put
     # back, with the app stopped, before every entry: each entry starts from the same camera screen.
-    SETTINGS_FILES = ("shared_prefs/camera-settings.xml", "shared_prefs/field_power.xml")
+    # E23: the mode lives in camera-settings; the level and drift switches per mode; a camera profile an entry loaded
+    # (files/camera-profile.json, absent at the baseline) is removed again by the restore.
+    # E23 Q9: the matrix asks for the preset list after mounting (the other device suites do not).
+    LAUNCH_EXTRAS = "--ez diagTestLaunch true --ez diagPresetsAfterMounting true"
+
+    SETTINGS_FILES = ("shared_prefs/camera-settings.xml", "shared_prefs/field_power.xml", "shared_prefs/level.xml",
+                      "shared_prefs/drift_arrow.xml", "files/camera-profile.json")
 
     def save_settings_baseline(self):
         files = " ".join(self.SETTINGS_FILES)
@@ -396,12 +427,58 @@ def run_steps(d, steps):
                 raise RuntimeError(f"control '{st[1]}' not reached by scrolling")
         elif op == "ensure_photos":
             ensure_photos(d, st[1])
+        elif op in ("noscope", "scope"):
+            set_scope_mode(d, op == "noscope")
+        elif op == "profile":
+            load_profile(d, st[1])
+        elif op == "hold_long":
+            # Mounting mode's Done needs a 1.5 s hold.
+            n = wait_find(d, st[1])
+            if not n:
+                raise RuntimeError(f"control '{st[1]}' not on screen")
+            x0, y0, x1, y1 = n["bounds"]
+            d.shell(f"input swipe {(x0 + x1) // 2} {(y0 + y1) // 2} {(x0 + x1) // 2} {(y0 + y1) // 2} 2200")
+            time.sleep(1.0)
         elif op == "mark_picture":
             time.sleep(0.4)   # the tab's panel has settled
             n = wait_find(d, "picture")
             d.picture_before = tuple(n["bounds"]) if n and n.get("bounds") else None
         else:
             raise ValueError(op)
+
+
+def set_scope_mode(d, no_scope):
+    """E23: puts the camera in No scope (or Scope) through the visible switch: the tablet's two parts (mode-scope,
+    mode-noscope), else the phone's one button, whose tag names the mode it shows (mode-switch-scope / -noscope; tapped
+    only when it shows the other mode). The settings restore between entries puts Scope back."""
+    want, other_button, same_button = ("mode-noscope", "mode-switch-scope", "mode-switch-noscope") if no_scope \
+        else ("mode-scope", "mode-switch-noscope", "mode-switch-scope")
+    end = time.time() + 4.0
+    while time.time() < end:
+        if d.find(want):
+            d.tap(want); break
+        if d.find(other_button):
+            d.tap(other_button); break
+        if d.find(same_button):
+            break
+        time.sleep(0.4)
+    else:
+        raise RuntimeError("the Scope / No scope switch is not on screen")
+    time.sleep(1.2)
+
+
+def load_profile(d, rel):
+    """Loads a camera profile (android/profiles/…, CameraProfile.kt) and restarts the app, as load_camera_profile.sh does;
+    the restore before the next entry removes it (SETTINGS_FILES)."""
+    path = os.path.join(ANDROID, rel)
+    d.adb("push", path, "/data/local/tmp/justscope-camera-profile.json")
+    d.shell(f"run-as {PKG} cp /data/local/tmp/justscope-camera-profile.json files/camera-profile.json")
+    d.shell("rm /data/local/tmp/justscope-camera-profile.json")
+    d.shell(f"am force-stop {PKG}")
+    d.shell(f"am start -n {PKG}/.MainActivity {d.LAUNCH_EXTRAS}")
+    if not wait_find(d, "shutter", timeout=8.0):
+        raise RuntimeError("camera screen not back after loading the profile")
+    time.sleep(2.0)
 
 
 def wait_find(d, tag, timeout=4.0):

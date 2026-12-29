@@ -40,10 +40,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.delay
 
-fun tipText(tip: Tip): Int = when (tip) {
-    Tip.SHAKE -> R.string.tip_shake
+/** [noScope]: E23, the shake tip worded for a hand rather than a scope. */
+fun tipText(tip: Tip, noScope: Boolean = false): Int = when (tip) {
+    Tip.SHAKE -> if (noScope) R.string.tip_shake_hand else R.string.tip_shake
     Tip.HIGHLIGHTS -> R.string.tip_highlights
     Tip.DARK -> R.string.tip_dark
+    Tip.LEVEL -> R.string.tip_level
 }
 
 @Composable
@@ -78,7 +80,7 @@ fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip
                 Column(Modifier.widthIn(max = 280.dp).padding(top = 44.dp, end = 4.dp)
                     .background(th.panel, RoundedCornerShape(10.dp)).padding(14.dp).testTag("tip-card"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(tipText(tip)), color = th.text, fontSize = 14.sp, modifier = Modifier.testTag("tip-text"))
+                    Text(stringResource(tipText(tip, inputs.noScope)), color = th.text, fontSize = 14.sp, modifier = Modifier.testTag("tip-text"))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { card = false; onTurnOff(tip) }, modifier = Modifier.testTag("tip-off")) {
                             Text(stringResource(R.string.tip_dont_show), color = th.action, fontSize = 13.sp)

@@ -63,6 +63,8 @@ sealed class RemoteCommand {
     data class Shutter(val expectRunning: Boolean?, val seenSeq: Long? = null, val shownForMs: Long? = null) : RemoteCommand()
     /** Mounting mode on or off (Design/Mounting-Mode.md; the iPhone's setMounting, same JSON name). */
     data class SetMounting(val on: Boolean) : RemoteCommand()
+    /** Scope / No scope (plan E23): {"cmd":"setScopeMode","value":"scope"|"noScope"} (the shared command name); the page's switch. */
+    data class SetCameraMode(val mode: CameraMode) : RemoteCommand()
     object CancelTimer : RemoteCommand()
     data class Mode(val mode: ShootMode) : RemoteCommand()
     data class Timer(val seconds: Int) : RemoteCommand()
@@ -151,7 +153,7 @@ sealed class RemoteCommand {
         is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
-        is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"
+        is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -189,7 +191,13 @@ sealed class RemoteCommand {
                 "cancelTimer" -> CancelTimer
                 "mode" -> Mode(enumOf<ShootMode>(o, "value"))
                 "timer" -> Timer(int(o, "value").also { if (it !in CameraSettings.TIMER_CHOICES) bad("value", "not a timer choice") })
-                "zoom" -> Zoom(num(o, "value", 1.0, 100.0).toFloat())
+                // From 0.1: No scope's ultra wide is below 1x (the camera clamps to the mode's range).
+                "zoom" -> Zoom(num(o, "value", CameraSettings.ZOOM_FLOOR.toDouble(), 100.0).toFloat())
+                "setScopeMode" -> SetCameraMode(when (o.opt("value")) {
+                    CameraMode.SCOPE.key -> CameraMode.SCOPE
+                    CameraMode.NO_SCOPE.key -> CameraMode.NO_SCOPE
+                    else -> bad("value", "\"scope\" or \"noScope\" needed")
+                })
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())

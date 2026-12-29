@@ -122,6 +122,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // Ready-made ids as they are; the user's own as "custom n" (theme.chosen logs it the same way).
         is RemoteCommand.SetTheme -> mapOf("theme" to (ThemeCatalog.readyMade(cmd.id)?.id ?: "custom"))
         is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
+        is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         else -> emptyMap()
     }
 
@@ -153,6 +154,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         if (c.mountingRefuses(cmd, source)) throw CommandError("MOUNTING", "mounting mode: shutter off")
         when (cmd) {
             is RemoteCommand.SetMounting -> c.setMounting(cmd.on, source)
+            // Scope / No scope (E23): the phone refuses while something is being taken (logged there; its message reaches the page).
+            is RemoteCommand.SetCameraMode -> if (!c.setCameraMode(cmd.mode, source)) throw CommandError("BUSY", "the mode changes when the camera is free")
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -399,9 +402,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         if (s.wbManual) s.copy(wbLocked = false)
         else s.copy(wbManual = true, wbLocked = false, wbKelvin = ui.readout.kelvin ?: s.wbKelvin)
 
-    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on. */
+    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on, nor
+     *  (E23 review) while photos are still being saved or the motion trigger is armed. */
     private fun busyForLoad(ui: CameraUiState) = ui.capturing || ui.progress != null || ui.recordingSince != null ||
-        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady
+        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady || ui.pendingSaves > 0 || ui.settings.armed
 
     /** What the page shows, as JSON. */
     fun state(warnings: List<PhoneWarning>, battery: Int): String {
@@ -423,7 +427,19 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("mode", s.shootMode.name)
         o.put("timer", s.timerSeconds)
         o.put("zoom", s.zoom.toDouble())
-        o.put("zoomMax", (caps?.zoomMax ?: 1f).toDouble())
+        // E23: the mode, and the zoom range and lens buttons it allows (No scope: the phone's lenses; Scope: the main lens).
+        // The shared state names (Design/Scope-Modes.md): scopeMode, minZoom, lensZooms (null in Scope or with one lens),
+        // activeLens; lensLocked is Android's (the page greys the lens buttons during a run).
+        val bounds = caps?.bounds(s.cameraMode)
+        val lenses = caps?.lensButtons(s.cameraMode) ?: emptyList()
+        o.put("zoomMax", (bounds?.max ?: 1f).toDouble())
+        o.put("minZoom", (bounds?.min ?: 1f).toDouble())
+        o.put("scopeMode", s.cameraMode.key)
+        o.put("lensZooms", if (lenses.isEmpty()) JSONObject.NULL else JSONArray(lenses.map { it.ratio.toDouble() }))
+        o.put("activeLens", LensChoice.lensAt(s.zoom, lenses).key)
+        o.put("lensLocked", ScopeModeRules.lensLocked(s.cameraMode, running(ui) || ui.capturing || ui.progress != null))
+        // Finishing mounting from the page opens the page's preset list (Q9); the phone's own Done opens the phone's.
+        controller.presetsPrompt.value?.takeIf { it.remote }?.let { o.put("presetsPrompt", it.seq) }
         // The eyepiece's image circle as the phone sees it now (null: no ring seen), as the iPhone's RemoteState.eyepieceRing;
         // side: where an off-centre circle sits on the screen (RIGHT, LEFT, LOW, HIGH) or null.
         o.put("eyepieceRing", ui.eyepieceRing?.let { r -> JSONObject().apply {
@@ -524,10 +540,14 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
             put("configInUse", setups.configInUse ?: JSONObject.NULL)
             // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.
-            put("quick", JSONArray(setups.quickList.map { it.name }))
+            put("quick", JSONArray(setups.quickList(s.cameraMode).map { it.name }))
+            // E23: the mode the lists are filtered by, and each configuration's mode (the page's "All settings…" lists
+            // both under two headings).
+            put("scopeMode", s.cameraMode.key)
+            put("modes", JSONObject(setups.configs.keys.associateWith { setups.modeOf(it).key }))
             put("pinned", JSONArray(setups.pinned.filter { setups.configs.containsKey(it) }))
             // The shutter hold's preset list (QuickSettings.presets: pinned, ready-made, recent), name and why.
-            put("presets", JSONArray(setups.presetList.map { JSONObject().put("name", it.name).put("source", it.source.logName) }))
+            put("presets", JSONArray(setups.presetList(s.cameraMode).map { JSONObject().put("name", it.name).put("source", it.source.logName) }))
             put("changed", setups.configInUse?.let { n -> setups.configs[n]?.let { c -> SetupsModel.changes(s, c).isNotEmpty() } } ?: false)
         })
         syncFrameLook(s)

@@ -14,22 +14,24 @@ import org.junit.Test
 class SessionLogTest {
     private val t0 = 1_767_000_000_000L   // 2025-12-29 09:20:00 UTC
     private val a = SessionLogRow(takenMs = t0 + 120_000, fileName = "justScope_b.jpg", session = "Dawn", framing = "Railing, east",
-        configuration = "Birds", mode = "Single", flagged = true, latitude = 38.690831, longitude = -9.216671, elevationDeg = 12.34, headingDeg = 271.0)
+        configuration = "Birds", mode = "Single", flagged = true, latitude = 38.690831, longitude = -9.216671, elevationDeg = 12.34, headingDeg = 271.0,
+        scopeMode = "No scope")
     private val b = SessionLogRow(takenMs = t0, fileName = "justScope_a.jpg", session = "Dawn", configuration = "He said \"hi\"",
         mode = "Burst", rejected = true)
     private val c = SessionLogRow(fileName = "no-date.jpg")
 
     @Test fun csvRows() {
         val lines = SessionLog.csv(listOf(a, c, b)).split("\r\n").filter { it.isNotEmpty() }
-        assertEquals("Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg)", lines[0])
+        // E23 added "Scope mode" last (as the iPhone).
+        assertEquals("Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg),Scope mode", lines[0])
         assertEquals(4, lines.size)
         assertTrue(lines[1].contains("justScope_a") && lines[2].contains("justScope_b") && lines[3].contains("no-date"))
         assertTrue(lines[1], lines[1].startsWith("2025-12-29T09:20:00Z,"))
         assertTrue(lines[2].contains("\"Railing, east\""))
         assertTrue(lines[1].contains("\"He said \"\"hi\"\"\""))
         assertTrue(lines[2].contains(",flagged,") && lines[1].contains(",rejected,"))
-        assertTrue(lines[2], lines[2].endsWith(",38.690831,-9.216671,12.3,271"))
-        assertTrue("no place when the photo has none", lines[1].endsWith(",,,,"))
+        assertTrue(lines[2], lines[2].endsWith(",38.690831,-9.216671,12.3,271,No scope"))
+        assertTrue("no place (nor mode) when the photo has none", lines[1].endsWith(",,,,,"))
         assertEquals("1234.5", SessionLog.number(1234.5, 1))
         assertEquals(SessionLog.HEADER.joinToString(",") + "\r\n", SessionLog.csv(emptyList()))
     }

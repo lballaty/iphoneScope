@@ -245,8 +245,12 @@ class Device:
         self.shell(f"cmd locale set-app-locales {PKG} --locales {locale}")
         self.shell(f"am force-stop {PKG}")
         self.adb("logcat", "-c")
-        self.shell(f"am start -n {PKG}/.MainActivity")
+        self.shell(f"am start -n {PKG}/.MainActivity {self.LAUNCH_EXTRAS}")
         return self.wait_event("camera.ready", 15)
+
+    # E23 Q9: a test launch (debug builds read it): finishing mounting does not open the preset list unless a test
+    # asks (the layout matrix adds --ez diagPresetsAfterMounting true), as iOS's -diagPresetsAfterMounting.
+    LAUNCH_EXTRAS = "--ez diagTestLaunch true"
 
 
 def run(d):

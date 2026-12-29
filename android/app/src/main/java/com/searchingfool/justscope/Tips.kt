@@ -6,10 +6,13 @@
 //              (TipsTest); TipBadge.kt draws it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 // Created: 2026-12-27
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               scopemodeandroid): E23 No scope: "hold the phone level" (tilted more than 3° for 3 s, last in urgency),
+//               and the shake tip worded for a hand (TipBadge)
 
 package com.searchingfool.justscope
 
-enum class Tip(val key: String) { SHAKE("shake"), HIGHLIGHTS("highlights"), DARK("dark") }
+enum class Tip(val key: String) { SHAKE("shake"), HIGHLIGHTS("highlights"), DARK("dark"), LEVEL("level") }
 
 data class TipInputs(
     val singleMode: Boolean,
@@ -24,12 +27,18 @@ data class TipInputs(
     /** Share of blown-out pixels 0..1; null = not measured. */
     val clippedFraction: Double? = null,
     val shaking: Boolean = false,
+    /** E23: No scope is on (the level tip, the shake tip's wording). */
+    val noScope: Boolean = false,
+    /** E23 No scope: the tilt from level in degrees (null: Scope, flat, or no sensor). */
+    val levelTilt: Double? = null,
 )
 
 object Tips {
     const val HOLD_MS = 3_000L
     const val DARK_ISO = 1600
     const val DARK_MEAN = 0.12
+    /** No scope: the level tip applies past this tilt (degrees). */
+    const val LEVEL_TIP_DEG = 3.0
     const val CLIPPED_SHARE = 0.02
 
     fun applicable(s: TipInputs, enabled: Boolean, off: Set<Tip>): Tip? {
@@ -38,6 +47,7 @@ object Tips {
             if (s.shaking) add(Tip.SHAKE)
             if ((s.clippedFraction ?: 0.0) > CLIPPED_SHARE) add(Tip.HIGHLIGHTS)
             if (s.singleMode && s.autoExposure && (s.iso >= DARK_ISO || (s.meanBrightness ?: 1.0) < DARK_MEAN)) add(Tip.DARK)
+            if (s.noScope && kotlin.math.abs(s.levelTilt ?: 0.0) > LEVEL_TIP_DEG) add(Tip.LEVEL)
         }
         return list.firstOrNull { it !in off }
     }

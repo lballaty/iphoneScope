@@ -51,9 +51,9 @@ object PinchMapping {
     /** The pinch has started once the spread changed by more than the threshold either way. */
     fun started(scale: Double) = abs(scale - 1) > START_THRESHOLD
 
-    fun zoom(start: Double, scale: Double, maxZoom: Double): Double {
+    fun zoom(start: Double, scale: Double, maxZoom: Double, minZoom: Double = 1.0): Double {
         if (scale <= 0 || !scale.isFinite()) return start
-        return (start * scale).coerceIn(1.0, maxOf(maxZoom, 1.0))
+        return (start * scale).coerceIn(minOf(minZoom, 1.0), maxOf(maxZoom, 1.0))
     }
 
     fun lens(start: Double, scale: Double): Double {
@@ -153,6 +153,8 @@ class PinchSession(private val phone: String) {
     var ignored: String? = null; private set
     private var startZoom = 1.0
     private var maxZoom = 1.0
+    /** No scope's ultra wide (below 1x); 1 otherwise. */
+    private var minZoom = 1.0
     private var startLens = 0.5
     private var lastZoom: Double? = null
     private var lastLens: Double? = null
@@ -162,9 +164,9 @@ class PinchSession(private val phone: String) {
      * A pinch of [kind] began. [ignoredWhy] (no camera, scope focus assistant, no manual focus) makes it do nothing,
      * and is logged when it ends.
      */
-    fun begin(kind: PinchMapping.Kind, segment: Int, zoom: Double, maxZoom: Double, lens: Double, ignoredWhy: String?) {
+    fun begin(kind: PinchMapping.Kind, segment: Int, zoom: Double, maxZoom: Double, lens: Double, ignoredWhy: String?, minZoom: Double = 1.0) {
         this.kind = kind; this.segment = segment
-        startZoom = zoom; this.maxZoom = maxZoom; startLens = lens
+        startZoom = zoom; this.maxZoom = maxZoom; this.minZoom = minZoom; startLens = lens
         lastZoom = null; lastLens = null; ignored = ignoredWhy
     }
 
@@ -175,7 +177,7 @@ class PinchSession(private val phone: String) {
         if (!final && nowMs - lastSendMs < 1000 / 30) return null
         return when (k) {
             PinchMapping.Kind.ZOOM -> {
-                val v = PinchMapping.zoom(startZoom, scale, maxZoom)
+                val v = PinchMapping.zoom(startZoom, scale, maxZoom, minZoom)
                 if (abs(v - (lastZoom ?: startZoom)) < 0.005) null else { lastZoom = v; lastSendMs = nowMs; Out.Zoom(v) }
             }
             PinchMapping.Kind.FOCUS -> {

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_scope_mode.xml
+  Description: Czech strings for Scope / No scope (plan E23); English in values/strings_scope_mode.xml. Mode names as the
+               lead answered Q6 on 2026-12-29: Dalekohled / Bez dalekohledu, short Dalek. / Bez.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
+  Created: 2026-12-29
+-->
+<resources>
+    <string name="mode_scope">Dalekohled</string>
+    <string name="mode_no_scope">Bez dalekohledu</string>
+    <string name="mode_scope_short">Dalek.</string>
+    <string name="mode_no_scope_short">Bez</string>
+    <string name="mode_a11y">Režim: %1$s. Dvojitým klepnutím přepnete na %2$s.</string>
+    <string name="mode_now_scope">Dalekohled: hlavní objektiv, pomůcky pro dalekohled zapnuté</string>
+    <string name="mode_now_no_scope">Bez dalekohledu: objektivy telefonu, běžné ostření</string>
+    <string name="mode_refused_mounting">Režim nepřepnut během upevňování – nejdřív klepněte na Hotovo</string>
+    <string name="mode_refused_recording">Režim nepřepnut během nahrávání – zkuste to potom</string>
+    <string name="mode_refused_repeating">Režim nepřepnut, dokud běží Opakování – zkuste to potom</string>
+    <string name="mode_refused_long_stack">Režim nepřepnut, dokud běží dlouhé skládání – zkuste to potom</string>
+    <string name="mode_refused_capturing">Režim nepřepnut během focení – zkuste to potom</string>
+    <string name="mode_refused_saving">Režim nepřepnut, dokud se ukládají fotky – zkuste to za chvíli</string>
+    <string name="mode_refused_timer">Režim nepřepnut během časovače – zkuste to potom</string>
+    <string name="mode_refused_armed">Režim nepřepnut, dokud je spoušť pohybem aktivní – nejdřív ji vypněte</string>
+    <string name="load_waits_saving">Načtení počká, až se fotky uloží – zkuste to za chvíli</string>
+    <string name="load_waits_armed">Načtení počká, dokud je spoušť pohybem aktivní – nejdřív ji vypněte</string>
+    <string name="raw_no_scope">RAW v režimu Bez dalekohledu na tomto objektivu není – vrátí se při 1× a v režimu Dalekohled</string>
+    <string name="lens_locked">Objektiv zůstane stejný, dokud série neskončí</string>
+    <string name="fit_scope_only">Přizpůsobit okuláru je jen v režimu Dalekohled</string>
+    <string name="scope_focus_scope_only">Asistent ostření dalekohledu je jen v režimu Dalekohled</string>
+    <string name="config_loaded_no_scope">Načteno %1$s, přepnuto na Bez dalekohledu</string>
+    <string name="config_loaded_scope">Načteno %1$s, přepnuto na Dalekohled</string>
+    <string name="lens">Objektiv</string>
+    <string name="lens_one">Telefon ukazuje aplikacím jen jeden zadní objektiv, zoom proto zůstává na hlavním.</string>
+    <string name="level_a11y">Vodováha: %1$s stupňů</string>
+    <string name="tip_shake_hand">Obraz se třese. Držte telefon oběma rukama nebo se o něco opřete, použijte časovač Klid, nebo foťte z ovladače.</string>
+    <string name="tip_level">Telefon je nakloněný. Otáčejte jím, dokud se čára přes obraz nerozsvítí.</string>
+    <string name="presets_title_mode">Předvolby · %1$s</string>
+    <string name="setups_heading_mode">Předvolby: %1$s</string>
+    <string name="ready_made_birds">Ptáci a zvířata</string>
+    <string name="ready_made_landscape">Krajina</string>
+    <string name="ready_made_night">Noc</string>
+    <string name="ready_made_ns_action">Akce</string>
+    <string name="ready_made_portrait">Portrét</string>
+    <string name="ready_made_macro">Zblízka</string>
+    <string name="menu_level">Vodováha</string>
+    <string name="ready_made_backlit">Protisvětlo</string>
+</resources>

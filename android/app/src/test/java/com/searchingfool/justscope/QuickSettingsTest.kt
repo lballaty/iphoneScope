@@ -58,7 +58,7 @@ class QuickSettingsTest {
         var m = model().loaded("Moon").loaded("Birds")
         assertEquals(listOf("Birds", "Moon"), m.recent)
         m = m.pin("Day", true)!!
-        assertEquals(listOf("Day", "Birds", "Moon"), names(m.quickList))
+        assertEquals(listOf("Day", "Birds", "Moon"), names(m.quickList(CameraMode.SCOPE)))
         m = m.renameConfig("Day", "Daylight")
         assertEquals(listOf("Daylight"), m.pinned)
         m = m.renameConfig("Moon", "Luna")
@@ -120,7 +120,7 @@ class QuickSettingsTest {
 
     @Test fun modelPresetListFollowsLoadsAndPins() {
         val m = model().loaded("Birds").pin("Moon", true)!!
-        assertEquals(listOf("Moon", "Birds"), pnames(m.presetList))
+        assertEquals(listOf("Moon", "Birds"), pnames(m.presetList(CameraMode.SCOPE)))
         assertEquals("readyMade", QuickSettings.PresetSource.READY_MADE.logName)
     }
 }
