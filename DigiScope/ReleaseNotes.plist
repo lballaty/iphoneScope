@@ -9,6 +9,9 @@
         <string>11</string>
         <key>changes</key>
         <array>
+            <string>Pairing: the first time a remote (iPhone, iPad or Mac) connects to a camera phone, both show the same 4-digit code and you tap Allow on the camera phone. Paired devices reconnect without the code, and no other remote nearby can connect without your Allow. To remove one, go to About and diagnostics → Paired phones… → Forget.</string>
+            <string>Switch an iPhone between camera and remote from the top of the three-dot menu (Use this phone as remote, Use this phone as camera), or with Use this phone as camera instead on the remote's waiting screen. Settings → When justScope starts chooses how it opens: Use my default (Camera or Remote), Ask each time, or Use the last one. After this update it stays on Use the last one, so nothing changes until you choose.</string>
+            <string>On the Mac, Assistants (an AI assistant app on your Mac helping you sort photos) is off until you turn it on. The Review three-dot menu and the Photo menu show Assistants… (Off), and the Assistants screen says what an assistant can and can't do, with a Turn on Assistants button. If you already used Assistants, it stays on.</string>
             <string>Hold the shutter for presets, on the phone, the iPad remote or the Mac remote: your pinned configurations first, then the ready-made ones and the ones used recently. One tap loads one. The hold never takes a photo.</string>
             <string>Field power saver saves more: the camera runs at 15 frames a second between shots, the motion sensors are read less often and the screen is dimmed. Every shot and video still gets the full frame rate.</string>
             <string>The remote shows two battery rings, for the scope phone and for the remote itself, with a dash when the scope phone's reading isn't available.</string>
