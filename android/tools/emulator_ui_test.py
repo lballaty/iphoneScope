@@ -50,6 +50,8 @@
 #               open_menu_pages); menu_groups_checks
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               motiondrift): trigger_checks (drift does not fire Armed; trigger.check values), --only trigger
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+#               lucky_checks: the target hint is shown; the photo's record says "Lucky (whole picture)"
 
 import argparse
 import json
@@ -2127,7 +2129,8 @@ def lucky_checks(d):
     The emulator's camera is a virtual room, so only "runs, saves, logs sensibly" can be checked, not sharpness."""
     d.tap("timer-0"); d.tap("mode-4"); time.sleep(0.3)
     s = d.last_seq(); d.tap("shoot-more"); time.sleep(0.5)
-    d.check("Lucky: target Moon / Planet in More…", d.find("lucky-target-0") and d.find("lucky-target-1"))
+    d.check("Lucky: target Whole picture / Small bright object in More…", d.find("lucky-target-0") and d.find("lucky-target-1")
+            and d.find("lucky-target-hint"))
     d.tap("lucky-target-1")
     d.check("Lucky target Planet", d.wait_event("settings.change", 5, lambda x: x.get("luckyTarget") == "PLANET", s))
     d.screenshot("09-lucky-more")
@@ -2151,7 +2154,8 @@ def lucky_checks(d):
     path = pull_newest(d, "_Lucky_", "lucky.jpg")
     x = exif_of(path, "ImageDescription", "Orientation") if path else {}
     d.check("Lucky photo carries its record and is upright",
-            str(x.get("ImageDescription", "")).startswith("justScope Lucky Moon: best") and x.get("Orientation") in (1, 3, 6, 8),
+            # E30: the record names the target as "whole picture", never the Moon.
+            str(x.get("ImageDescription", "")).startswith("justScope Lucky (whole picture): best") and x.get("Orientation") in (1, 3, 6, 8),
             f"{x.get('ImageDescription')} orientation {x.get('Orientation')}")
     # A press during the run stops it; the frames so far are combined.
     s = d.last_seq(); d.tap("shutter"); time.sleep(2.0); d.tap("shutter")

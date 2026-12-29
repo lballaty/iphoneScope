@@ -50,6 +50,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the panel's menus (Stack frames, Dark frames, Burst Keep, Pre-capture) in StableMenu; the
 //               Repeat sheet's self-check is the shared SheetRedrawMeter
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               Lucky target Whole picture / Small bright object with a hint line under it; the note names no target
 //
 
 import SwiftUI
@@ -1152,19 +1154,29 @@ struct ControlPanel: View {
         }
     }
 
-    /// "Target [Moon | Planet]": Lucky mode's target (build 5).
+    /// "Target [Whole picture | Small bright object]" and under it what the chosen one is for ("Moon, landscape, large
+    /// subjects"): Lucky mode's target (build 5; names E30, were Moon / Planet).
     private var luckyTargetRow: some View {
-        HStack {
-            Text("Target")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 60, alignment: .leading)
-            FitSegments(title: "Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
-                                                                               Binding(get: { state.luckyTarget ?? .moon },
-                                                                                       set: { send(.setLuckyTarget($0)) })),
-                        segments: LuckyImaging.Target.allCases.map { FitSegment(value: $0, label: $0.shownName) },
-                        identifier: "luckyTargetPicker")
-            .disabled(state.isCapturing)
+        let target = state.luckyTarget ?? .moon
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Target")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 60, alignment: .leading)
+                FitSegments(title: "Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
+                                                                                   Binding(get: { target },
+                                                                                           set: { send(.setLuckyTarget($0)) })),
+                            segments: LuckyImaging.Target.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                            identifier: "luckyTargetPicker")
+                .disabled(state.isCapturing)
+            }
+            Text(target.shownHint)
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 68)
+                .accessibilityIdentifier("luckyTargetHint")
         }
     }
 
@@ -1257,10 +1269,8 @@ struct ControlPanel: View {
         case .lucky:
             let t = state.luckyTarget ?? .moon
             let keep = LuckyImaging.keepCount(of: t.frameCount, fraction: t.keepFraction)
-            if t == .moon {
-                return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the Moon."
-            }
-            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the planet."
+            // No target named here (E30): the target row says what each is for.
+            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
         case .single:
             break
         }

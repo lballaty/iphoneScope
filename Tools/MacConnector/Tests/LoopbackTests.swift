@@ -14,6 +14,8 @@
 //               from the camera's burst/stack settings, a Lucky camera's state decodes, the Build 5 preflight rule;
 //               set_mode lucky refused without Lucky and set with it (worker-d03fd7-03); set_lucky_target refused
 //               without Lucky and while capturing, set, already set (-04)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               answers name the Lucky target as whole picture / small bright object
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -458,16 +460,17 @@ func run() async {
     camera.publish()
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     r = await call(server, 51, "set_mode", ["mode": "lucky"])
-    check(!r.isError && r.text.hasPrefix("Mode set to Lucky, target Moon") && camera.state.captureMode == .lucky,
+    check(!r.isError && r.text.hasPrefix("Mode set to Lucky, target whole picture") && camera.state.captureMode == .lucky,
           "set_mode lucky on a camera with Lucky", r.text)
     // set_lucky_target (worker-d03fd7-04): set, already set, refused while a photo is being taken.
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     r = await call(server, 54, "set_lucky_target", ["target": "planet"])
-    check(!r.isError && r.text == "Lucky target set to Planet (was Moon)." && camera.state.luckyTarget == .planet
+    // Answers name the targets as on screen, never Moon or Planet (E30); the tool's values stay moon / planet.
+    check(!r.isError && r.text == "Lucky target set to small bright object (was whole picture)." && camera.state.luckyTarget == .planet
           && camera.commands.last == .setLuckyTarget(.planet), "set_lucky_target planet", r.text)
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     r = await call(server, 55, "set_lucky_target", ["target": "planet"])
-    check(!r.isError && r.text == "Lucky target is already Planet.", "set_lucky_target when already set", r.text)
+    check(!r.isError && r.text == "Lucky target is already small bright object.", "set_lucky_target when already set", r.text)
     camera.state.isCapturing = true
     camera.publish()
     try? await Task.sleep(nanoseconds: 1_100_000_000)
@@ -479,7 +482,7 @@ func run() async {
     camera.publish()
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     r = await call(server, 57, "set_lucky_target", ["target": "moon"])
-    check(!r.isError && r.text.hasPrefix("Lucky target set to Moon (was Planet).") && r.text.contains("used in Lucky mode")
+    check(!r.isError && r.text.hasPrefix("Lucky target set to whole picture (was small bright object).") && r.text.contains("used in Lucky mode")
           == (camera.state.captureMode != .lucky), "set_lucky_target back to moon", r.text)
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     _ = await call(server, 52, "set_mode", ["mode": "single"])

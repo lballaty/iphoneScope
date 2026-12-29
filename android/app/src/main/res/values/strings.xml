@@ -8,6 +8,8 @@
   Created: 2026-12-24
   Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                android-menu-groups): menu_screen_power, menu_about_diagnostics (the ⋯ menu's two pages)
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+               Lucky targets Whole picture / Small bright object with hints; lucky_note, lucky_saved name no target
 -->
 <resources>
     <string name="app_name" translatable="false">justScope</string>
@@ -118,14 +120,17 @@
     <string name="mode_video">Video</string>
     <string name="mode_lucky">Lucky</string>
     <string name="target">Target</string>
-    <string name="lucky_moon">Moon</string>
-    <string name="lucky_planet">Planet</string>
-    <string name="lucky_note_moon">Lucky takes %1$d frames from the live picture, lines up the %2$d sharpest and combines them. Use 1/100 s or faster; centre the Moon.</string>
-    <string name="lucky_note_planet">Lucky takes %1$d frames from the live picture, lines up the %2$d sharpest and combines them. Use 1/100 s or faster; centre the planet.</string>
+    <!-- Lucky targets (E30, operator 2026-12-29): shown as Whole picture / Small bright object; the stored values stay
+         MOON / PLANET. Messages and photo records never name a celestial body. -->
+    <string name="lucky_moon">Whole picture</string>
+    <string name="lucky_planet">Small bright object</string>
+    <string name="lucky_hint_moon">Moon, landscape, large subjects</string>
+    <string name="lucky_hint_planet">Planet, distant light</string>
+    <string name="lucky_note">Lucky takes %1$d frames from the live picture, lines up the %2$d sharpest and combines them. Use 1/100 s or faster; keep the subject centred.</string>
     <string name="lucky_long_shutter">Lucky works best at 1/100 s or faster (now %1$s)</string>
-    <string name="lucky_nothing">Lucky: nothing to stack – centre the Moon or planet and check exposure</string>
+    <string name="lucky_nothing">Lucky: nothing to stack – centre the subject and check exposure</string>
     <string name="lucky_lining_up">Lining up %1$d sharpest of %2$d…</string>
-    <string name="lucky_saved">Saved Lucky %1$s: best %2$d of %3$d</string>
+    <string name="lucky_saved">Saved Lucky: best %1$d of %2$d</string>
     <string name="lucky_not_saved">Lucky photo not saved – %1$s</string>
     <string name="frames">Frames</string>
     <string name="dark">Dark</string>

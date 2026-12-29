@@ -4,8 +4,8 @@
 **Description:** The fixed Czech words and the form of address for every justScope surface (iPhone, iPad and Mac string catalogs, Android `values-cs`, the browser remote's `T.cs`, the Android manual). Reviewers and new texts follow this list; a term changes here first and then everywhere at once. The wider three-language background is in `Design/Translation-Glossary.md`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-27
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated:** 2026-12-29
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): Lucky targets Celý obraz / Malý jasný objekt. Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -65,6 +65,7 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | Stack (mode), stacking | Skládání, skládání snímků | |
 | Long stack | Dlouhé skládání | |
 | Lucky (lucky imaging) | Lucky | Kept: astronomy term. "Fotka Lucky", "Cíl Lucky". |
+| Lucky targets: Whole picture, Small bright object (E30; were Moon, Planet) | Celý obraz, Malý jasný objekt | Hints: "Měsíc, krajina, velké objekty", "Planeta, vzdálené světlo". Messages and records never name a celestial body. |
 | Video | Video | |
 | Timelapse | Časosběr | |
 | Repeat | Opakování (noun) / Opakovat (button) | |

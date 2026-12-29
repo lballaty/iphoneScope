@@ -19,6 +19,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the mode steps include Lucky
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): Lucky target steps; target put back
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): the
+//               Lucky target answer is checked for the shown name (whole picture, small bright object)
 //
 
 import Foundation
@@ -218,7 +220,7 @@ final class AssistantSweep {
             for target in [LuckyImaging.Target.planet, .moon] {
                 await step("lucky-\(target.rawValue.lowercased())", { try await AssistantActions.setLuckyTarget(target) }) { a, _, cam in
                     Self.check(cam?.luckyTarget == target, "Lucky target: expected \(target.rawValue), camera has \(cam?.luckyTarget?.rawValue ?? "?")")
-                    + Self.check(a.contains(target.rawValue), "answer doesn't name \(target.rawValue)")
+                    + Self.check(a.contains(target.spoken), "answer doesn't name \(target.spoken)")
                 }
             }
         }

@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): set_mode offers lucky; the
 //               mode choices come from `modes`; descriptions no longer quote fixed burst/stack numbers;
 //               set_lucky_target (worker-d03fd7-04)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               set_lucky_target's description gives the shown names (Whole picture, Small bright object); values unchanged
 import Foundation
 
 struct ConnectorTool {
@@ -143,12 +145,12 @@ enum ConnectorTools {
             }),
         ConnectorTool(
             name: "set_mode", title: "Set Shooting Mode",
-            description: "Sets the mode: single, burst (the camera's burst setting: shots taken, the sharpest kept), stack (frames combined into one photo; more than 12 is a long stack), video, or lucky (Moon and planets from the live stream; refused on a camera without it)." + readFirst,
+            description: "Sets the mode: single, burst (the camera's burst setting: shots taken, the sharpest kept), stack (frames combined into one photo; more than 12 is a long stack), video, or lucky (the sharpest frames from the live stream; refused on a camera without it)." + readFirst,
             properties: ["mode": choice(modes.keys.sorted(), "The shooting mode.")], required: ["mode"], readOnly: false,
             run: { a in try await AssistantActions.setMode(try pick(modes, try string(a, "mode"), "mode")) }),
         ConnectorTool(
             name: "set_lucky_target", title: "Set Lucky Target",
-            description: "Sets what Lucky mode shoots: moon or planet (refused on a camera without Lucky, while recording, during Repeat or while a photo is being taken)." + readFirst,
+            description: "Sets what Lucky mode shoots: moon = the whole picture (Moon, landscape, large subjects), planet = a small bright object (planet, distant light). The app shows them as Whole picture and Small bright object (refused on a camera without Lucky, while recording, during Repeat or while a photo is being taken)." + readFirst,
             properties: ["target": choice(luckyTargets.keys.sorted(), "The Lucky target.")], required: ["target"], readOnly: false,
             run: { a in try await AssistantActions.setLuckyTarget(try pick(luckyTargets, try string(a, "target"), "target")) }),
         ConnectorTool(

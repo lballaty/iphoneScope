@@ -15,6 +15,8 @@
 //               luckyTarget and LuckyImaging.Target (worker-d03fd7-03: set_mode lucky); setLuckyTarget (-04)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               RemoteState.mounting (photo, video and Repeat requests are refused while mounting mode is on)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               LuckyImaging.Target.recordName / spoken (Whole picture, Small bright object) for the answers
 import Foundation
 
 // MARK: Commands (RemoteLink.swift: enum RemoteCommand; only the cases the connector sends)
@@ -48,11 +50,21 @@ enum CaptureMode: String, Codable, CaseIterable {
     case lucky = "Lucky"
 }
 
-/// LuckyImaging.swift: Lucky mode's target (only the type: the connector reads it from the camera's state).
+/// LuckyImaging.swift: Lucky mode's target (only the type: the connector reads it from the camera's state), with the
+/// names the answers use (E30: recordName and spoken, as in the app).
 enum LuckyImaging {
     enum Target: String, Codable, CaseIterable {
         case moon = "Moon"
         case planet = "Planet"
+
+        var recordName: String {
+            switch self {
+            case .moon: return "Whole picture"
+            case .planet: return "Small bright object"
+            }
+        }
+
+        var spoken: String { recordName.lowercased() }
     }
 }
 

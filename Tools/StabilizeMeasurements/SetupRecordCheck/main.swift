@@ -14,6 +14,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 Astro records
 //               (Lucky, long stack, star trails) stamped onto a photo carrying Lucky's own EXIF record
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               Lucky caption "Lucky best N of M" names no target; target field "Whole picture"
 //
 
 import AVFoundation
@@ -191,16 +193,19 @@ func astro(_ mode: SetupRecord.Mode, target: String?, taken: Int, used: Int) -> 
     a.trigger = .shutter; a.steadyWaitSeconds = nil
     return a
 }
-let luckyRecord = astro(.lucky, target: "Moon", taken: 400, used: 38)
+// The target as the app records it (LuckyCapture: LuckyImaging.Target.recordName; E30, was "Moon").
+let luckyRecord = astro(.lucky, target: "Whole picture", taken: 400, used: 38)
 let longRecord = astro(.longStack, target: nil, taken: 300, used: 287)
 var trailsRecord = astro(.starTrails, target: nil, taken: 60, used: 60)
 trailsRecord.trigger = .repeatRun; trailsRecord.repeatTotal = 60; trailsRecord.repeatIntervalSeconds = 30
-check(luckyRecord.caption.hasPrefix("justScope · Lucky Moon best 38 of 400 · "), "Lucky caption: \(luckyRecord.caption)")
+check(luckyRecord.caption.hasPrefix("justScope · Lucky best 38 of 400 · "), "Lucky caption: \(luckyRecord.caption)")
+// E30 (operator 2026-12-29, "I didn't shoot the moon though"): the caption names no celestial body and no target.
+check(!["Moon", "Planet", "Whole picture"].contains { luckyRecord.caption.contains($0) }, "Lucky caption names no target: \(luckyRecord.caption)")
 check(longRecord.caption.hasPrefix("justScope · Long stack 287 of 300 · "), "long stack caption: \(longRecord.caption)")
 check(trailsRecord.caption.hasPrefix("justScope · Star trails of 60 · Repeat · "), "star trails caption: \(trailsRecord.caption)")
-check(luckyRecord.fields.contains { $0 == ("target", "Moon") } && !longRecord.fields.contains { $0.0 == "target" },
+check(luckyRecord.fields.contains { $0 == ("target", "Whole picture") } && !longRecord.fields.contains { $0.0 == "target" },
       "target field only on Lucky")
-let luckyText = "justScope Lucky Moon: best 38 of 400 frames, 1/500 s, ISO 100"
+let luckyText = "justScope Lucky (whole picture): best 38 of 400 frames, 1/500 s, ISO 100"
 let withLuckyExif = NSMutableData()
 if let dest = CGImageDestinationCreateWithData(withLuckyExif, type, 1, nil) {
     let props: [CFString: Any] = [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: luckyText]]

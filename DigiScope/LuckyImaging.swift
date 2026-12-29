@@ -17,6 +17,8 @@
 //              (Tools/AstroMeasurements/LuckyImagingCheck). Patch-by-patch alignment for the Moon's surface is a later step.
 // Last Updated: 2026-12-27 by Claude Opus 5.5 (iphonescope lead-f11abb, B6 rework): FrameAlignment, times, drift line,
 //              motion sensor behind a diagnostics switch, one-channel grey readback
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//              Target.recordName ("Whole picture", "Small bright object"); the photo's record no longer names the Moon or a planet
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
 //
@@ -79,9 +81,24 @@ enum LuckyImaging {
     /// What is being photographed: sets how many frames are taken and how many kept.
     /// Keep fractions from the Mac check (Tools/AstroMeasurements/LuckyImagingCheck, 2026-12-11): on noisy
     /// planet frames keeping 3-10% beat the sharpest single frame (5% best); quiet Moon frames gain from 10%.
+    /// The raw values ("Moon", "Planet") are stored in saved settings and configurations and sent to the remote, so
+    /// they stay; people see "Whole picture" and "Small bright object" (E30, operator 2026-12-29: Lucky is used on
+    /// landscapes too, and "Saved Lucky Moon" on a non-Moon subject was wrong).
     enum Target: String, Codable, CaseIterable {
         case moon = "Moon"
         case planet = "Planet"
+
+        /// The target in the photo's record, the setup record and assistant answers (English, never translated, as the
+        /// rest of the record). Never names a celestial body.
+        var recordName: String {
+            switch self {
+            case .moon: return "Whole picture"
+            case .planet: return "Small bright object"
+            }
+        }
+
+        /// recordName inside a sentence: "whole picture", "small bright object" (assistant answers, the photo's record).
+        var spoken: String { recordName.lowercased() }
 
         var keepFraction: Double {
             switch self {
@@ -431,7 +448,7 @@ enum LuckyImaging {
         var configuration: String?
         var taken: Date
 
-        /// "justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon"
+        /// "justScope Lucky (whole picture): best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon"
         var text: String {
             var parts = [String(format: "best %d of %d frames", kept, scored)]
             if exposureSeconds > 0 { parts.append(String(format: "1/%.0f s", 1 / exposureSeconds)) }
@@ -439,7 +456,7 @@ enum LuckyImaging {
             parts.append(String(format: "zoom %.1fx", zoom))
             parts.append(lensPosition.map { String(format: "focus %.3f", $0) } ?? "focus auto")
             if let configuration { parts.append("configuration \(configuration)") }
-            return "justScope Lucky \(target.rawValue): " + parts.joined(separator: ", ")
+            return "justScope Lucky (\(target.spoken)): " + parts.joined(separator: ", ")
         }
     }
 
