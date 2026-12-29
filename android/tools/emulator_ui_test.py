@@ -59,7 +59,8 @@
 #               b12 check): the ready-made configurations offered at first launch include Meteors and Aurora (plan E10);
 #               the clicker name-field check scrolls to Save as new (seven configurations push it to the edge); the
 #               Lucky stop-early check waits out the battery package's cool-down on a warm phone (the emulator is); the
-#               remote power-saver check asks for frames first (the screen goes dark only while the page shows the picture)
+#               remote power-saver check asks for frames first (the screen goes dark only while the page shows the picture); the
+#               main Setups check scrolls to Save as new at 411 dp too
 
 import argparse
 import json
@@ -457,6 +458,8 @@ def run(d):
     open_setups(d)
     d.check("Setups opens with the Action preset", d.find("setups") and d.has_text("Action"))
     d.check("Setups has the night configurations", d.has_text("Moon") and d.has_text("Planets"))
+    # Seven configurations (Meteors and Aurora) push Save as new to the bottom edge even at 411 dp.
+    d.check("Save as new reachable", scroll_to(d, "config-new"))
     d.tap("config-new"); time.sleep(0.6); d.tap("name-field"); d.shell("input text TestConfigA"); d.tap("name-ok"); time.sleep(0.5)
     close_setups(d)
     d.tap("menu"); d.tap("menu-night"); time.sleep(0.6)
