@@ -45,7 +45,9 @@ extension ScopeLens.Kind {
 }
 
 struct ScopeModeSwitch: View {
-    enum Style { case segmented, compact }
+    /// segmented: two parts (iPad, Mac); compact: one button, icon and short name; icon: one button, the icon alone, so a
+    /// phone's top bar stays one row where the short name does not fit (VoiceOver still reads the mode).
+    enum Style { case segmented, compact, icon }
 
     let mode: ScopeMode
     let style: Style
@@ -57,7 +59,8 @@ struct ScopeModeSwitch: View {
     var body: some View {
         switch style {
         case .segmented: segmented
-        case .compact: compact
+        case .compact: compact(iconOnly: false)
+        case .icon: compact(iconOnly: true)
         }
     }
 
@@ -67,16 +70,20 @@ struct ScopeModeSwitch: View {
         onSwitch(next)
     }
 
-    private var compact: some View {
+    private func compact(iconOnly: Bool) -> some View {
         Button {
-            choose(mode.other, how: "mode button")
+            choose(mode.other, how: iconOnly ? "mode icon" : "mode button")
         } label: {
-            Label {
-                Text(mode.shownShortName).lineLimit(1)
-            } icon: {
+            if iconOnly {
                 Image(systemName: mode.symbol)
+            } else {
+                Label {
+                    Text(mode.shownShortName).lineLimit(1)
+                } icon: {
+                    Image(systemName: mode.symbol)
+                }
+                .font(.footnote.weight(.semibold))
             }
-            .font(.footnote.weight(.semibold))
         }
         .buttonStyle(.bordered)
         .nightAwareTint(role: mode == .noScope ? .on : nil)

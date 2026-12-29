@@ -4,8 +4,8 @@
 **Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks, star trails, the drift arrow), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-27
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, E10): section 5, Meteors and Aurora
+**Last Updated:** 2026-12-29
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): Lucky targets shown as Whole picture / Small bright object; messages, captions and records name no celestial body (earlier: E10, section 5, Meteors and Aurora)
 
 ## 1. Lucky mode (Moon and planets)
 
@@ -18,13 +18,15 @@ Moving air blurs the Moon and planets by a different amount from one moment to t
 - **Keeping the best:** only the best N frames stay in memory while the frames stream in (`LuckyImaging.Selector`). A 400-frame run never holds more than 20 frames.
 - **Aligning:** translation onto the sharpest frame. For a planet, the coarse step uses the object's centre; for a Moon close-up, a two-level search on small copies. Then a ±4 px search at full resolution, with sub-pixel refinement on brightness-normalised windows. Patch-by-patch alignment for the Moon's surface is a later step.
 - **Averaging:** the Stack's own mean (`PhotoStacker.average`), then the picture adjustments, then one HEIC photo.
-- **Setup recorded in the photo:** description and EXIF user comment, for example `justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon`. The shutter, ISO and time also go into EXIF. Worker-steady's setup metadata (caption and XMP, build 4) should replace this when it reaches main.
+- **Setup recorded in the photo:** description and EXIF user comment, for example `justScope Lucky (whole picture): best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon` (the configuration is the person's own name). The shutter, ISO and time also go into EXIF. The setup caption says `Lucky best 20 of 200`; the setup record's `target` field says `Whole picture` or `Small bright object`.
 - **Settings held:** focus, exposure and white balance are held for the run, as for Stack.
 
-| Target | Frames | Kept | Why |
-|---|---|---|---|
-| Moon | 200 | 10 % (20) | Bright, quiet frames: averaging more frames lowers grain, and the Moon's blur is milder at its size. |
-| Planet | 400 | 5 % (20) | Small and dim, so short exposures at high ISO make noisy frames; only the sharpest few are worth keeping. |
+**Target names (E30, operator 2026-12-29).** The targets were shown as Moon and Planet, and the app said "Saved Lucky Moon: best 20 of 200" and wrote "Lucky Moon" into the caption and setup record of photos that were not of the Moon ("I didn't shoot the moon though"). They are now shown as **Whole picture** ("Moon, landscape, large subjects"; Czech **Celý obraz**, "Měsíc, krajina, velké objekty") and **Small bright object** ("Planet, distant light"; **Malý jasný objekt**, "planeta, vzdálené světlo"). Messages, captions, photo names and setup records never name a celestial body ("Saved Lucky: best 20 of 200"). The stored values stay `Moon`/`Planet` (iPhone) and `MOON`/`PLANET` (Android), so saved settings, configurations, presets, the remote protocol, the Mac connector's `moon`/`planet` and the Siri/Shortcuts titles keep working; Siri and Shortcuts also accept the new names as synonyms.
+
+| Target (shown name) | Stored value | Frames | Kept | Why |
+|---|---|---|---|---|
+| Whole picture | Moon | 200 | 10 % (20) | Bright, quiet frames: averaging more frames lowers grain, and the blur of a subject that fills the picture is milder at its size. |
+| Small bright object | Planet | 400 | 5 % (20) | Small and dim, so short exposures at high ISO make noisy frames; only the sharpest few are worth keeping. |
 
 ### Mac evidence (`Tools/AstroMeasurements/LuckyImagingCheck`, 2026-12-11)
 
@@ -63,7 +65,7 @@ LUCKY_SWEEP=1 /tmp/lucky-check                     # keep fraction × noise tabl
 - **Every run logs one line**, `lucky frames: …`, with the frames received, the rate, frames scored, frames skipped while scoring was busy, unusable frames by reason, the score spread and the object size. The device test prints these lines: they are the frame-rate measurement.
 - **Also logged:** the start (target, frames, keep, shutter, ISO, zoom, focus), a warning when the shutter is longer than 1/60 s, `lucky combined` (used, rejected, largest shift, time), and `lucky saved` or `lucky failed`.
 - **Self-checks:** `lucky SELF-CHECK PASS/FAIL` for the frame count reached (or the time limit, which is twice the frames' time at 30 a second plus 10 s), for brightness kept by the averaging (within 5 %), and for at least one usable frame.
-- **User actions:** the mode and the Moon/Planet target come in through the command layer like every other control. They are logged with their source (camera phone or remote) through the existing touch and command logging.
+- **User actions:** the mode and the target (Whole picture / Small bright object) come in through the command layer like every other control. They are logged with their source (camera phone or remote) through the existing touch and command logging.
 - **Device test:** `Tools/DeviceTests/lucky.sh`, part `lucky` of `run-all.sh`. It does a Moon run and a planet run, pointed at anything bright, and checks both self-checks, the save, and that nothing failed.
 - **All-controls sweep:** Lucky mode and its target both ways (`mode-lucky`, `lucky-target-*`), from either phone. It is skipped for a camera phone without Lucky.
 
@@ -364,7 +366,7 @@ The check also covers the log lines, the diagnostics fake drift and the wire for
 
 ### For "The control panel → Shoot" (after Stack)
 
-> **Lucky** (Moon and planets): one press takes 200 frames (Moon) or 400 frames (Planet) from the live picture in a few seconds. The app keeps the sharpest 20, the moments the air was steadiest, lines them up and combines them into one photo. Choose **Moon** or **Planet** under **Target**.
+> **Lucky** (Moon, planets, distant landscapes): one press takes 200 frames (Whole picture) or 400 frames (Small bright object) from the live picture in a few seconds. The app keeps the sharpest 20, the moments the air was steadiest, lines them up and combines them into one photo. Choose **Whole picture** (Moon, landscape, large subjects) or **Small bright object** (planet, distant light) under **Target**.
 > - Use a short shutter, 1/100 s or faster (Exposure → Manual).
 > - Lock the focus first.
 > - Keep the Moon or planet near the middle: it drifts across the view, because the scope doesn't track the sky.

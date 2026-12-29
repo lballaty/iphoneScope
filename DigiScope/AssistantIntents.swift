@@ -13,6 +13,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Lucky in the mode list
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): Set Lucky Target intent
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): Lucky
+//               targets' new names (whole picture, small bright object) as synonyms; descriptions name no celestial body
 //
 
 import AppIntents
@@ -81,9 +83,12 @@ enum LuckyTargetChoice: String, AppEnum {
     case moon, planet
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Lucky Target"
+    // The spoken titles stay "Moon" and "Planet" (shortcuts people made and the spoken checklist use them); the
+    // on-screen names "Whole picture" and "Small bright object" (E30) are synonyms.
     static var caseDisplayRepresentations: [LuckyTargetChoice: DisplayRepresentation] = [
-        .moon: DisplayRepresentation(title: "Moon", synonyms: ["the Moon", "lunar"]),
-        .planet: DisplayRepresentation(title: "Planet", synonyms: ["a planet", "planets", "Jupiter", "Saturn", "Mars", "Venus"]),
+        .moon: DisplayRepresentation(title: "Moon", synonyms: ["the Moon", "lunar", "whole picture", "the whole picture", "landscape"]),
+        .planet: DisplayRepresentation(title: "Planet", synonyms: ["a planet", "planets", "Jupiter", "Saturn", "Mars", "Venus",
+                                                                   "small bright object", "a small bright object", "distant light"]),
     ]
 
     var target: LuckyImaging.Target {
@@ -379,7 +384,7 @@ struct SetModeIntent: JustScopeIntent {
     static var openAppWhenRun = true
     static var authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
     static var title: LocalizedStringResource = "Set Shooting Mode"
-    static var description = IntentDescription("Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets).")
+    static var description = IntentDescription("Sets the mode: Single, Burst, Stack, Video or Lucky (the sharpest frames from the live picture).")
 
     @Parameter(title: "Mode")
     var mode: ShootingMode
@@ -398,7 +403,7 @@ struct SetLuckyTargetIntent: JustScopeIntent {
     static var openAppWhenRun = true
     static var authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
     static var title: LocalizedStringResource = "Set Lucky Target"
-    static var description = IntentDescription("Sets what Lucky mode shoots: the Moon or a planet.")
+    static var description = IntentDescription("Sets what Lucky mode shoots: the whole picture (Moon, landscape, large subjects) or a small bright object (planet, distant light).")
 
     @Parameter(title: "Target")
     var target: LuckyTargetChoice

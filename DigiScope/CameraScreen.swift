@@ -45,6 +45,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): the preview stops drawing while the screen is dark
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): the panel gets the picture's size; its More… card is an overlay, the picture keeps its size
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the Scope / No scope switch in the top bar (E23); No scope's drift arrow switch and level
 //               line; the preset list after mounting (Q9)
 //
@@ -91,7 +93,7 @@ struct CameraScreen: View {
     @State private var previewOrigin = CGPoint.zero
     @State private var screenSize = CGSize.zero
     @State private var panelHeight: CGFloat = 0
-    /// The panel's More… card is open (the picture may be smaller then, on purpose: MoreCardSizing.swift).
+    /// The panel's More… card is open (an overlay: the picture keeps its size, MoreCardSizing.swift, operator 2026-12-29).
     @State private var moreCardOpen = false
     /// The layout as it was before the changes not yet logged, and which change is the latest.
     @State private var layoutLogFrom: [String]?
@@ -813,9 +815,11 @@ struct CameraScreen: View {
                              sideButtons: $sideButtons,
                              // Hold the shutter: the preset list (PresetHold.swift).
                              presetPhone: "camera phone", onAllSettings: { showSetups = true },
-                             // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
-                             // iPad or Mac) while open; the picture above gives way and comes back on Done.
-                             moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac))
+                             // Under the picture: the More… card slides up over the panel and the picture's bottom, up
+                             // to 45 % of a phone's height (55 % on an iPad or Mac); the picture keeps its size
+                             // (operator 2026-12-29: it shrank "too tiny, which is useless").
+                             moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac),
+                             previewSize: previewSize)
                     .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
@@ -896,6 +900,8 @@ struct CameraScreen: View {
         ViewThatFits(in: .horizontal) {
             topBarRow(withSetups: true, mode: .segmented)
             topBarRow(withSetups: true, mode: .compact)
+            // A phone where the short name does not fit: the icon alone keeps the bar one row (the picture keeps its size).
+            topBarRow(withSetups: true, mode: .icon)
             // The remote-connected icon goes to the second row too: in the first row it made the bar
             // 6 pt wider than a 320 pt phone once the iPad linked (self-check, device pass 2026-12-12 03:06).
             VStack(alignment: .leading, spacing: 4) {

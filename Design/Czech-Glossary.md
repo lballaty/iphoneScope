@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): Scope / No scope (Dalekohled / Bez dalekohledu, Dalek. / Bez), lens names, level line (vodováha). Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): Scope / No scope (Dalekohled / Bez dalekohledu, Dalek. / Bez), lens names, level line (vodováha). Before that (E30): Lucky targets Celý obraz / Malý jasný objekt. Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -65,6 +65,7 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | Stack (mode), stacking | Skládání, skládání snímků | |
 | Long stack | Dlouhé skládání | |
 | Lucky (lucky imaging) | Lucky | Kept: astronomy term. "Fotka Lucky", "Cíl Lucky". |
+| Lucky targets: Whole picture, Small bright object (E30; were Moon, Planet) | Celý obraz, Malý jasný objekt | Hints: "Měsíc, krajina, velké objekty", "Planeta, vzdálené světlo". Messages and records never name a celestial body. |
 | Video | Video | |
 | Timelapse | Časosběr | |
 | Repeat | Opakování (noun) / Opakovat (button) | |

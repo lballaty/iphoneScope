@@ -80,7 +80,7 @@ Offered once (`scopeModeScenesOffered`), like Action and the night ones; a name 
 | `moon`, `planets`, `stars`, `nightScene`, `meteors`, `aurora` | (exist) | (as before) | scope | (exist) |
 | `birds` | Birds and wildlife | Birds and wildlife | scope | Single, Steady timer, Haze low, tap = focus + exposure |
 | `landscape` | Landscape | Landscape | scope | Single, Haze low, focus ∞ |
-| `nsNight` | Night (no scope) | Night | noScope | Stack 12, auto exposure no slower than 1/15 s |
+| `nsNight` | Night (no scope) | Night | noScope | Stack 12, auto exposure (the stack is the noise reduction) |
 | `nsAction` | Action (no scope) | Action | noScope | Burst 15 keep 3, 1/1000 s limit, pre-capture, telephoto |
 | `nsLandscape` | Landscape (no scope) | Landscape | noScope | Single, ultra wide, focus ∞, Haze off |
 | `nsPortrait` | Portrait | Portrait | noScope | Single, telephoto, tap = focus + exposure, Detail lighter; no fake blur (Q5) |
@@ -137,7 +137,10 @@ The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ul
 
 ## 9. Differences from the design, and why
 
-- **The switch on the narrowest phones** sits at the start of the top bar's second row, next to Settings, not left of the ⋯: at 320 pt the first row (AF, AE, WB, Full screen, Loupe, ⋯) has no room for it. iPad and Mac show the two-part switch in the one-row bar; wider iPhones the one-button switch in the one-row bar.
-- **Night (no scope)** does not lengthen the shutter on a tripod yet (the tripod test exists only in Steady); it keeps 1/15 s or faster.
+- **Where the switch sits:** at the start of the top bar (as the design's drawings show), not left of the ⋯ (as its text says). The bar takes the first form that fits: the two-part switch (iPad, Mac), the one button with icon and short name, the one button with the icon alone (VoiceOver still reads "Mode: Scope"), and on the narrowest phones (320 pt, where Settings already has its own second row) the one button with its short name at the start of that second row. So the bar keeps one row wherever there is room for the icon; which form each iPhone gets is for the device layout matrix to confirm.
+- **Night (no scope)** is Stack 12 with auto exposure. It does not cap the shutter at 1/15 s: that is not one of the shutter-limit choices (Any, 1/250, 1/500, 1/1000), and a value outside them would show as "Any" on the Shoot tab. Nor does it lengthen the shutter on a tripod yet.
+- **The Camera Control slider** (iPhone 16 and later) covers 1× and up in No scope; the 0.5× lens is reached with the Zoom tab's button, the slider or a pinch.
+- **Finishing mounting opens the preset list** on every normal launch; on test launches only with `-diagPresetsAfterMounting YES` (the layout matrix passes it), because the other device suites turn mounting off and go straight on to the shutter.
+- **Review**: Review's search finds "No scope" (it is in the caption of every No scope photo), which stands in for a mode filter for now.
 - **Grid, level and exposure warnings** are per-phone screen options, not saved in configurations, so the scenes do not switch them on.
 - **Review filter by mode** (the Mac as review app) is not in this item: the mode is in every new photo's setup record and the session log, ready for the filter.

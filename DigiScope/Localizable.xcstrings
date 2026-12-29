@@ -10307,6 +10307,28 @@
         }
       }
     },
+    "Lucky (small bright object)" : {
+      "comment" : "Lucky mode with its target, inside a configuration summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky (malý jasný objekt)"
+          }
+        }
+      }
+    },
+    "Lucky (whole picture)" : {
+      "comment" : "Lucky mode with its target, inside a configuration summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky (celý obraz)"
+          }
+        }
+      }
+    },
     "Lucky Target" : {
       "localizations" : {
         "cs" : {
@@ -10362,6 +10384,7 @@
       }
     },
     "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the Moon." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10390,6 +10413,7 @@
       }
     },
     "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the planet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10413,6 +10437,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O Lucky tira %1$lld imagens da imagem ao vivo, alinha as %2$lld mais nítidas e combina-as. Use 1/100 s ou mais rápido; centre o planeta."
+          }
+        }
+      }
+    },
+    "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; keep the subject centred." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky pořídí ze živého obrazu sérii snímků (%1$lld), nejostřejší z nich (%2$lld) zarovná a složí. Použijte 1/100 s nebo kratší; objekt mějte uprostřed."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lucky takes %1$lld frames from the live picture, lines up the %2$lld sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
           }
         }
       }
@@ -10485,6 +10525,7 @@
       }
     },
     "Lucky: nothing to stack – centre the Moon or planet and check exposure" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10502,6 +10543,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lucky: nada para empilhar – centre a Lua ou o planeta e verifique a exposição"
+          }
+        }
+      }
+    },
+    "Lucky: nothing to stack – centre the subject and check exposure" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky: nic ke skládání – vystřeďte objekt a zkontrolujte expozici"
           }
         }
       }
@@ -11030,7 +11081,7 @@
       }
     },
     "Moon" : {
-      "comment" : "Lucky imaging target\nReady-made configuration name: lucky imaging of the Moon",
+      "comment" : "Ready-made configuration name: lucky imaging of the Moon",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -11058,6 +11109,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "režim Měsíc"
+          }
+        }
+      }
+    },
+    "Moon, landscape, large subjects" : {
+      "comment" : "Lucky target Whole picture: what it is for",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Měsíc, krajina, velké objekty"
           }
         }
       }
@@ -14694,6 +14756,17 @@
         }
       }
     },
+    "Planet, distant light" : {
+      "comment" : "Lucky target Small bright object: what it is for",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planeta, vzdálené světlo"
+          }
+        }
+      }
+    },
     "Planets" : {
       "comment" : "Ready-made configuration name: lucky imaging of planets",
       "localizations" : {
@@ -16942,6 +17015,7 @@
       }
     },
     "Saved Lucky %@ from only %lld of %lld frames: the view moved. Hold the scope still (timer Steady)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16970,6 +17044,7 @@
       }
     },
     "Saved Lucky %@: best %lld of %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16993,6 +17068,38 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lucky %1$@ guardada: melhores %2$lld de %3$lld"
+          }
+        }
+      }
+    },
+    "Saved Lucky from only %lld of %lld frames: the view moved. Hold the scope still (timer Steady)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo: Lucky jen ze snímků: %1$lld z %2$lld – záběr se pohnul. Držte dalekohled v klidu (časovač Klid)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky from only %1$lld of %2$lld frames: the view moved. Hold the scope still (timer Steady)."
+          }
+        }
+      }
+    },
+    "Saved Lucky: best %lld of %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo: Lucky (nejlepší snímky: %1$lld z %2$lld)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky: best %1$lld of %2$lld"
           }
         }
       }
@@ -18340,6 +18447,7 @@
       }
     },
     "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -18349,12 +18457,33 @@
         }
       }
     },
+    "Sets the mode: Single, Burst, Stack, Video or Lucky (the sharpest frames from the live picture)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastaví režim: Jeden, Série, Skládání, Video nebo Lucky (nejostřejší snímky ze živého obrazu)."
+          }
+        }
+      }
+    },
     "Sets what Lucky mode shoots: the Moon or a planet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastaví, co režim Lucky fotí: Měsíc, nebo planetu."
+          }
+        }
+      }
+    },
+    "Sets what Lucky mode shoots: the whole picture (Moon, landscape, large subjects) or a small bright object (planet, distant light)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastaví, co režim Lucky fotí: celý obraz (Měsíc, krajina, velké objekty), nebo malý jasný objekt (planeta, vzdálené světlo)."
           }
         }
       }
@@ -19051,6 +19180,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Obturador automático mais lento"
+          }
+        }
+      }
+    },
+    "Small bright object" : {
+      "comment" : "Lucky imaging target: a small bright object on a dark background (planet, distant light)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Malý jasný objekt"
           }
         }
       }
@@ -23211,6 +23351,17 @@
         }
       }
     },
+    "Whole picture" : {
+      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celý obraz"
+          }
+        }
+      }
+    },
     "Wide (main)" : {
       "comment" : "The phone's main (1×) camera lens",
       "localizations" : {
@@ -23547,6 +23698,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "planeta"
+          }
+        }
+      }
+    },
+    "a small bright object" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "malý jasný objekt"
           }
         }
       }
@@ -24079,6 +24240,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "tmavší"
+          }
+        }
+      }
+    },
+    "distant light" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vzdálené světlo"
           }
         }
       }
@@ -24706,6 +24877,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Záznam relace justScope"
+          }
+        }
+      }
+    },
+    "landscape" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "krajina"
           }
         }
       }
@@ -25770,6 +25951,16 @@
         }
       }
     },
+    "small bright object" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "malý jasný objekt"
+          }
+        }
+      }
+    },
     "stabilize off" : {
       "comment" : "Configuration summary: video stabilizing",
       "localizations" : {
@@ -26263,6 +26454,16 @@
         }
       }
     },
+    "the whole picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "celý obraz"
+          }
+        }
+      }
+    },
     "timer" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -26592,6 +26793,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "equilíbrio de brancos"
+          }
+        }
+      }
+    },
+    "whole picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "celý obraz"
           }
         }
       }

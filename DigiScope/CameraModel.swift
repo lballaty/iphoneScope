@@ -3436,7 +3436,7 @@ final class CameraModel: NSObject, ObservableObject {
         // "fired by": what started it (Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat), so a photo
         // nobody meant to take can be traced (the iPhone 13 while being mounted, 2026-12-26).
         let captureID = CaptureDiagnostics.beginCapture(captureMode.rawValue.lowercased(),
-                                                        detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom)), fired by \(trigger.kind.rawValue)")
+                                                        detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom)), mode \(scopeMode.rawValue), lens \(activeLens.rawValue), fired by \(trigger.kind.rawValue)")
         var outcome = "taken"
         defer {
             isCapturing = false
@@ -5366,6 +5366,8 @@ extension CameraModel {
 
     /// Main: a command No scope does not carry out (a scope aid), logged and said on screen. False: go ahead.
     func refusedInScopeMode(_ command: RemoteCommand, source: String) -> Bool {
+        // Scope refuses nothing: no text is made for the commands that stream in (frame acknowledgements, sliders).
+        guard scopeMode == .noScope else { return false }
         var kind = MountingRules.kind(ofLogText: command.logText)
         var startsFocus = false
         if case .setScopeFocus(let on) = command { startsFocus = on; kind = "setScopeFocus" }

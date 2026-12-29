@@ -29,6 +29,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): overlay walk chooses Manual focus before ∞ (shown in Manual only); the put-back no
 //               longer saves the field power saver's dark screen as the user's screen-off choice
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): the layout walk compares the photo's frame with the More… card open too (an overlay)
 //
 
 import SwiftUI
@@ -1331,14 +1333,14 @@ final class ControlsTest {
             if tab == .colour {
                 for view in ControlPanel.ColourView.allCases {
                     await step("layout-colour-\(view == .picture ? "picture" : "wb")") { await self.showColourView(view) } expect: { c in same(c) }
-                    // With the More… card open the picture gives way on a stacked layout (MoreCardSizing, operator
-                    // 2026-12-25), so only the loupe aim is compared; "more-closed" checks the photo is back.
-                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c, frameToo: false) }
+                    // The More… card is an overlay (MoreCardSizing, operator 2026-12-29: the picture had shrunk "too
+                    // tiny"), so the photo's frame must be the same with the card open; "more-closed" checks it again.
+                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
                     await step("layout-colour-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
                 }
             }
             if tab == .shoot {
-                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c, frameToo: false) }
+                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
                 await step("layout-shoot-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
             }
         }

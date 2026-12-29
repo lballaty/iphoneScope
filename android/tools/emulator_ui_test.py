@@ -50,6 +50,11 @@
 #               open_menu_pages); menu_groups_checks
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               motiondrift): trigger_checks (drift does not fire Armed; trigger.check values), --only trigger
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               morecardoverlay): the More… cards slide out over the picture: the picture must be unchanged while one
+#               is open (not just no larger), the open line is required, and a tap outside and a swipe down close it
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+#               lucky_checks: the target hint is shown; the photo's record says "Lucky (whole picture)"
 
 import argparse
 import json
@@ -1020,10 +1025,12 @@ def review_czech_checks(d):
 
 
 def more_card_checks(d, name, expect_no_scroll):
-    """The Colour and Shoot More… cards (operator 2026-12-25: "compressed into a tiny window that scrolls"; Android has
-    no Focus More… card). Each card takes the control panel's place: opened, measured ("layout.more_card"), no
-    "layout.self_check" FAILED for it, Done on screen, the picture still whole above it, and back at its size after
-    Done. `expect_no_scroll`: the cards must not scroll at all (a tablet)."""
+    """The Colour and Shoot More… cards (operator 2026-12-25: "compressed into a tiny window that scrolls"; 2026-12-29:
+    "it reduces the display image too tiny, which is useless of course"; Android has no Focus More… card). Each card
+    slides out over the picture: opened, measured ("layout.more_card") with its open line ("layout.more_card_open"),
+    no "layout.self_check" FAILED for it, Done on screen, the picture exactly as before (within 2 px) while it is open
+    and after Done; then opened again and closed by a tap outside it, and again by a swipe down, each logged in
+    "layout.more_card_closed". `expect_no_scroll`: the cards must not scroll at all (a tablet)."""
     def picture():
         n = d.find("picture")
         return n["bounds"] if n else None
@@ -1043,15 +1050,31 @@ def more_card_checks(d, name, expect_no_scroll):
         d.check(f"more card {name}: {tab} card self-check", not fails, json.dumps(fails[:1]))
         if expect_no_scroll:
             d.check(f"more card {name}: {tab} card does not scroll", info.get("scrolls") == "no", json.dumps(info))
+        opened = d.wait_event("layout.more_card_open", 4, lambda x: x.get("tab") == tab, s)
+        d.check(f"more card {name}: {tab} open line (picture and card sizes)", opened,
+                json.dumps(opened.get("details", {})) if opened else "no layout.more_card_open line")
         d.check(f"more card {name}: {tab} Done on screen", d.find(done_tag))
         during = picture()
-        d.check(f"more card {name}: {tab} picture whole above the card", during and during[1] >= 0 and during[3] > during[1]
-                and (not before or during[3] - during[1] <= before[3] - before[1]), f"{before} -> {during}")
+        same = lambda a, b: a and b and all(abs(x - y) <= 2 for x, y in zip(a, b))
+        d.check(f"more card {name}: {tab} picture unchanged with the card open", same(before, during), f"{before} -> {during}")
         d.screenshot(shot)
         d.tap(done_tag); time.sleep(0.8)
         after = picture()
-        d.check(f"more card {name}: {tab} picture back after Done", before and after and abs((after[3] - after[1]) - (before[3] - before[1])) <= 2,
-                f"{before} -> {after}")
+        d.check(f"more card {name}: {tab} picture unchanged after Done", same(before, after), f"{before} -> {after}")
+        # Closed by a tap outside it (on the picture's top part, above any card) and by a swipe down there.
+        for how in ("tap outside", "swipe down"):
+            s2 = d.last_seq(); d.tap(more_tag); time.sleep(1.0)
+            if before:
+                x, y = (before[0] + before[2]) // 2, before[1] + max(10, (before[3] - before[1]) // 6)
+                if how == "tap outside":
+                    d.shell(f"input tap {x} {y}")
+                else:
+                    d.shell(f"input swipe {x} {y} {x} {y + 200} 250")
+            time.sleep(0.8)
+            closed = d.wait_event("layout.more_card_closed", 4, lambda e2: e2.get("tab") == tab, s2)
+            got = closed.get("details", {}).get("closedBy") if closed else None
+            d.check(f"more card {name}: {tab} closed by a {how}", got == how and not d.find(done_tag),
+                    f"closedBy {got!r}, Done {'still on screen' if d.find(done_tag) else 'gone'}")
 
     one("Colour", ["colour-view-1"], "adjust-more", "adjust-done", f"70-more-colour-{name}")
     d.tap("colour-view-0")
@@ -2127,7 +2150,8 @@ def lucky_checks(d):
     The emulator's camera is a virtual room, so only "runs, saves, logs sensibly" can be checked, not sharpness."""
     d.tap("timer-0"); d.tap("mode-4"); time.sleep(0.3)
     s = d.last_seq(); d.tap("shoot-more"); time.sleep(0.5)
-    d.check("Lucky: target Moon / Planet in More…", d.find("lucky-target-0") and d.find("lucky-target-1"))
+    d.check("Lucky: target Whole picture / Small bright object in More…", d.find("lucky-target-0") and d.find("lucky-target-1")
+            and d.find("lucky-target-hint"))
     d.tap("lucky-target-1")
     d.check("Lucky target Planet", d.wait_event("settings.change", 5, lambda x: x.get("luckyTarget") == "PLANET", s))
     d.screenshot("09-lucky-more")
@@ -2151,7 +2175,8 @@ def lucky_checks(d):
     path = pull_newest(d, "_Lucky_", "lucky.jpg")
     x = exif_of(path, "ImageDescription", "Orientation") if path else {}
     d.check("Lucky photo carries its record and is upright",
-            str(x.get("ImageDescription", "")).startswith("justScope Lucky Moon: best") and x.get("Orientation") in (1, 3, 6, 8),
+            # E30: the record names the target as "whole picture", never the Moon.
+            str(x.get("ImageDescription", "")).startswith("justScope Lucky (whole picture): best") and x.get("Orientation") in (1, 3, 6, 8),
             f"{x.get('ImageDescription')} orientation {x.get('Orientation')}")
     # A press during the run stops it; the frames so far are combined.
     s = d.last_seq(); d.tap("shutter"); time.sleep(2.0); d.tap("shutter")

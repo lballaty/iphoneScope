@@ -16,6 +16,8 @@
 //               target, best used of scored) and location stamped on the result, with a read-back self-check
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               blocked while mounting mode is on (MountingCapture.swift)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               "Saved Lucky: best N of M" and the setup record's target name no longer name the Moon or a planet
 //
 
 import AVFoundation
@@ -39,8 +41,9 @@ extension CameraModel {
         plan.testDisc = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagLuckyTestDisc")
         if plan.testDisc { CaptureDiagnostics.mark("lucky: test disc drawn into every frame (-diagLuckyTestDisc, test mode)") }
         let shutterText = exposureDuration > 0 ? String(format: "1/%.0f s", 1 / exposureDuration) : "?"
-        CaptureDiagnostics.mark(String(format: "lucky start: target %@, %d frames, keep %d (+%d spare), shutter %@, ISO %.0f, zoom %.2f, focus %@",
-                                       target.rawValue, plan.frames, plan.keep, plan.spares, shutterText, iso, zoom,
+        // The stored value and the shown name (E30): "target Moon (Whole picture)".
+        CaptureDiagnostics.mark(String(format: "lucky start: target %@ (%@), %d frames, keep %d (+%d spare), shutter %@, ISO %.0f, zoom %.2f, focus %@",
+                                       target.rawValue, target.recordName, plan.frames, plan.keep, plan.spares, shutterText, iso, zoom,
                                        isFocusLocked ? String(format: "locked %.3f", lensPosition) : "auto"))
         // Air moves in hundredths of a second: longer shutters blur every frame the same way.
         if exposureDuration > LuckyImaging.longestUsefulShutter {
@@ -52,7 +55,7 @@ extension CameraModel {
         CaptureDiagnostics.mark("lucky: settings held")
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
         var setup = recordSetupInPhotos ? setupRecord(mode: .lucky, trigger: trigger) : nil
-        setup?.target = target.rawValue
+        setup?.target = target.recordName
         // The press's position; a fresh fix the press asked for ("When I move") is bound when the result is saved.
         let geoShot = captureGeo.shotGeo()
 
@@ -72,7 +75,7 @@ extension CameraModel {
         guard !summary.kept.isEmpty else {
             let why = summary.unmeasured.max { $0.value < $1.value }?.key ?? "no frames arrived"
             CaptureDiagnostics.mark("lucky failed: no usable frame (\(why)); SELF-CHECK FAIL: at least one usable frame", level: .error)
-            show("Lucky: nothing to stack – centre the Moon or planet and check exposure")
+            show("Lucky: nothing to stack – centre the subject and check exposure")
             return
         }
         show("Lining up \(summary.kept.count) sharpest of \(summary.measured)…")
@@ -146,8 +149,8 @@ extension CameraModel {
                                         level: .warning)
             }
             let text: LocalizedStringResource = few
-                ? "Saved Lucky \(target.shownName) from only \(result.used.count) of \(summary.kept.count) frames: the view moved. Hold the scope still (timer Steady)."
-                : "Saved Lucky \(target.shownName): best \(result.used.count) of \(summary.measured)"
+                ? "Saved Lucky from only \(result.used.count) of \(summary.kept.count) frames: the view moved. Hold the scope still (timer Steady)."
+                : "Saved Lucky: best \(result.used.count) of \(summary.measured)"
             if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
         }
     }

@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): haze
 //              level and motion sensitivity Low/High on their own keys (Czech gender); ready-made configuration names
 //              shown in the phone's language (ReadyMade, NamedConfiguration/SetupsState shownName)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): Lucky
+//              targets shown as "Whole picture" / "Small bright object" with a hint each; "mode Lucky (whole picture)"
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopemode): the E23 scenes' names; Action shown as Birds in flight in Scope; the mode names (ScopeMode)
 //
@@ -101,10 +103,28 @@ extension MotionSensitivity {
 }
 
 extension LuckyImaging.Target {
+    /// "Whole picture" / "Small bright object" (E30, operator 2026-12-29: was Moon / Planet, which put "Moon" on
+    /// photos of other subjects). The stored raw values stay "Moon" and "Planet".
     var shownName: LocalizedStringResource {
         switch self {
-        case .moon: LocalizedStringResource("Moon", comment: "Lucky imaging target")
-        case .planet: LocalizedStringResource("Planet", comment: "Lucky imaging target")
+        case .moon: LocalizedStringResource("Whole picture", comment: "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)")
+        case .planet: LocalizedStringResource("Small bright object", comment: "Lucky imaging target: a small bright object on a dark background (planet, distant light)")
+        }
+    }
+
+    /// What the target is for, under the target choice: "Moon, landscape, large subjects".
+    var shownHint: LocalizedStringResource {
+        switch self {
+        case .moon: LocalizedStringResource("Moon, landscape, large subjects", comment: "Lucky target Whole picture: what it is for")
+        case .planet: LocalizedStringResource("Planet, distant light", comment: "Lucky target Small bright object: what it is for")
+        }
+    }
+
+    /// The target inside a sentence, after "Lucky": "Lucky (whole picture)".
+    var shownInline: LocalizedStringResource {
+        switch self {
+        case .moon: LocalizedStringResource("Lucky (whole picture)", comment: "Lucky mode with its target, inside a configuration summary")
+        case .planet: LocalizedStringResource("Lucky (small bright object)", comment: "Lucky mode with its target, inside a configuration summary")
         }
     }
 }
@@ -170,8 +190,9 @@ extension SavedCameraSettings {
         parts.append(whiteBalance == .auto ? String(localized: "WB auto", comment: "Configuration summary: white balance")
                      : String(localized: "WB \(whiteBalance.shownName) \(Int(temperature.rounded())) K tint \(Int(tint.rounded()))", comment: "Configuration summary: white balance"))
         parts.append(raw ? String(localized: "RAW on", comment: "Configuration summary") : String(localized: "RAW off", comment: "Configuration summary"))
-        var mode = String(localized: "mode \(captureMode.shownName)", comment: "Configuration summary: shooting mode")
-        if captureMode == .lucky { mode += " " + (luckyTarget ?? .moon).shownName.shown }
+        // Lucky with its target: "mode Lucky (whole picture)" (E30).
+        let modeName = captureMode == .lucky ? (luckyTarget ?? .moon).shownInline : captureMode.shownName
+        var mode = String(localized: "mode \(modeName)", comment: "Configuration summary: shooting mode")
         if captureMode == .stack, let frames = stackFrames { mode += " " + String(localized: "\(frames) frames", comment: "Configuration summary: Stack frame count") }
         parts.append(mode)
         parts.append(armed == true ? String(localized: "trigger \(motionTrigger.shownName) armed", comment: "Configuration summary: motion trigger")

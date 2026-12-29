@@ -11,6 +11,8 @@
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): stamping shared with the location detail (CaptureStamp)
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes Lucky,
 //               LongStack and StarTrails, and the Lucky target (fields added only; schema 1 unchanged)
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
+//               Lucky caption "Lucky best N of M" (no target); target field "Whole picture" / "Small bright object"
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): scopeMode and lens fields; "No scope" in the caption (E23; fields added only, schema 1)
 //
@@ -64,7 +66,8 @@ struct SetupRecord: Equatable {
     var configurationChanged = false
     var configurationChanges: [String] = []
     var mode = Mode.single
-    /// Lucky mode's target ("Moon", "Planet"); nil in other modes.
+    /// Lucky mode's target as LuckyImaging.Target.recordName ("Whole picture", "Small bright object"; "Moon" and
+    /// "Planet" before E30); nil in other modes.
     var target: String?
     var framesTaken: Int?
     var framesUsed: Int?
@@ -143,8 +146,9 @@ struct SetupRecord: Equatable {
         case .timelapse:
             parts.append(framesUsed.map { "Timelapse of \($0)" } ?? "Timelapse")
         case .lucky:
-            let name = ["Lucky", target].compactMap { $0 }.joined(separator: " ")
-            parts.append(framesUsed.flatMap { u in framesTaken.map { "\(name) best \(u) of \($0)" } } ?? name)
+            // "Lucky best 20 of 200": the target is in the `target` field, not the caption (E30: the caption said
+            // "Lucky Moon" on photos of other subjects).
+            parts.append(framesUsed.flatMap { u in framesTaken.map { "Lucky best \(u) of \($0)" } } ?? "Lucky")
         case .longStack:
             parts.append(framesUsed.flatMap { u in framesTaken.map { "Long stack \(u) of \($0)" } } ?? "Long stack")
         case .starTrails:
