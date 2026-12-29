@@ -104,6 +104,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -529,11 +530,13 @@ private fun ModeSwitch(mode: CameraMode, onSwitch: (CameraMode) -> Unit) {
     val a11y = stringResource(R.string.mode_a11y, name(mode), name(mode.other))
     if (wide) {
         Row(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
-            .semantics(mergeDescendants = true) { contentDescription = a11y }.testTag("mode-switch-wide")) {
+            .testTag("mode-switch-wide")) {
             CameraMode.entries.forEach { m ->
                 val on = m == mode
+                // Each part its own control (TalkBack: its name, and "selected" on the current one; the whole sentence on the current).
                 Text("${icon(m)} ${name(m)}", color = if (on) th.onOn else th.text, fontSize = 13.sp, maxLines = 1,
-                    modifier = Modifier.background(if (on) Yellow else Color.Transparent).clickable { if (!on) onSwitch(m) }
+                    modifier = Modifier.background(if (on) Yellow else Color.Transparent)
+                        .semantics { selected = on; if (on) contentDescription = a11y }.clickable { if (!on) onSwitch(m) }
                         .padding(horizontal = 10.dp, vertical = 5.dp).testTag(if (m == CameraMode.SCOPE) "mode-scope" else "mode-noscope"))
             }
         }
@@ -541,9 +544,11 @@ private fun ModeSwitch(mode: CameraMode, onSwitch: (CameraMode) -> Unit) {
         val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
         Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
             .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y }
-            .padding(horizontal = 4.dp, vertical = 1.dp).testTag("mode-switch"), horizontalAlignment = Alignment.CenterHorizontally) {
+            // The tag names the mode shown (device tests read the state from it; TalkBack reads the description).
+            .padding(horizontal = 4.dp, vertical = 1.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             Text(icon(mode), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
-            Text(short, color = th.text, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, modifier = Modifier.testTag("mode-label"))
+            Text(short, color = th.text, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
         }
     }
 }

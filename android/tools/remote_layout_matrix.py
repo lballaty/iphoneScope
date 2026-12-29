@@ -23,6 +23,10 @@
 #                                             [--langs en,cs] [--self-test]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 # Created: 2026-12-25
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               scopemodeandroid): E23 Scope / No scope: the fixture carries scopeMode (the header switch shows in every
+#               entry) and WEB-NOSCOPE-* entries (lens buttons, locked during a run, one lens, the mode's presets, two
+#               headings in Settings)
 
 import argparse
 import asyncio
@@ -70,6 +74,8 @@ def base_state(lang):
     L = LONG[lang]
     return {
         "ready": True, "camera": True, "mode": "SINGLE", "timer": 0, "zoom": 1.0, "zoomMax": 10.0, "eyepieceRing": None,
+        # E23 (RemoteBridge.state): a current phone always sends its mode, so every entry shows the header's switch.
+        "scopeMode": "scope", "minZoom": 1.0, "lensZooms": None, "activeLens": "wide", "lensLocked": False,
         "focus": {"mode": "AUTO", "locked": False, "manualAvailable": True, "assistant": False, "position": 0.35, "text": "2.4 m"},
         "exposure": {"mode": "AUTO", "locked": False, "aeLocked": False, "lockAvailable": True, "ev": 0, "evMin": -12, "evMax": 12,
                      "evStep": 1 / 6, "manualAvailable": True, "iso": 400, "isoMin": 50, "isoMax": 3200, "ns": 8_000_000,
@@ -85,7 +91,8 @@ def base_state(lang):
                     "preCapture": [0.0, 0.5, 1.0, 1.5, 2.0], "fps": [10, 15, 30], "burstShots": [5, 30], "brightMax": 4,
                     "powerThresholds": [0, 10, 15, 20, 25, 30, 40, 50], "kelvin": [2500, 10000], "tint": 50},
         "setups": {"framings": L["framings"], "configs": L["configs"], "framingInUse": None, "configInUse": None,
-                   "quick": L["configs"], "pinned": [], "changed": False},
+                   "quick": L["configs"], "pinned": [], "changed": False, "scopeMode": "scope",
+                   "modes": {n: "scope" for n in L["configs"]}},
         "readout": {"iso": 400, "shutter": "1/125 s"},
         "repeat": {"on": False, "every": 10, "shots": 30, "minutes": 0, "battery": 0, "timelapse": True, "trails": False, "fps": 30},
         "trigger": {"sensitivity": "OFF", "armed": False},
@@ -212,6 +219,21 @@ ENTRIES = [
          storage=tab("more"), state={"shoot": {"moreChanged": True, "rawAvailable": False}}),
     dict(id="WEB-TAB-SETUPS", what="Settings tab: quick choice with pins, framings, configurations (long names)", reach="tab Settings",
          storage=tab("setups"), state="setups"),
+    # E23 Scope / No scope: the header switch in No scope, the lens buttons, a one-lens phone, the mode's presets and
+    # All settings under two headings.
+    dict(id="WEB-NOSCOPE-ZOOM", what="No scope: switch, Zoom tab with lens buttons 0.5× 1× 5×, no Fit to eyepiece",
+         reach="tab Zoom, state scopeMode noScope, lensZooms", storage=tab("zoom"),
+         state={"scopeMode": "noScope", "minZoom": 0.5, "zoomMax": 30.0, "zoom": 5.0, "lensZooms": [0.5, 1.0, 5.0],
+                "activeLens": "telephoto"}),
+    dict(id="WEB-NOSCOPE-ZOOM-LOCKED", what="No scope: lens buttons greyed during a run", reach="state noScope, running, lensLocked",
+         storage=tab("zoom"), state={"scopeMode": "noScope", "minZoom": 0.5, "zoomMax": 30.0, "lensZooms": [0.5, 1.0, 5.0],
+                                     "running": True, "lensLocked": True, "mode": "STACK", "progress": "4/12"}),
+    dict(id="WEB-NOSCOPE-ONE-LENS", what="No scope on a one-lens phone: the note, no lens buttons", reach="state noScope, lensZooms null",
+         storage=tab("zoom"), state={"scopeMode": "noScope", "zoomMax": 8.0}),
+    dict(id="WEB-NOSCOPE-PRESETS", what="No scope: the shutter's preset list (title names the mode)", reach="state noScope, right-click the shutter",
+         storage=tab("focus"), state="noscope-setups", actions=[("rclick", "#shutter")]),
+    dict(id="WEB-NOSCOPE-SETUPS", what="No scope: Settings tab, configurations under two headings", reach="tab Settings, state noScope",
+         storage=tab("setups"), state="noscope-setups"),
     dict(id="WEB-STATE-BUSY", what="Video recording, trigger armed, heat/storage/battery warnings, phone error banner",
          reach="state: VIDEO, recordingSeconds, warnings, error", storage=tab("focus"), state="busy"),
     dict(id="WEB-STATE-COUNTDOWN", what="Timer countdown over the picture, Steady waiting badge", reach="state: countdown 5, waitingSteady",
@@ -260,6 +282,16 @@ def entry_state(e, lang):
     if ch == "setups":
         merge(s, {"setups": {"framingInUse": L["framings"][1], "configInUse": L["configs"][2], "pinned": [L["configs"][0], L["configs"][2]],
                              "changed": True}})
+    elif ch == "noscope-setups":
+        # Two configurations of each mode (the long names), No scope current; ready-made No scope scenes in the list.
+        modes = {n: ("noScope" if i % 2 else "scope") for i, n in enumerate(L["configs"])}
+        modes.update({"Portrait": "noScope", "Night (no scope)": "noScope"})
+        merge(s, {"scopeMode": "noScope", "minZoom": 0.5, "zoomMax": 30.0, "lensZooms": [0.5, 1.0, 5.0],
+                  "setups": {"scopeMode": "noScope", "modes": modes, "configs": L["configs"] + ["Portrait", "Night (no scope)"],
+                             "readyMade": {"Portrait": "nsPortrait", "Night (no scope)": "nsNight"},
+                             "quick": ["Portrait", "Night (no scope)", L["configs"][1]],
+                             "presets": [{"name": "Portrait", "source": "readyMade"}, {"name": "Night (no scope)", "source": "readyMade"},
+                                         {"name": L["configs"][1], "source": "recent"}]}})
     elif ch == "busy":
         merge(s, {"mode": "VIDEO", "running": True, "recordingSeconds": 75, "pendingSaves": 2, "shake": "SHAKING", "battery": 9,
                   "trigger": {"sensitivity": "HIGH", "armed": True, "state": "ARMED"}, "error": L["error"],

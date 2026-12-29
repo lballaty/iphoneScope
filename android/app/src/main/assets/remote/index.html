@@ -78,8 +78,7 @@
   select { background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .seg { display:inline-flex; border:1px solid var(--dim); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
   .seg button { border:0; border-radius:0; padding:6px 10px; }
-  .seg button.on { background:var(--yellow); color:var(--onyellow); }
-  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
+  .seg button.on { background:var(--yellow); color:var(--onyellow); }  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
   header .title { font-weight:700; font-size:16px; }
   header .spacer { flex:1; }
   .ind { font-weight:700; color:var(--dim); }
@@ -571,7 +570,7 @@ const T = {
     readyMade: { action: "Birds in flight", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene", meteors: "Meteors", aurora: "Aurora",
       birds: "Birds and wildlife", landscape: "Landscape", nsNight: "Night", nsAction: "Action", nsLandscape: "Landscape", nsPortrait: "Portrait",
       nsMacro: "Close-up", nsBacklit: "Backlit", nsMeteors: "Meteors", nsAurora: "Aurora" },
-    modeScope: "Scope", modeNoScope: "No scope", modeA11y: (m, o) => `Mode: ${m}. Click to switch to ${o}.`, lens: "Lens",
+    modeScope: "Scope", modeNoScope: "No scope", modeScopeShort: "Scope", modeNoScopeShort: "No scope", modeA11y: (m, o) => `Mode: ${m}. Click to switch to ${o}.`, lens: "Lens",
     lensOne: "This phone shows apps one back lens, so zoom stays on the main lens.", presetsMode: m => `Presets · ${m}`,
     setupsMode: m => `${m} presets`,
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
@@ -647,7 +646,7 @@ const T = {
     readyMade: { action: "Ptáci v letu", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna", meteors: "Meteory", aurora: "Polární záře",
       birds: "Ptáci a zvířata", landscape: "Krajina", nsNight: "Noc", nsAction: "Akce", nsLandscape: "Krajina", nsPortrait: "Portrét",
       nsMacro: "Zblízka", nsBacklit: "Protisvětlo", nsMeteors: "Meteory", nsAurora: "Polární záře" },
-    modeScope: "Dalekohled", modeNoScope: "Bez dalekohledu", modeA11y: (m, o) => `Režim: ${m}. Kliknutím přepnete na ${o}.`, lens: "Objektiv",
+    modeScope: "Dalekohled", modeNoScope: "Bez dalekohledu", modeScopeShort: "Dalek.", modeNoScopeShort: "Bez", modeA11y: (m, o) => `Režim: ${m}. Kliknutím přepnete na ${o}.`, lens: "Objektiv",
     lensOne: "Telefon ukazuje aplikacím jen jeden zadní objektiv, zoom proto zůstává na hlavním.", presetsMode: m => `Předvolby · ${m}`,
     setupsMode: m => `Předvolby: ${m}`,
     changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
@@ -1377,10 +1376,13 @@ function renderCameraMode(s) {
   const supported = typeof s.scopeMode === "string", mode = s.scopeMode || "scope", noScope = supported && mode === "noScope";
   $("cameraModeSeg").classList.toggle("hidden", !supported);
   if (supported) {
-    const k = lang + mode;
+    // A narrow window (a tablet upright) gets the short names, so the header's two parts stay on one line each.
+    const short = window.innerWidth < 1100;
+    const k = lang + mode + short;
     if (k !== cameraModeKey) {
       cameraModeKey = k;
-      seg("cameraModeSeg", CAMERA_MODES, m => (m === "scope" ? "🔭 " : "📷 ") + modeName(m), m => { if (state && state.scopeMode !== m) cmd({ cmd: "setScopeMode", value: m }); });
+      seg("cameraModeSeg", CAMERA_MODES, m => (m === "scope" ? "🔭 " : "📷 ") + (short ? (m === "scope" ? t().modeScopeShort : t().modeNoScopeShort) : modeName(m)),
+        m => { if (state && state.scopeMode !== m) cmd({ cmd: "setScopeMode", value: m }); });
       $("cameraModeSeg").setAttribute("aria-label", t().modeA11y(modeName(mode), modeName(mode === "scope" ? "noScope" : "scope")));
     }
     mark("cameraModeSeg", mode);

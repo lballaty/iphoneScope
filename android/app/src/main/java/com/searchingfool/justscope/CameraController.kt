@@ -3751,7 +3751,7 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("scope_mode.switch", mapOf("code" to "SCOPE_MODE_SWITCH", "from" to before.cameraMode.key, "to" to next.cameraMode.key,
             "source" to source, "lensFrom" to lensFrom.key, "lensTo" to lensTo.key, "zoomFrom" to before.zoom, "zoomTo" to next.zoom,
             "line" to ScopeModeLog.switched(before.cameraMode, next.cameraMode, source, lensTo, next.zoom)))
-        // A stopped-elsewhere assistant (a preset or framing loaded the other mode) is stopped here too.
+        // A preset or framing that brought No scope also stops a running scope focus assistant (as the switch does).
         if (next.cameraMode == CameraMode.NO_SCOPE && _state.value.scopeFocusOn) stopScopeFocus("mode switch")
         if (!ScopeModeRules.readsEyepieceRing(next.cameraMode)) {
             // No scope meters the whole frame: the ring and its metering correction go (read again back in Scope).
