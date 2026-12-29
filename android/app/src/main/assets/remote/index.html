@@ -45,6 +45,9 @@
                 the scope phone's battery in the header (E5): a round percentage indicator captioned with the phone,
                 read aloud with its name; a dash and an empty ring once the state is older than BATT_STALE_MS (never
                 the last percentage). The computer's own battery is not shown (not reliably available to a page)
+  Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay):
+                More… lies over the controls column in every window wider than 900 px (as a third column above 1100 px
+                it pushed the picture aside); the picture keeps its size and place (remote_morecard_check.py)
   Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
                 Lucky target Whole picture / Small bright object (Celý obraz / Malý jasný objekt), the chosen one's hint
                 under it; the values sent stay MOON / PLANET
@@ -173,15 +176,21 @@
   .manualLink { color:var(--blue); text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
   /* More… (2026-12-25, operator: settings "compressed into a tiny window that scrolls"): its own full-height side panel,
-     never a box squeezed below the shutter card and tabs. Wide windows: a third column beside the controls, the
-     picture keeps its size; 901-1100 px: the panel lies over the controls column at full height; narrow (one column):
-     in the page's own flow, at its natural height. It scrolls only when the window is shorter than its content. */
+     never a box squeezed below the shutter card and tabs. Wider than 900 px: the panel lies over the controls column
+     at full height (2026-12-29, operator: a More… that changes the picture is "useless"; as a third column it pushed
+     the picture 196 px aside); narrow (one column): in the page's own flow below the picture, at its natural height.
+     The picture keeps its size and place in every case (remote_morecard_check.py "picture unchanged"). It scrolls only
+     when the window is shorter than its content. */
   #moreSide { display:none; flex-direction:column; gap:6px; min-height:0; }
   #moreSide .moreHead { display:flex; align-items:center; gap:8px; }
   #moreSide .moreHead h2 { margin:0; font-size:16px; flex:1; }
   #moreSide .moreHead button { padding:3px 12px; }
   body.moreOpen #moreSide { display:flex; }
-  @media (min-width: 1101px) { body.moreOpen #moreSide { flex:0 0 380px; overflow-y:auto; } }
+  /* Over the controls column: its 380 px plus main's 12 px padding each side. */
+  @media (min-width: 1101px) {
+    body.moreOpen #moreSide { position:fixed; top:46px; right:0; bottom:0; width:404px; z-index:20; overflow-y:auto;
+      background:var(--bg); padding:12px; box-shadow:-6px 0 18px rgba(0,0,0,.6); }
+  }
   @media (min-width: 901px) and (max-width: 1100px) {
     body.moreOpen #moreSide { position:fixed; top:46px; right:0; bottom:0; width:364px; z-index:20; overflow-y:auto;
       background:var(--bg); padding:12px; box-shadow:-6px 0 18px rgba(0,0,0,.6); }

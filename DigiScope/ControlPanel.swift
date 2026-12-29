@@ -50,6 +50,11 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the panel's menus (Stack frames, Dark frames, Burst Keep, Pre-capture) in StableMenu; the
 //               Repeat sheet's self-check is the shared SheetRedrawMeter
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): stacked, the More… card slides up over the panel and the picture's bottom instead of
+//               growing inside the panel (operator 2026-12-29: the picture shrank "too tiny"); the panel and the picture
+//               keep their sizes; closed by Done, a tap outside or a swipe down; open/close lines with the picture's
+//               and the card's sizes and a self-check when the picture changes size (MoreCardSizing.swift)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 //               Lucky target Whole picture / Small bright object with a hint line under it; the note names no target
 //
@@ -128,14 +133,28 @@ struct ControlPanel: View {
     @State private var tabAreaHeight: CGFloat = 200
     /// The More… card's room (MoreCardSizing.swift), from the screen: stacked under the picture, or in a side column.
     var moreRoom: MoreCardSizing.Room = .unknown
-    /// The More… content's natural height (title row, spacing and settings), measured while the card is open.
-    private var moreNatural: CGFloat { moreContentHeight > 0 ? moreTitleHeight + 8 + moreContentHeight : 0 }
+    /// The live picture's size on this screen (points), for the card's open and close lines and its self-check: the
+    /// picture must keep its size while the card is open (operator 2026-12-29). Zero where the screen does not say.
+    var previewSize: CGSize = .zero
+    /// The card is drawn over the bottom of the screen (stacked layout), not inside a side column.
+    private var moreOverlay: Bool { moreRoom.isOverlay }
+    /// The overlay card's frame round its page: the drag handle (5 pt and 6 pt below it) and 10 pt padding top and bottom.
+    private var moreChrome: CGFloat { moreOverlay ? 5 + 6 + 2 * 10 : 0 }
+    /// The More… content's natural height (title row, spacing and settings, and the overlay's frame), measured while
+    /// the card is open.
+    private var moreNatural: CGFloat { moreContentHeight > 0 ? moreTitleHeight + 8 + moreContentHeight + moreChrome : 0 }
     /// The whole panel's height and the tab area's (tab or card) height: the rest is the tab row, shutter row and spacing.
     @State private var panelTotalHeight: CGFloat = 0
     @State private var tabZoneHeight: CGFloat = 0
     /// The More… card's layout line, logged once per open and again only when it changes (self-check below).
     @State private var moreCheckToken = 0
     @State private var lastMoreLine = ""
+    /// The picture's size just before the card opened (nil: open from the start), and whether this opening's
+    /// "More… card open …" line has been logged.
+    @State private var previewBeforeMore: CGSize?
+    @State private var moreOpenLogged = false
+    /// The panel's width, for the overlay card and its tap-outside area.
+    @State private var panelWidth: CGFloat = 0
     /// The short line after a hold ("Focus set to automatic"), and which one is showing.
     @State private var holdMessage: LocalizedStringResource?
     @State private var holdMessageToken = 0
@@ -171,11 +190,11 @@ struct ControlPanel: View {
             ZStack(alignment: .top) {
                 tallestTab
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabAreaHeight = $0 }
-                if showMore && !sizingCopy {
-                    // The More… settings take the tab's place, at the panel's own height, never over the picture
-                    // (operator 2026-12-18: "tools should not obstruct the display window where the image is"; the
-                    // sheet it was covered the photo, even on the iPad).
-                    morePage
+                if showMore && !sizingCopy && !moreOverlay {
+                    // Side column: the More… settings take the tab's place and the column's free height below the
+                    // panel; the picture beside the column does not change. In the stacked layout the card is an
+                    // overlay instead (moreOverlayCard below): growing here shrank the picture (operator 2026-12-29).
+                    morePage(height: moreCardHeight)
                 } else {
                     Group {
                         switch tab {
@@ -204,8 +223,22 @@ struct ControlPanel: View {
             }
         }
         .font(.subheadline)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelTotalHeight = $0 }
-        // The screens key their layout log on it: with the card open the picture may be smaller on purpose.
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { panelTotalHeight = $0.height; panelWidth = $0.width }
+        // Under the overlay card the panel is covered: hidden from VoiceOver and UI tests, so they meet the card only.
+        .accessibilityHidden(showMore && moreOverlay && !sizingCopy)
+        // Stacked layout: the More… card slides up over the bottom of the screen (operator 2026-12-29: "it opens not
+        // as an overlap slide out but it reduces the display image too tiny"). An overlay takes no room, so the panel
+        // keeps its height and the live picture its size.
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if showMore && moreOverlay && !sizingCopy {
+                    moreOverlayCard
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: showMore)
+        }
+        // The screens log it in their layout lines; the picture must be the same with the card open or closed.
         .preference(key: MoreCardOpenKey.self, value: showMore && !sizingCopy)
         .environment(\.holdReset, sizingCopy ? nil : { step, name in resetSlider(step, name) })
         .holdHints(sizingCopy ? [] : panelHolds)
@@ -230,7 +263,11 @@ struct ControlPanel: View {
             showMore = false
         }
         .onChange(of: showMore) { _, open in
-            if !open { CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))") }
+            if !open {
+                CaptureDiagnostics.mark(MoreCardSizing.closeLine(tab: tab.rawValue, closedBy: moreClosedBy, preview: previewSize))
+                previewBeforeMore = nil
+            }
+            moreOpenLogged = false
             lastMoreLine = ""
             checkMoreCardSoon()
         }
@@ -394,7 +431,16 @@ struct ControlPanel: View {
         guard !sizingCopy, !showMore else { return }
         CaptureDiagnostics.mark("More… card opened on the \(tab.rawValue) tab (\(source))\(hiddenChange.map { "; not at default: \($0)" } ?? "")")
         moreClosedBy = "unknown"
+        // The picture's size now, before the card: it must be the same once the card is open (openLine's self-check).
+        previewBeforeMore = previewSize.width > 0 ? previewSize : nil
         showMore = true
+    }
+
+    /// Closes the card, saying how (Done, a tap outside it, a swipe down) for the close line.
+    private func closeMore(_ how: String) {
+        guard showMore else { return }
+        moreClosedBy = how
+        showMore = false
     }
 
     /// The card's room with this panel's own measured parts filled in (the column case needs them).
@@ -406,12 +452,15 @@ struct ControlPanel: View {
         return moreRoom
     }
 
-    private var moreLimit: CGFloat { MoreCardSizing.limit(effectiveMoreRoom, tabArea: tabAreaHeight) }
+    /// What the card is never smaller than: the whole panel it covers (overlay), or the tallest tab (side column).
+    private var moreFloor: CGFloat { moreOverlay && panelTotalHeight > 0 ? panelTotalHeight : tabAreaHeight }
 
-    /// The card's height: its content, within the limit, never below the tallest tab (MoreCardSizing.swift).
+    private var moreLimit: CGFloat { MoreCardSizing.limit(effectiveMoreRoom, tabArea: moreFloor) }
+
+    /// The card's height: its content, within the limit, never below what it covers (MoreCardSizing.swift).
     private var moreCardHeight: CGFloat {
-        guard moreNatural > 0 else { return tabAreaHeight }
-        return MoreCardSizing.height(natural: moreNatural, tabArea: tabAreaHeight, limit: moreLimit)
+        guard moreNatural > 0 else { return moreFloor }
+        return MoreCardSizing.height(natural: moreNatural, tabArea: moreFloor, limit: moreLimit)
     }
 
     /// What the self-check looks at, rounded to whole points (a change re-runs it).
@@ -427,6 +476,16 @@ struct ControlPanel: View {
         let token = moreCheckToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             guard token == moreCheckToken, showMore, moreNatural > 0 else { return }
+            if !moreOpenLogged {
+                // Once per opening: the picture's size (it must be the one from before the card) and the card's.
+                moreOpenLogged = true
+                let cardSize = CGSize(width: moreOverlay ? panelWidth + 16 : panelWidth, height: moreCardHeight)
+                let cover = moreOverlay ? MoreCardSizing.pictureCover(card: moreCardHeight, panel: panelTotalHeight) : 0
+                let open = MoreCardSizing.openLine(tab: tab.rawValue, phone: scopeFocusOwner == .remote ? "remote" : "camera phone",
+                                                   overlay: moreOverlay, preview: previewSize, before: previewBeforeMore,
+                                                   card: cardSize, cover: cover)
+                CaptureDiagnostics.mark(open.text, level: open.failed ? .error : nil)
+            }
             let result = MoreCardSizing.checkLine(tab: tab.rawValue, phone: scopeFocusOwner == .remote ? "remote" : "camera phone",
                                                   natural: moreNatural, card: moreCardHeight, limit: moreLimit,
                                                   room: effectiveMoreRoom)
@@ -436,10 +495,59 @@ struct ControlPanel: View {
         }
     }
 
-    /// The More… settings in the tab area: the title row with Done stays put. The card grows to its content within the
-    /// room the screen gives it (MoreCardSizing.swift, operator 2026-12-25: a tiny scrolling box on the iPad); only
-    /// content taller than that scrolls.
-    private var morePage: some View {
+    /// The stacked layout's card: slides up over the bottom of the screen, its bottom edge on the panel's, covering the
+    /// panel and only as much of the picture as its content needs (MoreCardSizing.swift, operator 2026-12-29). The
+    /// Panel colour at the over-the-picture opacity (Design/Themes.md), a drag handle, closed by Done, a swipe down
+    /// on its top, or a tap (or swipe) anywhere outside it.
+    private var moreOverlayCard: some View {
+        let width = panelWidth + 16
+        return ZStack(alignment: .bottom) {
+            // Outside the card: a tap or a swipe there closes it (the picture takes no tap while the card is open, so
+            // a tap meant to close the card never also refocuses). Reaches the screen's top and both sides (the panel
+            // is narrower than the screen: side padding, and 560 pt on an iPad); what lies beyond the screen is unseen.
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(width: moreOutsideWidth, height: moreOutsideHeight)
+                .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                    closeMore(drag.translation.height > 40 ? "swipe down" : "tap outside")
+                })
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Capsule()
+                    .fill(.themeDim)
+                    .frame(width: 36, height: 5)
+                    .accessibilityHidden(true)
+                morePage(height: moreCardHeight - moreChrome)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(width: width, height: moreCardHeight, alignment: .top)
+            .background(.themeChip, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.themeDim.opacity(0.35), lineWidth: 0.5))
+            // A swipe down on the handle or the title row closes it (the sliders below keep their own drags).
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                if drag.startLocation.y < 10 + 5 + 6 + moreTitleHeight + 8, drag.translation.height > 40 {
+                    closeMore("swipe down")
+                }
+            })
+            .accessibilityAction(.escape) { closeMore("VoiceOver escape") }
+        }
+        .frame(width: moreOutsideWidth, height: moreOutsideHeight, alignment: .bottom)
+    }
+
+    /// The tap-outside area's width: twice the screen's largest side, centred on the panel, so it reaches both edges.
+    private var moreOutsideWidth: CGFloat { max(2 * max(moreOutsideHeight, panelWidth), panelWidth + 48) }
+
+    /// The tap-outside area's height: up to the screen's top (stacked room), or a generous height before it is known.
+    private var moreOutsideHeight: CGFloat {
+        if case let .stacked(h, _) = moreRoom, h > 0 { return max(h, moreCardHeight) }
+        return max(1000, moreCardHeight)
+    }
+
+    /// The More… settings: the title row with Done stays put. The card grows to its content within the room the
+    /// screen gives it (MoreCardSizing.swift, operator 2026-12-25: a tiny scrolling box on the iPad); only content
+    /// taller than that scrolls. `height`: the page's own height (the overlay card's less its frame).
+    private func morePage(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             moreTitleRow
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreTitleHeight = $0 }
@@ -457,7 +565,7 @@ struct ControlPanel: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .font(.subheadline)
-        .frame(height: moreCardHeight, alignment: .top)
+        .frame(height: max(0, height), alignment: .top)
         // A container: without .contain the page's identifier replaced its children's, so Done was "more.page" and
         // never "more.done" (iPhone 12 layout matrix 2026-12-26: "More… did not open its page" while it was open).
         .accessibilityElement(children: .contain)
@@ -472,10 +580,7 @@ struct ControlPanel: View {
             Text(tab == .shoot ? "More shooting settings" : tab == .focus ? "More focus settings" : "More colour settings")
                 .font(.headline)
             Spacer()
-            Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
-                moreClosedBy = "Done"
-                showMore = false
-            })
+            Button("Done", action: ControlProbe.action("More done", scope: probeScope) { closeMore("Done") })
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             .accessibilityIdentifier("more.done")  // UI tests find it in any language
@@ -1920,8 +2025,8 @@ private extension View {
     }
 }
 
-/// Whether the control panel's More… card is open, for the screens' layout log: with the card open the picture may be
-/// smaller on purpose (MoreCardSizing.swift), so check-layout-logs.py compares it only with other open-card layouts.
+/// Whether the control panel's More… card is open, for the screens' layout log ("more on"): the card is an overlay
+/// (MoreCardSizing.swift, operator 2026-12-29), so check-layout-logs.py requires the same picture with it open or closed.
 struct MoreCardOpenKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
