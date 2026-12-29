@@ -3612,12 +3612,17 @@ class CameraController(private val context: Context) {
             "line" to MountingLog.off(source, t.afterSeconds)))
         // E23 Q9: finishing mounting opens the current mode's preset list where Done was pressed (the phone or the
         // browser); picking nothing just closes it. The mode itself never changes here.
+        if (!ScopeModeRules.presetsAfterMounting(LaunchFlags.testLaunch, LaunchFlags.presetsAfterMounting)) {
+            DiagnosticsLog.info("scope_mode.presets_after_mounting", mapOf("code" to "SCOPE_MODE_PRESETS_AFTER_MOUNTING",
+                "line" to "scope mode: presets after mounting [SCOPE_MODE_PRESETS_AFTER_MOUNTING] skipped (test launch without diagPresetsAfterMounting)"))
+        } else {
         val prompt = PresetsPrompt((_presetsPrompt.value?.seq ?: 0) + 1, source)
         _presetsPrompt.value = prompt
         val rows = _setups.value.presetList(cameraMode).size
         DiagnosticsLog.info("scope_mode.presets_after_mounting", mapOf("code" to "SCOPE_MODE_PRESETS_AFTER_MOUNTING", "mode" to cameraMode.key,
             "where" to if (prompt.remote) "browser" else "phone", "count" to rows, "seq" to prompt.seq,
             "line" to ScopeModeLog.presetsAfterMounting(cameraMode, if (prompt.remote) source else "camera phone", rows)))
+        }
         val restore = t.restore
         if (restore == null) {
             DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.nothingToRestore()))

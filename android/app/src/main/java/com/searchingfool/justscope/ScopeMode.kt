@@ -104,6 +104,12 @@ object LensChoice {
         buttons.filter { it.kind == kind }.minByOrNull { it.ratio }?.ratio ?: fallback
 }
 
+/** How the app was launched by the device test tools (MainActivity reads the intent extras; debug builds only). */
+object LaunchFlags {
+    @Volatile var testLaunch = false
+    @Volatile var presetsAfterMounting = false
+}
+
 /** The zoom a mode allows. */
 data class ZoomBounds(val min: Float, val max: Float) {
     fun clamp(z: Float): Float = z.coerceIn(min, max)
@@ -134,6 +140,13 @@ object ScopeModeRules {
     /** The drift arrow is on by default in Scope and off in No scope (Q3); each mode keeps its own switch. */
     fun driftArrowDefault(mode: CameraMode) = mode == CameraMode.SCOPE
     fun shakeScale(mode: CameraMode) = if (mode == CameraMode.NO_SCOPE) NO_SCOPE_SHAKE_SCALE else 1f
+
+    /**
+     * Q9: finishing mounting opens the mode's preset list on every normal launch; on a test launch (the device tools pass
+     * diagTestLaunch, debug builds only) only when the test asks for it (diagPresetsAfterMounting, the layout matrix),
+     * because the other device suites turn mounting off and go straight on to the shutter. As iOS's -diagPresetsAfterMounting.
+     */
+    fun presetsAfterMounting(testLaunch: Boolean, askedByTest: Boolean) = !testLaunch || askedByTest
 
     /** Lens changes are blocked during a run in No scope, so a Burst, Stack, Lucky run, video or Repeat never jumps lens. */
     fun lensLocked(mode: CameraMode, running: Boolean) = mode == CameraMode.NO_SCOPE && running

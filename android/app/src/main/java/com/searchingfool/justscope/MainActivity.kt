@@ -54,6 +54,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DiagnosticsLog.start(applicationContext)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // E23 Q9: the device test tools mark their launches (debug builds only); the layout matrix also asks for the
+        // preset list after mounting (iOS: -diagPresetsAfterMounting YES).
+        if (BuildConfig.DEBUG) {
+            LaunchFlags.testLaunch = intent?.getBooleanExtra("diagTestLaunch", false) == true
+            LaunchFlags.presetsAfterMounting = intent?.getBooleanExtra("diagPresetsAfterMounting", false) == true
+            if (LaunchFlags.testLaunch) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting))
+        }
         controller = CameraController(applicationContext)
         // Intercept before focused views using the public Window callback. Delegate every other
         // event to the original callback so AndroidX retains its normal key dispatch.

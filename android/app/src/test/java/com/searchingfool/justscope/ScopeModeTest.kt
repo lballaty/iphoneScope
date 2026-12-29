@@ -340,6 +340,12 @@ class ScopeModeTest {
         assertEquals(RemoteCommand.Zoom(0.6f), RemoteCommand.parse("""{"cmd":"zoom","value":0.6}"""))
     }
 
+    @Test fun presetsAfterMountingOnTestLaunchesOnlyWhenAsked() {
+        assertTrue(ScopeModeRules.presetsAfterMounting(testLaunch = false, askedByTest = false))   // every normal launch
+        assertFalse(ScopeModeRules.presetsAfterMounting(testLaunch = true, askedByTest = false))   // device suites
+        assertTrue(ScopeModeRules.presetsAfterMounting(testLaunch = true, askedByTest = true))     // the layout matrix
+    }
+
     @Test fun mountingNeverSwitchesMode() {
         assertEquals(MountingDecision.REFUSE, MountingRules.decide(RemoteCommand.SetCameraMode(CameraMode.NO_SCOPE)))
     }

@@ -324,6 +324,9 @@ class Matrix(Device):
     # back, with the app stopped, before every entry: each entry starts from the same camera screen.
     # E23: the mode lives in camera-settings; the level and drift switches per mode; a camera profile an entry loaded
     # (files/camera-profile.json, absent at the baseline) is removed again by the restore.
+    # E23 Q9: the matrix asks for the preset list after mounting (the other device suites do not).
+    LAUNCH_EXTRAS = "--ez diagTestLaunch true --ez diagPresetsAfterMounting true"
+
     SETTINGS_FILES = ("shared_prefs/camera-settings.xml", "shared_prefs/field_power.xml", "shared_prefs/level.xml",
                       "shared_prefs/drift_arrow.xml", "files/camera-profile.json")
 
@@ -447,7 +450,7 @@ def load_profile(d, rel):
     d.shell(f"run-as {PKG} cp /data/local/tmp/justscope-camera-profile.json files/camera-profile.json")
     d.shell("rm /data/local/tmp/justscope-camera-profile.json")
     d.shell(f"am force-stop {PKG}")
-    d.shell(f"am start -n {PKG}/.MainActivity")
+    d.shell(f"am start -n {PKG}/.MainActivity {d.LAUNCH_EXTRAS}")
     if not wait_find(d, "shutter", timeout=8.0):
         raise RuntimeError("camera screen not back after loading the profile")
     time.sleep(2.0)
