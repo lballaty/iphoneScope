@@ -15,6 +15,12 @@
 //               to the shot (snapshotForShot / refineForShot); each session has a generation, so callbacks from an
 //               ended one are dropped and single requests are cancelled on opt-out; mode change and re-enable reset
 //               the session; "When I move" without fused location uses the network provider only.
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, geofix): a cached fix over 2 min old or worse than 50 m no longer stops the fresh fix at start
+//               (a two-hour-old one did, and the first photo lost its position); last-known fixes over 2 min old are not
+//               kept outside "Always precise"; the status says recording only when a photo would carry the fix
+//               (location.status logged on each change); a photo prefers a 50 m fix, else the best up to 100 m at the
+//               end of its wait, else none (LocationPlan.decideShotFix), and location.shot_fix says what is written.
 
 package com.searchingfool.justscope
 
@@ -59,7 +65,16 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     val mode: StateFlow<LocationMode> = _mode
     /** "Once per session": when updates started this session, and whether the session fix is in. */
     private var onceStartMs = 0L
+    /** The same start on the wall clock: only a fix made after it is the session's own, kept 6 h (as on the iPhone). */
+    @Volatile private var onceStartWallMs = 0L
     private var onceDone = false
+
+    /** [p] is "Once per session"'s own fix (made after its session started), not a last-known one from before. */
+    private fun sessionFix(p: GeoPosition?): Boolean = p != null && onceStartWallMs != 0L && p.timeMs >= onceStartWallMs - 1_000L
+
+    /** A photo taken now would carry [p] (LocationPlan.usableNow): what "recording" in the status means. */
+    private fun usableNow(p: GeoPosition?, nowMs: Long = System.currentTimeMillis()): Boolean =
+        p != null && LocationPlan.usableNow(_mode.value, nowMs - p.timeMs, p.horizontalAccuracyM, stationary(p), sessionFix(p))
     /**
      * "When I move": when the 30 m movement-filtered updates were registered (cleared when they stop). A fix made since
      * then that no newer update replaced is one the phone has not moved away from (LocationPlan.stationaryFixGood;
@@ -86,6 +101,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             if (!running) return
             val age = cache.current().first?.let { System.currentTimeMillis() - it.timeMs }
             if (LocationPlan.refreshDue(_mode.value, age)) singleFix(LocationPlan.QUALITY_BALANCED, "refresh (no movement for ${(age ?: 0L) / 60_000} min)")
+            synchronized(this@GeoSource) { publish() }   // a fix that aged out is no longer "recording"
             main.postDelayed(this, 60_000L)
         }
     }
@@ -104,6 +120,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     private fun resetOnceSession(why: String) {
         if (onceStartMs != 0L || onceDone) DiagnosticsLog.info("location.session_reset", mapOf("why" to why, "wasDone" to onceDone))
         onceStartMs = 0L
+        onceStartWallMs = 0L
         onceDone = false
     }
 
@@ -123,8 +140,15 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     // The press snapshots the position as before. When that fix is not good for a photo (over a minute old or worse
     // than 50 m), a precise fix is asked for at once and the photo's metadata, written later on the save thread, waits
     // up to 1.5 s from the press for it; it never delays the shutter. Without one, the position is left out (logged).
+    // Lead decision 2026-12-29: without a 50 m fix by the end of the wait, the best fix made within a minute of the press
+    // is written if it is 100 m or better (its accuracy goes into the photo); worse is left out (LocationPlan.decideShotFix).
     private val shotLock = Object()
-    private val pendingShots = java.util.IdentityHashMap<CaptureGeo, Long>()
+    /** A press waiting for a fresh fix: when, and the cached fix at the press as it was (before validation). */
+    private class PendingShot(val pressMs: Long, val fix: GeoPosition?)
+    private val pendingShots = java.util.IdentityHashMap<CaptureGeo, PendingShot>()
+
+    /** [g] (from snapshotForShot) still waits for a fresh fix, so what it records is decided when the photo is saved. */
+    fun waitsForFreshFix(g: CaptureGeo): Boolean = synchronized(shotLock) { pendingShots.containsKey(g) }
 
     /**
      * The position and aim for a photo or video, taken at the press (every capture path: shutter, timer, Steady,
@@ -139,10 +163,10 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         if (stationary(pos)) {
             DiagnosticsLog.info("location.shot_fix", mapOf("result" to "stationary fix kept (no movement since it was made)",
                 "ageS" to age?.div(1000), "accuracyM" to pos?.horizontalAccuracyM))
-        } else if (LocationPlan.refixAtPhoto(_mode.value, age, pos?.horizontalAccuracyM)) {
+        } else if (cache.currentPermission.allowsPrecise && LocationPlan.refixAtPhoto(_mode.value, age, pos?.horizontalAccuracyM)) {
             synchronized(shotLock) {
                 if (pendingShots.size > 32) pendingShots.clear()   // never grows: a press's entry is read once
-                pendingShots[g] = nowMs
+                pendingShots[g] = PendingShot(nowMs, pos)
             }
             main.post { singleFix(LocationPlan.QUALITY_HIGH, "photo (last fix ${age?.div(1000) ?: "none"} s old, ${pos?.horizontalAccuracyM?.toInt() ?: "?"} m)") }
         }
@@ -151,31 +175,47 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
 
     /**
      * On the save thread, just before a photo's metadata is written: [g] as taken at the press, or, when the press asked
-     * for a fresh fix, the position bound to the shot (a fix made within a minute before and 1.5 s after the press, at
-     * least 50 m accurate), waiting for it until 1.5 s after the press. Never waits on the main thread.
+     * for a fresh fix, the position bound to the shot. It waits until 1.5 s after the press for a fix of 50 m or better
+     * made within a minute before and 1.5 s after the press; then LocationPlan.decideShotFix picks the press fix if good
+     * for a photo, else the best fix up to 100 m (its accuracy goes into the photo), else none. The log line says
+     * exactly what is written. Never waits on the main thread.
      */
     fun refineForShot(g: CaptureGeo?): CaptureGeo? {
         if (g == null) return null
-        val pressMs = synchronized(shotLock) { pendingShots.remove(g) } ?: return g
+        val shot = synchronized(shotLock) { pendingShots.remove(g) } ?: return g
+        val pressMs = shot.pressMs
         val deadline = pressMs + LocationPlan.SHOT_WAIT_MS
         val mayWait = Looper.myLooper() != Looper.getMainLooper()
+        var late: GeoPosition? = null   // the best fix seen since the press that is not the press fix (any accuracy)
         synchronized(shotLock) {
             while (true) {
                 val p = cache.current().first
-                if (p != null && p != g.position && LocationPlan.lateFixForShot(pressMs, p.timeMs, p.horizontalAccuracyM)) {
-                    DiagnosticsLog.info("location.shot_fix", mapOf("result" to "fresh fix used", "accuracyM" to p.horizontalAccuracyM,
-                        "afterPressMs" to System.currentTimeMillis() - pressMs))
-                    return g.copy(position = p, omitted = g.omitted.filterNot { it.startsWith("location") })
-                }
+                if (p != null && p != shot.fix && LocationPlan.lateFixInWindow(pressMs, p.timeMs) && p.horizontalAccuracyM >= 0 &&
+                    (late == null || p.horizontalAccuracyM < late!!.horizontalAccuracyM)) late = p
+                if (late?.let { LocationPlan.lateFixForShot(pressMs, it.timeMs, it.horizontalAccuracyM) } == true) break
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0 || !mayWait) break
                 shotLock.wait(left)
             }
         }
-        val kept = g.position?.let { LocationPlan.shotFixGood(pressMs - it.timeMs, it.horizontalAccuracyM) || stationary(it) } == true
-        DiagnosticsLog.info("location.shot_fix", mapOf("result" to if (kept) "press fix kept" else "position left out (no fix within 1 min and 50 m)",
+        val press = shot.fix
+        val d = LocationPlan.decideShotFix(pressMs, press?.timeMs, press?.horizontalAccuracyM, stationary(press),
+            late?.timeMs, late?.horizontalAccuracyM)
+        val out = when (d.source) {
+            // Validated like any snapshot (altitude only with a valid vertical accuracy).
+            LocationPlan.ShotSource.LATE -> g.copy(position = CaptureGeo(late).validated(System.currentTimeMillis()).position,
+                omitted = g.omitted.filterNot { it.startsWith("location") })
+            LocationPlan.ShotSource.PRESS -> g
+            // Nothing to bind: the press's own reason (not allowed, no fix yet …) is kept when there was no fix at all.
+            LocationPlan.ShotSource.NONE -> if (press == null && late == null) g
+                else g.copy(position = null, omitted = g.omitted.filterNot { it.startsWith("location") } + d.omitted!!)
+        }
+        // Truthful by construction: the line is read off what is returned, not off the decision alone.
+        val result = if (out.position != null) d.log
+            else "location not recorded: " + (out.omitted.filter { it.startsWith("location") }.joinToString("; ").removePrefix("location: ").ifEmpty { "no fix" })
+        DiagnosticsLog.info("location.shot_fix", mapOf("result" to result, "accuracyM" to out.position?.horizontalAccuracyM,
             "waitedMs" to System.currentTimeMillis() - pressMs, "onMainThread" to !mayWait))
-        return if (kept) g else g.copy(position = null, omitted = g.omitted + "location: no fix within 1 min and 50 m of the photo")
+        return out
     }
 
     /** One fix (Android 11+ getCurrentLocation); it lands in the cache like any other, if its generation is still current. */
@@ -311,7 +351,10 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                 when (it) { "fused" -> LocationManager.FUSED_PROVIDER; "network" -> LocationManager.NETWORK_PROVIDER; else -> LocationManager.GPS_PROVIDER }
             }.filter { lm.allProviders.contains(it) }
             val gen = generation.next()
-            if (mode == LocationMode.ONCE && onceStartMs == 0L) onceStartMs = android.os.SystemClock.elapsedRealtime()
+            if (mode == LocationMode.ONCE && onceStartMs == 0L) {
+                onceStartMs = android.os.SystemClock.elapsedRealtime()
+                onceStartWallMs = System.currentTimeMillis()
+            }
             // The last known fixes first (review 2026-12-27): they may complete "Once per session", and the request
             // is worked out only after them, so it is never registered after the session is already done.
             for (p in providers) lm.getLastKnownLocation(p)?.let { accept(it, gen, "last known ($p)") }
@@ -326,8 +369,14 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                     lm.requestLocationUpdates(p, req, context.mainExecutor, l)
                 } else lm.requestLocationUpdates(p, plan.intervalMs, plan.minDistanceM, l, Looper.getMainLooper())
             }
-            if (mode == LocationMode.WHEN_MOVING) { main.removeCallbacks(refreshTick); main.postDelayed(refreshTick, 60_000L) }
-            if (mode == LocationMode.WHEN_MOVING && cache.current().first == null) singleFix(LocationPlan.QUALITY_HIGH, "start")
+            // Every mode: the minute tick re-reads the status (a fix ages out of "recording"); only When I move refreshes.
+            main.removeCallbacks(refreshTick); main.postDelayed(refreshTick, 60_000L)
+            // A cached fix over 2 min old or worse than 50 m does not stand in for a fresh one at start (found 2026-12-29:
+            // a two-hour-old one did, and the first photo lost its position).
+            val cached = cache.current().first
+            val cachedAge = cached?.let { System.currentTimeMillis() - it.timeMs }
+            if (mode == LocationMode.WHEN_MOVING && LocationPlan.startNeedsFreshFix(cachedAge, cached?.horizontalAccuracyM))
+                singleFix(LocationPlan.QUALITY_HIGH, if (cached == null) "start (no fix)" else "start (cached fix ${cachedAge!! / 1000} s old, ±${cached.horizontalAccuracyM.toInt()} m)")
             main.removeCallbacks(onceDeadline)
             if (mode == LocationMode.ONCE && !onceDone) {
                 val left = LocationPlan.ONCE_MAX_MS - (android.os.SystemClock.elapsedRealtime() - onceStartMs)
@@ -376,12 +425,21 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             else -> when (val p = cache.currentPermission) {
                 GeoPositionCache.Permission.NotAsked -> GeoStatus.WAITING_PERMISSION
                 GeoPositionCache.Permission.Denied -> GeoStatus.DENIED
+                // "Recording" only when a photo taken now would carry the cached fix (2026-12-29: a two-hour-old one
+                // counted, while the photo left it out).
                 is GeoPositionCache.Permission.Allowed -> if (!p.precise) GeoStatus.APPROXIMATE
-                    else if (cache.current().first?.let { System.currentTimeMillis() - it.timeMs in -60_000..LocationPlan.maxFixAgeMs(_mode.value) } == true) GeoStatus.RECORDING
+                    else if (usableNow(cache.current().first)) GeoStatus.RECORDING
                     else GeoStatus.WAITING_FIX
             }
         }
+        if (_status.value != lastPublished) {
+            val p = cache.current().first
+            DiagnosticsLog.info("location.status", mapOf("status" to _status.value.name, "was" to lastPublished.name,
+                "fixAgeS" to p?.let { (System.currentTimeMillis() - it.timeMs) / 1000 }, "accuracyM" to p?.horizontalAccuracyM))
+            lastPublished = _status.value
+        }
     }
+    private var lastPublished = GeoStatus.OFF
 
     // ---- location --------------------------------------------------------------------------------
 
@@ -392,6 +450,14 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             return
         }
         val fix = toPosition(l)
+        // A last-known fix over 2 min old is not kept in "When I move" or "Once per session" (the iPhone's
+        // fixCountsForSession): it may be hours old and from elsewhere. "Always precise" keeps the 10-minute limit.
+        val seedAgeMs = System.currentTimeMillis() - fix.timeMs
+        if (via.startsWith("last known") && _mode.value != LocationMode.ALWAYS_PRECISE && seedAgeMs > LocationPlan.SEED_MAX_AGE_MS) {
+            DiagnosticsLog.info("location.fix_dropped", mapOf("via" to via, "why" to "last known fix ${seedAgeMs / 1000} s old (over ${LocationPlan.SEED_MAX_AGE_MS / 1000} s)",
+                "accuracyM" to fix.horizontalAccuracyM))
+            return
+        }
         if (cache.offer(fix)) {
             synchronized(shotLock) { shotLock.notifyAll() }   // a photo may be waiting for this fix
             if (!loggedFirstFix) {
@@ -549,7 +615,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         }
         // A "When I move" fix the phone has not moved away from has no age limit (parity with the iPhone's
         // positionMaxAge: never dropped right at the shutter while standing still).
-        val maxAge = if (stationary(pos)) Long.MAX_VALUE / 2 else LocationPlan.maxFixAgeMs(_mode.value)
+        val maxAge = if (stationary(pos)) Long.MAX_VALUE / 2 else LocationPlan.maxFixAgeMs(_mode.value, sessionFix(pos))
         return CaptureGeo(pos, aim, omitted).validated(nowMs, maxAge)
     }
 }
