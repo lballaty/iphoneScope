@@ -146,13 +146,23 @@ object PhotoSaver {
     }
 
     /**
-     * Flip picture (FlipMode.kt, plan E13): composes the flip into the saved photo's EXIF orientation, in place (no
-     * re-encode, no pixel cost). Every photo goes through saveJpeg, so Single, Burst, Stack, Lucky and the remote's
-     * copies all follow the setting. A failure keeps the photo unflipped and is logged.
+     * Flip picture (FlipMode.kt, plan E13): [bytes] with the flip composed into their EXIF orientation, before the
+     * first write (review E13 2026-12-27: the old way rewrote the whole file once more with saveAttributes()). The tag's
+     * two bytes change in memory, nothing else (ExifOrientation). Null when there's nothing to do or no tag to change
+     * (then [applyFlipAfterWrite] runs, logged).
      */
-    private fun applyFlip(context: Context, uri: Uri, name: String) {
-        val flip = FlipMode.current
-        if (flip == FlipMode.OFF) return
+    private fun flippedBytes(bytes: ByteArray, flip: FlipMode, name: String): ByteArray? {
+        if (flip == FlipMode.OFF) return null
+        val was = ExifOrientation.read(bytes) ?: return null
+        val now = flip.composeExif(was)
+        val out = ExifOrientation.with(bytes, now) ?: return null
+        DiagnosticsLog.info("flip.photo", mapOf("name" to name, "from" to was, "to" to now, "mode" to flip.key, "how" to "first write",
+            "line" to "flip: photo $name orientation $was -> $now (${flip.key}, EXIF only, in the first write)"))
+        return out
+    }
+
+    /** Fallback for a JPEG without an orientation tag: ExifInterface adds it (a second write of the file, logged). */
+    private fun applyFlipAfterWrite(context: Context, uri: Uri, name: String, flip: FlipMode) {
         try {
             context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
                 val exif = ExifInterface(pfd.fileDescriptor)
@@ -160,8 +170,8 @@ object PhotoSaver {
                 val now = flip.composeExif(was)
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, now.toString())
                 exif.saveAttributes()
-                DiagnosticsLog.info("flip.photo", mapOf("name" to name, "from" to was, "to" to now, "mode" to flip.key,
-                    "line" to "flip: photo $name orientation $was -> $now (${flip.key}, EXIF only)"))
+                DiagnosticsLog.info("flip.photo", mapOf("name" to name, "from" to was, "to" to now, "mode" to flip.key, "how" to "rewrite",
+                    "line" to "flip: photo $name orientation $was -> $now (${flip.key}, EXIF only; no tag in the camera's file, so written a second time)"))
             }
         } catch (e: Exception) {
             DiagnosticsLog.warn("flip.photo_failed", mapOf("name" to name, "mode" to flip.key, "error" to (e.message ?: e.javaClass.simpleName),
@@ -169,8 +179,12 @@ object PhotoSaver {
         }
     }
 
-    /** Saves [bytes] as [name] (PhotoNaming.next(…) + ".jpg") in the current album folder. */
-    fun saveJpeg(context: Context, bytes: ByteArray, name: String): Uri {
+    /**
+     * Saves [bytes] as [name] (PhotoNaming.next(…) + ".jpg") in the current album folder, with Flip picture [flip]: the
+     * mode taken when the shutter was pressed and carried with the shot (review E13 2026-12-27), never read at save time.
+     * Every photo goes through here, so Single, Burst, Stack, Lucky and the remote's copies all follow it.
+     */
+    fun saveJpeg(context: Context, bytes: ByteArray, name: String, flip: FlipMode): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -181,8 +195,9 @@ object PhotoSaver {
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(collection, values) ?: throw IOException("gallery refused a new photo entry")
         try {
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("could not open the photo for writing")
-            applyFlip(context, uri, name)
+            val flipped = flippedBytes(bytes, flip, name)
+            resolver.openOutputStream(uri)?.use { it.write(flipped ?: bytes) } ?: throw IOException("could not open the photo for writing")
+            if (flipped == null && flip != FlipMode.OFF) applyFlipAfterWrite(context, uri, name, flip)
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)

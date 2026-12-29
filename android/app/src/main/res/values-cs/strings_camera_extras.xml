@@ -44,6 +44,10 @@
     <string name="flip_mirror">Zrcadlit (vlevo–vpravo)</string>
     <string name="flip_upside_down">Vzhůru nohama</string>
     <string name="flip_turned_round">Otočit o půl otáčky</string>
+    <string name="flip_short_mirror">Zrcadlo</string>
+    <string name="flip_short_upside_down">Převráceně</string>
+    <string name="flip_short_turned_round">Půl otáčky</string>
+    <string name="flip_refused">Otočení obrazu nejde změnit, když fotoaparát fotí nebo natáčí</string>
     <string name="ring_low">Černý okraj nahoře: posuňte telefon v adaptéru</string>
     <string name="ring_high">Černý okraj dole: posuňte telefon v adaptéru</string>
     <!-- Počet fotek pro zastavení Opakování (one/few/many/other). -->

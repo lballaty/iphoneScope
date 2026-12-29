@@ -36,7 +36,7 @@ object ShotProcessing {
     private const val BAND = 128
 
     fun saveBurst(context: Context, frames: List<CapturedFrame>, settings: BurstSettings, swZoom: Float,
-                  adjust: Adjustments, dark: Float): List<Uri> {
+                  adjust: Adjustments, dark: Float, flip: FlipMode): List<Uri> {
         val t0 = SystemClock.elapsedRealtime()
         val scored = frames.mapIndexed { i, f ->
             val (g, w, h) = PhotoSaver.decodeGrey(f.jpeg, 8)
@@ -48,7 +48,7 @@ object ShotProcessing {
         // Each kept photo gets its own number, sharpest first (as the iPhone names each burst photo).
         val uris = keep.map { i ->
             val out = PhotoSaver.process(context.cacheDir, frames[i].jpeg, swZoom, adjust, dark)
-            PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.BURST) + ".jpg")
+            PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.BURST) + ".jpg", flip)
         }
         DiagnosticsLog.info("burst.saved", mapOf("saved" to uris.size, "ms" to SystemClock.elapsedRealtime() - t0))
         return uris
@@ -59,7 +59,7 @@ object ShotProcessing {
      * when they match (same size, shutter within 5 %, ISO within 10 %), as the iPhone's Stack does. Logged either way.
      */
     fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
-                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f): StackSaved {
+                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f, flip: FlipMode = FlipMode.OFF): StackSaved {
         val t0 = SystemClock.elapsedRealtime()
         // Small grey copies (1/8) of every photo: the eyepiece circle and the first, whole-photo shift.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
@@ -144,7 +144,7 @@ object ShotProcessing {
             y += rows
         }
         val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark)
-        val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg")
+        val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
         DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "intended" to kept.size,
             "ms" to SystemClock.elapsedRealtime() - t0))
         return StackSaved(uri, a.frames, kept.size)

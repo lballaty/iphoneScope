@@ -473,9 +473,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                 val value = when (page) {
                                     MenuPage.BRIGHT -> if (s.brightView > 0) "+${s.brightView}" else null
                                     MenuPage.POWER_AUTO -> powerAutoValue(c)
-                                    // Short form beside the ›: "Zrcadlit", not "Zrcadlit (vlevo–vpravo)", which squeezed
-                                    // the row's name onto several lines at 320 dp in Czech (review E13 2026-12-27).
-                                    MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipName(it).substringBefore(" (") }
+                                    // Short form beside the › (Zrcadlo, Převráceně, Půl otáčky), so neither the row's name
+                                    // nor the value is cut at 320 dp in Czech (review E13 2026-12-27).
+                                    MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipShortName(it) }
                                     else -> null
                                 }
                                 MenuSubmenu(menuPageTitle(page), tag, on = page == MenuPage.BRIGHT && s.brightView > 0, value = value) {
@@ -510,7 +510,7 @@ private fun MenuSubmenu(label: String, tag: String, on: Boolean = false, value: 
                 // Capped so the row's own name keeps most of the width (it never squeezes the name at 320 dp).
                 if (value != null) Text(value, color = th.dim, fontSize = 14.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 88.dp).padding(end = 6.dp))
+                    modifier = Modifier.widthIn(max = 96.dp).padding(end = 6.dp))
                 Text("›", fontSize = 18.sp)
             }
         })
@@ -1824,7 +1824,16 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
     }
 }
 
-/** A Flip picture choice's name, in the phone's language. */
+/** A Flip picture choice's short name, beside the ⋯ menu row's arrow, in the phone's language. */
+@Composable
+internal fun flipShortName(mode: FlipMode): String = stringResource(when (mode) {
+    FlipMode.OFF -> R.string.off
+    FlipMode.MIRROR -> R.string.flip_short_mirror
+    FlipMode.UPSIDE_DOWN -> R.string.flip_short_upside_down
+    FlipMode.TURNED_ROUND -> R.string.flip_short_turned_round
+})
+
+/** The flip choice's full name (the Flip picture page's rows). */
 @Composable
 internal fun flipName(mode: FlipMode): String = stringResource(when (mode) {
     FlipMode.OFF -> R.string.off

@@ -103,6 +103,38 @@ class FlipModeTest {
         }
     }
 
+    /** Review E13 2026-12-27: the flip can't change in the middle of a shot, a series or a save (as the iPhone). */
+    @Test fun flipRefusedWhileBusy() {
+        fun r(recording: Boolean = false, capturing: Boolean = false, pending: Int = 0, repeating: Boolean = false,
+              countdown: Boolean = false, astro: Boolean = false) =
+            FlipMode.busyReason(recording, capturing, pending, repeating, countdown, astro)
+        assertEquals(null, r())
+        assertEquals("recording video", r(recording = true))
+        assertEquals("Repeat is running", r(repeating = true))        // between Repeat shots nothing else is busy
+        assertEquals("taking photos", r(capturing = true))
+        assertEquals("taking photos", r(astro = true))
+        assertEquals("the timer is running", r(countdown = true))
+        assertEquals("photos are still being saved", r(pending = 1))
+        val en = File("src/main/res/values/strings_camera_extras.xml").readText()
+        val cs = File("src/main/res/values-cs/strings_camera_extras.xml").readText()
+        assertTrue("name=\"flip_refused\"" in en && "name=\"flip_refused\"" in cs)
+    }
+
+    /**
+     * Review E13 2026-12-27: the short names beside the ⋯ row's arrow fit its 96 dp cap at 14 sp in English and Czech
+     * (about 7.5 dp a character for this font at 14 sp: 12 characters at most), so none is cut off at 320 dp.
+     */
+    @Test fun shortNamesFitBesideTheArrow() {
+        for (lang in listOf("values", "values-cs")) {
+            val xml = File("src/main/res/$lang/strings_camera_extras.xml").readText()
+            for (name in listOf("flip_short_mirror", "flip_short_upside_down", "flip_short_turned_round")) {
+                val v = Regex("name=\"$name\">([^<]*)<").find(xml)?.groupValues?.get(1)
+                assertTrue("$lang $name present", v != null)
+                assertTrue("$lang $name '$v' fits 96 dp", v!!.length <= 12)
+            }
+        }
+    }
+
     @Test fun keysAndMenu() {
         for (m in FlipMode.entries) assertEquals(m, FlipMode.of(m.key))
         assertEquals(FlipMode.OFF, FlipMode.of("nonsense"))

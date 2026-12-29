@@ -70,8 +70,24 @@ enum class FlipMode(val key: String) {
     data class Hint(val black: Black, val clockwise: Boolean?)
 
     companion object {
-        /** The phone's mode, read from any thread (photo writer, RAW writer); set by CameraController. */
+        /** The phone's mode, for views outside the camera screen; set by CameraController. Photos never read it: each
+         *  shot carries the mode taken at its press (review E13 2026-12-27). */
         @Volatile var current: FlipMode = OFF
+
+        /**
+         * Why Flip picture can't change now, for the log (null: it can). Refused while recording, capturing, saving,
+         * in Repeat (between its shots nothing else is busy), during a timer or Steady wait, and in Lucky, a long stack
+         * or dark frames, so no shot or series mixes two flips. Same rule as the iPhone's setFlipMode.
+         */
+        fun busyReason(recording: Boolean, capturing: Boolean, pendingSaves: Int, repeating: Boolean, countdown: Boolean,
+                       astro: Boolean): String? = when {
+            recording -> "recording video"
+            repeating -> "Repeat is running"
+            capturing || astro -> "taking photos"
+            countdown -> "the timer is running"
+            pendingSaves > 0 -> "photos are still being saved"
+            else -> null
+        }
 
         fun of(key: String?): FlipMode = entries.firstOrNull { it.key == key } ?: OFF
 
