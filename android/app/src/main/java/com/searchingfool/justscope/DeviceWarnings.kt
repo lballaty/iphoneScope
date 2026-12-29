@@ -65,6 +65,13 @@ class DeviceWarnings(private val context: Context) {
         override fun onReceive(c: Context, i: Intent) = onBattery(i)
     }
     private val thermalListener = PowerManager.OnThermalStatusChangedListener { s -> onHeat(s) }
+    /** Android's Battery saver switching (battery package: it switches the field power saver on). */
+    private val powerSaveReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { onSystemPowerSave?.invoke(power.isPowerSaveMode) }
+    }
+
+    /** Called with Android's Battery saver state at start and on every change (field power saver). */
+    @Volatile var onSystemPowerSave: ((Boolean) -> Unit)? = null
     private val storageTick = object : Runnable {
         override fun run() { checkStorage(); if (running) main.postDelayed(this, 60_000) }
     }
@@ -75,6 +82,8 @@ class DeviceWarnings(private val context: Context) {
         context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { onBattery(it) }
         power.addThermalStatusListener(context.mainExecutor, thermalListener)
         onHeat(power.currentThermalStatus)
+        context.registerReceiver(powerSaveReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        onSystemPowerSave?.invoke(power.isPowerSaveMode)
         main.post(storageTick)
     }
 
@@ -82,6 +91,7 @@ class DeviceWarnings(private val context: Context) {
         if (!running) return
         running = false
         runCatching { context.unregisterReceiver(batteryReceiver) }
+        runCatching { context.unregisterReceiver(powerSaveReceiver) }
         power.removeThermalStatusListener(thermalListener)
         main.removeCallbacks(storageTick)
     }

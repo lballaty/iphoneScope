@@ -137,8 +137,10 @@ sealed class RemoteCommand {
     /** Screen and tap options; null fields stay as they are. */
     data class Options(val peaking: Boolean? = null, val exposureWarnings: Boolean? = null, val nightMode: Boolean? = null,
                        val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null,
-                       /** Field power saver on/off and "Auto power saver at" (FieldPowerRules.THRESHOLDS). */
-                       val powerSaver: Boolean? = null, val powerThreshold: Int? = null) : RemoteCommand()
+                       /** Field power saver on/off and "Auto power saver at" (FieldPowerRules.THRESHOLDS; older pages). */
+                       val powerSaver: Boolean? = null, val powerThreshold: Int? = null,
+                       /** The Field power saver setting (build 11): Off / Automatic / Always on. */
+                       val powerMode: FieldPowerMode? = null) : RemoteCommand()
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
@@ -279,6 +281,8 @@ sealed class RemoteCommand {
                     brightView = optRange(o, "brightView", 0..CameraSettings.BRIGHT_MAX),
                     powerSaver = optBool(o, "powerSaver"),
                     powerThreshold = optChoice(o, "powerThreshold", FieldPowerRules.THRESHOLDS),
+                    powerMode = if (!o.has("powerMode")) null
+                        else FieldPowerMode.fromKey(o.opt("powerMode") as? String) ?: bad("powerMode", "not one of the choices"),
                 ).also { if (it == Options()) bad("options", "nothing to change") }
                 "" -> throw CommandError("NO_COMMAND", "cmd missing")
                 else -> throw CommandError("UNKNOWN_COMMAND", "unknown command")

@@ -19,6 +19,9 @@
         <item>Zvednutí prstů po roztažení nebo stažení už nezaostří na místo, kde byl poslední prst.</item>
         <item>Lucky a Skládání řeknou, když se srovnala méně než polovina snímků, takže víte, že máte dalekohled držet v klidu.</item>
         <item>Úspora energie v terénu šetří víc: když se nefotí, kamera běží pomaleji, pohybový senzor se čte méně často a displej se ztlumí na 60 % vašeho jasu. Vše se vrátí, když ji vypnete nebo aplikaci opustíte.</item>
+        <item>Úspora energie v terénu se teď zapíná sama. ⋯ → Displej a napájení → Nastavení úspory energie: Vyp., Automaticky nebo Vždy zapnuto. Výchozí je Automaticky: když telefon není na nabíječce, úspora se zapne při 50 % a méně nebo když je zapnutý Spořič baterie Androidu, a po připojení nabíječky se zase vypne. Krátká zpráva řekne, kdy se přepnula, a dokud je zapnutá, je vidět štítek Úspora energie. Pokud jste měli zvolenou úroveň Automatická úspora energie při, Automaticky ji ponechá; pokud jste zvolili Vyp., zůstane vypnutá.</item>
+        <item>Méně baterie v terénu: telefon nevykresluje obraz, když má ztmavený displej; stránka na počítači si říká jen o tolik živých snímků, kolik potřebuje (víc, když ji používáte, méně v klidu, žádné, když je karta skrytá); během Lucky a dlouhého skládání se živý obraz pozastaví a teplý telefon si před další sérií odpočine až 30 sekund s odpočtem na displeji; se zapnutou úsporou a bez pohybu po 10 sekund kamera zpomalí na 10 snímků za sekundu.</item>
+        <item>Zjišťování polohy (Nastavení → Poloha, když je zapnuté Zaznamenat polohu a směr): Když se pohybuji (výchozí; šetří baterii a při focení zjistí přesnou polohu), Jednou za relaci nebo Vždy přesně (jako dosud).</item>
         <item>Šipka pohybu: při velkém zvětšení bez montáže s pointací ukazuje malá šipka dole na obrazu, kterým směrem se objekt posouvá a za jak dlouho opustí záběr. ⋯ → Displej a napájení → Šipka pohybu; ukazuje ji i stránka na počítači.</item>
     </string-array>
 

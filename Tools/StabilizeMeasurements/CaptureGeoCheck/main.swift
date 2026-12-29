@@ -46,6 +46,7 @@ let v = full.validated(now: now)
 check(v.position == full.position && v.aim?.headingDeg != nil && v.omitted.isEmpty, "valid snapshot kept whole")
 var stale = full; stale.position?.time = now.addingTimeInterval(-3600)
 check(stale.validated(now: now).position == nil && stale.validated(now: now).aim != nil, "stale fix dropped, aim kept")
+check(stale.validated(now: now, positionMaxAge: .infinity).position != nil, "the same fix kept when the location setting says it is still current (tracking with a distance filter, or one fix per session)")
 var vague = full; vague.position?.horizontalAccuracyM = 5000
 check(vague.validated(now: now).position == nil, "vague fix (5 km) dropped")
 var invalid = full; invalid.position?.horizontalAccuracyM = -1

@@ -99,8 +99,8 @@ entry("AND-MENU-SCREEN", "⋯ → Screen and power", SCREEN_POWER + [("expect", 
 entry("AND-MENU-ABOUT-DIAGNOSTICS", "⋯ → About and diagnostics", ABOUT_DIAG + [("expect", "menu-remote")])
 entry("AND-MENU-BRIGHT", "⋯ → Screen and power → Bright view choices", SCREEN_POWER + [("tap", "menu-bright"), ("expect", "bright-4")])
 entry("AND-MENU-LANGUAGE", "⋯ → Language choices", [("tap", "menu"), ("tap", "menu-language"), ("expect", "language-cs")])
-entry("AND-MENU-POWER-AUTO", "⋯ → Screen and power → Auto power saver choices",
-      SCREEN_POWER + [("tap", "menu-power-auto"), ("expect", "power-auto-50")])
+entry("AND-MENU-POWER-AUTO", "⋯ → Screen and power → Power saver setting (Off / Automatic / Always on)",
+      SCREEN_POWER + [("tap", "menu-power-auto"), ("expect", "power-mode-automatic")])
 # States of the camera screen.
 entry("AND-STATE-NIGHT", "Night mode (red) on, Focus tab", [("tap", "menu"), ("tap", "menu-night"), ("tap", "tab-Focus")])
 entry("AND-STATE-WARNINGS", "Exposure warnings on (histogram), Exposure tab",

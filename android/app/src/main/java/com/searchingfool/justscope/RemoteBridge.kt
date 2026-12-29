@@ -342,11 +342,12 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 // Field power saver (iPhone 3d966a3): turning the phone's screen on while the saver darkens it
                 // switches the saver off, as on the iPhone's remote; the threshold first, then the switch.
                 cmd.powerThreshold?.let { c.powerSaver.setThreshold(it, source) }
+                cmd.powerMode?.let { c.powerSaver.setMode(it, source) }
                 cmd.powerSaver?.let { c.powerSaver.setOn(it, source) }
                 if (cmd.screenOff == false && c.powerSaver.state.value.on && c.powerSaver.state.value.remoteWatching) {
                     c.powerSaver.setOn(false, "$source (screen on)")
                 }
-                val settingsChange = cmd.copy(powerSaver = null, powerThreshold = null)
+                val settingsChange = cmd.copy(powerSaver = null, powerThreshold = null, powerMode = null)
                 if (settingsChange != RemoteCommand.Options()) c.updateSettings {
                     it.copy(peaking = cmd.peaking ?: it.peaking, exposureWarnings = cmd.exposureWarnings ?: it.exposureWarnings,
                         nightMode = cmd.nightMode ?: it.nightMode, tapMode = cmd.tapMode ?: it.tapMode,
@@ -488,9 +489,15 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("peaking", s.peaking); put("exposureWarnings", s.exposureWarnings); put("nightMode", s.nightMode)
             put("tapMode", s.tapMode.name); put("screenOff", s.screenOff); put("brightView", s.brightView)
             val saver = controller.powerSaver.state.value
-            put("powerSaver", saver.on); put("powerThreshold", saver.threshold)
+            put("powerSaver", saver.on)
+            // An older page reads the threshold (0 = Off); this page reads the setting.
+            put("powerThreshold", if (saver.mode == FieldPowerMode.OFF) 0 else saver.threshold); put("powerMode", saver.mode.key)
             put("screenDark", FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching))
+            // Battery package: Android's Battery saver switched the field power saver on (the page says so).
+            put("systemSaver", saver.systemSaver)
         })
+        // Battery package: the live picture pauses while a Lucky or long-stack run uses every frame (the page says so).
+        o.put("streamPaused", frames.runActive)
         // The theme in use (Design/Themes.md): the page applies its role colours as CSS variables and lists the themes
         // so it can choose one (command "theme").
         o.put("theme", ThemeRemote.json(controller.themeInUse(), controller.themes.value, controller::themeName))
@@ -503,6 +510,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("burstShots", JSONArray(listOf(BurstSettings.SHOTS.first, BurstSettings.SHOTS.last)))
             put("brightMax", CameraSettings.BRIGHT_MAX)
             put("powerThresholds", JSONArray(FieldPowerRules.THRESHOLDS))
+            put("powerLevel", controller.powerSaver.state.value.threshold)
             put("kelvin", JSONArray(listOf(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX)))
             put("tint", WhiteBalance.TINT_RANGE)
         })

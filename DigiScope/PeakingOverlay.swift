@@ -90,8 +90,12 @@ final class PeakingView: UIView {
 
 /// Remote: peaking computed here from the received frames, so the camera phone pays nothing for it (main).
 @MainActor
-final class RemotePeaking: ObservableObject {
-    @Published private(set) var marks: CGImage?
+final class RemotePeaking {
+    /// Not published (battery package review 2026-12-27, E21): a published value here made the whole remote screen
+    /// observe it and rebuild with every frame while peaking was on. The marks go to `onMarks` (the remote's
+    /// LiveFrameStore), which only the picture's own view observes.
+    private(set) var marks: CGImage? { didSet { onMarks?(marks) } }
+    var onMarks: ((CGImage?) -> Void)?
     private let queue = DispatchQueue(label: "DigiScope.remotePeaking", qos: .userInitiated)
     private var busy = false
     private var tally = PeakingTally()
