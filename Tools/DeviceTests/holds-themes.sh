@@ -11,28 +11,29 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 10 regression fixes): only the camera tests (-only-testing per test, testRemote… left to holds-remote.sh)
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               UI tests built once per run (ui_build); the session through xcui_test, which waits for the passcode
+#               (ONE-SESSION.md); the test list from uisession.sh onesession_pairs
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 say "build UI tests"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-  -derivedDataPath "$UIDD" build-for-testing > "$OUT/holds-build.txt" 2>&1 || { result holds-themes FAIL "UI test build failed ($OUT/holds-build.txt)"; exit 1; }
+ui_build "$OUT/holds-build.txt" || { result holds-themes FAIL "UI test build failed ($OUT/holds-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%S)
 # The camera phone's tests only: the class also holds the remote-role tests (testRemote…, run by holds-remote.sh on the
 # remote). Build 10 regression (2026-12-26 23:03): the whole class ran here and testRemoteHoldOnLastPhotoOpensItsMenu
 # failed on the camera phone. Read from the class, so a new camera test is included without editing this script.
-tests=(${(f)"$(grep -oE '^[[:space:]]*func test[A-Za-z0-9_]*\(' "$HERE/../../DigiScopeUITests/HoldsThemesUserTests.swift" \
-  | sed -E 's/^[[:space:]]*func //; s/\($//' | grep -v '^testRemote')"})
+# The camera tests of HoldsThemesUserTests (uisession.sh onesession_pairs: the same list the dry-run plan shows).
+pairs=(${(f)"$(onesession_pairs holdsthemes camera)"})
+tests=(${pairs#*=HoldsThemesUserTests/})
 if [[ ${#tests} -eq 0 ]]; then
   result holds-themes FAIL "no camera tests found in DigiScopeUITests/HoldsThemesUserTests.swift"; exit 1
 fi
-only=(); for t in $tests; do only+=("-only-testing:DigiScopeUITests/HoldsThemesUserTests/$t"); done
 say "UI tests: press and hold, themes (camera phone): ${(j:, :)tests}"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$C" \
-  -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-holds.xcresult" test-without-building \
-  $only > "$OUT/ui-holds.txt" 2>&1
+# One session for all of them (as before), now with the automation wait and retry of xcui_test (ONE-SESSION.md).
+xcui_test "$C" "$OUT/ui-holds.xcresult" "$OUT/ui-holds.txt" "${(j: :)${pairs#*=}}"
 rc=$?
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/holds-app-log.jsonl"
 python3 -I "$HERE/check-holds-themes-logs.py" "$OUT/holds-app-log.jsonl" "$since" > "$OUT/holds-logs.txt" 2>&1

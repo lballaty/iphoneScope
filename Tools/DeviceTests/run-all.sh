@@ -40,14 +40,27 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 10 regression fixes): after every part, mounting_left_on (lib.sh) FAILs a part that left mounting mode on
 #               and ends it, so it cannot block the later camera tests
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/onesession): fewer XCTest sessions per device (ONE-SESSION.md): the UI tests built once; an automation
+#               warm-up on each device before the run's build is installed (waits up to 15 min for the passcode, with a
+#               message, notification, sound and /tmp/iphonescope-device-attention.txt); --dry-run prints the planned
+#               xcodebuild runs per device and touches no device
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
 
+# --dry-run (ONE-SESSION.md): prints the planned xcodebuild runs per device and how many automation sessions each device
+# starts; touches no device and takes no device lock. Decided before lib.sh is sourced (lib.sh takes the locks).
+if (( ${@[(Ie)--dry-run]} )); then
+  export ONESESSION_DRY_RUN=1 JS_NO_DEVICE_LOCKS=1
+  export OUT=${OUT:-$(mktemp -d /tmp/justscope-dry-run.XXXXXX)}
+fi
 source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
-caffeinate -i -w $$ &
-say "Mac kept awake for this run (caffeinate pid $!)"
+if [[ $ONESESSION_DRY_RUN != 1 ]]; then
+  caffeinate -i -w $$ &
+  say "Mac kept awake for this run (caffeinate pid $!)"
+fi
 UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes ui"; DELETE_PHOTOS=0
 # DEVICE_CAMERA_ONLY=1: the remote is out of reach. Only the parts that need just the camera phone run by default; the
 # remote's found state, install, put-back and crash reports are skipped. A partial run: a candidate still needs the full run.
@@ -59,6 +72,7 @@ while [[ $# -gt 0 ]]; do
     --only) ONLY=$2; shift ;;
     # Opt-in: delete the Photos items test mode recorded (needs a tap on the camera phone to confirm).
     --delete-test-photos) DELETE_PHOTOS=1 ;;
+    --dry-run) ;;   # handled above, before lib.sh
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -67,6 +81,11 @@ done
 # folder became "release-bld9" and the part was skipped (device-evidence run 2026-12-26 08:30).
 [[ $UI -eq 0 ]] && ONLY=${(j: :)${${(s: :)ONLY}:#ui}}
 say "run-all: $ONLY; results in $OUT"
+if [[ $ONESESSION_DRY_RUN == 1 ]]; then
+  onesession_plan "$ONLY" "$CAMERA_ONLY"
+  say "dry run: nothing was started on any device; plan in $OUT/dry-run-plan.txt"
+  exit 0
+fi
 require_unlocked
 
 # Found state, before anything is installed or launched.
@@ -99,6 +118,24 @@ fi
 say "build (Release) at $(git -C "$HERE/../.." log --oneline -1)"
 xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configuration Release \
   -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
+# One XCTest session per device where possible (ONE-SESSION.md): the UI tests are built once here (build-for-testing; the
+# parts then skip their own build), and each device's automation is turned on first with a tiny test. If iOS asks for the
+# passcode ("Enter iPad Passcode for XCTest"), the operator is told loudly (terminal, notification, sound and
+# /tmp/iphonescope-device-attention.txt) and the run waits up to 15 min instead of every part timing out after 60 s.
+# Before the run's own build is installed, so the found state and the settings backup below are as before.
+if onesession_uses_ui "$ONLY"; then
+  UIDD="$DERIVED_DATA-uitests"
+  say "build UI tests once for this run"
+  ui_build "$OUT/ui-build.txt" || { say "STOP: UI test build failed ($OUT/ui-build.txt)"; exit 1; }
+  export JUSTSCOPE_UI_BUILT="$(git -C "$HERE/../.." rev-parse --short HEAD) $(date -u +%H:%M:%S)"
+  warm_ok=1
+  automation_warmup "$C" camera || { warm_ok=0; say "camera phone: UI automation is not on; its UI test parts will say so"; }
+  if [[ $CAMERA_ONLY != 1 ]]; then
+    automation_warmup "$R" remote || { warm_ok=0; say "remote: UI automation is not on; its UI test parts will say so"; }
+  fi
+  # Nobody came in the full wait: the parts still alert and try, but wait 3 min each, not 15 (each part is its own process).
+  (( warm_ok )) || export AUTOMATION_WAIT_MINUTES=${AUTOMATION_WAIT_MINUTES_AFTER_FAIL:-3}
+fi
 install_app "$C" "$APP" camera
 [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$APP" remote
 backup_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)

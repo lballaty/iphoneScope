@@ -5,8 +5,8 @@
 checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-27
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/batterypackage): Battery measurement section; powersaver.sh PS_RUNS, PS_DRAIN and the power: line. Before that (build 10 regression fixes): mounting_left_on after every part; reviewselect counts its tests; holds-themes runs the camera tests only. Before that (mountingmode): mounting.sh (mounting mode: every capture path blocked, touches ignored, settings restored). Before that (build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
+**Last Updated:** 2026-12-29
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession): the passcode for automated testing (warm-up, one session per device, --dry-run, ONE-SESSION.md). Before that (feat/batterypackage): Battery measurement section; powersaver.sh PS_RUNS, PS_DRAIN and the power: line. Before that (build 10 regression fixes): mounting_left_on after every part; reviewselect counts its tests; holds-themes runs the camera tests only. Before that (mountingmode): mounting.sh (mounting mode: every capture path blocked, touches ignored, settings restored). Before that (build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
 The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
@@ -36,6 +36,17 @@ Options:
 - `--only "controls loupe"` runs only the named parts: `regression settings controls loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui`.
 - `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes layoutmatrix ui`, or your `--only` list; the layout matrix then checks the camera role only), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
 - `--only peaking` runs the focus-peaking performance check and the usual settings restore and hand-back steps. It is part of the default run.
+- `--dry-run` prints the planned `xcodebuild` runs for each device and how many UI-automation sessions each device starts (now, and the old way). It touches no device and takes no device lock.
+
+### The passcode for automated testing (one session per device)
+
+iOS and iPadOS sometimes ask for the device passcode before UI tests may run ("Enter iPad Passcode for XCTest"), usually after a restart, an update or some hours. The run now builds the UI tests once, then runs a tiny warm-up test on each device before anything else. If the device is waiting for its passcode, the terminal shows, for example:
+
+```
+iPad Air needs your passcode for automated testing: type it on the iPad now
+```
+
+You also get a Mac notification with a sound, and a line in `/tmp/iphonescope-device-attention.txt`. The run waits up to 15 minutes, with a reminder every 2 minutes. Once you have typed the passcode it carries on by itself. The layout matrix and the user-simulation UI tests now run all their combinations in one session per device: the iPhone starts 7 sessions instead of 12, and the iPad 3 instead of 14. If a later session still meets the passcode sheet, it waits the same way. Design, trade-offs and what still needs a device: [ONE-SESSION.md](ONE-SESSION.md). `ONESESSION=0` brings back one session per combination.
 
 ### Two runs at once (two device pairs on one network)
 

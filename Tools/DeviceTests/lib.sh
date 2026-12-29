@@ -26,13 +26,24 @@
 #               has its own pair group (JUSTSCOPE_TEST_PAIR_GROUP, -diagPairGroup and the app's test-pair-group.txt), its own
 #               build folder (JUSTSCOPE_TEST_DERIVED_DATA) and devices (JUSTSCOPE_TEST_CAMERA_ID / _REMOTE_ID), and a lock per
 #               device: a run stops if another live run holds one of its devices
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/onesession): sources uisession.sh (one XCTest session per device, automation warm-up, ONE-SESSION.md);
+#               xcui_test waits for the passcode through it instead of one blind retry; ONESESSION_DRY_RUN=1 touches no device
 
 HERE="${0:A:h}"
-if [[ ! -f "$HERE/config.local.sh" ]]; then
+JS_LIB_DIR="${${(%):-%x}:A:h}"
+if [[ ${ONESESSION_DRY_RUN:-0} == 1 ]]; then
+  # run-all.sh --dry-run: nothing touches a device, so no device locks; placeholders when there is no config.
+  JS_NO_DEVICE_LOCKS=1
+  if [[ -f "$HERE/config.local.sh" ]]; then source "$HERE/config.local.sh"
+  else CAMERA_ID=CAMERA-ID; REMOTE_ID=REMOTE-ID; BUNDLE_ID=test.bundle; DERIVED_DATA=/tmp/justscope-dry-run-dd; RESULTS_DIR=/tmp; fi
+  CAMERA_LINK_NAME=${CAMERA_LINK_NAME:-bench-camera}
+elif [[ ! -f "$HERE/config.local.sh" ]]; then
   echo "Missing $HERE/config.local.sh: copy config.example.sh to config.local.sh and fill in your device IDs." >&2
   exit 2
+else
+  source "$HERE/config.local.sh"
 fi
-source "$HERE/config.local.sh"
 C="${JUSTSCOPE_TEST_CAMERA_ID:-$CAMERA_ID}"
 R="${JUSTSCOPE_TEST_REMOTE_ID:-$REMOTE_ID}"
 B="$BUNDLE_ID"
@@ -319,29 +330,21 @@ EOF
 }
 
 # Lines of a pulled log written since a UTC time (ISO 8601, e.g. 2026-12-11T19:00:00Z).
-# xcui_test <device> <bundle path> <output file> <test id> [env…]: one test-without-building run of DigiScopeUITests (needs
-# PROJECT and UIDD). When iOS times out enabling automation mode (build 9 on the iPhone 13, 2026-12-26 00:00), the app is
-# opened, and after 15 s the run is tried once more into <bundle>-retry. Returns xcodebuild's exit status; a second
-# timeout is said in run.log with the device's lock state (Settings → Developer → Enable UI Automation).
+# xcui_test <device> <bundle path> <output file> <test id(s)> [env…]: one test-without-building run of DigiScopeUITests
+# (needs PROJECT and UIDD; several test ids space-separated run in the same session). When iOS times out enabling
+# automation mode (build 9 on the iPhone 13, 2026-12-26 00:00; the passcode sheet, ONE-SESSION.md), the automation
+# warm-up's wait runs (uisession.sh: the operator is alerted, up to 15 min) and the run is tried once more into
+# <bundle>-retry. Returns xcodebuild's exit status.
 xcui_test() {
   local dev=$1 bundle=$2 out=$3 test=$4; shift 4
-  local rc lock
-  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
-    -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building -only-testing:"DigiScopeUITests/$test" > "$out" 2>&1
-  rc=$?
-  grep -q "enabling automation mode" "$out" || return $rc
-  say "UI automation did not start for $test; opening the app and trying once more"
-  xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -isRemoteMode NO \
-    -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" >/dev/null 2>&1
-  sleep 15
-  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
-    -derivedDataPath "$UIDD" -resultBundlePath "$bundle-retry" test-without-building -only-testing:"DigiScopeUITests/$test" > "$out" 2>&1
-  rc=$?
-  if grep -q "enabling automation mode" "$out"; then
-    lock=$(xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -o "passcodeRequired: [a-z]*")
-    say "UI automation would not start for $test twice (${lock:-lock state unknown}). iOS timed out turning automation on; usual causes: the phone locked or asleep, its battery very low, or a dialog on screen; only if none of those, Settings → Developer → Enable UI Automation (2026-12-26: the iPhone 13 had it on and passed on a retry the next morning)"
-  fi
-  return $rc
+  ui_session_run "$dev" "$bundle" "$out" "$test" "" "" "$@"
 }
 
 log_since() { awk -v t="$2" -F'"time":"' '{ split($2, a, "\""); if (a[1] >= t) print }' "$1"; }
+
+# Fewer XCTest sessions per device and the automation warm-up (uisession.sh, ONE-SESSION.md), from lib.sh's own folder.
+if [[ -r "$JS_LIB_DIR/uisession.sh" ]]; then
+  source "$JS_LIB_DIR/uisession.sh"
+else
+  echo "lib.sh: $JS_LIB_DIR/uisession.sh missing: UI test sessions (xcui_test, ui_group) are not available" >&2
+fi

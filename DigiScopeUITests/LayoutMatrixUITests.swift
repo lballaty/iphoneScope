@@ -40,12 +40,17 @@
 //               STATE-MOUNTING: the camera phone's mounting screen (left by holding Done), the remote's banner row (its Done)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): STATE-MOUNTING prints the banner's delay and turns a late banner off again
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/onesession): testCameraScreens_<lang> and testRemoteScreens_<lang>_<orientation> (OneSessionVariants.swift),
+//               so the device script runs every combination in one XCTest session
 //
 import XCTest
 
 final class LayoutMatrixUITests: XCTestCase {
     private let app = XCUIApplication()
-    private let env = ProcessInfo.processInfo.environment
+    /// The runner's environment, with the test method's own language and orientation on top (OneSessionVariants.swift:
+    /// testCameraScreens_cs, testRemoteScreens_en_sideways …), so every combination runs in one XCTest session.
+    private var env: [String: String] { OneSessionVariant.environment(forTestName: name) }
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private var lang: String { env["LAYOUT_LANG"] == "cs" ? "cs" : "en" }
     private var role = "camera"
@@ -113,6 +118,15 @@ final class LayoutMatrixUITests: XCTestCase {
         checkBenchCamera("end of the walk")
         summary()
     }
+
+    // One XCTest session per device (Tools/DeviceTests/ONE-SESSION.md): each language and orientation as its own test,
+    // so layoutmatrix.sh lists them all in one test-without-building run and iOS turns automation on once.
+    func testCameraScreens_en() throws { try testCameraScreens() }
+    func testCameraScreens_cs() throws { try testCameraScreens() }
+    func testRemoteScreens_en_sideways() throws { try testRemoteScreens() }
+    func testRemoteScreens_cs_sideways() throws { try testRemoteScreens() }
+    func testRemoteScreens_en_upright() throws { try testRemoteScreens() }
+    func testRemoteScreens_cs_upright() throws { try testRemoteScreens() }
 
     /// LINK_PREFER_CAMERA (runner; layoutmatrix.sh: the bench camera's model, "iPhone 12"), remote role with a real camera
     /// only: the remote tries that camera first, and the matrix fails if it drives any other. iPad Air run 2026-12-26:

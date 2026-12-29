@@ -25,6 +25,11 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes):
 #               the self-checks also fail on a sheet redrawn with nothing changed ([…_SHEET_REDRAWS] SELF-CHECK FAIL) and on the
 #               test strip placed outside the safe area ([TEST_STRIP_OUTSIDE])
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               one XCTest session per role (ONE-SESSION.md): all languages, then all orientations and languages, in one
+#               test-without-building run each (camera-session / remote-session .txt and .xcresult); each combination's
+#               part of the output is still written to <name>.txt and judged as before, screenshots exported per test;
+#               the UI tests are built once per run (ui_build); ONESESSION=0 runs one session per combination
 
 source "${0:A:h}/lib.sh"
 LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"
@@ -46,39 +51,30 @@ LM="$OUT/layoutmatrix"
 mkdir -p "$LM" || exit 1
 require_unlocked
 say "layout matrix: build UI tests"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-  -derivedDataPath "$UIDD" build-for-testing > "$LM/build.txt" 2>&1 || { result layoutmatrix FAIL "UI test build failed ($LM/build.txt)"; exit 1; }
+ui_build "$LM/build.txt" || { result layoutmatrix FAIL "UI test build failed ($LM/build.txt)"; exit 1; }
 [[ $ROLES == *camera* ]] && xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 [[ $ROLES == *remote* ]] && xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 overall=0
+# One XCTest session per role (ONE-SESSION.md): every language and orientation is its own test method
+# (testCameraScreens_<lang>, testRemoteScreens_<lang>_<orientation>), so iOS turns automation on once per device, not once
+# per combination. ONESESSION=0 runs one session per combination, as before.
+export LM_LANGS=$LANGS LM_ORIENTATIONS=$ORIENTATIONS
+for l in ${=LANGS}; do [[ $l == (en|cs) ]] || { result layoutmatrix FAIL "language '$l' has no test method (en, cs)"; exit 1; }; done
+for o in ${=ORIENTATIONS}; do [[ $o == (sideways|upright) ]] || { result layoutmatrix FAIL "orientation '$o' has no test method (sideways, upright)"; exit 1; }; done
 
-# lm_run <device> <name> <test> [env assignments…]: one xcodebuild run into $LM/<name>.txt and <name>.xcresult; one retry
-# (own bundle) when iOS timed out enabling automation mode, after opening the app (as ui-tests.sh).
-lm_run() {
-  local dev=$1 name=$2 test=$3; shift 3
-  local bundle="$LM/$name.xcresult" rc
+# lm_judge <name> <test id>: the verdict of one combination from its part of the session's output ($LM/<name>.txt,
+# written by ui_group), with its screenshots exported from the session's bundle.
+lm_judge() {
+  local name=$1 test=$2
+  local bundle=${UI_BUNDLE[$name]} rc=${UI_RC[$name]}
   say "layout matrix: $name"
-  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
-    -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building \
-    -only-testing:"DigiScopeUITests/LayoutMatrixUITests/$test" > "$LM/$name.txt" 2>&1
-  rc=$?
-  if grep -q "enabling automation mode" "$LM/$name.txt"; then
-    say "UI automation did not start for $name; opening the app and trying once more"
-    xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES \
-      -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1
-    sleep 15
-    bundle="$LM/$name-retry.xcresult"
-    env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
-      -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building \
-      -only-testing:"DigiScopeUITests/LayoutMatrixUITests/$test" > "$LM/$name.txt" 2>&1
-    rc=$?
-  fi
-  # Screenshots, named by inventory ID (manifest.json maps the exported files to their names).
+  # Screenshots, named by inventory ID (manifest.json maps the exported files to their names), this test's only: the
+  # bundle's test identifier is "Class/method()" (xcresulttool refuses it without the brackets).
   if [[ -d $bundle ]]; then
     mkdir -p "$LM/$name-shots"
-    xcrun xcresulttool export attachments --path "$bundle" --output-path "$LM/$name-shots" >/dev/null 2>&1 ||
-      say "screenshots of $name not exported (xcresulttool export attachments failed)"
+    xcrun xcresulttool export attachments --path "$bundle" --test-id "$test()" --output-path "$LM/$name-shots" >/dev/null 2>&1 ||
+      say "screenshots of $name not exported (xcresulttool export attachments --test-id $test() failed)"
   fi
   local lines fails summary
   lines=$(tr -d '\r' < "$LM/$name.txt" | grep -E "^UISIM LayoutMatrix ")
@@ -96,9 +92,9 @@ lm_run() {
 # 1. Camera role, with the remote open on the other device (not in a camera-only run).
 if [[ $ROLES == *camera* ]]; then
   [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]] || rem remote_watching 5
-  for lang in ${=LANGS}; do
-    lm_run "$C" "camera-$lang" testCameraScreens TEST_RUNNER_LAYOUT_LANG=$lang
-  done
+  pairs=(${(f)"$(onesession_pairs layoutmatrix camera)"})
+  ui_group "$C" camera "$LM" camera-session "" $pairs
+  for p in $pairs; do lm_judge "${p%%=*}" "${p#*=}"; done
   launch "$C" camera -isRemoteMode NO
 fi
 
@@ -108,12 +104,9 @@ if [[ $ROLES == *remote* ]]; then
   # purpose (-diagFakeDrift, as the camera role's own test launch does). Without it the remote role's badge check was
   # SKIP ("no camera state on the remote") and the badge was in none of its pictures (iPad Air run 2026-12-26).
   [[ $FAKE == 1 ]] || cam camera_running 5 -diagFakeDrift "18,-9" -driftArrow YES
-  for o in ${=ORIENTATIONS}; do
-    for lang in ${=LANGS}; do
-      lm_run "$R" "remote-$lang-$o" testRemoteScreens TEST_RUNNER_LAYOUT_LANG=$lang TEST_RUNNER_UISIM_ORIENTATION=$o \
-        TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE TEST_RUNNER_LINK_PREFER_CAMERA="$CAMERA_LINK_NAME"
-    done
-  done
+  pairs=(${(f)"$(onesession_pairs layoutmatrix remote)"})
+  ui_group "$R" remote "$LM" remote-session "" $pairs -- TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE TEST_RUNNER_LINK_PREFER_CAMERA="$CAMERA_LINK_NAME"
+  for p in $pairs; do lm_judge "${p%%=*}" "${p#*=}"; done
   launch "$R" remote -isRemoteMode YES
 else
   result layoutmatrix-remote SKIP "remote role not run (DEVICE_CAMERA_ONLY=1 or --roles camera): a tester build still needs it"

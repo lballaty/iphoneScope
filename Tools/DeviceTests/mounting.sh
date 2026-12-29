@@ -15,6 +15,8 @@
 #              Usage: Tools/DeviceTests/mounting.sh   (also: run-all.sh --only mounting). Needs "Enable UI Automation".
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 # Created: 2026-12-26
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
+#               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
 source "${0:A:h}/lib.sh"
 require_unlocked
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -39,8 +41,7 @@ judge selftest "$since"
 
 # Phase 2: by hand, through the UI (the UI tests' build, as layoutmatrix.sh).
 say "mounting: build UI tests"
-if xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-     -derivedDataPath "$UIDD" build-for-testing > "$OUT/mounting-uitests-build.txt" 2>&1; then
+if ui_build "$OUT/mounting-uitests-build.txt"; then
   xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   xcui_test "$C" "$OUT/mounting-touch.xcresult" "$OUT/mounting-touch.txt" "MountingUITests/testMountingScreenIgnoresTouches"
