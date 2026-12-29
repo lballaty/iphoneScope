@@ -51,6 +51,9 @@
 //               pairing: the code panel while pairing, the camera phones nearby with Pair / Connect, refusals; Paired phones…
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): only the picture's reader follows the live picture (E21); the screen's redraw self-check
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               morecardoverlay): the picture's size measured and given to the panel; stacked, its More… card is an
+//               overlay and the picture keeps its size
 //
 
 import SwiftUI
@@ -133,8 +136,11 @@ struct RemoteScreen: View {
     /// below the panel instead could latch an oversized card (its own height fed back into its room).
     @State private var topBarHeight: CGFloat = 0
     @State private var columnBadgesHeight: CGFloat = 0
-    /// The panel's More… card is open (stacked, the picture may be smaller then, on purpose: MoreCardSizing.swift).
+    /// The panel's More… card is open (an overlay when stacked, in the column when wide; the picture keeps its size
+    /// either way: MoreCardSizing.swift, operator 2026-12-29).
     @State private var moreCardOpen = false
+    /// The live picture's size (points), for the More… card's open and close lines and its self-check.
+    @State private var previewSize = CGSize.zero
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
     /// so it can never be stuck without it. The choice resumes when the camera reconnects.
     private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
@@ -196,6 +202,7 @@ struct RemoteScreen: View {
                     if !fullScreen {
                         badges(state)
                             .padReadableWidth()
+                        // The More… card slides up over the panel and the picture's bottom; the picture keeps its size.
                         AnyView(controlPanel(state, room: .stacked(screenHeight: screenSize.height,
                                                                    large: DeviceKind.isLargeRemote || ProcessInfo.processInfo.isiOSAppOnMac)))
                             .padding(.horizontal)
@@ -494,7 +501,7 @@ struct RemoteScreen: View {
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                      // Hold the shutter: the camera phone's preset list (PresetHold.swift), loaded there.
                      presetPhone: link.connectedPeer != nil ? "remote" : nil, onAllSettings: { showSetups = true },
-                     moreRoom: room)
+                     moreRoom: room, previewSize: previewSize)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
         .onPreferenceChange(MoreCardOpenKey.self) { moreCardOpen = $0 }
@@ -529,6 +536,8 @@ struct RemoteScreen: View {
     private func picture(_ state: RemoteState) -> some View {
         VStack(spacing: 0) {
             pictureWithOverlays(state)
+                // For the More… card's open and close lines: the picture must keep this size (operator 2026-12-29).
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
                 // The scope focus helper's strip lies over the bottom of the photo, like the focus aid's reading: as a
                 // row of its own it shrank and moved the photo whenever the helper started (device suite 2026-12-16,
                 // iPad 628x838 -> 606x808; the layout check fails a photo that moves).
