@@ -33,6 +33,9 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               android-menu-groups): check (g) fits FAIL (a menu that needs scrolling), the ⋯ menu's pages
 #               (AND-MENU-SCREEN, AND-MENU-ABOUT-DIAGNOSTICS) and every menu entry going through them
+# Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b12 check): step "scroll_to" (swipe the sheet until a control shows); AND-SETUPS-NEW-CONFIG scrolls to
+#               Save as new first (with Meteors and Aurora, seven configurations push it below the fold at 320 dp)
 
 import argparse
 import datetime
@@ -49,7 +52,7 @@ import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from emulator_ui_test import ADB, PKG, Device, tap_text  # noqa: E402  (shared adb helpers and test names)
+from emulator_ui_test import ADB, PKG, Device, scroll_to, tap_text  # noqa: E402  (shared adb helpers and test names)
 
 ANDROID = os.path.dirname(HERE)
 ALLOWLIST = os.path.join(HERE, "layout_matrix_allowlist.json")
@@ -132,7 +135,8 @@ entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red ba
 entry("AND-SETUPS-QUICK", "Settings button: quick choice list", [("tap", "setups-open")])
 entry("AND-SETUPS", "Settings screen (framings, configurations, fields)", [("setups",)])
 entry("AND-SETUPS-BOTTOM", "Settings screen scrolled to the end (location, scope aim)", [("setups",), ("scroll_end",)])
-entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("tap", "config-new")])
+entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("scroll_to", "config-new"),
+                                                                                    ("tap", "config-new")])
 entry("AND-SETUPS-FRAMING-EDITOR", "Settings: New framing editor", [("setups",), ("tap", "framing-new")])
 # Other screens from the menu.
 entry("AND-ABOUT", "About (version, revision, release notes)", ABOUT_DIAG + [("tap", "menu-about"), ("expect", "about")])
@@ -373,6 +377,10 @@ def run_steps(d, steps):
             w, h, _ = d.screen()
             for _ in range(8):
                 d.shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 900"); time.sleep(0.6)
+        elif op == "scroll_to":
+            # A control below the fold of a scrolling sheet is not in the dump at all, so "tap" cannot find its list.
+            if not scroll_to(d, st[1]):
+                raise RuntimeError(f"control '{st[1]}' not reached by scrolling")
         elif op == "ensure_photos":
             ensure_photos(d, st[1])
         else:
