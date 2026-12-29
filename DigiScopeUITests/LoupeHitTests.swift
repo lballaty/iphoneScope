@@ -161,6 +161,10 @@ final class LoupeHitTests: XCTestCase {
                 let done = app.navigationBars["Settings"].buttons["Done"].exists ? app.navigationBars["Settings"].buttons["Done"] : app.buttons["Done"].firstMatch
                 if why == nil, done.exists { done.tap() }
                 if app.buttons["All settings…"].exists { app.closeMenuTap() }
+                // The sheet must be gone before the next control is judged: still sliding down, it covered Full screen
+                // ("hittable false" 0.7 s after Done, build 10 run 14h, iPhone 12).
+                _ = app.navigationBars["Settings"].waitForNonExistence(timeout: 3)
+                Thread.sleep(forTimeInterval: 0.5)
             }
 
             tapLogged(app.buttons["Full screen"].firstMatch, "\(name) full screen")
