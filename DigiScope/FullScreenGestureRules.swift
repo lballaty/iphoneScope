@@ -8,9 +8,12 @@
 //              - Axis: the first 12 pt of movement decide; the drag keeps that axis until the finger lifts.
 //              - Up/down: exposure compensation (up = brighter), 60 pt per EV in 1/3 EV steps, within ±3 EV (the EV
 //                slider's range; the camera clamps again to its own range). In manual exposure the camera ignores the
-//                compensation, so the same drag moves ISO by the same stops instead.
-//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1 s, only those the camera can do; in Video
-//                no slower than 1/30), 18 pt a stop, right = faster. Shutter priority: ISO follows to keep the
+//                compensation, so the same drag moves ISO by the same stops instead, and at ISO's limit the shutter
+//                carries on (no slower than 1/15 s), so the picture keeps changing until both are at their ends.
+//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1/15 s, only those the camera can do; slower
+//                only when the exposure already was; in Video no slower than 1/30), 12 pt a 1/3 stop, right = faster.
+//                1/15 s is the drag's slowest because longer frames make the live picture a slide show (1/2 s gave
+//                1 fps on the iPhone 13, 2026-12-30); the readout says so at the cap. Shutter priority: ISO follows to keep the
 //                brightness the camera had when the drag began (duration × ISO kept), within the camera's ISO range.
 //                Where the camera in use cannot take a custom exposure (customExposureSupported false: some virtual
 //                cameras, as No scope's Back Dual Wide may be), the drag sets the shutter limit (the longest auto
@@ -23,6 +26,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
 // Created: 2026-12-30
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fsdragfix): manual up/down continues with the shutter at ISO's limit (manualBrightness); drags stop
+//               at 1/15 s (dragStops, dragSlowest); 12 pt a shutter step (was 18)
 //
 
 import CoreGraphics
@@ -39,8 +45,12 @@ enum FullScreenGestureRules {
     static let pointsPerEV = 60.0
     static let biasStep = 1.0 / 3
     static let biasLimit = 3.0
-    /// Points of sideways drag per 1/3 stop of shutter speed.
-    static let pointsPerShutterStep = 18.0
+    /// Points of sideways drag per 1/3 stop of shutter speed: 12 pt (36 pt a stop) puts 1/8000 … 1/15 s (27 steps,
+    /// 324 pt) in one width of a 390 pt phone (was 18: 486 pt, beyond a 320 pt Display Zoom screen; fsdragfix 2026-12-30).
+    static let pointsPerShutterStep = 12.0
+    /// The slowest shutter a drag sets (unless the exposure was already slower): longer frames turn the live picture
+    /// into a slide show (1/2 s gave 1 fps on the iPhone 13, 2026-12-30 16:49, and the drag felt frozen).
+    static let dragSlowest = 1.0 / 15
     /// Commands a second while dragging, at most.
     static let maxSendsPerSecond = 15.0
     /// The readout stays this long after the finger lifts, then fades.
@@ -86,6 +96,28 @@ enum FullScreenGestureRules {
         min(maxISO, max(minISO, start * pow(2, evDelta)))
     }
 
+    /// Manual exposure, up/down: brightness by `evDelta` stops from where the drag began. ISO moves first; at its limit
+    /// the shutter carries on (longer for brighter, no slower than the drag's slowest; shorter for darker), so the
+    /// picture keeps changing until both are at their ends (operator 2026-12-30: at ISO 34 the drag did nothing).
+    struct ManualExposure: Equatable {
+        var duration: Double
+        var iso: Double
+        /// "brightest" / "darkest" when the drag reached the end of what it can set; nil otherwise.
+        var limit: String?
+    }
+
+    static func manualBrightness(startISO: Double, startDuration: Double, evDelta: Double, minISO: Double, maxISO: Double,
+                                 minDuration: Double, maxDuration: Double) -> ManualExposure {
+        let slowest = min(maxDuration, max(dragSlowest, startDuration))
+        let target = startISO * startDuration * pow(2, evDelta)
+        let iso = min(maxISO, max(minISO, target / startDuration))
+        let duration = min(slowest, max(minDuration, target / iso))
+        let got = iso * duration
+        var limit: String?
+        if got < target * 0.97 { limit = "brightest" } else if got > target * 1.03 { limit = "darkest" }
+        return ManualExposure(duration: duration, iso: iso, limit: limit)
+    }
+
     /// How a vertical drag acts: compensation in auto exposure, ISO in manual (where compensation does nothing).
     enum VerticalPath: String { case bias, iso }
     static func verticalPath(manualExposure: Bool) -> VerticalPath { manualExposure ? .iso : .bias }
@@ -102,6 +134,20 @@ enum FullScreenGestureRules {
         let slowest = video ? min(maxDuration, videoSlowest) : maxDuration
         let list = stops.filter { $0 >= minDuration * 0.999 && $0 <= slowest * 1.001 }
         return list.isEmpty ? [min(max(minDuration, videoSlowest), slowest)] : list
+    }
+
+    /// The stops a sideways drag offers: the camera's, no slower than dragSlowest unless the exposure already was
+    /// (then down to the stop nearest it, so the drag can come back to where it began).
+    static func dragStops(minDuration: Double, maxDuration: Double, video: Bool, current: Double) -> [Double] {
+        let all = allowedStops(minDuration: minDuration, maxDuration: maxDuration, video: video)
+        let slowest = current > dragSlowest * 1.001 ? all[nearestIndex(current, in: all)] : dragSlowest
+        let list = all.filter { $0 <= slowest * 1.001 }
+        return list.isEmpty ? [all[0]] : list
+    }
+
+    /// True when `duration` is the drag's own cap (the camera could go slower, the drag doesn't).
+    static func atDragCap(_ duration: Double, maxDuration: Double) -> Bool {
+        abs(log2(duration / dragSlowest)) < 0.05 && maxDuration > dragSlowest * 1.01
     }
 
     /// The stop nearest a duration (in stops, not seconds).

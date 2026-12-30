@@ -10,10 +10,13 @@
 //              customExposureSupported, and the gestures choose the shutter path before any setManualExposure.
 //              Exit 1 on any failure.
 //              Build: xcrun swiftc -o /tmp/FullScreenGestureCheck Tools/FullScreenGestures/FullScreenGestureCheck/main.swift \
-//                     DigiScope/FullScreenGestureRules.swift
+//                     DigiScope/FullScreenGestureRules.swift DigiScope/ExposureResponseSummary.swift
 //              Run:   /tmp/FullScreenGestureCheck DigiScope      (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fsdragfix): 12 pt shutter steps, the drag's 1/15 s cap, manual up/down going on with the shutter at
+//               ISO's limit, the [EXPOSURE_RESPONSE] line, and source checks for the track log and the camera's tracing
 //
 
 import CoreGraphics
@@ -79,8 +82,53 @@ let video = R.allowedStops(minDuration: 1.0 / 8000, maxDuration: 1, video: true)
 check("Video: no slower than 1/30", near(video.last!, 1.0 / 30), "\(video.last!)")
 check("nearest stop to 1/120 is 1/125", near(iphone[R.nearestIndex(1.0 / 120, in: iphone)], 1.0 / 125))
 let i500 = R.nearestIndex(1.0 / 500, in: iphone)
-check("right is faster: 18 pt right = one stop faster", near(iphone[R.shutterIndex(startIndex: i500, dx: 18, count: iphone.count)], 1.0 / 640))
-check("left is slower: 54 pt left = three stops (one full stop) slower", near(iphone[R.shutterIndex(startIndex: i500, dx: -54, count: iphone.count)], 1.0 / 250))
+check("right is faster: 12 pt right = one step faster", near(iphone[R.shutterIndex(startIndex: i500, dx: 12, count: iphone.count)], 1.0 / 640))
+check("left is slower: 36 pt left = three steps (one full stop) slower", near(iphone[R.shutterIndex(startIndex: i500, dx: -36, count: iphone.count)], 1.0 / 250))
+check("sensitivity: 1/8000 … 1/15 s fits in one 390 pt width (27 steps ≤ 350 pt)", 27 * R.pointsPerShutterStep <= 350)
+
+// MARK: The drag's 1/15 s cap (fsdragfix: 1/2 s gave a 1 fps live picture)
+
+let dragStops = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 1.0 / 120)
+check("drag stops end at 1/15 s on a camera that can do 1 s", near(dragStops.last!, 1.0 / 15), "\(dragStops.last!)")
+check("drag stops start at the camera's fastest", near(dragStops.first!, 1.0 / 8000))
+let slowStart = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 0.5)
+check("already slower (0.5 s): the drag can come back to it, no further", near(slowStart.last!, 0.5), "\(slowStart.last!)")
+check("Video still no slower than 1/30", near(R.dragStops(minDuration: 1.0 / 8000, maxDuration: 1, video: true, current: 1.0 / 60).last!, 1.0 / 30))
+check("left 500 pt from 1/125 stops at 1/15 s",
+      near(dragStops[R.shutterIndex(startIndex: R.nearestIndex(1.0 / 125, in: dragStops), dx: -500, count: dragStops.count)], 1.0 / 15))
+check("1/15 s is the drag's cap on a camera that goes slower", R.atDragCap(1.0 / 15, maxDuration: 1))
+check("not a cap where the camera itself stops at 1/15", !R.atDragCap(1.0 / 15, maxDuration: 1.0 / 15))
+
+// MARK: Manual exposure up/down: ISO, then the shutter (fsdragfix: at ISO 34 the drag did nothing)
+
+let m1 = R.manualBrightness(startISO: 200, startDuration: 1.0 / 125, evDelta: 1, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("manual +1: ISO doubles, shutter kept", near(m1.iso, 400, 1e-6) && near(m1.duration, 1.0 / 125) && m1.limit == nil, "\(m1)")
+let m2 = R.manualBrightness(startISO: 50, startDuration: 1.0 / 125, evDelta: -3, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("manual −3 from ISO 50: ISO to 34, then a shorter shutter", near(m2.iso, 34) && near(m2.duration * m2.iso, 50.0 / 125 / 8, 1e-9) && m2.limit == nil, "\(m2)")
+let m3 = R.manualBrightness(startISO: 34, startDuration: 1.0 / 15, evDelta: -2, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("manual at ISO 34 going darker still changes (the operator's ISO 34 → 34)", m3.duration < 1.0 / 15 * 0.3, "\(m3)")
+let m4 = R.manualBrightness(startISO: 4000, startDuration: 1.0 / 60, evDelta: 3, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("manual +3 from ISO 4000: ISO to the top, then the shutter, no slower than 1/15", near(m4.iso, 7616) && near(m4.duration, 1.0 / 15) && m4.limit == "brightest", "\(m4)")
+let m5 = R.manualBrightness(startISO: 400, startDuration: 0.5, evDelta: 1, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("already at 0.5 s: brighter by ISO, the shutter is not made longer", near(m5.duration, 0.5) && near(m5.iso, 800, 1e-6), "\(m5)")
+let m6 = R.manualBrightness(startISO: 34, startDuration: 1.0 / 71_429, evDelta: -1, minISO: 34, maxISO: 7616,
+                            minDuration: 1.0 / 71_429, maxDuration: 1)
+check("darkest end reported", m6.limit == "darkest", "\(m6)")
+
+// MARK: Exposure response line (ExposureResponseSummary)
+
+let ramp: [(after: Double, product: Double)] = [(-0.3, 1), (-0.1, 1.2), (0, 1.5), (0.1, 1.8), (0.2, 1.95), (0.3, 2.0), (0.4, 2.0), (1.5, 2.0)]
+check("settles when within 1/6 stop and staying", near(ExposureResponseSummary.settleSeconds(ramp) ?? -9, 0.1), "\(String(describing: ExposureResponseSummary.settleSeconds(ramp)))")
+check("still moving: nil", ExposureResponseSummary.settleSeconds([(0, 1), (0.5, 2), (1, 4)]) == nil)
+let line = ExposureResponseSummary.line(commands: 9, kinds: ["compensation"], spanMs: 600, appliedMs: [40, 80, 35], samples: ramp)
+check("response line: commands, frame wait, stops, settle, tag",
+      line.contains("9 commands (compensation) over 600 ms") && line.contains("median 40 ms, max 80 ms")
+      && line.contains("moved by +1.0 stops") && line.contains("settled 100 ms after the last command") && line.hasSuffix("[EXPOSURE_RESPONSE]"), line)
 check("clamped at the fastest", R.shutterIndex(startIndex: 3, dx: 5000, count: iphone.count) == 0)
 check("clamped at the slowest", R.shutterIndex(startIndex: 3, dx: -5000, count: iphone.count) == iphone.count - 1)
 check("ISO follows: 1/125 ISO 400 → 1/500 keeps brightness at ISO 1600",
@@ -143,6 +191,16 @@ check("gestures: a manual shutter command only on the manual path", gestures.com
       && gestures.contains("case .shutter(let stops, let startIndex, let product"))
 check("gestures: throttled, last value at the end", gestures.contains("throttle.offer(command") && gestures.contains("throttle.finish("))
 check("gestures: start and end logged", gestures.contains("Rules.beganLine(") && gestures.contains("Rules.endedLine("))
+check("gestures: the end line carries the finger's track and the commands sent",
+      gestures.contains("+ track)") && gestures.contains("command%@ sent") && gestures.contains("translation used"))
+check("gestures: manual up/down uses ISO then shutter, sideways the capped stops",
+      gestures.contains("Rules.manualBrightness(") && gestures.contains("Rules.dragStops(") && !gestures.contains("Rules.allowedStops("))
+check("camera: exposure commands traced with the camera's frame confirmation",
+      model.contains("traceExposureCommand(\"compensation\")") && model.contains("traceExposureCommand(\"manual\")")
+      && model.contains("exposureResponse.applied(sentAt: sent)"))
+check("strings: the cap and limit notes with Czech",
+      ["Slowest while dragging, so the live picture keeps moving", "Brightest this drag can go", "Darkest this drag can go",
+       "This camera keeps auto exposure: brightness stays", "Nejdelší čas při tažení"].allSatisfy { strings.contains($0) })
 check("strings: the tip and readouts with Czech",
       ["Tip: drag up or down for brightness, sideways for shutter speed.", "\"Shutter limit %@\"", "This camera can't set the shutter speed",
        "Tip: tažením nahoru", "Limit závěrky %@"].allSatisfy { strings.contains($0) })

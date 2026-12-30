@@ -3305,6 +3305,29 @@
         }
       }
     },
+    "Brightest this drag can go" : {
+      "comment" : "Full-screen drag readout note: manual exposure at the highest ISO and slowest shutter",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejsvětlejší, kam tažení dosáhne"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Brightest this drag can go"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Brightest this drag can go"
+          }
+        }
+      }
+    },
     "Build" : {
       "localizations" : {
         "cs" : {
@@ -5533,6 +5556,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Imagens escuras: a câmara está ocupada"
+          }
+        }
+      }
+    },
+    "Darkest this drag can go" : {
+      "comment" : "Full-screen drag readout note: manual exposure at the lowest ISO and fastest shutter",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejtmavší, kam tažení dosáhne"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Darkest this drag can go"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Darkest this drag can go"
           }
         }
       }
@@ -19560,6 +19606,29 @@
         }
       }
     },
+    "Slowest while dragging, so the live picture keeps moving" : {
+      "comment" : "Full-screen drag readout note: the drag stops at 1/15 s, longer exposures make the live picture a slide show",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejdelší čas při tažení, aby živý obraz zůstal plynulý"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slowest while dragging, so the live picture keeps moving"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slowest while dragging, so the live picture keeps moving"
+          }
+        }
+      }
+    },
     "Small bright object" : {
       "comment" : "Lucky imaging target: a small bright object on a dark background (planet, distant light)",
       "localizations" : {
@@ -21635,6 +21704,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta câmara não consegue definir a velocidade do obturador"
+          }
+        }
+      }
+    },
+    "This camera keeps auto exposure: brightness stays" : {
+      "comment" : "Full-screen sideways drag readout note where the camera takes no custom exposure: the drag sets only the longest auto shutter",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát drží automatickou expozici: jas zůstává"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This camera keeps auto exposure: brightness stays"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This camera keeps auto exposure: brightness stays"
           }
         }
       }

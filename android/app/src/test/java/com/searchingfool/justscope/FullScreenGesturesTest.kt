@@ -6,6 +6,9 @@
 //              the drag tracker (axis kept, a second finger ends it, a refused start, the two-finger tap).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fsdragfix): the tracker keeps the travel through the end (the lift sent the start value back), 12 dp
+//               shutter steps, the 1/15 s cap, manual up/down going on with the shutter
 
 package com.searchingfool.justscope
 
@@ -71,8 +74,8 @@ class FullScreenGesturesTest {
         assertTrue(short.last() <= 0.333)
         val i500 = r.nearestIndex(1.0 / 500, all)
         assertEquals(1.0 / 125, all[r.nearestIndex(1.0 / 120, all)], 1e-12)
-        assertEquals("18 dp right = one stop faster", 1.0 / 640, all[r.shutterIndex(i500, 18.0, all.size)], 1e-12)
-        assertEquals("54 dp left = one full stop slower", 1.0 / 250, all[r.shutterIndex(i500, -54.0, all.size)], 1e-12)
+        assertEquals("12 dp right = one step faster", 1.0 / 640, all[r.shutterIndex(i500, 12.0, all.size)], 1e-12)
+        assertEquals("36 dp left = one full stop slower", 1.0 / 250, all[r.shutterIndex(i500, -36.0, all.size)], 1e-12)
         assertEquals(0, r.shutterIndex(3, 5000.0, all.size))
         assertEquals(all.size - 1, r.shutterIndex(3, -5000.0, all.size))
     }
@@ -128,6 +131,31 @@ class FullScreenGesturesTest {
         assertEquals(Axis.VERTICAL, t.axis)
         assertEquals(-20f, t.dyDp, 1e-3f)
         assertEquals(FullScreenDragTracker.Event.ENDED, t.update(emptyMap(), 40, ok))
+        // fsdragfix: the end's apply reads the travel at the lift; zeroed, every lift sent the drag's start value back.
+        assertEquals("travel kept through the end", -20f, t.dyDp, 1e-3f)
+        assertEquals(4, t.moves)
+        t.update(fingers(2L to (100f to 100f)), 100, ok)
+        assertEquals("the next finger starts from zero", 0f, t.dyDp, 1e-3f)
+    }
+
+    @Test fun dragStopsAtOneFifteenth() {
+        val stops = r.dragStops(14_000L, 1_000_000_000L, video = false, currentSeconds = 1.0 / 120)
+        assertEquals(1.0 / 15, stops.last(), 1e-12)
+        assertEquals(1.0 / 8000, stops.first(), 1e-12)
+        assertEquals("already 0.5 s: back to it, no further", 0.5, r.dragStops(14_000L, 1_000_000_000L, false, 0.5).last(), 1e-12)
+        assertTrue(r.atDragCap(1.0 / 15, 1_000_000_000L))
+        assertTrue(!r.atDragCap(1.0 / 15, 66_666_667L))
+    }
+
+    @Test fun manualUpDownGoesOnWithTheShutter() {
+        val m1 = r.manualBrightness(200.0, 1.0 / 125, 1.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals(400, m1.iso); assertEquals(1.0 / 125, m1.seconds, 1e-12); assertNull(m1.limit)
+        val m3 = r.manualBrightness(34.0, 1.0 / 15, -2.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals("at ISO 34 going darker still changes", 1.0 / 60, m3.seconds, 1e-9)
+        val m4 = r.manualBrightness(4000.0, 1.0 / 60, 3.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals(7616, m4.iso); assertEquals(1.0 / 15, m4.seconds, 1e-12); assertEquals("brightest", m4.limit)
+        assertEquals("darkest", r.manualBrightness(34.0, 1.0 / 71_429, -1.0, 34, 7616, 1.0 / 71_429, 1.0).limit)
+        assertEquals(16.0, r.manualEvDelta(-5000.0), 1e-9)
     }
 
     @Test fun aSecondFingerEndsTheDragAndNeverStartsOne() {

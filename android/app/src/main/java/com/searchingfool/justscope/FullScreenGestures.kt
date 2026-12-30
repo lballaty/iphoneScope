@@ -6,8 +6,8 @@
 //              - Up/down: exposure compensation (up = brighter), 60 dp per EV in the camera's own EV steps, within ±3 EV
 //                and the camera's range. In manual exposure the compensation does nothing, so the drag moves ISO by
 //                the same stops instead.
-//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1 s, only those the camera can do; in Video no
-//                slower than 1/30), 18 dp a stop, right = faster, ISO following to keep the brightness the camera had
+//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1/15 s, only those the camera can do; slower
+//                only if the exposure already was; in Video no slower than 1/30), 12 dp a 1/3 stop, right = faster, ISO following to keep the brightness the camera had
 //                when the drag began (shutter priority). Only on a camera with manual exposure (MANUAL_SENSOR): the
 //                "Slowest" shutter choice needs it too, so there is no fallback, and the readout says the shutter
 //                can't be set.
@@ -24,6 +24,13 @@
 //              The rules and trackers are pure (JVM-tested in FullScreenGesturesTest); the pointer handling feeds them.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fsdragfix), parity with the iPhone fix after the operator's "super slow to react and unreliable":
+//               the finger's lift no longer sends the drag's START value (the tracker zeroed its movement before the
+//               end's apply, so every drag snapped back when the finger lifted); manual up/down goes on with the shutter
+//               at ISO's limit; drags stop at 1/15 s (DRAG_SLOWEST_S) with a note under the readout; 12 dp a shutter
+//               step (was 18); "touch.fs_drag_ended" carries the finger's travel at the lift, the moves and the longest
+//               gap between pointer events.
 
 package com.searchingfool.justscope
 
@@ -68,7 +75,10 @@ object FullScreenGestureRules {
     const val EDGE_MARGIN_DP = 20f
     const val DP_PER_EV = 60.0
     const val BIAS_LIMIT_EV = 3.0
-    const val DP_PER_SHUTTER_STEP = 18.0
+    /** 12 dp a 1/3 stop: 1/8000 … 1/15 s (27 steps, 324 dp) in about one phone width (the iPhone's value). */
+    const val DP_PER_SHUTTER_STEP = 12.0
+    /** The slowest shutter a drag sets unless the exposure already was slower (longer frames: a slide-show live picture). */
+    const val DRAG_SLOWEST_S = 1.0 / 15
     const val MAX_SENDS_PER_SECOND = 15.0
     const val READOUT_MS = 1200L
     const val VIDEO_SLOWEST_S = 1.0 / 30
@@ -106,6 +116,35 @@ object FullScreenGestureRules {
     /** Manual exposure: the vertical drag moves ISO by the same stops (EV +1 = twice the ISO). */
     fun iso(start: Double, evDelta: Double, minIso: Int, maxIso: Int): Int =
         (start * 2.0.pow(evDelta)).coerceIn(minIso.toDouble(), maxIso.toDouble()).roundToInt()
+
+    /** EV moved by a vertical drag in manual exposure, 1/3 EV steps (ISO first, then the shutter: up to ±16 stops). */
+    fun manualEvDelta(dyDp: Double): Double = ((-dyDp / DP_PER_EV) * 3).roundToInt().coerceIn(-48, 48) / 3.0
+
+    /** Manual up/down result: shutter (s), ISO, and "brightest"/"darkest" at the end of what the drag can set. */
+    data class ManualExposure(val seconds: Double, val iso: Int, val limit: String?)
+
+    /** ISO moves first; at its limit the shutter carries on (no slower than DRAG_SLOWEST_S unless already slower). */
+    fun manualBrightness(startIso: Double, startSeconds: Double, evDelta: Double, minIso: Int, maxIso: Int,
+                         minSeconds: Double, maxSeconds: Double): ManualExposure {
+        val slowest = minOf(maxSeconds, maxOf(DRAG_SLOWEST_S, startSeconds))
+        val target = startIso * startSeconds * 2.0.pow(evDelta)
+        val iso = (target / startSeconds).coerceIn(minIso.toDouble(), maxIso.toDouble())
+        val seconds = (target / iso).coerceIn(minSeconds, slowest)
+        val got = iso * seconds
+        val limit = when { got < target * 0.97 -> "brightest"; got > target * 1.03 -> "darkest"; else -> null }
+        return ManualExposure(seconds, iso.roundToInt(), limit)
+    }
+
+    /** The stops a sideways drag offers: no slower than DRAG_SLOWEST_S unless the exposure already was. */
+    fun dragStops(minNs: Long, maxNs: Long, video: Boolean, currentSeconds: Double): List<Double> {
+        val all = allowedStops(minNs, maxNs, video)
+        val slowest = if (currentSeconds > DRAG_SLOWEST_S * 1.001) all[nearestIndex(currentSeconds, all)] else DRAG_SLOWEST_S
+        return all.filter { it <= slowest * 1.001 }.ifEmpty { listOf(all.first()) }
+    }
+
+    /** True when [seconds] is the drag's own cap (the camera could go slower). */
+    fun atDragCap(seconds: Double, maxNs: Long): Boolean =
+        abs(ln(seconds / DRAG_SLOWEST_S) / ln(2.0)) < 0.05 && maxNs / 1e9 > DRAG_SLOWEST_S * 1.01
 
     enum class VerticalPath { BIAS, ISO }
     fun verticalPath(manualExposure: Boolean) = if (manualExposure) VerticalPath.ISO else VerticalPath.BIAS
@@ -202,6 +241,10 @@ class FullScreenDragTracker(private val density: Float) {
     /** Movement since the finger came down, in dp (screen directions: right and down positive). */
     var dxDp = 0f; private set
     var dyDp = 0f; private set
+    /** Pointer events with the drag's finger moving, and the longest gap between two (ms), for the end's log line. */
+    var moves = 0; private set
+    var maxGapMs = 0L; private set
+    private var lastMoveMs = 0L
     val active get() = axis != null && !done
     private var id: Long? = null
     private var done = false
@@ -225,6 +268,7 @@ class FullScreenDragTracker(private val density: Float) {
         if (maxFingers == 0) {
             val first = down.entries.first()
             id = first.key; startX = first.value.first; startY = first.value.second; firstDownMs = nowMs
+            dxDp = 0f; dyDp = 0f; moves = 0; maxGapMs = 0L; lastMoveMs = nowMs
             refused = refusal(startX, startY) != null
         }
         maxFingers = maxOf(maxFingers, down.size)
@@ -241,6 +285,9 @@ class FullScreenDragTracker(private val density: Float) {
         val p = down[id] ?: return Event.NONE
         dxDp = (p.first - startX) / density
         dyDp = (p.second - startY) / density
+        moves += 1
+        maxGapMs = maxOf(maxGapMs, nowMs - lastMoveMs)
+        lastMoveMs = nowMs
         if (axis == null) {
             axis = FullScreenGestureRules.axis(dxDp, dyDp) ?: return Event.NONE
             return Event.BEGAN
@@ -248,38 +295,47 @@ class FullScreenDragTracker(private val density: Float) {
         return Event.CHANGED
     }
 
+    /**
+     * The movement (dxDp, dyDp) is kept until the next finger comes down: the ENDED event's apply reads it. Zeroed here,
+     * as it was, every lift sent the drag's start value back (fsdragfix 2026-12-30).
+     */
     private fun reset() {
         axis = null; id = null; done = false; refused = false; maxFingers = 0; multiMoved = false; multiStart = emptyMap()
-        dxDp = 0f; dyDp = 0f
     }
 }
 
 /** The readout's text and when it goes (main thread). */
 class FullScreenDragReadout {
     var text by mutableStateOf<String?>(null)
+    /** A smaller line under the value: why the drag goes no further (the 1/15 s cap, the brightest/darkest end). */
+    var note by mutableStateOf<String?>(null)
     var hideAtMs by mutableLongStateOf(0L)
 }
 
 /** The readout's translated texts (resolved in composition, used from the pointer handler). */
-class FullScreenDragTexts(val ev: (String) -> String, val shutterIso: (String, Int) -> String, val noShutter: String, val auto: String)
+class FullScreenDragTexts(val ev: (String) -> String, val shutterIso: (String, Int) -> String, val noShutter: String, val auto: String,
+                          val capNote: String = "", val brightest: String = "", val darkest: String = "")
 
 @Composable
 fun rememberFullScreenDragTexts(): FullScreenDragTexts {
     val context = LocalContext.current
     val no = stringResource(R.string.fs_drag_no_shutter)
     val auto = stringResource(R.string.hold_reset_exposure)
-    return remember(context, no, auto) {
+    val cap = stringResource(R.string.fs_drag_cap_note)
+    val brightest = stringResource(R.string.fs_drag_brightest)
+    val darkest = stringResource(R.string.fs_drag_darkest)
+    return remember(context, no, auto, cap, brightest, darkest) {
         FullScreenDragTexts(
             ev = { v -> context.getString(R.string.fs_drag_ev, v) },
             shutterIso = { sh, iso -> context.getString(R.string.fs_drag_shutter_iso, sh, iso) },
-            noShutter = no, auto = auto)
+            noShutter = no, auto = auto, capNote = cap, brightest = brightest, darkest = darkest)
     }
 }
 
 /** One drag's plan and start values, as on the iPhone's coordinator. */
 private sealed class DragPlan {
     data class Bias(val startIndex: Int) : DragPlan()
-    data class Iso(val start: Double) : DragPlan()
+    data class Iso(val start: Double, val seconds: Double) : DragPlan()
     data class Shutter(val stops: List<Double>, val startIndex: Int, val product: Double) : DragPlan()
     data class None(val why: String) : DragPlan()
 }
@@ -301,6 +357,9 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
         var plan: DragPlan = DragPlan.None("not started")
         var fromText = ""
         var lastText: String? = null
+        var lastNote: String? = null
+        var sends = 0
+        fun send(out: CameraSettings) { sends += 1; c.applyDrag(out) }
         // The tracker forgets its axis once the finger is up; the end's log line needs it.
         var dragAxis = FullScreenGestureRules.Axis.VERTICAL
 
@@ -309,6 +368,8 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
             val caps = u.caps ?: return
             val s = u.settings
             val t = texts()
+            var note: String? = null
+            lastNote = null
             val next: CameraSettings = when (val p = plan) {
                 is DragPlan.None -> return
                 is DragPlan.Bias -> {
@@ -319,23 +380,37 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                     s.copy(evIndex = i)
                 }
                 is DragPlan.Iso -> {
-                    val iso = FullScreenGestureRules.iso(p.start, FullScreenGestureRules.evDelta(tracker.dyDp.toDouble()), caps.isoMin, caps.isoMax)
-                    lastText = "ISO $iso"
-                    readout.text = t.shutterIso(CameraMath.shutterText(s.exposureNs), iso)
-                    s.copy(iso = iso)
+                    val m = FullScreenGestureRules.manualBrightness(p.start, p.seconds,
+                        FullScreenGestureRules.manualEvDelta(tracker.dyDp.toDouble()), caps.isoMin, caps.isoMax,
+                        caps.exposureMinNs / 1e9, caps.exposureMaxNs / 1e9)
+                    val ns = FullScreenGestureRules.ns(m.seconds).coerceIn(caps.exposureMinNs, caps.exposureMaxNs)
+                    lastText = "${CameraMath.shutterText(ns)} ISO ${m.iso}"
+                    readout.text = t.shutterIso(CameraMath.shutterText(ns), m.iso)
+                    when (m.limit) {
+                        "brightest" -> if (FullScreenGestureRules.atDragCap(m.seconds, caps.exposureMaxNs)) {
+                            note = t.capNote; lastNote = "at the drag's slowest 1/15 s and the highest ISO"
+                        } else { note = t.brightest; lastNote = "brightest" }
+                        "darkest" -> { note = t.darkest; lastNote = "darkest" }
+                    }
+                    s.copy(exposureNs = ns, iso = m.iso)
                 }
                 is DragPlan.Shutter -> {
-                    val d = p.stops[FullScreenGestureRules.shutterIndex(p.startIndex, tracker.dxDp.toDouble(), p.stops.size)]
+                    val i = FullScreenGestureRules.shutterIndex(p.startIndex, tracker.dxDp.toDouble(), p.stops.size)
+                    val d = p.stops[i]
                     val iso = FullScreenGestureRules.isoFollowing(d, p.product, caps.isoMin, caps.isoMax)
                     val ns = FullScreenGestureRules.ns(d).coerceIn(caps.exposureMinNs, caps.exposureMaxNs)
                     lastText = "${CameraMath.shutterText(ns)} ISO $iso"
                     readout.text = t.shutterIso(CameraMath.shutterText(ns), iso)
+                    if (i == p.stops.size - 1 && FullScreenGestureRules.atDragCap(d, caps.exposureMaxNs)) {
+                        note = t.capNote; lastNote = "capped at the drag's slowest 1/15 s"
+                    }
                     s.copy(exposureMode = ExposureMode.MANUAL, exposureNs = ns, iso = iso)
                 }
             }
+            readout.note = note
             readout.hideAtMs = Long.MAX_VALUE
-            throttle.offer(next, nowMs)?.let { c.applyDrag(it) }
-            if (final) throttle.finish(nowMs)?.let { c.applyDrag(it) }
+            throttle.offer(next, nowMs)?.let { send(it) }
+            if (final) throttle.finish(nowMs)?.let { send(it) }
         }
 
         fun begin(nowMs: Long) {
@@ -345,6 +420,8 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
             val axis = tracker.axis ?: FullScreenGestureRules.Axis.VERTICAL
             dragAxis = axis
             lastText = null
+            lastNote = null
+            sends = 0
             throttle = GestureThrottle(FullScreenGestureRules.MAX_SENDS_PER_SECOND)
             val manual = s.exposureMode == ExposureMode.MANUAL
             val liveNs = if (manual) s.exposureNs else (u.readout.exposureNs ?: s.exposureNs)
@@ -355,11 +432,12 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                 axis == FullScreenGestureRules.Axis.VERTICAL -> when (FullScreenGestureRules.verticalPath(manual)) {
                     FullScreenGestureRules.VerticalPath.BIAS ->
                         if (caps.evMax > caps.evMin) DragPlan.Bias(s.evIndex) else DragPlan.None("this camera has no exposure compensation")
-                    FullScreenGestureRules.VerticalPath.ISO -> DragPlan.Iso(s.iso.toDouble())
+                    FullScreenGestureRules.VerticalPath.ISO -> DragPlan.Iso(s.iso.toDouble(), s.exposureNs / 1e9)
                 }
                 else -> when (FullScreenGestureRules.shutterPath(caps.manualExposure, shutterLimitAvailable = false)) {
                     FullScreenGestureRules.ShutterPath.MANUAL -> {
-                        val stops = FullScreenGestureRules.allowedStops(caps.exposureMinNs, caps.exposureMaxNs, s.shootMode == ShootMode.VIDEO)
+                        val stops = FullScreenGestureRules.dragStops(caps.exposureMinNs, caps.exposureMaxNs,
+                            s.shootMode == ShootMode.VIDEO, liveNs / 1e9)
                         DragPlan.Shutter(stops, FullScreenGestureRules.nearestIndex(liveNs / 1e9, stops), liveNs / 1e9 * liveIso)
                     }
                     else -> DragPlan.None("this camera has no manual exposure")
@@ -395,7 +473,7 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                         else awaitPointerEvent(PointerEventPass.Initial)
                 val now = android.os.SystemClock.uptimeMillis()
                 if (e == null) {
-                    throttle.due(now)?.let { c.applyDrag(it) }
+                    throttle.due(now)?.let { send(it) }
                     continue
                 }
                 val coords = layout
@@ -418,6 +496,10 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                         DiagnosticsLog.info("touch.fs_drag_ended", mapOf(
                             "axis" to if (dragAxis == FullScreenGestureRules.Axis.HORIZONTAL) "sideways" else "up/down",
                             "from" to fromText, "to" to (if (p is DragPlan.None) null else lastText ?: "no change"),
+                            "limit" to lastNote, "sent" to sends,
+                            // The value at the lift comes from the finger's travel at the lift (kept through the end).
+                            "travel_at_lift_dp" to "${tracker.dxDp.roundToInt()},${tracker.dyDp.roundToInt()}",
+                            "moves" to tracker.moves, "max_gap_ms" to tracker.maxGapMs,
                             "nothing_set" to (p as? DragPlan.None)?.why, "phone" to "camera phone"))
                         plan = DragPlan.None("ended")
                         readout.hideAtMs = now + FullScreenGestureRules.READOUT_MS
@@ -462,6 +544,7 @@ fun FullScreenDragOverlay(readout: FullScreenDragReadout, enabled: Boolean, tips
         val wait = at - android.os.SystemClock.uptimeMillis()
         if (wait > 0) delay(wait)
         readout.text = null
+        readout.note = null
     }
     if (!enabled) return
     Column(modifier.padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -475,6 +558,11 @@ fun FullScreenDragOverlay(readout: FullScreenDragReadout, enabled: Boolean, tips
             Text(it, color = th.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.padding(top = 8.dp).background(th.chip, RoundedCornerShape(14.dp))
                     .padding(horizontal = 16.dp, vertical = 8.dp).testTag("fs-drag-readout"))
+            readout.note?.let { n ->
+                Text(n, color = th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                    modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp).background(th.chip, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp).testTag("fs-drag-readout-note"))
+            }
         }
     }
 }
