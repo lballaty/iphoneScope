@@ -44,7 +44,23 @@ Findings:
 5. Saving is still ~0.75 s (Fast) to ~1.8 s (quality, dark) after the press; not the shutter's problem.
 6. The camera's queue was never the cause: once the press asks directly, it starts on the request within 1 ms.
 
-Pending: the locked-exposure and shutter-sound-off groups (after-2 run) were waiting for the shared iPhone 12; a daylight repeat at the scope (1/500 s or faster) to compare with 2026-12-25.
+### Second after-run, 2026-12-30 23:31 UTC (merged with release/build13 slow shutter + ISO Auto; 1/15 s, ISO 5830)
+
+| Group | press→asked | press→taken | frame vs press | press→saved |
+|---|---|---|---|---|
+| Auto, quality | 3 | 554 | −151 | 1721 |
+| Auto, Fast shutter | 3 | 152 | −35 | 863 |
+| Manual (same values) | 3 | 646 | **+164** | 1327 |
+| **Exposure locked** (auto values held) | 2 | **461** | **−152** | 1133 |
+| Auto, Fast shutter, **Shutter sound off** | 3 | 148 | −49 | 796 |
+
+7. **The exposure lock keeps zero shutter lag** (frames from up to 226 ms before the press) and is ~185 ms faster to "taken" than manual at the same values. Advice for a fixed exposure without the delay: auto exposure, then lock it.
+8. **Shutter sound off** works and costs nothing: all 5 photos asked iOS for no sound ("shutter sound off" in each photo's line); timings as Fast shutter with the sound on. The test put the switch back as found.
+9. The app's own wait stayed 2-3 ms in every group with the slow-shutter code merged.
+
+Every press saved, settings restore PASS, preferences unchanged apart from launch counters. 25 test photos on the iPhone 12 (saved 23:31:58-23:33:38 UTC) for clean-up; the 22:14 and 22:19 runs added 15 each.
+
+Pending: a daylight repeat at the scope (1/500 s or faster) to compare with 2026-12-25; listening to the silent photos by ear (the log shows the request, not the sound).
 
 ## Android
 
