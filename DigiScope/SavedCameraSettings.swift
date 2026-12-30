@@ -16,6 +16,7 @@
 //               feat/aspectratio): aspectRatio (photos' aspect ratio; nil = 4:3)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): metering (nil = Whole picture) and the bracket (nil = off)
+//               worktree-agent-a6f9e1a7a0e84436a, J14): isoAuto and isoCeiling; the summary shows shutters slower than 1 s
 //
 
 import Foundation
@@ -88,6 +89,10 @@ struct SavedCameraSettings: Codable, Equatable {
         guard let bracketShots else { return .off }
         return BracketSettings(shots: bracketShots, stepThirds: bracketStepThirds ?? 3).clamped
     }
+    /// Manual exposure with ISO chosen from the light (J14, Design/Shutter-Priority.md); nil = off.
+    var isoAuto: Bool?
+    /// ISO Auto's ceiling; nil = 1600 (the default), 0 = Max.
+    var isoCeiling: Double?
 
     /// Scope's key (and every existing user's settings); No scope has its own (ScopeModeSettings.cameraKey).
     static let key = ScopeModeSettings.cameraKey(.scope)
@@ -159,7 +164,8 @@ struct SavedCameraSettings: Codable, Equatable {
         var parts = [lensChoice.map { "lens \($0)" } ?? String(format: "zoom %.2f", zoom)]
         parts.append(lockedLensPosition.map { String(format: "focus locked %.3f", $0) } ?? "focus auto")
         if let d = manualDuration, let i = manualISO {
-            parts.append(String(format: "exposure manual 1/%.0f s ISO %.0f", 1 / d, i))
+            parts.append(String(format: "exposure manual %@ s ISO %.0f", SlowShutterRules.secondsText(d), i))
+            if isoAuto == true { parts.append("ISO Auto, ceiling \(SlowShutterRules.ceilingText(isoCeiling.map { $0 > 0 ? $0 : nil } ?? SlowShutterRules.defaultCeiling))") }
         } else {
             parts.append(exposureLocked == true ? "exposure auto, locked" : "exposure auto")
         }

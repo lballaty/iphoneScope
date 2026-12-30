@@ -9,11 +9,12 @@
 //              - Up/down: exposure compensation (up = brighter), 60 pt per EV in 1/3 EV steps, within ±3 EV (the EV
 //                slider's range; the camera clamps again to its own range). In manual exposure the camera ignores the
 //                compensation, so the same drag moves ISO by the same stops instead, and at ISO's limit the shutter
-//                carries on (no slower than 1/15 s), so the picture keeps changing until both are at their ends.
-//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1/15 s, only those the camera can do; slower
-//                only when the exposure already was; in Video no slower than 1/30), 12 pt a 1/3 stop, right = faster.
-//                1/15 s is the drag's slowest because longer frames make the live picture a slide show (1/2 s gave
-//                1 fps on the iPhone 13, 2026-12-30); the readout says so at the cap. Shutter priority: ISO follows to keep the
+//                carries on (up to the camera's own longest), so the picture keeps changing until both are at their ends.
+//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 30 s, only those the camera can do, beyond its
+//                longest as a Long exposure; in Video no slower than 1/30), 12 pt a 1/3 stop, right = faster. The live
+//                view stays at 1/15 s or faster (SlowShutterRules, Design/Slow-Shutter.md), so the drag is no longer
+//                capped at 1/15 s; the readout's note says when the photo's shutter differs from the live view's
+//                (liveNote). Shutter limit (auto exposure) drags still stop at 1/15 s. Shutter priority: ISO follows to keep the
 //                brightness the camera had when the drag began (duration × ISO kept), within the camera's ISO range.
 //                Where the camera in use cannot take a custom exposure (customExposureSupported false: some virtual
 //                cameras, as No scope's Back Dual Wide may be), the drag sets the shutter limit (the longest auto
@@ -29,6 +30,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fsdragfix): manual up/down continues with the shutter at ISO's limit (manualBrightness); drags stop
 //               at 1/15 s (dragStops, dragSlowest); 12 pt a shutter step (was 18)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3): the 1/15 s cap lifted for custom exposure (the live view stays
+//               smooth), stops to 30 s, liveNote for the readout; the shutter limit path keeps 1/15 s (autoSlowest)
 //
 
 import CoreGraphics
@@ -48,9 +52,12 @@ enum FullScreenGestureRules {
     /// Points of sideways drag per 1/3 stop of shutter speed: 12 pt (36 pt a stop) puts 1/8000 … 1/15 s (27 steps,
     /// 324 pt) in one width of a 390 pt phone (was 18: 486 pt, beyond a 320 pt Display Zoom screen; fsdragfix 2026-12-30).
     static let pointsPerShutterStep = 12.0
-    /// The slowest shutter a drag sets (unless the exposure was already slower): longer frames turn the live picture
-    /// into a slide show (1/2 s gave 1 fps on the iPhone 13, 2026-12-30 16:49, and the drag felt frozen).
-    static let dragSlowest = 1.0 / 15
+    /// The slowest auto-exposure shutter limit a drag sets (unless the limit was already slower): auto exposure runs the
+    /// live picture at its own shutter, and longer frames make it a slide show (1/2 s gave 1 fps on the iPhone 13,
+    /// 2026-12-30 16:49). Custom exposure has no cap any more: its live view stays at 1/15 s or faster (J3).
+    static let autoSlowest = 1.0 / 15
+    /// The live view's slowest shutter (SlowShutterRules.liveSlowest; repeated here so this file builds alone).
+    static let liveSlowest = 1.0 / 15
     /// Commands a second while dragging, at most.
     static let maxSendsPerSecond = 15.0
     /// The readout stays this long after the finger lifts, then fades.
@@ -97,8 +104,9 @@ enum FullScreenGestureRules {
     }
 
     /// Manual exposure, up/down: brightness by `evDelta` stops from where the drag began. ISO moves first; at its limit
-    /// the shutter carries on (longer for brighter, no slower than the drag's slowest; shorter for darker), so the
-    /// picture keeps changing until both are at their ends (operator 2026-12-30: at ISO 34 the drag did nothing).
+    /// the shutter carries on (longer for brighter, up to `maxDuration`, which callers give as the camera's own longest
+    /// so this drag never starts a Long exposure; shorter for darker), so the picture keeps changing until both are at
+    /// their ends (operator 2026-12-30: at ISO 34 the drag did nothing).
     struct ManualExposure: Equatable {
         var duration: Double
         var iso: Double
@@ -114,7 +122,7 @@ enum FullScreenGestureRules {
 
     static func manualBrightness(startISO: Double, startDuration: Double, evDelta: Double, minISO: Double, maxISO: Double,
                                  minDuration: Double, maxDuration: Double) -> ManualExposure {
-        let slowest = min(maxDuration, max(dragSlowest, startDuration))
+        let slowest = max(maxDuration, startDuration)
         let target = startISO * startDuration * pow(2, evDelta)
         let iso = min(maxISO, max(minISO, target / startDuration))
         let duration = min(slowest, max(minDuration, target / iso))
@@ -130,30 +138,48 @@ enum FullScreenGestureRules {
 
     // MARK: Shutter speed
 
-    /// Standard 1/3-stop shutter speeds, fastest first (seconds).
+    /// Standard 1/3-stop shutter speeds, fastest first (seconds), to 1 s.
     static let stops: [Double] = [8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320,
                                   250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4]
         .map { 1 / $0 } + [0.3, 0.4, 0.5, 0.6, 0.8, 1]
+    /// With the stops beyond 1 s (SlowShutterRules.longStops), to 30 s: the drag's list when Long exposure is offered.
+    static let allStops: [Double] = stops + [1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30]
 
     /// The stops the camera can do now: within its range, and in Video no slower than a frame.
     static func allowedStops(minDuration: Double, maxDuration: Double, video: Bool) -> [Double] {
         let slowest = video ? min(maxDuration, videoSlowest) : maxDuration
-        let list = stops.filter { $0 >= minDuration * 0.999 && $0 <= slowest * 1.001 }
+        let list = allStops.filter { $0 >= minDuration * 0.999 && $0 <= slowest * 1.001 }
         return list.isEmpty ? [min(max(minDuration, videoSlowest), slowest)] : list
     }
 
-    /// The stops a sideways drag offers: the camera's, no slower than dragSlowest unless the exposure already was
-    /// (then down to the stop nearest it, so the drag can come back to where it began).
-    static func dragStops(minDuration: Double, maxDuration: Double, video: Bool, current: Double) -> [Double] {
+    /// The stops a sideways drag offers: the camera's (to `maxDuration`, which for custom exposure is the longest offered,
+    /// Long exposure included). With `cap` (the shutter limit path: autoSlowest) no slower than it unless `current`
+    /// already was (then down to the stop nearest it, so the drag can come back to where it began).
+    static func dragStops(minDuration: Double, maxDuration: Double, video: Bool, current: Double, cap: Double? = nil) -> [Double] {
         let all = allowedStops(minDuration: minDuration, maxDuration: maxDuration, video: video)
-        let slowest = current > dragSlowest * 1.001 ? all[nearestIndex(current, in: all)] : dragSlowest
+        guard let cap else { return all }
+        let slowest = current > cap * 1.001 ? all[nearestIndex(current, in: all)] : cap
         let list = all.filter { $0 <= slowest * 1.001 }
         return list.isEmpty ? [all[0]] : list
     }
 
-    /// True when `duration` is the drag's own cap (the camera could go slower, the drag doesn't).
+    /// True when `duration` is the shutter limit drag's own cap (the camera could go slower, the drag doesn't).
     static func atDragCap(_ duration: Double, maxDuration: Double) -> Bool {
-        abs(log2(duration / dragSlowest)) < 0.05 && maxDuration > dragSlowest * 1.01
+        abs(log2(duration / autoSlowest)) < 0.05 && maxDuration > autoSlowest * 1.01
+    }
+
+    /// What the readout adds about the photo's shutter against the live view's (J3): nothing at 1/15 s or faster; the
+    /// live view's shutter when the photo is slower; a Long exposure's frames beyond the camera's own longest.
+    enum LiveNote: Equatable {
+        case none
+        case split
+        case longExposure(frames: Int, frame: Double)
+    }
+
+    static func liveNote(duration: Double, deviceMax: Double, video: Bool) -> LiveNote {
+        guard !video, duration > liveSlowest * 1.001 else { return .none }
+        guard deviceMax > 0, duration > deviceMax * 1.001 else { return .split }
+        return .longExposure(frames: max(1, Int((duration / deviceMax - 0.001).rounded(.up))), frame: deviceMax)
     }
 
     /// The stop nearest a duration (in stops, not seconds).

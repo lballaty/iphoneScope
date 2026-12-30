@@ -24,7 +24,7 @@ so this is it.
 - **Cost:** none added; the same analysis pass as before (240 px wide, 5 a second, only while the warnings are on).
 - **Log:** `[ZEBRA]` line on each level change (level, first value marked, first value solid, who asked).
 - **Android difference:** Android measures brightness (luma), not the brightest channel, for the zebras and the blown
-  share (android/PARITY.md 0f): a single saturated channel (red plumage) may not count there.
+  share (android/PARITY.md 0g): a single saturated channel (red plumage) may not count there.
 
 ## Blinking blown areas in Review
 

@@ -17,6 +17,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): metering (per mode, configurations), bracketShots / bracketStepThirds (Single's
 //               bracketing), zebraLevel (per phone)
+//               worktree-agent-a6f9e1a7a0e84436a): ISO Auto in manual exposure (isoAuto, key "isoAuto") and its ceiling
+//               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
+//               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
+//               exposureNs may be up to 30 s in manual exposure (slow shutter J3, a Long exposure beyond the camera's longest)
 
 package com.searchingfool.justscope
 
@@ -119,6 +123,10 @@ data class CameraSettings(
     val bracketStepThirds: Int = 3,
     /** Zebra level of the exposure warnings (ZebraLevel.kt), per phone: 100 / 98 / 95 / 90 %. */
     val zebraLevel: Int = ZebraLevel.STANDARD,
+    /** Manual exposure with ISO Auto (shutter priority, J14): the shutter is the user's, the app picks ISO within the ceiling. */
+    val isoAuto: Boolean = false,
+    /** ISO Auto's ceiling: 400, 800, 1600, 3200 or 0 = Max (the camera's highest); default 1600. */
+    val isoCeiling: Int = SlowShutterRules.DEFAULT_CEILING_SETTING,
 ) {
     val bracket get() = BracketSettings(bracketShots, bracketStepThirds).clamped()
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
@@ -216,14 +224,16 @@ data class CameraSettings(
         BracketSettings.SHOTS_KEY to bracketShots,
         BracketSettings.STEP_KEY to bracketStepThirds,
         ZebraLevel.KEY to zebraLevel,
+        "isoAuto" to isoAuto,
+        "isoCeiling" to isoCeiling,
     )
 
     companion object {
         const val STEADY = -1
         /** Lowest zoom kept (No scope's ultra wide is about 0.5x-0.7x); the mode's own range is applied by the camera. */
         const val ZOOM_FLOOR = 0.1f
-        /** Slowest choices: any, 1/250, 1/500, 1/1000 s. */
-        val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
+        /** Slowest choices (J14, as the iPhone): Any, 1/15, 1/30, 1/60, 1/125, 1/250, 1/500, 1/1000, 1/2000 s (ns, 0 = Any). */
+        val SLOWEST_CHOICES = SlowShutterRules.SLOWEST_CHOICES_NS
         val PRE_CAPTURE_CHOICES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
         const val LOUPE_SCALE = 4f
         /** Bright view's most stops (iPhone BrightView.range 0...4). */
@@ -308,6 +318,9 @@ data class CameraSettings(
                 bracketStepThirds = get(BracketSettings.STEP_KEY, d.bracketStepThirds) { (it as Number).toInt() }
                     .let { BracketSettings(3, it).clamped().stepThirds },
                 zebraLevel = ZebraLevel.from(m[ZebraLevel.KEY]),
+                isoAuto = get("isoAuto", d.isoAuto) { it as Boolean },
+                isoCeiling = get("isoCeiling", d.isoCeiling) { (it as Number).toInt() }
+                    .let { if (it in SlowShutterRules.CEILING_SETTINGS) it else d.isoCeiling },
             )
         }
     }

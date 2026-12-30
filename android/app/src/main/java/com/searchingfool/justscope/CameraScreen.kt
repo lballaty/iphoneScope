@@ -58,6 +58,11 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.kt)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a): Exposure tab: manual shutter in 1/3 stops up to 30 s (slow shutter J3;
+//               notes "photo 1 s · live view 1/15 s", "Long exposure 8 × 1 s", "live view … EV darker"), the ISO Auto switch
+//               and its ceiling menu (J14; the ISO slider shows the chosen ISO and is not draggable, "−1.3 EV at the ISO
+//               ceiling"), Slowest as a menu of nine (MenuChoice); "Exposing N s" / "Long exposure k of n" (ExposingLine)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): ⋯ "Calibrate scope level" first (Scope only) with its countdown (ScopeLevelCountdown);
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
@@ -1033,6 +1038,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             }
             if (repeatCard) RepeatCard(s, c, onCloseRepeat, onHelp, Modifier.align(Alignment.BottomCenter))
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
+            // Slow shutter J3: "Exposing 2 s" / "Long exposure 3 of 8 · 6 s" while a slow photo exposes.
+            ui.exposing?.let { ExposingLine(it, Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
             // The More… cards are drawn by CameraScreen over the bottom of the whole screen (MoreCardFrame, 2026-12-29),
             // so they cover the tab row, panel and shutter row as well as the bottom of the picture.
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
@@ -1684,6 +1691,24 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
         modifier = modifier.background(th.action, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
 }
 
+/** The slow photo's countdown (slow shutter J3), ticking 4 times a second until the exposure ends. */
+@Composable
+private fun ExposingLine(e: Exposing, modifier: Modifier) {
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(e) {
+        while (true) {
+            now = android.os.SystemClock.elapsedRealtime()
+            if (now >= e.untilMs) break
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val left = e.secondsLeft(now)
+    val text = if (e.frames > 0) stringResource(R.string.slow_shutter_long_progress, e.frame, e.frames, left)
+        else stringResource(R.string.slow_shutter_exposing, left)
+    Text(text, color = th.onAction, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.background(th.action, RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 5.dp).testTag("exposing-line"))
+}
+
 /** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization, pre-capture, photos' aspect ratio. */
 @Composable
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
@@ -2049,16 +2074,54 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
         }
     }
     if (s.exposureMode == ExposureMode.MANUAL) {
-        val isoP = logPos(s.iso.toFloat(), caps.isoMin.toFloat(), caps.isoMax.toFloat())
-        LabeledSlider(stringResource(R.string.iso), "${s.iso}", isoP, 0f..1f, "iso",
+        // ISO Auto (J14): the app picks ISO for the user's shutter, within the ceiling (a menu: five choices).
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toggle(stringResource(R.string.iso_auto), s.isoAuto, "iso-auto") {
+                // Off keeps the ISO ISO Auto had chosen as the manual ISO.
+                c.updateSettings { it.copy(isoAuto = !it.isoAuto, iso = if (it.isoAuto) (ui.isoAuto?.photoIso ?: it.iso) else it.iso) }
+            }
+            if (s.isoAuto) {
+                Text(stringResource(R.string.iso_ceiling), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
+                val max = stringResource(R.string.iso_ceiling_max)
+                MenuChoice(SlowShutterRules.CEILING_SETTINGS.map { if (it == SlowShutterRules.CEILING_MAX_SETTING) max else "$it" },
+                    SlowShutterRules.CEILING_SETTINGS.indexOf(s.isoCeiling).coerceAtLeast(0), "iso-ceiling") { i ->
+                    c.updateSettings { it.copy(isoCeiling = SlowShutterRules.CEILING_SETTINGS[i]) }
+                }
+            }
+        }
+        val shownIso = if (s.isoAuto) ui.isoAuto?.photoIso ?: s.iso else s.iso
+        val isoP = logPos(shownIso.toFloat(), caps.isoMin.toFloat(), caps.isoMax.toFloat())
+        LabeledSlider(stringResource(R.string.iso), "$shownIso", isoP, 0f..1f, "iso", enabled = !s.isoAuto,
             onReset = { c.resetControl(ResetControl.ISO, "screen") }) { v ->
             c.updateSettings { it.copy(iso = logVal(v, caps.isoMin.toFloat(), caps.isoMax.toFloat()).roundToInt()) }
         }
+        // Slow shutter J3: 1/3 stops up to 30 s in photo modes (a Long exposure beyond the camera's longest), the camera's
+        // own longest in Video.
+        val stops = SlowShutterRules.photoStops(FullScreenGestureRules.STOPS, caps.exposureMinNs / 1e9, caps.exposureMaxNs / 1e9,
+            longExposure = s.shootMode != ShootMode.VIDEO).ifEmpty { listOf(s.exposureNs / 1e9) }
+        val idx = FullScreenGestureRules.nearestIndex(s.exposureNs / 1e9, stops)
         LabeledSlider(stringResource(R.string.shutter), CameraMath.shutterText(s.exposureNs),
-            CameraMath.sliderFromShutter(s.exposureNs, caps.exposureMinNs, caps.exposureMaxNs), 0f..1f, "shutter",
+            if (stops.size > 1) idx.toFloat() / (stops.size - 1) else 0f, 0f..1f, "shutter",
             onReset = { c.resetControl(ResetControl.SHUTTER, "screen") }) { v ->
-            c.updateSettings { it.copy(exposureNs = CameraMath.shutterFromSlider(v, caps.exposureMinNs, caps.exposureMaxNs)) }
+            val i = (v * (stops.size - 1)).roundToInt().coerceIn(0, stops.size - 1)
+            c.updateSettings { it.copy(exposureNs = FullScreenGestureRules.ns(stops[i])) }
         }
+        val photoS = s.exposureNs / 1e9
+        val notes = buildList {
+            when (val n = SlowShutterRules.dragNote(photoS, caps.exposureMaxNs / 1e9)) {
+                is SlowShutterRules.DragNote.None -> {}
+                is SlowShutterRules.DragNote.Split -> add(stringResource(R.string.slow_shutter_split_note,
+                    CameraMath.shutterText(s.exposureNs), CameraMath.shutterText(FullScreenGestureRules.ns(n.live))))
+                is SlowShutterRules.DragNote.LongExposure -> add(stringResource(R.string.slow_shutter_long_note, n.frames,
+                    CameraMath.shutterText(FullScreenGestureRules.ns(n.frameDuration))))
+            }
+            val live = SlowShutterRules.live(photoS, shownIso.toDouble(), caps.isoMin.toDouble(), caps.isoMax.toDouble())
+            if (live.darkerStops > 0.05) add(stringResource(R.string.slow_shutter_live_darker, String.format(java.util.Locale.getDefault(), "%.1f", live.darkerStops)))
+            val short = ui.isoAuto?.shortStops ?: 0.0
+            if (s.isoAuto && short > 0.05) add(stringResource(R.string.iso_auto_short_ceiling, FullScreenGestureRules.evText(-short)))
+            if (s.isoAuto && short < -0.05) add(stringResource(R.string.iso_auto_short_lowest, FullScreenGestureRules.evText(-short)))
+        }
+        if (notes.isNotEmpty()) Note(notes.joinToString(" · "))
     } else {
         if (caps.evMax > caps.evMin) {
             LabeledSlider(stringResource(R.string.ev), String.format(java.util.Locale.US, "%+.1f", s.evIndex * caps.evStep), s.evIndex.toFloat(),
@@ -2067,7 +2130,9 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
         if (caps.manualExposure) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.slowest), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
-                Choice(CameraSettings.SLOWEST_CHOICES.map { if (it == 0L) stringResource(R.string.any) else CameraMath.shutterText(it).removeSuffix(" s") },
+                // Nine choices (J14: Any, 1/15 … 1/2000 s) do not fit a 320 dp row as segments: a menu, as on the iPhone.
+                val any = stringResource(R.string.any)
+                MenuChoice(CameraSettings.SLOWEST_CHOICES.map { if (it == 0L) any else CameraMath.shutterText(it) },
                     CameraSettings.SLOWEST_CHOICES.indexOf(s.slowestNs).coerceAtLeast(0), "slowest") { i ->
                     c.updateSettings { it.copy(slowestNs = CameraSettings.SLOWEST_CHOICES[i]) }
                 }
@@ -2154,14 +2219,31 @@ private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit)
             .padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag))
 }
 
+/** One choice of several as a button showing the current one ("1600 ▾") and a menu (rows too long for segments). */
+@Composable
+private fun MenuChoice(options: List<String>, selected: Int, tag: String, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text((options.getOrNull(selected) ?: "–") + "  ▾", color = th.text, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp, vertical = 5.dp).testTag(tag))
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(text = { Text((if (i == selected) "✓  " else "     ") + o) }, modifier = Modifier.testTag("$tag-$i"),
+                    onClick = { open = false; if (i != selected) onSelect(i) })
+            }
+        }
+    }
+}
+
 @Composable
 private fun LabeledSlider(label: String, value: String, pos: Float, range: ClosedFloatingPointRange<Float>, tag: String,
-                          steps: Int = 0, labelWidth: Int = 62, onReset: (() -> Unit)? = null, onChange: (Float) -> Unit) {
+                          steps: Int = 0, labelWidth: Int = 62, enabled: Boolean = true, onReset: (() -> Unit)? = null, onChange: (Float) -> Unit) {
     // A hold on the name, the knob or the value sets it back to its default ([onReset]; PressHold.kt HoldResets).
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)
         .pressAndHold(stringResource(R.string.hold_action_default, label), enabled = onReset != null) { onReset?.invoke() }) {
         Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(labelWidth.dp).testTag("slider-$tag-label"))
-        Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps,
+        Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps, enabled = enabled,
             colors = SliderDefaults.colors(thumbColor = Yellow, activeTrackColor = Yellow),
             modifier = Modifier.weight(1f).testTag("slider-$tag"))
         Text(value, color = th.text, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))

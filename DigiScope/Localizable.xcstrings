@@ -348,6 +348,29 @@
         }
       }
     },
+    "%@ s · ISO Auto" : {
+      "comment" : "Full-screen drag readout: shutter speed (for example 1/500) with ISO chosen automatically",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s · ISO auto"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ s · ISO-Auto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ s · ISO auto"
+          }
+        }
+      }
+    },
     "%@ was paired again or forgotten. Tap Pair to pair them again." : {
       "localizations" : {
         "cs" : {
@@ -7138,6 +7161,29 @@
         }
       }
     },
+    "Exposing %lld s" : {
+      "comment" : "A slow shutter photo is being exposed: seconds left",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expozice %lld s"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung %lld s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A expor %lld s"
+          }
+        }
+      }
+    },
     "Exposure" : {
       "localizations" : {
         "cs" : {
@@ -9215,6 +9261,52 @@
         }
       }
     },
+    "ISO Auto" : {
+      "comment" : "Manual exposure: ISO chosen automatically from the light (shutter priority)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ISO auto"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO-Auto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO auto"
+          }
+        }
+      }
+    },
+    "ISO ceiling" : {
+      "comment" : "ISO Auto's ceiling menu (accessibility name)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejvyšší ISO"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO-Obergrenze"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO máximo"
+          }
+        }
+      }
+    },
     "Idea" : {
       "localizations" : {
         "cs" : {
@@ -10408,6 +10500,75 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Long exposure %lld of %lld" : {
+      "comment" : "A long exposure (stacked frames) running: frame number of total",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice %1$lld z %2$lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung %1$lld von %2$lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa %1$lld de %2$lld"
+          }
+        }
+      }
+    },
+    "Long exposure %lld of %lld · %lld s" : {
+      "comment" : "A long exposure (stacked frames) running: frame number, total frames, seconds left of this frame",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice %1$lld z %2$lld · %3$lld s"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung %1$lld von %2$lld · %3$lld s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa %1$lld de %2$lld · %3$lld s"
+          }
+        }
+      }
+    },
+    "Long exposure: %lld × %@ s" : {
+      "comment" : "Full-screen drag readout note: a shutter longer than the camera's longest is made of this many frames of its longest, for example 8 × 1 s",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice: %1$lld × %2$@ s"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung: %1$lld × %2$@ s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa: %1$lld × %2$@ s"
           }
         }
       }
@@ -14278,6 +14439,29 @@
         }
       }
     },
+    "Photo %@ s · live view 1/15 s" : {
+      "comment" : "Full-screen drag readout note: the photo is taken at this slow shutter, the live picture stays at 1/15 s",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka %@ s · živý obraz 1/15 s"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto %@ s · Livebild 1/15 s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto %@ s · imagem ao vivo 1/15 s"
+          }
+        }
+      }
+    },
     "Photo %lld" : {
       "comment" : "VoiceOver: a photo in the review grid",
       "localizations" : {
@@ -17828,6 +18012,52 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saved bracket %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Saved long exposure %@ s (%lld frames)" : {
+      "comment" : "A long exposure was saved: total seconds and frames combined",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice %1$@ s uložena (snímků: %2$lld)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung %1$@ s gesichert (%2$lld Bilder)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa de %1$@ s guardada (%2$lld fotogramas)"
+          }
+        }
+      }
+    },
+    "Saved long exposure %@ s (%lld frames) – stopped: %@" : {
+      "comment" : "A long exposure was saved early: total seconds, frames combined, why it stopped",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice %1$@ s uložena (snímků: %2$lld) – zastaveno: %3$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung %1$@ s gesichert (%2$lld Bilder) – gestoppt: %3$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa de %1$@ s guardada (%2$lld fotogramas) – parada: %3$@"
           }
         }
       }
@@ -25787,6 +26017,29 @@
         }
       }
     },
+    "live 1/15" : {
+      "comment" : "Manual shutter label: the live picture stays at 1/15 s while the photo uses the slower shutter",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "náhled 1/15"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Live 1/15"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ao vivo 1/15"
+          }
+        }
+      }
+    },
     "lucky imaging" : {
       "localizations" : {
         "cs" : {
@@ -27848,6 +28101,52 @@
     },
     "∞" : {
       "shouldTranslate" : false
+    },
+    "≤ %@" : {
+      "comment" : "ISO Auto's ceiling: the highest ISO it may choose, for example ≤ 1600",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≤ %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "≤ %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "≤ %@"
+          }
+        }
+      }
+    },
+    "≤ Max" : {
+      "comment" : "ISO Auto's ceiling: up to the camera's highest ISO",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≤ max."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "≤ Max."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "≤ Máx."
+          }
+        }
+      }
     },
     "● REC %@" : {
       "comment" : "Recording a video: minutes and seconds",

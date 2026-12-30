@@ -39,7 +39,7 @@ before build 13. The choice adds three more ways.
   (or a press-and-hold AE lock) moves the spot there; Unlock puts it back in the centre. iPhone: the point is set with
   continuous auto exposure, so it keeps metering there; a locked or manual exposure is not touched.
   Android: a `MeteringRectangle` at the spot with `METERING_WEIGHT_MAX`; on a camera with no AE regions
-  (`CONTROL_MAX_REGIONS_AE` = 0) the app's own spot correction is used instead (android/PARITY.md 0f).
+  (`CONTROL_MAX_REGIONS_AE` = 0) the app's own spot correction is used instead (android/PARITY.md 0g).
 - **Protect highlights:** the Whole picture correction plus `HighlightGuard` (Metering.swift): at most one step a second
   (each step judged on frames taken after it), down 1/3 EV while the blown share is over 0.5 %, back up only after it has
   stayed under 0.1 % for 3 s. A step up that is undone within 2 s doubles that wait (up to 24 s), so a white bird does not

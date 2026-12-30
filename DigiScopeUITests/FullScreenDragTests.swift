@@ -5,7 +5,8 @@
 //              and speed, slow and fast, up, down and sideways, and the two-finger tap back to auto, in Scope (Back
 //              Camera: custom exposure) and No scope (Back Dual Wide: the shutter limit). After each drag the big readout
 //              must show the value the finger's travel gives (FullScreenGestureRules: 60 pt per EV, 12 pt per 1/3 stop of
-//              shutter, nothing slower than 1/15 s), read while it is still shown. Prints "UISIM FSDrag <step> PASS|FAIL
+//              shutter; custom exposure past 1/15 s since J3, the shutter limit no slower than 1/15 s), read while it is
+//              still shown. Prints "UISIM FSDrag <step> PASS|FAIL
 //              – …" lines. The device script Tools/DeviceTests/fsdrag.sh then checks every "drag ended" line in the app
 //              log against the finger's travel at the lift, and reads the camera's [EXPOSURE_RESPONSE] times.
 //              Camera role, full screen and no loupe set with -diagPutBackKeys (a launch argument would outrank the app's
@@ -13,6 +14,8 @@
 //              limit back to Any (Expo tab), and fsdrag.sh puts the screen's own settings back as found.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fsdragfix)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3/J14): custom-exposure drags go past 1/15 s; Slowest is a menu
 //
 
 import XCTest
@@ -102,15 +105,19 @@ final class FullScreenDragTests: XCTestCase {
         report("scope: up 400 fast", r.0 == "EV +3.0", "readout '\(r.0 ?? "none")', expected EV +3.0 (clamped)")
         backToAuto("scope: auto after up/down")
 
-        // Sideways left, far: slower and slower, but never past 1/15 s, and the note says why.
+        // Sideways left, far: slower and slower, now past 1/15 s (J3: the live view stays at 1/15 s, the photo takes the
+        // slower shutter), and the note says so.
         r = drag("scope: left 300 slow", x: w.width - 40, y: low - 100, dx: -300, dy: 0, speed: 250)
-        let capped = shutter(r.0).map { abs($0 - 1.0 / 15) < 1e-3 } ?? false
-        report("scope: left 300 stops at 1/15 s", capped && r.1?.contains("Slowest while dragging") == true,
+        let slowLeft = shutter(r.0)
+        let past = slowLeft.map { $0 > 1.0 / 15 * 1.05 } ?? false
+        report("scope: left 300 goes past 1/15 s, the note says the live view stays at 1/15 s",
+               past && (r.1?.contains("live view 1/15") == true || r.1?.contains("Long exposure") == true),
                "readout '\(r.0 ?? "none")' note '\(r.1 ?? "none")'")
-        // Right 120 pt = 10 steps faster: 1/15 → 1/160 (1/20, 1/25, 1/30, 1/40, 1/50, 1/60, 1/80, 1/100, 1/125, 1/160).
+        // Right 120 pt = 10 steps (3 1/3 stops) faster: the shutter about a tenth of what it was.
         r = drag("scope: right 120 fast", x: 60, y: low - 100, dx: 120, dy: 0, speed: 1500)
-        report("scope: right 120 = 10 steps faster", shutter(r.0).map { abs($0 - 1.0 / 160) < 1e-4 } ?? false,
-               "readout '\(r.0 ?? "none")', expected 1/160 s")
+        let tenth = shutter(r.0).flatMap { d in slowLeft.map { d / $0 } }
+        report("scope: right 120 = 10 steps faster", tenth.map { $0 > 0.085 && $0 < 0.12 } ?? false,
+               "readout '\(r.0 ?? "none")', ratio \(tenth.map { String(format: "%.3f", $0) } ?? "?") (expected about 0.1)")
         // Manual now: up/down moves ISO, and the shutter carries on at ISO's limit, so brightness always changes.
         func product(_ s: String?) -> Double? { shutter(s).flatMap { d in iso(s).map { d * $0 } } }
         let before = product(r.0)
@@ -118,11 +125,12 @@ final class FullScreenDragTests: XCTestCase {
         let ratio = product(r.0).flatMap { a in before.map { a / $0 } }
         report("scope: up 60 in manual is one stop brighter", ratio.map { abs($0 - 2) < 0.15 } ?? false,
                "readout '\(r.0 ?? "none")', shutter × ISO ×\(ratio.map { String(format: "%.2f", $0) } ?? "?")")
-        // Up 300 more (5 stops): past ISO's ceiling the shutter gets longer, never past 1/15 s.
+        // Up 300 more (5 stops): past ISO's ceiling the shutter gets longer, at most the camera's own longest (1 s on the
+        // iPhone 12/13; this drag never starts a Long exposure).
         let shutterMid = shutter(r.0)
         r = drag("scope: up 300 in manual", x: cx, y: low, dx: 0, dy: -300, speed: 800)
-        let longer = shutter(r.0).flatMap { d in shutterMid.map { d > $0 * 1.1 && d <= 1.0 / 15 + 1e-4 } } ?? false
-        report("scope: up 300 in manual goes on into a longer shutter, at most 1/15 s", longer,
+        let longer = shutter(r.0).flatMap { d in shutterMid.map { d > $0 * 1.1 && d <= 1.0 + 1e-4 } } ?? false
+        report("scope: up 300 in manual goes on into a longer shutter, at most the camera's longest", longer,
                "readout '\(r.0 ?? "none")' note '\(r.1 ?? "none")' (before \(shutterMid.map { "1/\(Int((1 / $0).rounded()))" } ?? "?"))")
         // Down 540 (9 stops): ISO to its floor, then a faster shutter (the first run stopped at −3 stops: ISO 952).
         let shutterBefore = shutter(r.0)
@@ -149,9 +157,15 @@ final class FullScreenDragTests: XCTestCase {
 
         // The shutter limit back to Any (the two-finger tap puts back only what this launch's drags changed).
         launch(scopeMode: "noScope", fullScreen: false, panelTab: "Expo")
-        let any = app.descendants(matching: .any).matching(identifier: "shutterLimitPicker").firstMatch.buttons["Any"]
-        if any.waitForExistence(timeout: 5) { any.tap() }
+        // Slowest is a menu since J14 (nine choices, 1/15 … 1/2000): open it, choose Any, read the menu's value back.
+        let picker = app.descendants(matching: .any).matching(identifier: "shutterLimitPicker").firstMatch
+        if picker.waitForExistence(timeout: 5) {
+            picker.tap()
+            let any = app.buttons["Any"]
+            if any.waitForExistence(timeout: 3) { any.tap() }
+        }
         sleep(1)
-        report("no scope: shutter limit back to Any", any.exists && any.isSelected, "Any segment \(any.exists ? (any.isSelected ? "selected" : "not selected") : "not found")")
+        let shown = [picker.label, picker.value as? String ?? ""].joined(separator: " ")
+        report("no scope: shutter limit back to Any", picker.exists && shown.contains("Any"), "Slowest menu \(picker.exists ? "shows '\(shown)'" : "not found")")
     }
 }

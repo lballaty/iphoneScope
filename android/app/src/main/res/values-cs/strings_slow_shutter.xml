@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_slow_shutter.xml
+  Description: Czech strings for the slow shutter (J3) and ISO Auto (J14), the same names and placeholders as
+               values/strings_slow_shutter.xml; words from Design/Czech-Glossary.md (expozice, závěrka, živý obraz).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="slow_shutter_split_note">fotka %1$s · živý obraz %2$s</string>
+    <string name="slow_shutter_long_note">Dlouhá expozice %1$d × %2$s</string>
+    <string name="slow_shutter_live_darker">živý obraz o %1$s EV tmavší</string>
+    <string name="slow_shutter_exposing">Expozice %1$d s</string>
+    <string name="slow_shutter_long_progress">Dlouhá expozice %1$d z %2$d · %3$d s</string>
+    <string name="slow_shutter_long_saved">Dlouhá expozice uložena: %1$d × %2$s</string>
+    <string name="iso_auto">ISO auto</string>
+    <string name="iso_ceiling">Nejvyšší ISO</string>
+    <string name="iso_ceiling_max">Max</string>
+    <string name="iso_auto_short_ceiling">%1$s EV při nejvyšším ISO</string>
+    <string name="iso_auto_short_lowest">%1$s EV při nejnižším ISO</string>
+</resources>
