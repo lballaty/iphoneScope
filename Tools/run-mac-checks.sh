@@ -48,6 +48,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings): VideoSettingsCheck (video format choice, fallbacks, bitrate, heat advice, frame stepping)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -109,6 +110,7 @@ CHECKS=(
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
+  "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift|"
 )
