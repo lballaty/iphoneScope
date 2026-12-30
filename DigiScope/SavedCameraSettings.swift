@@ -15,6 +15,7 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): aspectRatio (photos' aspect ratio; nil = 4:3)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering (nil = Whole picture) and the bracket (nil = off)
 //               worktree-agent-a6f9e1a7a0e84436a, J14): isoAuto and isoCeiling; the summary shows shutters slower than 1 s
 //
 
@@ -77,6 +78,17 @@ struct SavedCameraSettings: Codable, Equatable {
     /// Photos' aspect ratio (AspectRatio raw value); nil = 4:3, the whole sensor (the default, and older saves). Saved per
     /// mode with the rest, so Scope and No scope each keep their own, and in configurations.
     var aspectRatio: String?
+    /// Metering (MeteringMode raw value); nil = Whole picture (the default: the eyepiece metering in Scope, the phone's own
+    /// in No scope). Saved per mode, so each mode remembers its own, and in configurations.
+    var metering: String?
+    /// Exposure bracketing in Single: photos per press and step in thirds of an EV; nil = off (older saves too).
+    var bracketShots: Int?
+    var bracketStepThirds: Int?
+
+    var bracket: BracketSettings {
+        guard let bracketShots else { return .off }
+        return BracketSettings(shots: bracketShots, stepThirds: bracketStepThirds ?? 3).clamped
+    }
     /// Manual exposure with ISO chosen from the light (J14, Design/Shutter-Priority.md); nil = off.
     var isoAuto: Bool?
     /// ISO Auto's ceiling; nil = 1600 (the default), 0 = Max.
@@ -120,6 +132,9 @@ struct SavedCameraSettings: Codable, Equatable {
         s.preCaptureSeconds = nil
         s.highSpeedBurst = nil
         s.aspectRatio = nil   // 4:3, the whole sensor, as the Camera app's Photo
+        s.metering = nil      // the phone's own metering, as the Camera app
+        s.bracketShots = nil  // one photo per press
+        s.bracketStepThirds = nil
         return s
     }
 
@@ -164,6 +179,8 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append("fast shutter \(fastShutter == true ? "on" : "off")")
         parts.append("shutter limit \(ShutterLimit.label(shutterLimit))")
         parts.append("aspect \(AspectRatio.from(aspectRatio).recordName)")
+        parts.append("metering \(MeteringMode.from(metering).recordName)")
+        parts.append("bracket \(bracket.summary)")
         return parts.joined(separator: ", ")
     }
 }

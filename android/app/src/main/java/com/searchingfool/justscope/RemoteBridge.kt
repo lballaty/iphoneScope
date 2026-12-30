@@ -23,6 +23,7 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): command aspectRatio; state aspectRatio (raw) and aspectCrop ([x, y, w, h] or null)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): commands metering and bracket; state metering (raw) and bracket {shots, stepThirds}
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
@@ -131,6 +132,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
+        is RemoteCommand.SetMetering -> mapOf("value" to cmd.mode.raw)
+        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds)
         else -> emptyMap()
     }
 
@@ -166,6 +169,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetCameraMode -> if (!c.setCameraMode(cmd.mode, source)) throw CommandError("BUSY", "the mode changes when the camera is free")
             // Photos' aspect ratio: Eyepiece square in No scope is used as 1:1 (logged by the controller).
             is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
+            // Metering choice and Single's bracketing (build 13): logged by the controller.
+            is RemoteCommand.SetMetering -> c.setMetering(cmd.mode, source)
+            is RemoteCommand.SetBracket -> c.setBracket(cmd.bracket, source)
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -444,6 +450,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // height] of the upright picture (4 decimals), null for the whole picture (4:3) and in Video mode.
         o.put(AspectRatio.KEY, AspectRatio.usable(s.aspectRatio, s.cameraMode.key).raw)
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
+        // Metering choice and Single's bracketing (build 13; the iPhone's RemoteState names "metering" and "bracket").
+        o.put(MeteringMode.KEY, s.metering.raw)
+        o.put("bracket", JSONObject().put("shots", s.bracket.shots).put("stepThirds", s.bracket.stepThirds))
         // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
         // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
         o.put("flip", controller.flip.value.key)

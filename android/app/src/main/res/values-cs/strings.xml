@@ -425,4 +425,16 @@
     <string name="aspect_ratio">Poměr stran</string>
     <string name="aspect_eyepiece">Čtverec okuláru</string>
     <string name="aspect_note">Jen fotky: video a časosběr zůstávají celé.</string>
-</resources>
+    <!-- Build 13 (Metering.kt, Bracketing.kt, ZebraLevel.kt). -->
+    <string name="metering">Měření</string>
+    <string name="metering_whole">Celý obraz</string>
+    <string name="metering_centre">Zdůrazněný střed</string>
+    <string name="metering_spot">Bodové</string>
+    <string name="metering_highlights">Chránit světla</string>
+    <string name="bracketing">Expoziční řada</string>
+    <string name="bracket_step">Krok</string>
+    <string name="bracket_note">Každý stisk pořídí fotky tmavší a světlejší kolem expozice, každou zvlášť.</string>
+    <string name="bracket_saved">Expoziční řada uložena (fotek: %1$d)</string>
+    <string name="zebra_level">Úroveň zeber</string>
+    <string name="zebra_percent">%1$d %%</string>
+    <string name="blink_blown">Blikat přepaly</string></resources>

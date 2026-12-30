@@ -539,12 +539,34 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var tipLight: PictureChecks.Light?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
-    /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
-    /// not on the black edge (operator 2026-12-19: "the phone should not use the black on the edges"). Main.
-    private(set) var ringBias: Float = 0
+    /// Exposure correction the app adds to the person's EV for the metering choice (MeteringWatch, Metering.swift): in
+    /// Whole picture the eyepiece ring's, so the phone meters on the image only and not on the black edge (operator
+    /// 2026-12-19: "the phone should not use the black on the edges"); Centre-weighted's area correction; none in Spot;
+    /// Protect highlights' ring correction plus its step-down. Main.
+    var meterBias: Float = 0
+    /// The metering choice (Design/Metering.md), saved per mode and in configurations; Whole picture by default. Main.
+    @Published var metering: MeteringMode = .whole
+    /// Main: the app's metering correction from its parts (Metering.swift MeteringWatch).
+    var meteringWatch = MeteringWatch()
+    /// Main: Spot's point in the upright picture (x right, y down, fractions): the last tap, centre until one.
+    var spotPoint = (x: 0.5, y: 0.5)
+    /// Frame queue: the metering choice and spot as the frame queue reads them, and the latest blown share measured
+    /// (Protect highlights).
+    var frameMetering: MeteringMode = .whole
+    var frameSpot = (x: 0.5, y: 0.5)
+    var frameBlown: Double?
+    /// Exposure bracketing in Single (Design/Bracketing.md), saved per mode and in configurations; off by default. Main.
+    @Published var bracket: BracketSettings = .off
+    /// Main: the photos of the last bracket saved, with the exposure each carries (the device test reads them).
+    var lastBracket: [Bracketing.Delivered] = []
+    /// Main: the last spot reading (Spot metering), for the device test.
+    var lastSpotReading: Metering.Reading?
+    /// Frame queue: the zebra level the exposure warnings mark at (ZebraLevel, this phone's own setting).
+    var frameZebraLevel = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
     /// Frame queue: when the ring was last looked for, and the ring in the frame last read (for the exposure warnings).
     private var lastRingCheck = Date.distantPast
-    private var frameRing: EyepieceRing.Ring?
+    /// (Internal: the metering choice measures inside it, MeteringCapture.swift.)
+    var frameRing: EyepieceRing.Ring?
     /// Frame queue: keeps a ring seen at a lower zoom while zooming in shows too little of it (EyepieceRing.swift).
     private var ringKeeper = RingKeeper()
     /// Frame queue: the zoom the device last reported and when it changed (host seconds, as frame times), so frames
@@ -556,7 +578,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// The phone's largest rotation (rad/s) since the ring was last looked for: handling the phone drops a kept ring.
     private let ringMotionPeak = OSAllocatedUnfairLock(initialState: 0.0)
     /// Main: what is published, the metering correction and the ring's log lines (EyepieceRing.swift RingWatch).
-    private var ringWatch = RingWatch()
+    /// (Internal: its correction is one part of the metering choice's, MeteringCapture.swift.)
+    var ringWatch = RingWatch()
     /// Main: the hint last logged (EyepieceRing.Side raw value, or "none").
     private var lastRingHint = "none"
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
@@ -694,7 +717,7 @@ final class CameraModel: NSObject, ObservableObject {
     private let videoOutput = AVCaptureVideoDataOutput()
     // QoS left as it was: user-initiated was tried on the build 7 device run (2026-12-25) and peaking stayed at 9.9 ms a
     // frame on a cool iPhone 12, so it was not the cause. The peaking line logs the frame thread's QoS.
-    private let frameQueue = DispatchQueue(label: "DigiScope.frames")
+    let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
     /// The camera's pressure level (main), and when the last Lucky or Stack run ended (main).
@@ -1171,8 +1194,9 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
-        // The person's EV only: the eyepiece ring's metering correction is the app's, not a setting (EyepieceRing.swift).
-        let ringShare = ringBias
+        // The person's EV only: the metering correction (eyepiece ring, Centre-weighted, Protect highlights) is the app's,
+        // not a setting (Metering.swift).
+        let ringShare = meterBias
         sessionQueue.async {
             guard let d = self.device else {
                 DispatchQueue.main.async { completion("no camera", nil) }
@@ -1251,6 +1275,11 @@ final class CameraModel: NSObject, ObservableObject {
         s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
         s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
         s.aspectRatio = aspectRatio.storedValue
+        s.metering = metering.storedValue
+        if bracket.isOn {
+            s.bracketShots = bracket.shots
+            s.bracketStepThirds = bracket.stepThirds
+        }
         // ISO Auto (J14): stored only when not the default, so older saves compare equal. Ceiling 0 = Max.
         s.isoAuto = isoAuto ? true : nil
         s.isoCeiling = isoCeiling == SlowShutterRules.defaultCeiling ? nil : (isoCeiling ?? 0)
@@ -1300,6 +1329,7 @@ final class CameraModel: NSObject, ObservableObject {
             slowShutterTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
+            bracketTestAfterRestore()
             geoCheckAfterStart()
             // Mounting mode on when the app was closed, or turned on before the camera ran: set the camera now.
             mountingAfterRestore()
@@ -1455,6 +1485,9 @@ final class CameraModel: NSObject, ObservableObject {
         if s.armed == true { setArmed(true) }
         // Photos' aspect ratio: the mode's own or the configuration's (none saved = 4:3).
         setAspectRatio(AspectRatio.from(s.aspectRatio), source: resetOthers ? "configuration" : "saved settings")
+        // Metering and the bracket: the mode's own or the configuration's (none saved = Whole picture, off).
+        setMetering(MeteringMode.from(s.metering), source: resetOthers ? "configuration" : "saved settings")
+        setBracket(s.bracket, source: resetOthers ? "configuration" : "saved settings")
     }
 
     /// Main. No automatic save of the settings until the camera has settled (after a restore or a
@@ -2288,6 +2321,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).
     private func exposeAt(_ point: CGPoint) {
         holdSavesWhileSettling("exposure")
+        noteSpot(point)
         withDevice { d in
             if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
@@ -2383,6 +2417,7 @@ final class CameraModel: NSObject, ObservableObject {
                                        exposure ? "" : ", exposure untouched", commandSource))
         let generation = autofocusGeneration.withLock { g -> Int in g += 1; return g }
         holdSavesWhileSettling(manual ? "autofocus" : "autofocus and exposure")
+        if !manual { noteSpot(point) }
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
@@ -2472,6 +2507,8 @@ final class CameraModel: NSObject, ObservableObject {
         endAEAFLock("Unlock")
         CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
+        // Spot goes back to the centre with the rest (Metering.swift).
+        noteSpot(CGPoint(x: 0.5, y: 0.5))
         withDevice { d in
             let centre = CGPoint(x: 0.5, y: 0.5)
             if d.isFocusModeSupported(.continuousAutoFocus) {
@@ -2704,8 +2741,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setExposureBias(_ bias: Float) {
         exposureBias = bias
-        // The person's EV plus the eyepiece ring's metering correction (0 without a ring).
-        let total = bias + ringBias
+        // The person's EV plus the app's metering correction (Metering.swift; 0 in Whole picture without a ring, and in Spot).
+        let total = bias + meterBias
         let sent = traceExposureCommand("compensation")
         withDevice { [exposureResponse] d in
             let value = max(d.minExposureTargetBias, min(d.maxExposureTargetBias, total))
@@ -3883,9 +3920,13 @@ final class CameraModel: NSObject, ObservableObject {
                                              success: "Saved sharpest \(kept.count) of \(plan.shots)", crop: crop)
                 }
             case .single where longExposurePlan() != nil:
-                // Beyond the camera's longest shutter (J3): frames at that longest, averaged by the long stack.
+                // Beyond the camera's longest shutter (J3): frames at that longest, averaged by the long stack. Ahead of
+                // the bracket: a shutter past the camera's longest cannot be bracketed by the camera.
                 let plan = longExposurePlan()!
                 try await heavyRun("Long exposure") { await runLongStack(trigger: trigger, longExposure: plan) }
+            case .single where bracket.isOn:
+                // Exposure bracketing (Design/Bracketing.md): each photo of the bracket saved on its own.
+                try await runBracket(bracket, adjustments: adjustments, setup: setup, crop: crop)
             case .single:
                 let rawWanted = rawEnabled
                 // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
@@ -4561,6 +4602,182 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Exposure bracketing (Design/Bracketing.md; rules in Bracketing.swift)
+
+    /// Single with the bracket on: the photos of one bracket, each saved as its own photo with the bracket's id and its
+    /// place and EV in the setup record. Taken as AVCapturePhotoBracketSettings requests of at most
+    /// maxBracketedCapturePhotoCount photos each (3 on an iPhone 12/13: 5 photos are 3 + 2), one after another. RAW is
+    /// not taken in a bracket; the photos get speed priority (no multi-frame fusion: iOS requires it for brackets, and
+    /// a later merge (E3) wants each photo's own exposure).
+    @MainActor
+    private func runBracket(_ b: BracketSettings, adjustments: PictureSettings, setup: SetupRecord?, crop: AspectCrop?) async throws {
+        let id = Bracketing.newId()
+        if rawEnabled { CaptureDiagnostics.mark("bracket \(id): RAW not taken in a bracket (processed photos only) [BRACKET]") }
+        CaptureDiagnostics.mark("bracket \(id) start: \(b.summary), exposure \(isManualExposure ? "manual" : "auto")\(isExposureLocked ? " (locked)" : ""), metering \(metering.recordName) [BRACKET]")
+        let started = Date()
+        var parts: [(shot: Bracketing.Shot, photo: CapturedPhoto)] = []
+        let plan = try await bracketPlan(b, id: id)
+        guard let requests = plan.requests else {
+            // A camera format that takes no bracket at all: one photo, said so.
+            CaptureDiagnostics.mark("bracket \(id): this camera takes no bracket (max 0 photos per bracket); one photo taken instead [BRACKET]", level: .warning)
+            show("This camera cannot bracket – one photo taken")
+            let photo = try await takePhoto(raw: false, fast: false)
+            await queueSave("single") {
+                await self.finishAndSave([photo], adjustments: adjustments, setup: setup, success: "Saved to Photos", crop: crop)
+            }
+            return
+        }
+        for (r, request) in requests.enumerated() {
+            burstProgress = request.first?.index
+            let delivered = try await takeBracketRequest(request, manual: plan.manual, id: id, request: r + 1, of: requests.count)
+            // Matched by the order iOS delivered them (its sequence number), which is the order asked.
+            let sorted = delivered.bracketParts.sorted { $0.sequence < $1.sequence }
+            for (i, part) in sorted.enumerated() where i < request.count { parts.append((request[i], part)) }
+            if sorted.count < request.count {
+                CaptureDiagnostics.mark("bracket \(id): request \(r + 1) delivered \(sorted.count) of \(request.count) photos [BRACKET]", level: .error)
+            }
+        }
+        burstProgress = nil
+        CaptureDiagnostics.mark(String(format: "bracket %@ taken: %d of %d photos in %.2f s [BRACKET]", id, parts.count, plan.shots.count,
+                                       Date().timeIntervalSince(started)))
+        guard !parts.isEmpty else {
+            warningMonitor.saveFailed("Photo not saved – the camera returned no bracket photos")
+            return
+        }
+        let count = plan.shots.count
+        await queueSave("bracket", photos: parts.count) {
+            var delivered: [Bracketing.Delivered] = []
+            defer {
+                self.lastBracket = delivered
+                let verdict = Bracketing.checkDelivered(delivered)
+                CaptureDiagnostics.mark("bracket \(id): exposures \(verdict == nil ? "as asked" : "NOT as asked: \(verdict!)") ("
+                                        + delivered.map { String(format: "%@ EV → %+.2f", Bracketing.evText($0.offsetEV),
+                                                                 $0.exposureEV - (delivered.first?.exposureEV ?? 0)) }.joined(separator: ", ")
+                                        + ") [BRACKET]", level: verdict == nil ? .info : .warning)
+            }
+            for (shot, photo) in parts {
+                var photo = photo
+                // The photo's own exposure as the camera wrote it (EXIF), for the record and the log.
+                let exif = photo.processed.flatMap(Self.exifExposure)
+                photo.exposureSeconds = exif?.seconds ?? 0
+                if let exif {
+                    delivered.append(Bracketing.Delivered(offsetEV: shot.offsetEV, seconds: exif.seconds, iso: exif.iso,
+                                                          exifBias: exif.bias,
+                                                          limited: shot.limited || plan.range.atLimit(seconds: exif.seconds, iso: exif.iso,
+                                                                                                      towards: shot.offsetEV)))
+                }
+                CaptureDiagnostics.mark(String(format: "bracket %@: photo %d of %d at %@ EV delivered: %@ [BRACKET]", id, shot.index, count,
+                                               Bracketing.evText(shot.offsetEV),
+                                               exif.map { String(format: "EXIF 1/%.0f s ISO %.0f bias %+.2f", 1 / max($0.seconds, 1e-9), $0.iso, $0.bias) } ?? "no EXIF exposure"))
+                var record = setup
+                record?.mode = .bracket
+                record?.bracketId = id
+                record?.bracketIndex = shot.index
+                record?.bracketCount = count
+                record?.bracketEV = (shot.offsetEV * 100).rounded() / 100
+                await self.finishAndSave([photo], adjustments: adjustments, setup: record,
+                                         success: "Saved bracket \(shot.index) of \(count)", crop: crop)
+            }
+        }
+    }
+
+    /// The bracket's photos as the camera can take them now (session queue reads the device), logged per photo.
+    private func bracketPlan(_ b: BracketSettings, id: String) async throws -> (shots: [Bracketing.Shot], manual: Bool, requests: [[Bracketing.Shot]]?,
+                                                                                 range: Bracketing.Range) {
+        try await withCheckedThrowingContinuation { continuation in
+            sessionQueue.async {
+                guard let d = self.device else {
+                    continuation.resume(throwing: CaptureError.noData)
+                    return
+                }
+                let manual = d.exposureMode == .custom
+                let f = d.activeFormat
+                let shots = manual
+                    ? Bracketing.manualPlan(b, duration: d.exposureDuration.seconds, iso: Double(d.iso),
+                                            minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
+                                            minISO: Double(f.minISO), maxISO: Double(f.maxISO))
+                    : Bracketing.autoPlan(b, currentBias: Double(d.exposureTargetBias), minBias: Double(d.minExposureTargetBias),
+                                          maxBias: Double(d.maxExposureTargetBias))
+                let maxCount = self.photoOutput.maxBracketedCapturePhotoCount
+                for s in shots { CaptureDiagnostics.mark(Bracketing.shotLine(id: id, s, of: shots.count)) }
+                CaptureDiagnostics.mark("bracket \(id): camera takes at most \(maxCount) photos per bracket request [BRACKET]")
+                // How far the camera can go: auto exposure stops at its longest auto shutter, manual at the format's.
+                let range = Bracketing.Range(minSeconds: f.minExposureDuration.seconds,
+                                             maxSeconds: manual ? f.maxExposureDuration.seconds : d.activeMaxExposureDuration.seconds,
+                                             minISO: Double(f.minISO), maxISO: Double(f.maxISO))
+                CaptureDiagnostics.mark(String(format: "bracket %@: camera range 1/%.0f–1/%.0f s, ISO %.0f–%.0f [BRACKET]", id,
+                                               1 / max(range.minSeconds, 1e-9), 1 / max(range.maxSeconds, 1e-9), range.minISO, range.maxISO))
+                continuation.resume(returning: (shots, manual, Bracketing.requests(shots, maxPerRequest: maxCount), range))
+            }
+        }
+    }
+
+    /// One bracket request (session queue): returns when iOS has delivered every photo of it. Given up like a single
+    /// capture if never delivered.
+    private func takeBracketRequest(_ shots: [Bracketing.Shot], manual: Bool, id: String, request: Int, of requests: Int) async throws -> CapturedPhoto {
+        try mountingRefusesPhoto()
+        return try await withCheckedThrowingContinuation { continuation in
+            sessionQueue.async {
+                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
+                   connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                let photoFlip = self.photoFlip(captureAngle: captureAngle)
+                let available = self.photoOutput.availablePhotoCodecTypes
+                let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg, available: available)
+                let each: [AVCaptureBracketedStillImageSettings] = shots.map { s in
+                    if manual, let dur = s.duration, let iso = s.iso {
+                        return AVCaptureManualExposureBracketedStillImageSettings.manualExposureSettings(
+                            exposureDuration: CMTime(seconds: dur, preferredTimescale: 1_000_000), iso: Float(iso))
+                    }
+                    return AVCaptureAutoExposureBracketedStillImageSettings.autoExposureSettings(exposureTargetBias: Float(s.targetBias ?? 0))
+                }
+                let settings = AVCapturePhotoBracketSettings(rawPixelFormatType: 0, processedFormat: [AVVideoCodecKey: codec],
+                                                             bracketedSettings: each)
+                // iOS: brackets get no multi-frame processing; speed is always allowed (never above the output's maximum).
+                settings.photoQualityPrioritization = .speed
+                settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+                if self.photoOutput.isLensStabilizationDuringBracketedCaptureSupported { settings.isLensStabilizationEnabled = true }
+                let uid = settings.uniqueID
+                CaptureDiagnostics.mark("bracket \(id): request \(request) of \(requests) (capture \(uid)): \(shots.count) photos, \(manual ? "manual" : "auto") exposure, codec \(codec.rawValue), lens stabilization \(settings.isLensStabilizationEnabled ? "on" : "off") [BRACKET]")
+                let shotGeo = self.captureGeo.shotGeo()
+                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
+                let motionToken = self.motionMonitor.beginPeak()
+                let processor = PhotoCaptureProcessor(geo: shotGeo.geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: nil) { result in
+                    self.sessionQueue.async { self.processors[uid] = nil }
+                    let peak = self.motionMonitor.endPeak(motionToken)
+                    continuation.resume(with: result.map { shot in
+                        var shot = shot
+                        shot.bracketParts = shot.bracketParts.map { var p = $0; p.motionPeak = peak; return p }
+                        return shot
+                    })
+                }
+                self.processors[uid] = processor
+                self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                self.capturesAsked += 1
+                let longest = shots.compactMap(\.duration).max() ?? (self.device?.exposureDuration.seconds ?? 0) * 4
+                let limit = 15 + 4 * Double(shots.count) * max(0, longest.isFinite ? longest : 0)
+                self.sessionQueue.asyncAfter(deadline: .now() + limit) {
+                    guard let stuck = self.processors[uid] else { return }
+                    CaptureDiagnostics.mark(String(format: "bracket %@: capture %lld NOT DELIVERED %.0f s after it was asked: given up [BRACKET]", id, uid, limit), level: .error)
+                    if stuck.abandon() { self.processors[uid] = nil }
+                }
+            }
+        }
+    }
+
+    /// The exposure the camera wrote into a photo's EXIF: shutter (s), ISO and exposure bias (EV).
+    nonisolated static func exifExposure(_ data: Data) -> (seconds: Double, iso: Double, bias: Double)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              let t = (exif[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue else { return nil }
+        let iso = ((exif[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber])?.first?.doubleValue) ?? 0
+        let bias = (exif[kCGImagePropertyExifExposureBiasValue] as? NSNumber)?.doubleValue ?? 0
+        return (t, iso, bias)
+    }
+
     // MARK: - Remote control
 
     /// Current state, shown by the control panel and mirrored to a connected remote phone.
@@ -4622,7 +4839,7 @@ final class CameraModel: NSObject, ObservableObject {
             focusAutoOnly: true,
             eyepieceRing: eyepieceRing.map { r in
                 EyepieceRingInfo(fitZoom: EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)), offsetX: r.offsetX,
-                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias),
+                                 offsetY: r.offsetY, meteringCorrection: Double(meterBias),
                                  flip: flipMode == .off ? nil : flipMode.rawValue)
             },
             fitToEyepieceSupported: true,
@@ -4661,6 +4878,9 @@ final class CameraModel: NSObject, ObservableObject {
             customExposureSupported: customExposureSupported,
             aspectRatio: usableAspectRatio.rawValue,
             aspectCrop: aspectMaskNow?.sent,
+            metering: metering.rawValue,
+            meteringCorrection: (Double(meterBias) * 10).rounded() / 10,
+            bracket: bracket,
             slowShutter: slowShutterState
         )
     }
@@ -4796,6 +5016,8 @@ final class CameraModel: NSObject, ObservableObject {
             }
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setAspectRatio(let raw): setAspectRatio(raw: raw, source: source)
+        case .setMetering(let raw): setMetering(raw: raw, source: source)
+        case .setBracket(let b): setBracket(b, source: source)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)
@@ -5066,7 +5288,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
         let wantDetect = scopeFocusFrames == nil && detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
-        let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
+        // Also for Protect highlights (Metering.swift): its loop reads the blown share, even with the warnings off.
+        let wantAnalysis = (analysisEnabled || frameMetering.needsBlownShare) && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && !framePowerSaver && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
@@ -5277,8 +5500,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy). Not in No scope (no
         // eyepiece there: the whole frame is metered and lined up, and the search's cost is saved; E23).
+        // Twice a second in both modes. Up to build 12 the time was noted only when the ring was searched, so in No scope
+        // every frame counted as due and got the grey copy (about 30 a second for nothing; found 2026-12-30).
+        if wantRing { lastRingCheck = now }
         if wantRing && frameRingSearch {
-            lastRingCheck = now
             let t0 = CACurrentMediaTime()
             checkRing(frame, frameTime: frameTime, luma: sharedLuma)
             frameWork.ring += CACurrentMediaTime() - t0
@@ -5290,13 +5515,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
             let circle = frameRing.map { ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius) }
             let t0 = CACurrentMediaTime()
-            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle) }
-                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle)
+            let level = frameZebraLevel
+            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle, level: level) }
+                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle, level: level)
             frameWork.exposure += CACurrentMediaTime() - t0
             frameWork.exposureCount += 1
+            if let analysis { frameBlown = Double(analysis.clippedFraction) }
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
             }
+        }
+
+        // The metering choice (Metering.swift), at the ring's twice a second, on the same grey copy: Centre-weighted and
+        // Spot measure their area, Protect highlights takes the latest blown share. Whole picture needs nothing here.
+        if wantRing, frameMetering != .whole {
+            meterFrame(sharedLuma)
         }
 
         if wantLocal, let localSink = localFrameSink {
@@ -5493,10 +5726,8 @@ extension CameraModel {
         let out = ringWatch.measured(reading.result, frame: reading.frame, frameZoom: frameZoom, maxZoom: Double(maxZoom),
                                      autoExposure: !isManualExposure && !isExposureLocked)
         for line in reading.lines + out.lines { CaptureDiagnostics.mark(line) }
-        if out.biasChanged {
-            ringBias = Float(ringWatch.bias)
-            setExposureBias(exposureBias)
-        }
+        // The ring correction is one part of the metering choice's correction (Metering.swift MeteringWatch).
+        if out.biasChanged { updateMetering(area: nil, blown: nil) }
         // Published (and sent to the remote) only on a real change, not on every reading.
         if out.publishedChanged || out.biasChanged { eyepieceRing = ringWatch.published }
         let ringNow = ringWatch.published
@@ -5740,10 +5971,8 @@ extension CameraModel {
             // No ring in No scope: no metering correction, no ring on screen or on the remote, the drift arrow's field
             // is the whole picture.
             ringWatch = RingWatch()
-            if ringBias != 0 {
-                ringBias = 0
-                setExposureBias(exposureBias)
-            }
+            // The metering choice's correction without the ring part (Metering.swift).
+            updateMetering(area: nil, blown: nil)
             if eyepieceRing != nil { eyepieceRing = nil }
             driftRing.withLock { $0.ring = nil }
         }

@@ -17,6 +17,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the remote's aspectRatio command is refused while mounting, as the Shoot options are
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): the remote's metering and bracket commands are refused while mounting too
 
 package com.searchingfool.justscope
 
@@ -211,7 +213,8 @@ object MountingRules {
         is RemoteCommand.WbLock, is RemoteCommand.RepeatSettings, is RemoteCommand.Trigger, is RemoteCommand.Armed,
         is RemoteCommand.Exposure, is RemoteCommand.Iso, is RemoteCommand.ExposureTime, is RemoteCommand.Slowest,
         is RemoteCommand.WbMode, is RemoteCommand.WbTemp, is RemoteCommand.WbTint, is RemoteCommand.WbPresetChoice, is RemoteCommand.UseFraming,
-        is RemoteCommand.LoadConfig, is RemoteCommand.ShootOptions, is RemoteCommand.SetAspectRatio -> MountingDecision.REFUSE
+        is RemoteCommand.LoadConfig, is RemoteCommand.ShootOptions, is RemoteCommand.SetAspectRatio,
+        is RemoteCommand.SetMetering, is RemoteCommand.SetBracket -> MountingDecision.REFUSE
         // Mounting never switches mode (E23 standing decision): Scope / No scope waits until Done.
         is RemoteCommand.SetCameraMode -> MountingDecision.REFUSE
     }

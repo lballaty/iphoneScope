@@ -20,6 +20,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): photos' aspect ratio kept per mode (kept settings without it read as 4:3), in the
 //               Photo-default differences and the summary line
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering and bracketing per mode (kept settings from before: Whole picture, off);
+//               the zebra level is a screen option shared by both modes
 
 package com.searchingfool.justscope
 
@@ -50,7 +53,7 @@ object ScopeModeSettings {
      */
     val SHARED_KEYS: Set<String> = setOf(CameraMode.SETTINGS_KEY, "grid", "tab", "nightMode", "themeId", "loupe", "loupeX",
         "loupeY", "timerSeconds", "peaking", "exposureWarnings", "fullScreen", "colourView", "brightView", "screenOff",
-        "videoStabilization", "enhancedView")
+        "videoStabilization", "enhancedView", ZebraLevel.KEY)
 
     /** The camera settings of [s] (everything but the shared screen options and the mode). */
     fun cameraSubset(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in SHARED_KEYS }
@@ -63,8 +66,12 @@ object ScopeModeSettings {
      * Photos' aspect ratio is a camera setting of each mode (feat/aspectratio): settings kept before it existed have no
      * value, which is 4:3 (never the other mode's ratio carried in).
      */
-    private fun keptAspect(kept: Map<String, *>): Map<String, Any> =
-        if (kept.containsKey(AspectRatio.KEY)) emptyMap() else mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw)
+    private fun keptAspect(kept: Map<String, *>): Map<String, Any> = buildMap {
+        if (!kept.containsKey(AspectRatio.KEY)) put(AspectRatio.KEY, AspectRatio.STANDARD.raw)
+        // Metering and bracketing (build 13) likewise: kept settings from before have Whole picture and no bracket.
+        if (!kept.containsKey(MeteringMode.KEY)) put(MeteringMode.KEY, MeteringMode.WHOLE.raw)
+        if (!kept.containsKey(BracketSettings.SHOTS_KEY)) put(BracketSettings.SHOTS_KEY, 0)
+    }
 
     /**
      * The plain Photo default for No scope, as the phone's own camera takes a photo (identical on both platforms): 1x

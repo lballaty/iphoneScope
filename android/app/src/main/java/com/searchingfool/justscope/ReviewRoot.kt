@@ -22,6 +22,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 13 J1): ⋯ → Select photos first in the menu (the same select mode, nothing
 //               ticked) and the grid's one-time tip (Hold.REVIEW_SELECT)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): photo ⋯ → Blink blown areas (BlownBlinkOverlay, the zebra level's pixels, 0.5 s)
 
 package com.searchingfool.justscope
 
@@ -833,6 +835,8 @@ private fun PhotoScreen(
     val index = pager.currentPage.coerceIn(0, photos.size - 1)
     val photo = photos[index]
     var fullSize by remember { mutableStateOf(false) }
+    // Blinking blown areas (fitted view), kept while moving between photos until turned off.
+    var blinkBlown by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var holdDetails by remember { mutableStateOf(false) }   // press and hold: setup details while held
     var menu by remember { mutableStateOf(false) }
@@ -874,6 +878,14 @@ private fun PhotoScreen(
                 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
                     modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                    DropdownMenuItem(text = { Text((if (blinkBlown) "✓  " else "     ") + stringResource(R.string.blink_blown)) },
+                        modifier = Modifier.testTag("review-blink-toggle"), onClick = {
+                            menu = false
+                            blinkBlown = !blinkBlown
+                            if (blinkBlown) fullSize = false
+                            DiagnosticsLog.info("review.blink_toggle", mapOf("code" to "REVIEW_BLINK", "photo" to ReviewRules.ref(photo.id), "on" to blinkBlown,
+                                "line" to "review: blinking blown areas ${if (blinkBlown) "on" else "off"}"))
+                        })
                     DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, modifier = Modifier.testTag("review-share"), onClick = {
                         menu = false
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
@@ -951,7 +963,8 @@ private fun PhotoScreen(
                 .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
                 onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
                 userScrollEnabled = false, key = { photos[it].id }) { page ->
-                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize(),
+                    blink = blinkBlown && page == index)
             }
             if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))
             HoldHintChip(setOf(Hold.REVIEW_PHOTO), "review", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
@@ -1010,7 +1023,8 @@ private fun androidx.compose.foundation.layout.RowScope.ActionSlot(icon: ImageVe
  * memory than a 12 MP one.
  */
 @Composable
-internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, reloadToken: Int = 0, modifier: Modifier = Modifier) {
+internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, reloadToken: Int = 0, modifier: Modifier = Modifier,
+                         blink: Boolean = false) {
     BoxWithConstraints(modifier.background(th.background).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.roundToPx() }; val hPx = with(density) { maxHeight.roundToPx() }
@@ -1035,11 +1049,47 @@ internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, 
             }
             val b = bmp
             when {
-                b != null -> Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("review-image-fitted"))
+                b != null -> {
+                    Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("review-image-fitted"))
+                    if (blink) BlownBlinkOverlay(p, b)
+                }
                 failed -> Text(stringResource(R.string.photo_not_loaded), color = th.text, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
                 else -> CircularProgressIndicator(color = th.text)
             }
         }
+    }
+}
+
+/**
+ * Blinking blown areas (Design/Zebras-And-Blinkies.md, BlownBlink in ZebraLevel.kt): the shown photo's pixels at or over
+ * the phone's zebra level, red, on for half a second and off for half a second. The mask is made once per photo from
+ * a copy at most 480 px on its long side (cheap; never per frame), and logged with the share it marks.
+ */
+@Composable
+private fun BlownBlinkOverlay(p: ReviewPhoto, shown: Bitmap) {
+    val context = LocalContext.current
+    val level = remember { SettingsStore.load(context).zebraLevel }
+    var mask by remember(p.id, shown) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(p.id, shown, level) {
+        mask = withContext(Dispatchers.Default) {
+            val k = minOf(1f, 480f / maxOf(shown.width, shown.height))
+            val small = Bitmap.createScaledBitmap(shown, maxOf(1, (shown.width * k).toInt()), maxOf(1, (shown.height * k).toInt()), true)
+            val px = IntArray(small.width * small.height)
+            small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
+            val m = BlownBlink.mask(px, small.width, small.height, level)
+            DiagnosticsLog.info("review.blink", mapOf("code" to "REVIEW_BLINK", "photo" to ReviewRules.ref(p.id), "line" to String.format(java.util.Locale.US,
+                "review: blinking blown areas, %.2f%% of the photo at or over the %d %% zebra level (%d of 255)", m.share * 100, level, ZebraLevel.threshold(level))))
+            if (m.share == 0.0) null else {
+                val red = IntArray(px.size) { if (m.marked[it]) 0xD0FF0000.toInt() else 0 }
+                Bitmap.createBitmap(red, small.width, small.height, Bitmap.Config.ARGB_8888)
+            }
+        }
+    }
+    var on by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(BlownBlink.BLINK_MS); on = !on } }
+    mask?.let { m ->
+        Image(m.asImageBitmap(), null, contentScale = ContentScale.Fit, filterQuality = FilterQuality.None,
+            modifier = Modifier.fillMaxSize().alpha(if (on) 1f else 0f).testTag("review-blink"))
     }
 }
 

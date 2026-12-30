@@ -15,6 +15,8 @@
 //               feat/scopemode): the Scope / No scope mode and the lens in the record (E23)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): photos cropped to the aspect ratio before the record is written; ratio and rectangle in it
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): the metering choice and its correction in the record
 //
 
 import AVFoundation
@@ -63,6 +65,11 @@ extension CameraModel {
         // E23: the mode and the lens streaming at the press.
         r.scopeMode = scopeMode.recordName
         r.lens = activeLens.recordName
+        // Build 13 (Design/Metering.md): the metering choice and the app's correction at the press, in auto exposure.
+        if !isManualExposure {
+            r.metering = metering.recordName
+            r.meteringCorrectionEV = (Double(meterBias) * 100).rounded() / 100
+        }
         r.raw = false
         if mode == .video { r.videoStabilization = stabilizeVideo }
         r.pictureHaze = picture.haze.rawValue

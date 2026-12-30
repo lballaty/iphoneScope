@@ -19,6 +19,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               review-swipe): swipe left or right on the fitted photo for the next or previous one (ReviewSwipe), the
 //               photo following the finger; VoiceOver three-finger swipe does the same; every swipe logged
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): blinking blown areas on the fitted photo (BlownBlink; toolbar toggle, remembered)
 //
 import MapKit
 import Photos
@@ -39,6 +41,8 @@ struct ReviewPhotoView: View {
     @State private var holdTask: Task<Void, Never>?
     /// Swipe (fitted view): how far the photo follows the finger sideways before it moves to the next or previous one.
     @State private var swipeOffset: CGFloat = 0
+    /// Blinking blown areas (BlownBlink, Design/Zebras-And-Blinkies.md), remembered on this phone.
+    @AppStorage(BlownBlink.key) private var blinkBlown = false
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
@@ -46,7 +50,7 @@ struct ReviewPhotoView: View {
     var body: some View {
         Group {
             if let asset {
-                ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
+                ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken, blinkBlown: blinkBlown)
                     // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
                     // the finger scrolls the photo, so no hold there; Info shows the same at any time.
                     // Swipe left or right (fitted view): the next or previous photo, the photo following the finger
@@ -83,6 +87,17 @@ struct ReviewPhotoView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // Blinking blown areas (fitted view; BlownBlink): lit while on.
+                Button {
+                    blinkBlown.toggle()
+                    log("blinking blown areas \(blinkBlown ? "on" : "off") (zebra level \(ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)) %)")
+                } label: {
+                    Image(systemName: blinkBlown ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
+                }
+                .nightAwareTint(role: blinkBlown ? .on : nil)
+                .accessibilityLabel(Text("Blink blown areas"))
+                .accessibilityValue(blinkBlown ? Text("On") : Text("Off"))
+                .accessibilityIdentifier("review.blinkBlown")
                 Button { fullSize.toggle(); log("100 % \(fullSize ? "on" : "off")") } label: {
                     Text(fullSize ? "Fit" : "100%").monospacedDigit()
                 }
@@ -233,6 +248,9 @@ struct ReviewImageView: View {
     let asset: PHAsset
     let fullSize: Bool
     var reloadToken = 0
+    /// Blink the blown areas over the fitted photo (BlownBlink).
+    var blinkBlown = false
+    @State private var blownMask: UIImage?
     @State private var fitted: UIImage?
     @State private var full: UIImage?
     @State private var failed = false
@@ -271,6 +289,26 @@ struct ReviewImageView: View {
                 } else if let fitted {
                     Image(uiImage: fitted).resizable().scaledToFit()
                         .accessibilityIdentifier("review.image.fitted")
+                        .overlay {
+                            // Only the overlay's opacity changes twice a second; the mask is made once per photo.
+                            if blinkBlown, let blownMask {
+                                TimelineView(.periodic(from: .now, by: BlownBlink.period)) { tick in
+                                    Image(uiImage: blownMask).resizable().scaledToFit()
+                                        .opacity(BlownBlink.shown(at: tick.date.timeIntervalSinceReferenceDate) ? 1 : 0)
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        }
+                        .task(id: "\(asset.localIdentifier)-\(blinkBlown)-\(ObjectIdentifier(fitted))") {
+                            guard blinkBlown, let cg = fitted.cgImage else { blownMask = nil; return }
+                            let level = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
+                            let made = await Task.detached(priority: .userInitiated) { BlownBlink.mask(cg, level: level) }.value
+                            // The mask in the photo's own orientation, so it lies on the photo as shown.
+                            blownMask = made.mask.map { UIImage(cgImage: $0, scale: 1, orientation: fitted.imageOrientation) }
+                            ReviewLog.mark(String(format: "blinking blown areas: photo %@ %.2f%% at or over the %d %% level (from %d of 255)",
+                                                  ReviewLog.ref(asset), made.share * 100, level, ZebraLevel.threshold(level)))
+                        }
                 } else if failed {
                     Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.themeText)
                 } else {

@@ -17,6 +17,9 @@
 //               feat/scopemode): scopeMode and lens fields; "No scope" in the caption (E23; fields added only, schema 1)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): aspectRatio, cropRect and cropSource fields (added only, schema 1)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): mode Bracket ("Bracket 2 of 3, -1 EV"), bracketId/Index/Count/EV, metering and
+//               meteringCorrectionEV (added only, schema 1)
 //
 
 import AVFoundation
@@ -51,6 +54,8 @@ struct SetupRecord: Equatable {
         /// Build 5 Astro: Lucky (Moon/planet from the live stream), a long stack (more frames than Stack's 12,
         /// combined as they come), and star trails (a Repeat run's photos lightened into one).
         case lucky = "Lucky", longStack = "LongStack", starTrails = "StarTrails"
+        /// Build 13: one photo of an exposure bracket (Design/Bracketing.md).
+        case bracket = "Bracket"
         /// Photos ranked or numbered among several kept from one press.
         var numbersKept: Bool { self == .burst || self == .highSpeedBurst || self == .preCapture }
     }
@@ -122,6 +127,16 @@ struct SetupRecord: Equatable {
     var aspectRatio: String?
     var cropRect: String?
     var cropSource: String?
+    /// Exposure bracketing (Design/Bracketing.md): the id shared by the photos of one bracket ("B" and 8 hex digits),
+    /// this photo's place in the order taken (1-based), the bracket's size, and its offset from the metered exposure (EV).
+    var bracketId: String?
+    var bracketIndex: Int?
+    var bracketCount: Int?
+    var bracketEV: Double?
+    /// Metering choice when the photo was taken ("Whole picture", "Centre-weighted", "Spot", "Protect highlights"), and
+    /// the app's correction then (EV; Design/Metering.md).
+    var metering: String?
+    var meteringCorrectionEV: Double?
 
     // MARK: - Caption
 
@@ -162,6 +177,15 @@ struct SetupRecord: Equatable {
             parts.append(framesUsed.flatMap { u in framesTaken.map { "Long stack \(u) of \($0)" } } ?? "Long stack")
         case .starTrails:
             parts.append(framesUsed.map { "Star trails of \($0)" } ?? "Star trails")
+        case .bracket:
+            // "Bracket 2 of 3, -1 EV". The EV text as Bracketing.evText (written here: this file builds on the Mac
+            // checks without Bracketing.swift).
+            var t = bracketIndex.flatMap { i in bracketCount.map { "Bracket \(i) of \($0)" } } ?? "Bracket"
+            if let ev = bracketEV {
+                let r = (ev * 10).rounded() / 10
+                t += ", " + (r == 0 ? "0" : (r > 0 ? "+" : "-") + (r == r.rounded() ? "\(Int(abs(r)))" : String(format: "%.1f", abs(r)))) + " EV"
+            }
+            parts.append(t)
         default:
             parts.append(mode.rawValue)
         }
@@ -255,6 +279,12 @@ struct SetupRecord: Equatable {
         add("aspectRatio", aspectRatio)
         add("cropRect", cropRect)
         add("cropSource", cropSource)
+        add("bracketId", bracketId)
+        add("bracketIndex", bracketIndex)
+        add("bracketCount", bracketCount)
+        add("bracketEV", bracketEV)
+        add("metering", metering)
+        add("meteringCorrectionEV", meteringCorrectionEV)
         return f
     }
 

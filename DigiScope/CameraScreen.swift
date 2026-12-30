@@ -62,6 +62,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): volume up is the capture event's secondary action: a short press the shutter, a 0.5 s hold the
 //               AE/AF lock (VolumeHoldCapture.swift); its setting below "Side buttons take a photo"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): ⋯ → Screen and power → Zebra level (where the exposure warnings start marking)
 //
 
 import AVKit
@@ -74,6 +76,8 @@ struct CameraScreen: View {
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// Where the exposure warnings start marking (ZebraLevel; this phone's own, 98 % = blown, as before).
+    @AppStorage(ZebraLevel.key) private var zebraLevel = ZebraLevel.standard
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
@@ -243,6 +247,7 @@ struct CameraScreen: View {
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
+            .onChange(of: zebraLevel) { _, level in camera.setZebraLevel(level, source: "⋯ menu (camera phone)") }
             .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "camera phone") }
             .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "camera phone, No scope") }
             .onChange(of: levelLine) { _, on in
@@ -1097,6 +1102,8 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                               // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
+                               screen.append(ZebraLevelSetting.menuRow(level: $zebraLevel))
                                if ScopeAids.of(camera.scopeMode).levelIndicator {
                                    screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                    screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))

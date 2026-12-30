@@ -18,6 +18,8 @@
 //               presethold): the shutter hold's preset list from the page (hold "presets" with result and row)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): {"cmd":"aspectRatio","value":"16:9"} (photos' aspect ratio, AspectRatio.kt raw values)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): {"cmd":"metering","value":"spot"}, {"cmd":"bracket","shots":3,"stepThirds":3}
 
 package com.searchingfool.justscope
 
@@ -150,6 +152,10 @@ sealed class RemoteCommand {
 
     /** Photos' aspect ratio (AspectRatio.kt): "4:3", "3:2", "16:9", "1:1", "eyepiece" (Scope; 1:1 in No scope). */
     data class SetAspectRatio(val ratio: AspectRatio) : RemoteCommand()
+    /** The metering choice (Metering.kt): "whole", "centre", "spot", "highlights" (the iPhone's setMetering raw values). */
+    data class SetMetering(val mode: MeteringMode) : RemoteCommand()
+    /** Single's exposure bracketing (Bracketing.kt): shots 0 / 3 / 5, stepThirds 1 / 2 / 3 / 6 (the iPhone's setBracket). */
+    data class SetBracket(val bracket: BracketSettings) : RemoteCommand()
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
@@ -163,7 +169,7 @@ sealed class RemoteCommand {
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
-        is SetAspectRatio -> "aspectRatio"
+        is SetAspectRatio -> "aspectRatio"; is SetMetering -> "metering"; is SetBracket -> "bracket"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -210,6 +216,10 @@ sealed class RemoteCommand {
                 })
                 "aspectRatio" -> SetAspectRatio(AspectRatio.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "not one of the aspect ratios"))
+                "metering" -> SetMetering(MeteringMode.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "not one of the metering choices"))
+                "bracket" -> SetBracket(BracketSettings(int(o, "shots").also { if (it !in BracketSettings.SHOT_CHOICES) bad("shots", "0, 3 or 5") },
+                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") }))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())
