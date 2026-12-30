@@ -9,6 +9,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               scopemodeandroid): cameraMode, key "scopeMode" (Scope / No scope, E23; missing = Scope), zoom may go below 1x (No scope's
 //               ultra wide; CameraController clamps it to the mode's range)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): ScopeModeStore, each mode's kept camera settings and selected configuration
+//               (ScopeModeSettings.kt; operator 2026-12-30: Scope's Action carried into No scope)
 
 package com.searchingfool.justscope
 
@@ -297,5 +300,29 @@ object SettingsStore {
             }
         }
         e.apply()
+    }
+}
+
+/**
+ * Each mode's kept camera settings and selected configuration (ScopeModeSettings: keys, rules), in their own
+ * preferences file. The live settings (SettingsStore) stay the current mode's.
+ */
+object ScopeModeStore {
+    private fun prefs(context: Context) = context.getSharedPreferences(ScopeModeSettings.PREFS, Context.MODE_PRIVATE)
+
+    /** [mode]'s kept camera settings, or null when it has none (never left / entered with this build) or they are unreadable. */
+    fun kept(context: Context, mode: CameraMode): Map<String, Any>? =
+        ScopeModeSettings.decode(prefs(context).getString(ScopeModeSettings.cameraKey(mode), null))
+
+    fun keep(context: Context, mode: CameraMode, s: CameraSettings) {
+        prefs(context).edit().putString(ScopeModeSettings.cameraKey(mode), ScopeModeSettings.encode(ScopeModeSettings.cameraSubset(s))).apply()
+    }
+
+    fun selected(context: Context, mode: CameraMode): String? = prefs(context).getString(ScopeModeSettings.selectedKey(mode), null)
+
+    fun setSelected(context: Context, mode: CameraMode, name: String?) {
+        prefs(context).edit().apply {
+            if (name == null) remove(ScopeModeSettings.selectedKey(mode)) else putString(ScopeModeSettings.selectedKey(mode), name)
+        }.apply()
     }
 }

@@ -34,6 +34,11 @@
 //               feat/scopefocusinfinity): Scope focus at infinity (ScopeFocusRule) on camera start, resume, restart, a switch
 //               into Scope and a configuration load, unless the profile chose another focus; a tap at ∞ in Scope sets
 //               exposure only; read back after 1 s with a self-check; the one-time migration at start
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): each mode keeps its own camera settings and selected configuration (No scope without
+//               any: the Photo default; a configuration being loaded wins; at launch too), a No scope Single without fast
+//               shutter is taken at full quality (NR/edge HIGH_QUALITY, no ZSL frame, JPEG 100), PHOTO_QUALITY and
+//               SCOPE_MODE_SETTINGS log lines (ScopeModeSettings.kt)
 
 package com.searchingfool.justscope
 
@@ -118,6 +123,9 @@ data class CameraCaps(
     val zoomMin: Float = 1f,
     val zoomMaxAll: Float = zoomMax,
     val lenses: List<LensButton> = emptyList(),
+    /** NOISE_REDUCTION_MODE_HIGH_QUALITY / EDGE_MODE_HIGH_QUALITY offered (asked for on a No scope quality photo, PhotoQuality). */
+    val nrHighQuality: Boolean = false,
+    val edgeHighQuality: Boolean = false,
 ) {
     /** The zoom range [mode] allows on this camera (ScopeModeRules.zoomBounds). */
     fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
@@ -689,6 +697,9 @@ class CameraController(private val context: Context) {
             zoomMin = if (zoomKind == ZoomKind.RATIO && lensInfo?.second?.any { it.kind == LensKind.ULTRA_WIDE } == true) zoomRange!!.lower else 1f,
             zoomMaxAll = if (zoomKind == ZoomKind.RATIO) zoomRange!!.upper else zoomMax,
             lenses = lensInfo?.second ?: emptyList(),
+            nrHighQuality = c.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
+                ?.contains(CameraCharacteristics.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true,
+            edgeHighQuality = c.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.contains(CameraCharacteristics.EDGE_MODE_HIGH_QUALITY) == true,
         )
     }
 
@@ -763,6 +774,14 @@ class CameraController(private val context: Context) {
         val caps = _state.value.caps
         val before = _state.value.settings
         var next = change(before)
+        // Each mode keeps its own camera settings (ScopeModeSettings, operator 2026-12-30: Scope's Action carried into No
+        // scope): a switch brings the new mode's own last ones (No scope without any: the Photo default). A configuration
+        // being loaded (or the framing that loaded it) has set everything itself and wins.
+        val modeSwitch = next.cameraMode != before.cameraMode
+        val fromConfiguration = modeSource == "preset" || modeSource == "framing"
+        val entrySource = if (!modeSwitch) null
+            else if (fromConfiguration) ScopeModeSettings.Source.CONFIGURATION
+            else ScopeModeSettings.onEntry(next.cameraMode, next, ScopeModeStore.kept(context, next.cameraMode)).let { (s, src) -> next = s; src }
         if (caps != null) next = clampSettings(next, caps)
         // E23: in No scope the lens (zoom) is locked while a run is going on, so it never jumps lens mid-run. Mounting
         // sets 1x itself after stopping the run.
@@ -791,7 +810,8 @@ class CameraController(private val context: Context) {
         _state.update {
             it.copy(settings = next,
                 afLocked = if (dropAf) false else it.afLocked,
-                aeLocked = if (dropAe) false else it.aeLocked)
+                // A switch brings the new mode's own exposure lock (the Photo default: not locked).
+                aeLocked = if (dropAe) false else if (modeSwitch) next.aeLocked else it.aeLocked)
         }
         // While mounting, the person's zoom, focus and exposure are what is saved, never the mounted ones, so they come
         // back even if the app is closed while mounting (as the iPhone).
@@ -813,6 +833,7 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.info("scope_focus.manual", mapOf("code" to "SCOPE_FOCUS_MANUAL", "by" to (if (scopeFocusProfile == null) "user" else "profile"),
                 "line" to line))
         }
+        if (entrySource != null) modeSettingsSwitched(before, next, entrySource, fromConfiguration)
         if (next.cameraMode != before.cameraMode) modeChanged(before, next, modeSource ?: "settings")
         // The level's sensor runs only while its line can be seen (the loupe covers it; Screen off darkens it).
         else if (next.loupe != before.loupe || next.screenOff != before.screenOff) mainHandler.post { updateLevel("loupe or screen") }
@@ -1970,6 +1991,33 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("shot.timing", details)
     }
 
+    /** Camera shots since launch, for the PHOTO_QUALITY line's capture number. */
+    private var photoQualityCount = 0L
+
+    /** One line per camera shot (PHOTO_QUALITY, the iPhone's code): what was asked of the camera and what the app does after. */
+    private fun logPhotoQuality(st: CameraSettings, caps: CameraCaps, kind: String, plan: PhotoQuality.Plan, raw: Boolean,
+                                slowestNs: Long?, zsl: String) {
+        val live = plan.why == "live frames"
+        fun mode(offered: Boolean) = when (plan.processing) {
+            "FAST" -> "FAST"
+            "HIGH_QUALITY" -> if (offered) "HIGH_QUALITY" else "template (HIGH_QUALITY not offered)"
+            else -> if (live) "live" else "template"
+        }
+        val exposure = when {
+            st.exposureMode == ExposureMode.MANUAL && caps.manualExposure ->
+                "manual ISO ${st.iso} 1/${Math.round(1e9 / st.exposureNs.coerceAtLeast(1))}"
+            slowestNs != null -> "auto, slowest 1/${Math.round(1e9 / slowestNs.coerceAtLeast(1))} (ISO raised)"
+            else -> "auto EV ${st.evIndex}" + if (_state.value.aeLocked) " locked" else ""
+        }
+        val size = if (live) caps.analysisSize else caps.jpegSize
+        val line = PhotoQuality.line(++photoQualityCount, st.cameraMode, kind, plan, if (live) "live frames" else "STILL_CAPTURE",
+            mode(caps.nrHighQuality), mode(caps.edgeHighQuality), zsl, size.width, size.height,
+            shotScope.lens.key, st.zoom, caps.zoomKind.name.lowercase(java.util.Locale.US), exposure, raw,
+            st.adjustments.isNeutral, caps.zoomKind == ZoomKind.SOFTWARE && st.zoom > 1.01f)
+        DiagnosticsLog.info("photo.quality", mapOf("code" to "PHOTO_QUALITY", "mode" to st.cameraMode.key, "kind" to kind,
+            "prioritization" to plan.prioritization.word, "line" to line))
+    }
+
     private fun takePhoto() {
         val nowNs = SystemClock.elapsedRealtimeNanos()
         val press = pendingPress.also { pendingPress = null }
@@ -2034,6 +2082,7 @@ class CameraController(private val context: Context) {
             _state.update { it.copy(capturing = true, progress = "0/$count") }
             hsFrames = java.util.Collections.synchronizedList(ArrayList())
             DiagnosticsLog.info("shot.start", mapOf("mode" to "HIGH_SPEED_BURST", "frames" to count))
+            logPhotoQuality(st, caps, "high-speed burst", PhotoQuality.liveFrames(), false, null, "no (live frames)")
             return
         }
         _state.update { it.copy(capturing = true, progress = if (count > 1) "0/$count" else null) }
@@ -2043,7 +2092,11 @@ class CameraController(private val context: Context) {
         val slowest = if (st.exposureMode == ExposureMode.AUTO && st.slowestNs > 0 && caps.manualExposure && r.exposureNs != null && r.iso != null)
             CameraMath.slowestLimit(r.exposureNs, r.iso, st.slowestNs, caps.isoMin, caps.isoMax) else null
         // Zero shutter lag: a frame the camera already took, when this photo needs nothing the live picture lacks.
+        // What this shot asks the camera for (PhotoQuality): a No scope Single without fast shutter gets the camera's full
+        // still processing and never a frame it already took (operator 2026-12-30: No scope much worse than the phone's camera).
+        val quality = PhotoQuality.plan(st.cameraMode, mode, st.fastShutter)
         val zsl = ZslDecision.decide(caps.zsl, mode, withRaw, st.exposureMode == ExposureMode.MANUAL && caps.manualExposure, slowest != null)
+            .let { if (it.on && !quality.zslAllowed) ZslDecision.Decision(false, "No scope full quality") else it }
         val clock = ShotClock(press?.source ?: "auto", mode, if (press?.immediate == true) "press" else "shot start",
             if (press?.immediate == true) press.ns else nowNs, zsl.on, zsl.reason, st.exposureMode.name, caps.timestampSource)
         shotClock = clock
@@ -2053,7 +2106,7 @@ class CameraController(private val context: Context) {
                 b.addTarget(reader.surface)
                 if (withRaw) b.addTarget(raw!!.surface)
                 b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
-                b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                b.set(CaptureRequest.JPEG_QUALITY, quality.jpegQuality.toByte())
                 if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, zsl.on)
                 slowest?.let { (e, iso) ->
                     b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
@@ -2063,10 +2116,18 @@ class CameraController(private val context: Context) {
                     if (it == 0) DiagnosticsLog.info("slowest.applied", mapOf("autoExposureNs" to r.exposureNs, "autoIso" to r.iso,
                         "exposureNs" to e, "iso" to iso))
                 }
-                // Fast shutter (Single): less noise reduction and sharpening per photo, so the next follows sooner.
-                if (st.fastShutter && mode == ShootMode.SINGLE) {
-                    b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
-                    b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                when (quality.processing) {
+                    // Fast shutter (Single): less noise reduction and sharpening per photo, so the next follows sooner.
+                    "FAST" -> {
+                        b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+                        b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                    }
+                    // No scope quality: the best noise reduction and sharpening, "prioritized over frame rate" (Android
+                    // CaptureRequest docs), set explicitly where offered rather than trusting the template's default.
+                    "HIGH_QUALITY" -> {
+                        if (caps.nrHighQuality) b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                        if (caps.edgeHighQuality) b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                    }
                 }
                 if (mode == ShootMode.STACK) {
                     // Stack: exposure and colour held for every frame, so they can be averaged.
@@ -2110,6 +2171,8 @@ class CameraController(private val context: Context) {
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
             DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
+            logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw, slowest?.first,
+                if (zsl.on) "yes" else "no (${zsl.reason})")
         } catch (e: Exception) {
             collector = null
             shotClock = null
@@ -3333,6 +3396,9 @@ class CameraController(private val context: Context) {
                 "scopeConfigs" to m.configsOf(CameraMode.SCOPE).size, "noScopeConfigs" to m.configsOf(CameraMode.NO_SCOPE).size,
                 "noScopeFramings" to m.framings.count { it.mode == CameraMode.NO_SCOPE }, "framings" to m.framings.size))
         }
+        // Each mode's own settings and selected configuration (ScopeModeSettings): No scope left before this build starts
+        // from the Photo default once.
+        modeSettingsAtLaunch()
         Thread({ restoreLastPhoto() }, "last-photo-restore").start()
         mountingAtLaunch()
     }
@@ -3429,10 +3495,17 @@ class CameraController(private val context: Context) {
         val lensZoom = LensKind.of(c[SetupsModel.LENS_CHOICE])?.let { k ->
             LensChoice.ratioFor(k, _state.value.caps?.lensButtons(CameraMode.NO_SCOPE) ?: emptyList()) }
         modeSource = "preset"
+        val selectedBefore = _setups.value.configInUse
         try {
-            updateSettings { SetupsModel.apply(c, it).copy(nightMode = carry.night, themeId = carry.themeId).let { s -> lensZoom?.let { z -> s.copy(zoom = z) } ?: s } }
+            // A preset of the other mode: that mode's own settings first (what the preset does not set comes from them,
+            // never from the mode being left), then the preset over them (ScopeModeSettings: the configuration wins).
+            updateSettings { cur ->
+                val base = if (presetMode != cur.cameraMode) ScopeModeSettings.onEntry(presetMode, cur, ScopeModeStore.kept(context, presetMode)).first else cur
+                SetupsModel.apply(c, base).copy(nightMode = carry.night, themeId = carry.themeId).let { s -> lensZoom?.let { z -> s.copy(zoom = z) } ?: s }
+            }
         } finally { modeSource = null }
         val modeSwitched = _state.value.settings.cameraMode.takeIf { it != before.cameraMode }
+        if (modeSwitched != null) logSelected(modeSwitched, name, selectedBefore)
         // Night mode changes the whole screen: the message says so (iPhone cba89ab, operator 2026-12-19: a configuration
         // turned the screen red with nothing saying why or how to undo it).
         val nightAfter = _state.value.settings.nightMode
@@ -3967,6 +4040,86 @@ class CameraController(private val context: Context) {
         try { updateSettings { it.copy(cameraMode = mode) } } finally { modeSource = null }
         _state.update { it.copy(message = str(if (mode == CameraMode.NO_SCOPE) R.string.mode_now_no_scope else R.string.mode_now_scope)) }
         return _state.value.settings.cameraMode == mode
+    }
+
+    /** The camera's EV per step for the log (1/6 when not known yet). */
+    private fun evStepForLog(): Float = (hwCaps ?: _state.value.caps)?.evStep?.takeIf { it > 0f } ?: (1f / 6)
+
+    /** A configuration's name for the log: a ready-made one by its id, one the person typed as "‹text N›" (never the text). */
+    private fun configLogName(name: String?): String? {
+        name ?: return null
+        val m = _setups.value
+        return m.readyMade[name] ?: "‹text ${m.configs.keys.indexOf(name)}›"
+    }
+
+    /** The line for the settings a mode starts with (SCOPE_MODE_SETTINGS), with what differs from the Photo default in No scope. */
+    private fun logModeSettings(s: CameraSettings, source: ScopeModeSettings.Source, event: String) {
+        val notPhoto = if (s.cameraMode == CameraMode.NO_SCOPE) ScopeModeSettings.differencesFromPhoto(s, evStepForLog()) else null
+        DiagnosticsLog.info("scope_mode.settings", mapOf("code" to "SCOPE_MODE_SETTINGS", "mode" to s.cameraMode.key,
+            "from" to source.label, "at" to event, "line" to ScopeModeSettingsLog.entered(s.cameraMode, source, event,
+                ScopeModeSettings.summary(s), notPhoto)))
+    }
+
+    /**
+     * A switch (by the switch, the remote, a configuration or a framing): the mode left keeps its camera settings and
+     * its selected configuration; the mode entered has its own (restored in updateSettings) and, unless a configuration
+     * brought it, the configuration remembered for it if it still exists and is that mode's, else none.
+     */
+    private fun modeSettingsSwitched(before: CameraSettings, next: CameraSettings, source: ScopeModeSettings.Source, fromConfiguration: Boolean) {
+        ScopeModeStore.keep(context, before.cameraMode, before)
+        DiagnosticsLog.info("scope_mode.settings_kept", mapOf("code" to "SCOPE_MODE_SETTINGS", "mode" to before.cameraMode.key,
+            "line" to ScopeModeSettingsLog.kept(before.cameraMode, ScopeModeSettings.summary(before))))
+        // The mode entered now has kept settings too, so a later launch in it starts from them (not the Photo default).
+        ScopeModeStore.keep(context, next.cameraMode, next)
+        logModeSettings(next, source, "switch")
+        val m = _setups.value
+        val was = m.configInUse
+        ScopeModeStore.setSelected(context, before.cameraMode, was?.takeIf { m.configs.containsKey(it) && m.modeOf(it) == before.cameraMode })
+        // A configuration being loaded selects itself (loadConfig logs it); a framing keeps the configuration it loaded.
+        if (fromConfiguration) {
+            if (modeSource == "framing") logSelected(next.cameraMode, was, was)
+            return
+        }
+        selectForMode(next.cameraMode, "switch")
+    }
+
+    /** The configuration (and framing) shown as selected in [mode]: the one remembered for it, never the other mode's. */
+    private fun selectForMode(mode: CameraMode, event: String) {
+        val m = _setups.value
+        val was = m.configInUse
+        val existing = m.configs.keys.map { it to m.modeOf(it) }
+        val remembered = ScopeModeSettings.selectedOnEntry(ScopeModeStore.selected(context, mode), existing, mode)
+        // At launch the one in use stays when it is this mode's (it is newer than the one remembered on leaving).
+        val now = if (event == "launch") ScopeModeSettings.selectedOnEntry(was, existing, mode) ?: remembered else remembered
+        val framing = m.framingInUse?.takeIf { n -> m.framings.firstOrNull { it.name == n }?.mode == mode }
+        if (now != was || framing != m.framingInUse) {
+            changeSetups("scope_mode.selected_changed", mapOf("mode" to mode.key, "at" to event,
+                "framingCleared" to (framing != m.framingInUse))) { it.copy(configInUse = now, framingInUse = framing) }
+        }
+        logSelected(mode, now, was)
+    }
+
+    private fun logSelected(mode: CameraMode, now: String?, was: String?) {
+        DiagnosticsLog.info("scope_mode.selected", mapOf("code" to "SCOPE_MODE_SETTINGS", "mode" to mode.key,
+            "line" to ScopeModeSettingsLog.selected(mode, configLogName(now), configLogName(was))))
+    }
+
+    /**
+     * At launch: the live settings are the mode's own, except a phone left in No scope before this build (nothing kept
+     * for No scope yet), which starts No scope from the Photo default once; the selected configuration is the mode's.
+     */
+    private fun modeSettingsAtLaunch() {
+        val live = _state.value.settings
+        val kept = ScopeModeStore.kept(context, live.cameraMode) != null
+        val stored = context.getSharedPreferences("camera-settings", Context.MODE_PRIVATE).all.isNotEmpty()
+        val (s, source) = ScopeModeSettings.atLaunch(live, kept, stored)
+        if (s != live) {
+            _state.update { it.copy(settings = s, aeLocked = s.aeLocked) }
+            SettingsStore.save(context, s)
+        }
+        if (s.cameraMode == CameraMode.NO_SCOPE && !kept) ScopeModeStore.keep(context, CameraMode.NO_SCOPE, s)
+        logModeSettings(s, source, "launch")
+        selectForMode(s.cameraMode, "launch")
     }
 
     /** After any change of mode (switch, preset, framing, remote): the scope aids follow, logged with lens and zoom. */
