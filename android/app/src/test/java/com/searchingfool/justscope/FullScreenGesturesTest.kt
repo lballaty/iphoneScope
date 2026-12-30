@@ -133,6 +133,13 @@ class FullScreenGesturesTest {
         assertEquals(FullScreenDragTracker.Event.ENDED, t.update(emptyMap(), 40, ok))
         // fsdragfix: the end's apply reads the travel at the lift; zeroed, every lift sent the drag's start value back.
         assertEquals("travel kept through the end", -20f, t.dyDp, 1e-3f)
+        val l = FullScreenDragTracker(density = 2f)
+        l.update(fingers(1L to (500f to 800f)), 0, ok)
+        l.update(fingers(1L to (500f to 770f)), 10, ok)
+        l.lift(fingers(1L to (500f to 760f)))
+        assertEquals("the lift's own position is the final travel", -20f, l.dyDp, 1e-3f)
+        assertEquals(FullScreenDragTracker.Event.ENDED, l.update(emptyMap(), 20, ok))
+        assertEquals(-20f, l.dyDp, 1e-3f)
         assertEquals(4, t.moves)
         t.update(fingers(2L to (100f to 100f)), 100, ok)
         assertEquals("the next finger starts from zero", 0f, t.dyDp, 1e-3f)
@@ -156,6 +163,13 @@ class FullScreenGesturesTest {
         assertEquals(7616, m4.iso); assertEquals(1.0 / 15, m4.seconds, 1e-12); assertEquals("brightest", m4.limit)
         assertEquals("darkest", r.manualBrightness(34.0, 1.0 / 71_429, -1.0, 34, 7616, 1.0 / 71_429, 1.0).limit)
         assertEquals(16.0, r.manualEvDelta(-5000.0), 1e-9)
+        // Device run 2026-12-30 20:48 (iPhone): 480 down stopped at −3 stops (ISO 7616 → 952); the drag's stops reach −8.
+        assertEquals(-8.0, r.manualEvDelta(480.0), 1e-9)
+        val down = r.manualBrightness(7616.0, 1.0 / 82, r.manualEvDelta(480.0), 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals(34, down.iso)
+        assertTrue("then a faster shutter", down.seconds < 1.0 / 82 * 0.9)
+        val up = r.manualBrightness(7616.0, 1.0 / 82, 1.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals("at ISO's ceiling, up goes on into a longer shutter", 2.0 / 82, up.seconds, 1e-9)
     }
 
     @Test fun aSecondFingerEndsTheDragAndNeverStartsOne() {

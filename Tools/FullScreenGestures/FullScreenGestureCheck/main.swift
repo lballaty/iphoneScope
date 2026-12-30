@@ -120,6 +120,16 @@ let m6 = R.manualBrightness(startISO: 34, startDuration: 1.0 / 71_429, evDelta: 
                             minDuration: 1.0 / 71_429, maxDuration: 1)
 check("darkest end reported", m6.limit == "darkest", "\(m6)")
 
+let run3 = R.manualBrightness(startISO: 7616, startDuration: 1.0 / 82, evDelta: R.manualEV(dy: 480), minISO: 34, maxISO: 7616,
+                              minDuration: 1.0 / 71_429, maxDuration: 1)
+check("device run 3: 480 pt down from 1/82 s ISO 7616 goes to ISO 34 and a faster shutter (was ISO 952)",
+      near(run3.iso, 34) && run3.duration < 1.0 / 82 * 0.9, "\(run3)")
+let run3up = R.manualBrightness(startISO: 7616, startDuration: 1.0 / 82, evDelta: R.manualEV(dy: -60), minISO: 34, maxISO: 7616,
+                                minDuration: 1.0 / 71_429, maxDuration: 1)
+check("at ISO's ceiling, 60 pt up doubles the shutter", near(run3up.duration, 2.0 / 82) && near(run3up.iso, 7616), "\(run3up)")
+check("manual drag stops: 480 pt down = −8 stops (not capped at the compensation's ±3)", near(R.manualEV(dy: 480), -8))
+check("manual drag stops: 1/3 steps, ±16 at most", near(R.manualEV(dy: -20), 1.0 / 3) && near(R.manualEV(dy: -5000), 16))
+
 // MARK: Exposure response line (ExposureResponseSummary)
 
 let ramp: [(after: Double, product: Double)] = [(-0.3, 1), (-0.1, 1.2), (0, 1.5), (0.1, 1.8), (0.2, 1.95), (0.3, 2.0), (0.4, 2.0), (1.5, 2.0)]
@@ -195,6 +205,8 @@ check("gestures: the end line carries the finger's track and the commands sent",
       gestures.contains("+ track)") && gestures.contains("command%@ sent") && gestures.contains("translation used"))
 check("gestures: manual up/down uses ISO then shutter, sideways the capped stops",
       gestures.contains("Rules.manualBrightness(") && gestures.contains("Rules.dragStops(") && !gestures.contains("Rules.allowedStops("))
+check("gestures: manual up/down uses manualEV", gestures.contains("Rules.manualEV(dy:"))
+check("gestures: the lift's own position is the final value", gestures.contains("translation = track.endTranslation ?? translation"))
 check("camera: exposure commands traced with the camera's frame confirmation",
       model.contains("traceExposureCommand(\"compensation\")") && model.contains("traceExposureCommand(\"manual\")")
       && model.contains("exposureResponse.applied(sentAt: sent)"))

@@ -106,6 +106,12 @@ enum FullScreenGestureRules {
         var limit: String?
     }
 
+    /// Stops moved by a vertical drag in manual exposure: 1/3 steps, up to ±16 (not the compensation's ±3: ISO and
+    /// shutter together span far more; the first device run of the fix stopped at −3 with 5 stops still to go).
+    static func manualEV(dy: Double) -> Double {
+        min(16, max(-16, ((-dy / pointsPerEV) / biasStep).rounded() * biasStep))
+    }
+
     static func manualBrightness(startISO: Double, startDuration: Double, evDelta: Double, minISO: Double, maxISO: Double,
                                  minDuration: Double, maxDuration: Double) -> ManualExposure {
         let slowest = min(maxDuration, max(dragSlowest, startDuration))
