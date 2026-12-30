@@ -3,7 +3,7 @@
 // Description: The rules for RAW and high-resolution photos (release plan J15 + E7, Design/RAW-And-High-Resolution.md),
 //              kept free of AVFoundation so they are checked on a Mac (Tools/RawCapture/RawRulesCheck) and ported to
 //              Android word for word (RawAndResolution.kt): which RAW kind a shot takes (Bayer or Apple ProRAW), in
-//              which modes and at which zoom; a zoomed Bayer shot gets the whole sensor's RAW from a second, RAW-only
+//              which modes and at which zoom; a zoomed Bayer shot gets the whole sensor's RAW from a second
 //              capture at 1x; Stack saves its combined result as a 16-bit TIFF too; Burst takes RAW for up to 10
 //              frames; the large files are refused when free storage would fall under 1 GB; which photo sizes are
 //              offered (Standard ~12 MP, Full = the sensor's largest, e.g. 48 MP) and that Full applies to Single
@@ -69,7 +69,7 @@ enum RawRule {
     struct Plan: Equatable {
         /// The RAW asked in the same capture as the photo (nil: none).
         var inCapture: RawKind?
-        /// Zoomed Bayer: a RAW-only capture of the whole sensor at 1x right after the photo (Single, Repeat).
+        /// Zoomed Bayer: a second capture (RAW kept, its processed partner dropped) of the whole sensor at 1x right after the photo (Single, Repeat).
         var sensorFrameAfter = false
         /// Stack: the combined result is saved as a 16-bit TIFF as well (no RAW per frame).
         var stackTIFF = false

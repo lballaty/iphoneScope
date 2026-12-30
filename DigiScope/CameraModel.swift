@@ -4484,8 +4484,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var photosInFlight: [UUID: (task: Task<CapturedPhoto, Error>, raw: Bool)] = [:]
 
     /// A zoomed Single with Bayer RAW (J15, RawRule.Plan.sensorFrameAfter): iOS takes Bayer RAW only at zoom 1, so the
-    /// camera's zoom is set to 1 for one RAW-only capture of the whole sensor, and the zoom put back as soon as the
-    /// sensor has taken it (the live picture shows 1x for a moment). Waits for every photo still in flight first (RAW
+    /// camera's zoom is set to 1 for one RAW capture of the whole sensor (its processed partner dropped), and the zoom put back when it is delivered
+    /// (the live picture shows 1x for a moment). Waits for every photo still in flight first (RAW
     /// never overlaps). Returns the DNG, or nil (logged) if the camera could not take it; the photo is kept either way.
     /// Only on a camera that does not switch lenses (Scope), where zoom 1 is the same lens.
     @MainActor
@@ -4509,13 +4509,22 @@ final class CameraModel: NSObject, ObservableObject {
                     done.resume(returning: nil)
                     return
                 }
+                // Let the frames reach zoom 1 before the RAW is asked: asked at once, iOS delivered a RAW pixel buffer
+                // its DNG writer gave no data for (iPhone 12, 2026-12-30, three runs). Session queue only, 0.3 s.
+                Thread.sleep(forTimeInterval: 0.3)
                 let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
-                let settings = AVCapturePhotoSettings(rawPixelFormatType: format)
+                // RAW with a small processed partner (thrown away): a RAW-only request delivered a RAW whose file writer
+                // gave no data (pixel buffer present, iPhone 12, 2026-12-30, twice); RAW + processed is the pairing every
+                // Single + RAW already uses successfully.
+                let codecs = self.photoOutput.availablePhotoCodecTypes
+                let settings = AVCapturePhotoSettings(rawPixelFormatType: format,
+                                                      processedFormat: [AVVideoCodecKey: codecs.contains(.hevc) ? AVVideoCodecType.hevc : .jpeg])
                 settings.flashMode = .off
+                settings.maxPhotoDimensions = self.photoDimensions(full: false)
                 let id = settings.uniqueID
                 let started = CACurrentMediaTime()
                 CaptureDiagnostics.mark(String(format: "capture %lld: whole-sensor RAW at 1x (zoom %.2fx -> 1 for this capture)", id, before))
