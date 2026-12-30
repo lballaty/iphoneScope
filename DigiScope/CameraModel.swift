@@ -26,6 +26,8 @@
 //               with the release's burst keep count, ranking log and stack dark frames; lastShot in the state
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): star trails stamped with
 //               their setup record and location; Lucky and long stack get the press's trigger for theirs
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, hotfix):
+//               custom white balance gains only where the camera supports them (crash on start in No scope, iPhone 13)
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): shutter rules in
 //               ShutterRules.swift; pre-capture's live frames never hold the shutter and are taken once each
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): timelapse writer stages
@@ -1295,7 +1297,7 @@ final class CameraModel: NSObject, ObservableObject {
             // back ~90 K off (iPhone 12, 2026-12-10), and a lock should match exactly.
             whiteBalance = .locked
             withDevice { d in
-                guard d.isWhiteBalanceModeSupported(.locked) else { return }
+                guard d.isWhiteBalanceModeSupported(.locked), self.customWhiteBalanceSupported(d, asked: "locked gains") else { return }
                 let c = WhiteBalanceGainLimits.clamp(red: g[0], green: g[1], blue: g[2], maxGain: d.maxWhiteBalanceGain)
                 d.setWhiteBalanceModeLocked(with: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue),
                                             completionHandler: nil)
@@ -2566,7 +2568,7 @@ final class CameraModel: NSObject, ObservableObject {
         temperature = t
         tint = ti
         withDevice { d in
-            guard d.isWhiteBalanceModeSupported(.locked) else { return }
+            guard d.isWhiteBalanceModeSupported(.locked), self.customWhiteBalanceSupported(d, asked: "manual \(Int(t)) K") else { return }
             let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: t, tint: ti)
             let g = d.deviceWhiteBalanceGains(for: values)
             let c = WhiteBalanceGainLimits.clamp(red: g.redGain, green: g.greenGain, blue: g.blueGain,
@@ -2574,6 +2576,19 @@ final class CameraModel: NSObject, ObservableObject {
             d.setWhiteBalanceModeLocked(with: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue),
                                         completionHandler: nil)
         }
+    }
+
+    /// Session queue, device locked. Setting custom white balance gains on a camera that can't take them raises an
+    /// exception that cannot be caught (crash on start, iPhone 13 in No scope, 2026-12-30: the Back Dual Wide virtual
+    /// camera reports isLockingWhiteBalanceWithCustomDeviceGainsSupported false and the saved 4469 K was restored).
+    /// Not supported: the camera follows the scene (auto) for now, the saved setting is kept for a camera that can,
+    /// and a warning is logged [WB_CUSTOM_UNSUPPORTED].
+    func customWhiteBalanceSupported(_ d: AVCaptureDevice, asked: String) -> Bool {
+        if d.isLockingWhiteBalanceWithCustomDeviceGainsSupported { return true }
+        if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { d.whiteBalanceMode = .continuousAutoWhiteBalance }
+        CaptureDiagnostics.mark("white balance: \(asked) not possible on \(d.localizedName) (custom gains not supported); auto for now, setting kept [WB_CUSTOM_UNSUPPORTED]",
+                                level: .warning)
+        return false
     }
 
     // MARK: - Zoom

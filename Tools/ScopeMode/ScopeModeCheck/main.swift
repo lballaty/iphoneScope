@@ -447,5 +447,31 @@ check("screens: the focus badge reads ∞", cameraScreen.contains("ScopeFocusChi
 check("strings: EN keys with reviewed Czech", ["\"Focus manual %@\"", "\"Focus auto\"", "\"Focus ∞\"", "\"Back to focus at infinity\"", "Ostření ruční %@", "Ostření auto", "Ostření ∞"]
       .allSatisfy { strings.contains($0) })
 
+// MARK: Custom camera values only where the camera in use supports them
+// Crash on start, 2026-12-30 (iPhone 13 in No scope): the saved manual white balance was applied to the Back Dual Wide
+// virtual camera, which can't take custom gains; the exception can't be caught. Every gains lock in the app's source
+// must be guarded by customWhiteBalanceSupported, and every custom lens position by its own support check.
+do {
+    let folder = URL(fileURLWithPath: root)
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: root))?.filter { $0.hasSuffix(".swift") } ?? []
+    var unguardedWB: [String] = [], unguardedFocus: [String] = []
+    for name in files {
+        let lines = ((try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+            let before = lines[max(0, i - 25)..<i].joined(separator: "\n")
+            if line.contains("setWhiteBalanceModeLocked(with:") && !before.contains("customWhiteBalanceSupported(") {
+                unguardedWB.append("\(name):\(i + 1)")
+            }
+            if line.contains("setFocusModeLocked(lensPosition:") && !before.contains("isLockingFocusWithCustomLensPositionSupported") {
+                unguardedFocus.append("\(name):\(i + 1)")
+            }
+        }
+    }
+    check("source: every white balance gains lock checks the camera supports custom gains", !files.isEmpty && unguardedWB.isEmpty,
+          "unguarded: \(unguardedWB.joined(separator: ", "))")
+    check("source: every custom lens position checks the camera supports it", unguardedFocus.isEmpty,
+          "unguarded: \(unguardedFocus.joined(separator: ", "))")
+}
+
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)
