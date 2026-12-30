@@ -62,6 +62,8 @@
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
 //               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -983,6 +985,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it) }
+                // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
+                if (ui.preRollArmed && ui.recordingSince == null) Badge(stringResource(R.string.preroll_armed), th.error, filled = true)
                 when (ui.triggerState) {
                     TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
                     TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
@@ -1764,6 +1768,20 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             Choice(CameraSettings.PRE_CAPTURE_CHOICES.map { if (it == 0f) off else "${if (it % 1f == 0f) it.toInt().toString() else it.toString()} s" },
                 CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre", compact = true) { i ->
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
+            }
+        }
+        // J11: the sharpest live frame of the last second before the press, saved beside the photo (Burst; Single with
+        // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode).
+        Toggle(stringResource(R.string.sharpest_before_press), s.preCaptureBest, "sharpest-before") {
+            c.updateSettings { it.copy(preCaptureBest = !s.preCaptureBest) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.pre_roll), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            val offRoll = stringResource(R.string.off)
+            Choice(PreRollRules.offered.map { if (it == 0) offRoll else "$it s" },
+                PreRollRules.offered.indexOf(s.preRollS).coerceAtLeast(0), "preroll", compact = true) { i ->
+                c.updateSettings { it.copy(preRollS = PreRollRules.offered[i]) }
             }
         }
         // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the

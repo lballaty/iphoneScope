@@ -324,6 +324,13 @@
 
     <string name="high_speed_burst">Rychlá série</string>
     <string name="pre_capture">Předzáznam</string>
+    <string name="pre_roll">Předzáznam videa</string>
+    <string name="preroll_armed">Předzáznam aktivní</string>
+    <string name="preroll_off_hot">Předzáznam videa vypnut – telefon je horký</string>
+    <string name="preroll_off_battery">Předzáznam videa vypnut – slabá baterie</string>
+    <string name="preroll_saved">Video uloženo (%1$s) s %2$d s před stisknutím</string>
+    <string name="sharpest_before_press">Nejostřejší z doby před stisknutím</string>
+    <string name="sharpest_saved">Uložena nejostřejší fotka z doby před stisknutím</string>
 
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>

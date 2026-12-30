@@ -22,6 +22,8 @@
 //               presethold): setups.presets for the page's shutter hold; its hold "presets" is logged by the phone
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): command aspectRatio; state aspectRatio (raw) and aspectCrop ([x, y, w, h] or null)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -343,7 +345,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                         stackFrames = cmd.stackFrames ?: it.stackFrames, luckyTarget = cmd.luckyTarget ?: it.luckyTarget,
                         raw = cmd.raw ?: it.raw, videoStabilization = cmd.videoStabilization ?: it.videoStabilization,
                         fastShutter = cmd.fastShutter ?: it.fastShutter, highSpeedBurst = cmd.highSpeedBurst ?: it.highSpeedBurst,
-                        preCaptureS = cmd.preCapture ?: it.preCaptureS)
+                        preCaptureS = cmd.preCapture ?: it.preCaptureS,
+                        preRollS = cmd.preRoll ?: it.preRollS, preCaptureBest = cmd.preCaptureBest ?: it.preCaptureBest)
                 }
             }
             is RemoteCommand.Options -> {
@@ -511,6 +514,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("fastShutter", s.fastShutter)
             put("highSpeedBurst", s.highSpeedBurst)
             put("preCapture", s.preCaptureS.toDouble())
+            put("preRoll", s.preRollS)
+            put("preRollArmed", ui.preRollArmed)
+            put("preCaptureBest", s.preCaptureBest)
             put("moreChanged", s.hiddenChanges("Shoot", ui.darkInfo != null).isNotEmpty())
         })
         o.put("options", JSONObject().apply {

@@ -9,6 +9,8 @@
 //              the current list. Every change of level is logged.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -108,6 +110,7 @@ class DeviceWarnings(private val context: Context) {
         val pct = if (level < 0 || scale <= 0) -1 else level * 100 / scale
         val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        this.charging = charging
         update(PhoneWarning(WarnKind.BATTERY, WarningRules.battery(pct, charging), pct.toLong()))
         // The field power saver's "Auto power saver at" (as the iPhone's DeviceWarningMonitor.onUnpluggedBattery).
         onUnpluggedBattery?.invoke(if (pct >= 0 && !charging) pct else null)
@@ -128,6 +131,10 @@ class DeviceWarnings(private val context: Context) {
     }
 
     val isHot get() = heat.level != WarnLevel.NONE
+
+    /** Charging or full on the charger (video pre-roll's battery rule, J11). */
+    @Volatile var charging = false
+        private set
 
     /** Battery percentage (−1 if unknown), for Repeat's "stop at battery" and status line. */
     val batteryPercent: Int get() = battery.value.toInt()

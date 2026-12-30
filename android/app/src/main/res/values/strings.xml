@@ -329,6 +329,13 @@
 
     <string name="high_speed_burst">High-speed burst</string>
     <string name="pre_capture">Pre-capture</string>
+    <string name="pre_roll">Pre-roll</string>
+    <string name="preroll_armed">Pre-roll armed</string>
+    <string name="preroll_off_hot">Pre-roll off – phone hot</string>
+    <string name="preroll_off_battery">Pre-roll off – battery low</string>
+    <string name="preroll_saved">Saved video (%1$s) with %2$d s before the press</string>
+    <string name="sharpest_before_press">Sharpest from before the press</string>
+    <string name="sharpest_saved">Saved the sharpest photo from before the press</string>
 
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
