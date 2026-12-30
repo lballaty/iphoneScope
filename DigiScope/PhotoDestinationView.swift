@@ -13,6 +13,9 @@
 //               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               Mac wording: this Mac, macOS, Open System Settings
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the reminder is opaque (it was see-through over the configuration, operator 2026-12-30)
+//               and waits while Settings or the More… card is open, then shows in its place over the panel's top edge
 //
 
 import SwiftUI
@@ -225,12 +228,20 @@ enum BannerFitCheck {
 /// After a configuration is loaded: where photos are saved, with Change and OK. Shown over the top edge of the
 /// control panel (never in the column above the photo, where it moved and resized the photo: final Build 5 device
 /// run 2026-12-15), until OK or Change. Two lines at most; a long configuration name is cut in the middle.
+/// Opaque, and held back while Settings or the More… card is open (operator 2026-12-30, iPhone 13: it "weirdly overlaps
+/// the configuration and is semi transparent"): it appears once they close, in the same place. When it shows at all is
+/// TransferReminderRule's.
 struct TransferReminder: View {
     @ObservedObject var service = PhotoTransferService.shared
+    /// What is open over the panel now ("Settings", "More… card"), nil when nothing is: the reminder waits meanwhile.
+    var heldBy: String? = nil
     var openSettings: () -> Void
 
     var body: some View {
-        if let reminder = service.status.reminder {
+        if service.status.reminder != nil, let heldBy {
+            Color.clear.frame(width: 0, height: 0)
+                .onAppear { CaptureDiagnostics.mark("transfer: reminder waits while \(heldBy) is open") }
+        } else if let reminder = service.status.reminder {
             HStack(spacing: 8) {
                 // In the camera phone's language already (PhotoTransferService.remindAfterSetupLoaded).
                 Text(verbatim: reminder)
@@ -252,8 +263,11 @@ struct TransferReminder: View {
             }
             .font(.caption)
             .padding(8)
-            .background(.themeChip, in: RoundedRectangle(cornerRadius: 8))
-            .background(.themeAction.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+            // Opaque: the Panel colour with the Action colour's edge, so nothing behind shows through.
+            .background(.themePanel, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.themeAction, lineWidth: 1).allowsHitTesting(false))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("transferReminder")
         }
     }
 }

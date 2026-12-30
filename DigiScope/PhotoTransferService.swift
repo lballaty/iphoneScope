@@ -20,6 +20,10 @@
 //               (-04) the strip line shows the just-taken warning as its own text, not "Not saved on the remote"
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               Mac texts and System Settings for Photos access on the Mac remote
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the reminder after loading a framing or configuration only when it matters
+//               (TransferReminderRule: a remote connected, or photos set to go to one; once per session per
+//               destination), shown or suppressed with the reason in the log
 //
 
 import Combine
@@ -135,6 +139,8 @@ final class PhotoTransferService: ObservableObject {
     private var retryScheduled = false
     /// The connected remote's answer about Photos access (nil = not asked yet).
     private var remoteAccess: RemotePhotosAccess?
+    /// Destinations already reminded about after a load since the app started (TransferReminderRule).
+    private var remindedThisSession: Set<String> = []
 
     // Remote side: where arriving files are kept until saved, and items already saved (id → hashes).
     private let inbox: URL = {
@@ -268,16 +274,25 @@ final class PhotoTransferService: ObservableObject {
     }
 
     /// Camera (main): after a framing or configuration is loaded, remind both screens where photos
-    /// are saved (the setting is not part of configurations).
+    /// are saved (the setting is not part of configurations), only when it matters (TransferReminderRule).
     func remindAfterSetupLoaded(_ what: String) {
         guard role == .camera else { return }
+        let destination = status.settings.destination
+        let decision = TransferReminderRule.decide(remoteConnected: link?.connectedPeer != nil, destination: destination.rawValue,
+                                                   defaultDestination: TransferSettings().destination.rawValue,
+                                                   shownThisSession: remindedThisSession)
+        guard decision.shows else {
+            CaptureDiagnostics.mark("transfer: reminder not shown after loading \(DiagnosticsText.userText(what)): \(decision.reason)")
+            return
+        }
+        remindedThisSession.insert(destination.rawValue)
         // Short enough for 2 lines beside its Change and OK buttons on a 320 pt phone (PhotoTransferTest); a long
         // name is cut in the middle on screen.
         // In the camera phone's language (sent to the remote as text); the log line below is English.
         let text = String(localized: "Photos are saved on: \(status.settings.destination.shownName) – right for “\(what)”?",
                           comment: "Reminder after loading a framing or configuration; the second argument is its name")
         // The name is typed text: marked, so the log keeps only its number (2026-12-17: it was written as typed).
-        CaptureDiagnostics.mark("transfer: reminder shown after loading \(DiagnosticsText.userText(what)): \(status.settings.summary)")
+        CaptureDiagnostics.mark("transfer: reminder shown after loading \(DiagnosticsText.userText(what)) (\(decision.reason)): \(status.settings.summary)")
         status.reminder = text
         sendStatus()
     }

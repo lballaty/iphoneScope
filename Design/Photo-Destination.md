@@ -4,8 +4,8 @@
 **Description:** Design for choosing which device keeps the photos taken: the camera phone, the remote (iPhone or iPad), or both, without losing any photo when the link drops. Status: **confirmed by the operator 2026-12-11** (answers below, relayed by the lead at 14:45 UTC); to be built after Part 1 (connection speed).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): Photos permission per the operator's requirement of 2026-12-11 18:01
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): the setup reminder only when it matters, opaque, after Settings closes (Q5 below). Before that (worker-fieldlink): Photos permission per the operator's requirement of 2026-12-11 18:01
 
 ## Decisions from the operator (2026-12-11, operator's words in quotes)
 
@@ -26,6 +26,17 @@ These answers override the proposal text below wherever the two differ.
 - **Q5, Setups:** "agree but a reminder would be nice that this needs to be checked when a new setup is loaded". The
   setting stays out of configurations. Loading a framing or configuration shows a short reminder on both screens,
   e.g. "Photos are saved on: Remote – check this is right", with a way to change it right there.
+  **Changed 2026-12-30** (operator, iPhone 13 alone, build 12: "when I change the settings from like landscape and birds
+  and so on there is a notification that weirdly overlaps the configuration and is semi transparent ... why does that
+  happen?"): it came after every load, even with no remote, where there is only one place to save. Now
+  (`TransferReminderRule.swift`, checked by `TransferReminderRuleCheck`) it is shown only when a remote is connected, or
+  when no remote is connected but photos are set to go to one (they wait on the camera phone), and at most once per
+  session for each destination (a changed destination asks again). Every decision is logged with its reason
+  ("transfer: reminder shown after loading … (remote connected, first time this session for Camera phone)" or
+  "transfer: reminder not shown after loading …: no remote connected and photos stay on this phone"). It is opaque
+  (Panel colour with an Action edge, not the see-through chip) and waits while Settings or the More… card is open,
+  then appears over the panel's top edge ("transfer: reminder waits while Settings is open"). Android has no Save
+  photos on setting, so no reminder.
 
 ## What the operator asked for (2026-12-11, operator's words in quotes)
 
