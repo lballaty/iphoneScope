@@ -37,6 +37,20 @@ if [[ ${INSTALL:-1} == 1 ]]; then
   install_app "$C" "$APP" camera
 fi
 prefs "$C" "$OUT/preroll-prefs-before.plist"
+# Mounting mode left on by an earlier run blocks every capture and keeps pre-roll off (first run 2026-12-30 22:35 on the
+# iPhone 12: all steps FAILed for that reason only). Ended here as run-all's mounting_left_on does, and said in the results.
+found=$(mounting_on "$OUT/preroll-prefs-before.plist")
+if [[ -n $found ]]; then
+  say "mounting mode found ON (first asked by ${found#on }); ending it for this test"
+  launch "$C" camera -isRemoteMode NO -diagPutBackKeys '{"present":{},"absent":["mountingMode.on","mountingMode.by"]}'
+  sleep 10
+  prefs "$C" "$OUT/preroll-prefs-before.plist"
+  if [[ -n $(mounting_on "$OUT/preroll-prefs-before.plist") ]]; then
+    result pr-mounting-found-on FAIL "mounting mode was on and could not be ended; the camera steps cannot run"
+  else
+    result pr-mounting-found-on INFO "mounting mode was on (left by an earlier run, first asked by ${found#on }); ended, left off"
+  fi
+fi
 pull_optional "$C" Documents/Diagnostics/test-photo-ids.txt "$OUT/ids-before.txt" || : > "$OUT/ids-before.txt"
 
 T1=$(now)

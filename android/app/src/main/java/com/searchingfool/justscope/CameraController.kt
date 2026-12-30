@@ -591,6 +591,7 @@ class CameraController(private val context: Context) {
     /** The pre-roll encoder could not start: off until a length is chosen again. */
     @Volatile private var preRollBroken = false
     private var preRollGeo: CaptureGeo? = null
+    @Volatile private var preRollWaiting: String? = null
 
     /** Camera thread: arms or disarms pre-roll for the mode, the camera, heat and battery (every 5 s, settings changes). */
     private fun updatePreRoll(reason: String) {
@@ -617,6 +618,17 @@ class CameraController(private val context: Context) {
         if (rec != null && !preRollClip && rec.keepSeconds != s.preRollS) disarmPreRoll("length changed")
         val want = s.preRollS > 0 && preRollDisarmed == null && !preRollBroken && video && st.ready && device != null &&
             !mountingFlag && !st.scopeFocusOn
+        // Why a chosen length is not armed, logged once per change (as the iPhone).
+        val waiting = if (want || s.preRollS == 0) null else when {
+            !video -> "not in Video mode"; !st.ready || device == null -> "camera not running"; mountingFlag -> "mounting mode on"
+            st.scopeFocusOn -> "scope focus assistant running"; preRollBroken -> "the encoder could not start"
+            preRollDisarmed != null -> "disarmed until a length is chosen again"; else -> null
+        }
+        if (waiting != preRollWaiting) {
+            preRollWaiting = waiting
+            if (waiting != null) DiagnosticsLog.info("preroll.waiting", mapOf("seconds" to s.preRollS, "why" to waiting,
+                "line" to "pre-roll: ${s.preRollS} s chosen, not armed ($waiting)"))
+        }
         val armed = preRoll != null
         if (want && !armed && !recording) armPreRoll(reason)
         else if (!want && armed && !preRollClip) disarmPreRoll(reason)

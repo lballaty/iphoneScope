@@ -951,6 +951,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var preRollArmedAt: Date?
     private var preRollBatteryAtArm: Int?
     private var preRollWatch: Task<Void, Never>?
+    /// Why a chosen pre-roll length is not armed now, as last logged (main).
+    private var preRollWaiting: String?
     /// Sharpest-from-before-the-press tally since launch (main).
     private var preCaptureBestTally = PreCaptureBest.Tally()
     /// Size of the latest camera frame (frameQueue), so the writer can be made when recording
@@ -3188,6 +3190,15 @@ final class CameraModel: NSObject, ObservableObject {
         var running = false
         if case .running = status { running = true }
         let want = preRollSeconds > 0 && preRollDisarmed == nil && video && running && !mounting.isOn && scopeFocusTicket == nil
+        // Why a chosen length is not armed, logged once per change (device run 2026-12-30: mounting mode left on by an
+        // earlier test kept it off with nothing in the log).
+        let waiting: String? = want || preRollSeconds == 0 ? nil
+            : !video ? "not in Video mode" : !running ? "camera not running" : mounting.isOn ? "mounting mode on"
+            : scopeFocusTicket != nil ? "scope focus assistant running" : preRollDisarmed != nil ? "disarmed until a length is chosen again" : nil
+        if waiting != preRollWaiting {
+            preRollWaiting = waiting
+            if let waiting { CaptureDiagnostics.mark("pre-roll: \(preRollSeconds) s chosen, not armed (\(waiting))") }
+        }
         if want, !preRollArmed, !isRecording {
             armPreRoll(reason)
         } else if !want, preRollArmed, !isRecording {
