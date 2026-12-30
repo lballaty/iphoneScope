@@ -38,7 +38,7 @@ extension CameraModel {
                                     "cameraSettings.noScope", "pictureSettings.noScope",
                                     "scopeMode.selected.scope", "scopeMode.selected.noScope",
                                     // The mode itself and peaking (macro.sh switches mode; Macro turns peaking on).
-                                    "scopeMode", "focusPeaking",
+                                    "scopeMode", "focusPeaking", "scopeMode.raw.scope", "scopeMode.raw.noScope",
                                     "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark", "recordSetupInPhotos",
                                     // "Record location and direction" (CaptureGeo): backed up and put back like the rest.
                                     "recordLocationInPhotos",

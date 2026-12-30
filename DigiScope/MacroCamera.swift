@@ -148,25 +148,29 @@ extension CameraModel {
             self.waitForLens(.wide, on: d, deadline: CACurrentMediaTime() + 1.5) { lens in
                 self.setSwitching(d, locked: true, deviceZoom: nil)
                 let why = cap.plan == .ultraWide ? "this camera cannot hold its ultra wide" : cap.whyNotUltraWide
+                // A virtual camera (the iPhone 12/13's Back Dual Wide) cannot lock a lens position (device run
+                // 2026-12-30 23:35: "focus set to lens 0.0 refused"): there autofocus limited to Near is the closest
+                // focus helper instead (MacroRules.mainClosestFocus).
+                let lockable = d.isLockingFocusWithCustomLensPositionSupported
                 DispatchQueue.main.async {
                     let fallback = MacroRules.Capability(plan: .mainClosest, ultraWideMinMM: cap.ultraWideMinMM,
                                                          mainMinMM: cap.mainMinMM, whyNotUltraWide: why)
                     if self.macroCapability != fallback { self.macroCapability = fallback }
                     if userZoomBefore < 1 { self.zoom = 1; self.cameraControls.showZoom(1) }
-                    self.setLensPosition(MacroRules.closestLensPosition)
+                    let how = MacroRules.mainClosestFocus(lensLockSupported: lockable)
+                    if how == .lockedClosest { self.setLensPosition(MacroRules.closestLensPosition) } else { self.autoFocusOnly() }
                     let peakingWasOn = UserDefaults.standard.bool(forKey: FocusPeaking.defaultsKey)
                     if !peakingWasOn {
                         UserDefaults.standard.set(true, forKey: FocusPeaking.defaultsKey)
                         self.macroTurnedPeakingOn = true
                     }
-                    CaptureDiagnostics.mark(MacroLog.onMainClosest(minMM: cap.mainMinMM, why: why,
-                                                                   lensPosition: MacroRules.closestLensPosition,
+                    CaptureDiagnostics.mark(MacroLog.onMainClosest(minMM: cap.mainMinMM, why: why, focus: how,
                                                                    peakingTurnedOn: !peakingWasOn)
                                             + " (lens now \(lens.rawValue), asked by \(source))",
                                             level: lens == .wide ? .info : .error)
                     self.show("Macro: closest focus of the main lens (this phone has no macro lens)")
                     self.applyFocusRange(reason: "Macro on")
-                    self.macroSelfCheck(plan: .mainClosest)
+                    self.macroSelfCheck(plan: .mainClosest, focus: how)
                 }
             }
         }
@@ -212,16 +216,19 @@ extension CameraModel {
 
     /// Main: a second and a half after Macro turns on, what the camera actually does: the lens streaming, its zoom and
     /// lens position, read from the device (FAIL at error level when it is not the plan's).
-    private func macroSelfCheck(plan: MacroRules.Plan) {
+    private func macroSelfCheck(plan: MacroRules.Plan, focus: MacroRules.MainFocus? = nil) {
         sessionQueue.asyncAfter(deadline: .now() + 1.5) {
             guard let d = self.device else { return }
             let lens: ScopeLens.Kind = d.isVirtualDevice ? d.activePrimaryConstituent.map { Self.lensKind($0.deviceType) } ?? .wide : .wide
             let position = d.lensPosition
-            let ok = plan == .ultraWide ? lens == .ultraWide : (lens == .wide && position <= 0.02)
+            let restriction = d.isAutoFocusRangeRestrictionSupported ? Self.rangeName(d.autoFocusRangeRestriction) : "unsupported"
+            let ok = MacroRules.selfCheckOK(plan: plan, lens: lens, lensPosition: position, focus: focus,
+                                            continuousAF: d.focusMode == .continuousAutoFocus, restriction: restriction)
             DispatchQueue.main.async {
                 guard self.macroOn else { return }
                 CaptureDiagnostics.mark(MacroLog.selfCheck(plan: plan, lens: lens.rawValue, deviceZoom: Double(d.videoZoomFactor),
-                                                           lensPosition: position, ok: ok),
+                                                           lensPosition: position, ok: ok)
+                                        + ", focus \(Self.focusModeName(d.focusMode)), range \(restriction)",
                                         level: ok ? .info : .error)
             }
         }

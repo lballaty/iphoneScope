@@ -26,11 +26,23 @@ FOUND_MODE=$(plutil -extract scopeMode raw -o - "$OUT/macro-prefs-before.plist" 
 [[ $FOUND_MODE == noScope ]] || FOUND_MODE=scope
 say "mode as found: $FOUND_MODE"
 cam settings_backup 10 -diagSettingsTest backup
+# Mounting mode found on (another test left it): it refuses mode, Macro and range changes, so it is ended for the run;
+# the suite's found-state restore puts it back as found.
+# (plutil -extract reads a dot as a key path, so the dotted keys are read with Python.)
+pref() { python3 -I -c 'import plistlib,sys; v=plistlib.load(open(sys.argv[1],"rb")).get(sys.argv[2]); print("" if v is None else v)' "$OUT/macro-prefs-before.plist" "$1" 2>/dev/null; }
+if [[ $(pref mountingMode.on) == True ]]; then
+  MOUNTING_BY=$(pref mountingMode.by); [[ -n $MOUNTING_BY ]] || MOUNTING_BY="camera phone"
+  cam mounting_off 8 -diagPutBackKeys '{"present":{},"absent":["mountingMode.on","mountingMode.by"]}'
+fi
 T1=$(now); cam noscope_far 22 -diagScopeMode noScope -diagFocusRange far
 T2=$(now); cam macro_on 16 -diagMacro YES
 T3=$(now); cam macro_off 16 -diagMacro NO -diagFocusRange full
 T4=$(now); cam mode_back 14 -diagScopeMode "$FOUND_MODE"
 T5=$(now)
+# Mounting back on first (as found), then the settings restore writes the camera settings over anything it saved.
+if [[ -n ${MOUNTING_BY:-} ]]; then
+  cam mounting_back 8 -diagPutBackKeys "{\"present\":{\"mountingMode.on\":true,\"mountingMode.by\":\"$MOUNTING_BY\"},\"absent\":[]}"
+fi
 cam settings_restore 12 -diagSettingsTest restore
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/macro-camera.jsonl"
 # Leave justScope open in front (the phone auto-locks on the home screen), without test arguments.
@@ -68,7 +80,9 @@ say("range-saved", bool(restored_far), f"{len(restored_far)} restore lines; {fir
 if plan == "mainClosest":
     on = [e for e in w2 if e.startswith("[MACRO] on: closest focus of the main lens") and "asked by test" in e]
     msg = [e for e in w2 if e.startswith("message shown: Macro: closest focus of the main lens (this phone has no macro lens)")]
-    lens = [e for e in w2 if e.startswith("focus set: asked 0.0000")]
+    # Locked at the closest where the camera can lock a lens; a virtual camera (iPhone 12/13) uses autofocus near.
+    lens = [e for e in w2 if e.startswith("focus set: asked 0.0000")] or \
+           [e for e in on if "autofocus limited to near (this camera cannot lock a lens position)" in e]
     near = [e for e in w2 if e.startswith("[FOCUS_RANGE] Macro on: chosen far, applied near in noScope (Macro on)")]
     say("macro-fallback-message", bool(on) and bool(msg), f"on {len(on)}, message {len(msg)}; {first(on)}")
     say("macro-fallback-lens", bool(lens), f"{first(lens)}")

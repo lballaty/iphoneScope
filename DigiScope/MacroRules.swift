@@ -93,6 +93,33 @@ enum MacroRules {
     /// The main lens's closest position (AVCaptureDevice lensPosition 0 = closest).
     static let closestLensPosition: Float = 0
 
+    /// How the main-lens plan reaches close focus.
+    enum MainFocus: String, Equatable {
+        /// Focus locked at the closest position.
+        case lockedClosest
+        /// The camera cannot lock a lens position (a virtual camera such as the iPhone 12/13's Back Dual Wide, device run
+        /// 2026-12-30): continuous autofocus limited to Near is the closest focus helper there.
+        case autofocusNear
+    }
+
+    static func mainClosestFocus(lensLockSupported: Bool) -> MainFocus { lensLockSupported ? .lockedClosest : .autofocusNear }
+
+    /// The self-check's verdict from what the device reads back. Ultra wide plan: the ultra wide streams. Main-lens plan:
+    /// the main lens streams, and either the lens is at its closest (locked), or autofocus is continuous with the Near
+    /// restriction (or the camera takes no restriction).
+    static func selfCheckOK(plan: Plan, lens: ScopeLens.Kind, lensPosition: Float, focus: MainFocus?, continuousAF: Bool,
+                            restriction: String) -> Bool {
+        switch plan {
+        case .ultraWide: return lens == .ultraWide
+        case .mainClosest:
+            guard lens == .wide else { return false }
+            switch focus ?? .lockedClosest {
+            case .lockedClosest: return lensPosition <= 0.02
+            case .autofocusNear: return continuousAF && (restriction == "near" || restriction == "unsupported")
+            }
+        }
+    }
+
     /// The plan's word in the state and the log.
     static func planWord(_ plan: Plan) -> String { plan.rawValue }
 }
@@ -155,9 +182,12 @@ enum MacroLog {
                mm(minMM), deviceZoom, userZoom, lens, range)
     }
 
-    static func onMainClosest(minMM: Double?, why: String?, lensPosition: Float, peakingTurnedOn: Bool) -> String {
-        String(format: "[MACRO] on: closest focus of the main lens (closest %@; this phone has no macro lens%@), lens %.3f locked, peaking %@",
-               mm(minMM), why.map { ": \($0)" } ?? "", lensPosition, peakingTurnedOn ? "turned on" : "already on")
+    static func onMainClosest(minMM: Double?, why: String?, focus: MacroRules.MainFocus, peakingTurnedOn: Bool) -> String {
+        let how = focus == .lockedClosest
+            ? String(format: "lens %.3f locked", MacroRules.closestLensPosition)
+            : "autofocus limited to near (this camera cannot lock a lens position)"
+        return String(format: "[MACRO] on: closest focus of the main lens (closest %@; this phone has no macro lens%@), %@, peaking %@",
+                      mm(minMM), why.map { ": \($0)" } ?? "", how, peakingTurnedOn ? "turned on" : "already on")
     }
 
     static func off(plan: MacroRules.Plan, reason: String, focusBack: String) -> String {
