@@ -33,6 +33,10 @@
 //               Each drag's end line now carries the finger's track (moves, range, travel at the lift, the anchor's place,
 //               the longest gap between touches and the main-thread lag) and the commands sent; manual up/down goes on
 //               with the shutter at ISO's limit; drags stop at 1/15 s with a note under the readout saying why.
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3/J14): the sideways drag goes past 1/15 s (to 30 s) where the camera
+//               phone keeps its live view smooth; the note says "Photo 1 s · live view 1/15 s" or "Long exposure: 8 × 1 s";
+//               with ISO Auto the sideways drag sends the shutter only and up/down sets the compensation
 //
 
 import QuartzCore
@@ -126,7 +130,9 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         private enum Plan {
             case bias(start: Double)
             case iso(start: Double, duration: Double, minISO: Double, maxISO: Double, minDuration: Double, maxDuration: Double)
-            case shutter(stops: [Double], startIndex: Int, product: Double, minISO: Double, maxISO: Double, maxDuration: Double)
+            /// `maxDuration`: the camera's own longest (beyond it a Long exposure); `isoAuto`: ISO is left to the camera.
+            case shutter(stops: [Double], startIndex: Int, product: Double, minISO: Double, maxISO: Double, maxDuration: Double,
+                         video: Bool, isoAuto: Bool)
             case shutterLimit(stops: [Double], startIndex: Int, maxDuration: Double)
             case none(String)
         }
@@ -142,10 +148,16 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         private var beganAt: CFTimeInterval = 0
         private var firstSendMs: Double?
 
-        /// The readout's note at the drag's 1/15 s cap.
+        /// The readout's note at the drag's 1/15 s cap (the shutter limit, and a camera phone on an older build).
         static var capNote: String {
             String(localized: "Slowest while dragging, so the live picture keeps moving",
                    comment: "Full-screen drag readout note: the drag stops at 1/15 s, longer exposures make the live picture a slide show")
+        }
+
+        /// The readout's note when the photo's shutter is slower than the live view's 1/15 s (J3).
+        static func splitNote(_ seconds: Double) -> String {
+            String(localized: "Photo \(Rules.shutterText(seconds)) s · live view 1/15 s",
+                   comment: "Full-screen drag readout note: the photo is taken at this slow shutter, the live picture stays at 1/15 s")
         }
 
         private func send(_ command: RemoteCommand) {
@@ -227,29 +239,37 @@ struct FullScreenExposureGestures: UIViewRepresentable {
             if s.mounting == true {
                 plan = .none("mounting mode")
             } else if axis == .vertical {
-                switch Rules.verticalPath(manualExposure: s.isManualExposure) {
+                // ISO Auto (J14): the camera picks ISO from the light, so up/down is the compensation it aims at.
+                let isoAuto = s.slowShutter?.isoAuto == true
+                switch Rules.verticalPath(manualExposure: s.isManualExposure && !isoAuto) {
                 case .bias:
                     plan = .bias(start: Double(s.exposureBias))
-                    fromText = "EV \(Rules.evText(Double(s.exposureBias)))"
+                    fromText = "EV \(Rules.evText(Double(s.exposureBias)))\(isoAuto ? " (ISO Auto)" : "")"
                 case .iso:
+                    // Up to the camera's own longest: this drag never starts a Long exposure by itself.
                     plan = .iso(start: Double(s.iso), duration: s.exposureDuration, minISO: Double(s.minISO), maxISO: Double(s.maxISO),
-                                minDuration: s.minDuration, maxDuration: s.maxDuration)
+                                minDuration: s.minDuration, maxDuration: s.slowShutter?.deviceMaxDuration ?? s.maxDuration)
                     fromText = "\(Rules.shutterText(s.exposureDuration)) s ISO \(Int(s.iso.rounded())) (manual exposure)"
                 }
             } else {
                 let video = s.captureMode == .video
                 switch Rules.shutterPath(customExposureSupported: s.customExposureSupported, shutterLimitAvailable: s.fastShooting != nil) {
                 case .manual:
-                    let stops = Rules.dragStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: video, current: s.exposureDuration)
+                    // No 1/15 s cap where the camera phone keeps its live view smooth (slowShutter in its state, J3); a
+                    // camera phone on an older build runs the live view at the shutter itself, so the cap stays there.
+                    let stops = Rules.dragStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: video, current: s.exposureDuration,
+                                                cap: s.slowShutter == nil ? Rules.autoSlowest : nil)
                     plan = .shutter(stops: stops, startIndex: Rules.nearestIndex(s.exposureDuration, in: stops),
                                     product: s.exposureDuration * Double(s.iso), minISO: Double(s.minISO), maxISO: Double(s.maxISO),
-                                    maxDuration: s.maxDuration)
+                                    maxDuration: s.slowShutter?.deviceMaxDuration ?? s.maxDuration, video: video,
+                                    isoAuto: s.isManualExposure && s.slowShutter?.isoAuto == true)
                     fromText = "\(Rules.shutterText(s.exposureDuration)) s ISO \(Int(s.iso.rounded()))\(s.isManualExposure ? "" : " (auto)")"
                 case .shutterLimit:
                     let limit = s.fastShooting?.shutterLimit
-                    // The same 1/15 s cap: in dim light auto exposure goes right up to the limit (camera default: 1/15 s).
+                    // Auto exposure runs the live view at its own shutter, so the limit keeps the 1/15 s cap: in dim light
+                    // auto exposure goes right up to the limit (camera default: 1/15 s).
                     let stops = Rules.dragStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: video,
-                                                current: limit ?? Rules.dragSlowest)
+                                                current: limit ?? Rules.autoSlowest, cap: Rules.autoSlowest)
                     plan = .shutterLimit(stops: stops, startIndex: Rules.nearestIndex(limit ?? s.exposureDuration, in: stops),
                                          maxDuration: s.maxDuration)
                     fromText = "shutter limit \(limit.map(Rules.shutterText) ?? "Any") (this camera takes no custom exposure)"
@@ -295,26 +315,48 @@ struct FullScreenExposureGestures: UIViewRepresentable {
                 shown = String(localized: "\(Rules.shutterText(m.duration)) s · ISO \(Int(m.iso.rounded()))",
                                comment: "Full-screen drag readout: shutter speed (for example 1/500) and ISO")
                 if m.limit == "brightest" {
-                    let capped = Rules.atDragCap(m.duration, maxDuration: maxDuration)
-                    note = capped ? Self.capNote : String(localized: "Brightest this drag can go",
-                                                          comment: "Full-screen drag readout note: manual exposure at the highest ISO and slowest shutter")
-                    lastNote = capped ? "at the drag's slowest 1/15 s and the highest ISO" : "brightest"
+                    note = String(localized: "Brightest this drag can go",
+                                  comment: "Full-screen drag readout note: manual exposure at the highest ISO and slowest shutter")
+                    lastNote = "brightest (\(Rules.shutterText(maxDuration)) s, the camera's longest, and the highest ISO)"
+                } else if m.duration > Rules.liveSlowest * 1.001 {
+                    note = Self.splitNote(m.duration)
+                    lastNote = "photo \(Rules.shutterText(m.duration)) s, live view 1/15 s"
                 } else if m.limit == "darkest" {
                     note = String(localized: "Darkest this drag can go",
                                   comment: "Full-screen drag readout note: manual exposure at the lowest ISO and fastest shutter")
                     lastNote = "darkest"
                 }
-            case .shutter(let stops, let startIndex, let product, let lo, let hi, let maxDuration):
+            case .shutter(let stops, let startIndex, let product, let lo, let hi, let maxDuration, let video, let isoAuto):
                 let i = Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)
                 let d = stops[i]
-                let iso = Rules.isoFollowing(duration: d, exposureProduct: product, minISO: lo, maxISO: hi)
-                command = .setManualExposure(duration: d, iso: Float(iso))
-                lastText = "\(Rules.shutterText(d)) s ISO \(Int(iso.rounded()))"
-                shown = String(localized: "\(Rules.shutterText(d)) s · ISO \(Int(iso.rounded()))",
-                               comment: "Full-screen drag readout: shutter speed (for example 1/500) and ISO")
-                if i == stops.count - 1, Rules.atDragCap(d, maxDuration: maxDuration) {
-                    note = Self.capNote
-                    lastNote = "capped at the drag's slowest 1/15 s"
+                if isoAuto {
+                    // ISO Auto: the shutter only; the camera's loop picks the ISO from the light.
+                    command = .setManualExposure(duration: d, iso: nil)
+                    lastText = "\(Rules.shutterText(d)) s ISO Auto"
+                    shown = String(localized: "\(Rules.shutterText(d)) s · ISO Auto",
+                                   comment: "Full-screen drag readout: shutter speed (for example 1/500) with ISO chosen automatically")
+                } else {
+                    let iso = Rules.isoFollowing(duration: d, exposureProduct: product, minISO: lo, maxISO: hi)
+                    command = .setManualExposure(duration: d, iso: Float(iso))
+                    lastText = "\(Rules.shutterText(d)) s ISO \(Int(iso.rounded()))"
+                    shown = String(localized: "\(Rules.shutterText(d)) s · ISO \(Int(iso.rounded()))",
+                                   comment: "Full-screen drag readout: shutter speed (for example 1/500) and ISO")
+                }
+                // The readout stays honest about what the photo and the live view get (J3).
+                switch Rules.liveNote(duration: d, deviceMax: maxDuration, video: video) {
+                case .none:
+                    if i == stops.count - 1, !video, Rules.atDragCap(d, maxDuration: maxDuration) {
+                        // A camera phone on an older build: the drag keeps its 1/15 s cap there.
+                        note = Self.capNote
+                        lastNote = "capped at the drag's slowest 1/15 s (camera phone on an older build)"
+                    }
+                case .split:
+                    note = Self.splitNote(d)
+                    lastNote = "photo \(Rules.shutterText(d)) s, live view 1/15 s"
+                case .longExposure(let frames, let frame):
+                    note = String(localized: "Long exposure: \(frames) × \(Rules.shutterText(frame)) s",
+                                  comment: "Full-screen drag readout note: a shutter longer than the camera's longest is made of this many frames of its longest, for example 8 × 1 s")
+                    lastNote = "Long exposure \(frames) × \(Rules.shutterText(frame)) s"
                 }
             case .shutterLimit(let stops, let startIndex, let maxDuration):
                 let i = Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)

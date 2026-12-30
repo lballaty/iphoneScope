@@ -9,6 +9,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fsdragfix): the tracker keeps the travel through the end (the lift sent the start value back), 12 dp
 //               shutter steps, the 1/15 s cap, manual up/down going on with the shutter
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3, the drag goes past 1/15 s to 30 s (Video still 1/30),
+//               manual up/down to the camera's longest; ISO Auto's up/down sets the compensation
 
 package com.searchingfool.justscope
 
@@ -145,13 +148,23 @@ class FullScreenGesturesTest {
         assertEquals("the next finger starts from zero", 0f, t.dyDp, 1e-3f)
     }
 
-    @Test fun dragStopsAtOneFifteenth() {
-        val stops = r.dragStops(14_000L, 1_000_000_000L, video = false, currentSeconds = 1.0 / 120)
-        assertEquals(1.0 / 15, stops.last(), 1e-12)
+    @Test fun dragGoesPastOneFifteenthToThirtySeconds() {
+        // Slow shutter J3: the 1/15 s cap is lifted; the live view stays at 1/15 s, a Long exposure beyond the camera's longest.
+        val stops = r.dragStops(14_000L, 1_000_000_000L, video = false)
+        assertEquals(30.0, stops.last(), 1e-12)
         assertEquals(1.0 / 8000, stops.first(), 1e-12)
-        assertEquals("already 0.5 s: back to it, no further", 0.5, r.dragStops(14_000L, 1_000_000_000L, false, 0.5).last(), 1e-12)
-        assertTrue(r.atDragCap(1.0 / 15, 1_000_000_000L))
-        assertTrue(!r.atDragCap(1.0 / 15, 66_666_667L))
+        assertTrue("1 s and 8 s offered", stops.any { kotlin.math.abs(it - 1.0) < 1e-9 } && stops.any { kotlin.math.abs(it - 8.0) < 1e-9 })
+        assertTrue("rising", stops.zipWithNext().all { (a, b) -> a < b })
+        assertEquals("a 1/2 s camera still offers 30 s (Long exposure)", 30.0, r.dragStops(14_000L, 500_000_000L, false).last(), 1e-12)
+        assertEquals("Video still stops at 1/30 s", 1.0 / 30, r.dragStops(125_000L, 1_000_000_000L, video = true).last(), 1e-12)
+        assertEquals(30_000_000_000L, r.longestNs(1_000_000_000L, video = false))
+        assertEquals(1_000_000_000L, r.longestNs(1_000_000_000L, video = true))
+    }
+
+    @Test fun isoAutoUpDownSetsTheCompensation() {
+        assertEquals(VerticalPath.BIAS, r.verticalPath(manualExposure = true, isoAuto = true))
+        assertEquals(VerticalPath.ISO, r.verticalPath(manualExposure = true, isoAuto = false))
+        assertEquals(VerticalPath.BIAS, r.verticalPath(manualExposure = false, isoAuto = true))
     }
 
     @Test fun manualUpDownGoesOnWithTheShutter() {
@@ -159,8 +172,13 @@ class FullScreenGesturesTest {
         assertEquals(400, m1.iso); assertEquals(1.0 / 125, m1.seconds, 1e-12); assertNull(m1.limit)
         val m3 = r.manualBrightness(34.0, 1.0 / 15, -2.0, 34, 7616, 1.0 / 71_429, 1.0)
         assertEquals("at ISO 34 going darker still changes", 1.0 / 60, m3.seconds, 1e-9)
+        // J3: past 1/15 s, up to the camera's own longest (1 s here), never into a Long exposure by itself.
         val m4 = r.manualBrightness(4000.0, 1.0 / 60, 3.0, 34, 7616, 1.0 / 71_429, 1.0)
-        assertEquals(7616, m4.iso); assertEquals(1.0 / 15, m4.seconds, 1e-12); assertEquals("brightest", m4.limit)
+        assertEquals(7616, m4.iso); assertEquals(4000.0 / 60 * 8 / 7616, m4.seconds, 1e-9); assertNull(m4.limit)
+        val m5 = r.manualBrightness(4000.0, 1.0 / 60, 10.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals("stops at the camera's longest", 1.0, m5.seconds, 1e-12); assertEquals("brightest", m5.limit)
+        val m6 = r.manualBrightness(100.0, 8.0, 1.0, 34, 7616, 1.0 / 71_429, 1.0)
+        assertEquals("already a Long exposure: kept, ISO moves", 8.0, m6.seconds, 1e-12); assertEquals(200, m6.iso)
         assertEquals("darkest", r.manualBrightness(34.0, 1.0 / 71_429, -1.0, 34, 7616, 1.0 / 71_429, 1.0).limit)
         assertEquals(16.0, r.manualEvDelta(-5000.0), 1e-9)
         // Device run 2026-12-30 20:48 (iPhone): 480 down stopped at −3 stops (ISO 7616 → 952); the drag's stops reach −8.

@@ -18,6 +18,9 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): stop-without-question self-check
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): setup record and location
 //               stamped on the result (mode LongStack, frames combined of taken), with a read-back self-check
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3): Long exposure (a Single press beyond the camera's longest shutter)
+//               runs as a long stack of frames at that longest (runLongStack longExposure:)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               blocked while mounting mode is on (MountingCapture.swift)
 //
@@ -184,21 +187,30 @@ extension CameraModel {
         CaptureDiagnostics.mark("long stack: stop asked (\(reason))")
     }
 
+    /// `longExposure` (J3, Design/Slow-Shutter.md): a Single press beyond the camera's longest shutter, made as this
+    /// stack of `frames` at that longest (each frame a bracketed still at the raised ISO, SlowShutter.swift).
     @MainActor
-    func runLongStack(trigger: SetupTrigger? = nil) async {
+    func runLongStack(trigger: SetupTrigger? = nil, longExposure: LongExposurePlan? = nil) async {
         if mountingBlocks(.longStack, source: trigger.flatMap(Self.captureSource(of:))) { return }
         // Test mode only: -diagStackFrames N and -diagStackBatteryStop P for this launch (never saved).
-        let total = CaptureDiagnostics.stackFrames ?? stackFrames
+        let total = longExposure?.frames ?? CaptureDiagnostics.stackFrames ?? stackFrames
         let batteryStop = CaptureDiagnostics.stackBatteryStop ?? repeatSettings.batteryStop
-        let shutterText = exposureDuration >= 1 ? String(format: "%.0f s", exposureDuration) : String(format: "1/%.0f s", 1 / exposureDuration)
+        let frameDuration = longExposure?.frameDuration ?? exposureDuration
+        let frameISO = longExposure.map { Float($0.frameISO) } ?? iso
+        let shutterText = "\(SlowShutterRules.secondsText(frameDuration)) s"
+        if let longExposure {
+            CaptureDiagnostics.mark("[SLOW_SHUTTER] \(longExposure.logText), total \(SlowShutterRules.secondsText(Double(total) * frameDuration)) s")
+            longExposureFrames = total
+        }
+        defer { if longExposure != nil { longExposureFrames = nil } }
         let thermal = { CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState }
         // The battery is read here, not only during Repeat (device slot 2026-12-12: "battery unknown", so the
         // battery stop never acted outside Repeat).
         UIDevice.current.isBatteryMonitoringEnabled = true
         updateBattery()
-        CaptureDiagnostics.mark("long stack start: \(total) frames, \(shutterText) ISO \(Int(iso)), exposure \(isManualExposure ? "manual" : "auto (held)"), dark frames \(darkFrame?.summary ?? "none kept"), thermal \(DiagnosticsLog.thermalName(thermal())), battery \(batteryPercent.map { "\($0)%" } ?? "unknown"), battery stop \(batteryStop)%")
+        CaptureDiagnostics.mark("long stack start\(longExposure != nil ? " (Long exposure)" : ""): \(total) frames, \(shutterText) ISO \(Int(frameISO)), exposure \(isManualExposure ? "manual" : "auto (held)"), dark frames \(darkFrame?.summary ?? "none kept"), thermal \(DiagnosticsLog.thermalName(thermal())), battery \(batteryPercent.map { "\($0)%" } ?? "unknown"), battery stop \(batteryStop)%")
         warningMonitor.checkStorage()
-        let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: exposureDuration, iso: iso)
+        let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: frameDuration, iso: frameISO)
         let held = await holdCameraSettings()
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
         var setup = recordSetupInPhotos ? setupRecord(mode: .longStack, trigger: trigger) : nil
@@ -326,7 +338,14 @@ extension CameraModel {
         } else {
             // The whole picture for a timelapse (only the photo is cropped to the aspect ratio).
             collectTimelapseFrame(data)
-            let text: LocalizedStringResource = reason == "all frames taken" ? "Saved stack of \(outcome.combined)"
+            let seconds = SlowShutterRules.secondsText(Double(outcome.combined) * frameDuration)
+            let text: LocalizedStringResource = longExposure != nil
+                ? (reason == "all frames taken"
+                   ? LocalizedStringResource("Saved long exposure \(seconds) s (\(outcome.combined) frames)",
+                                             comment: "A long exposure was saved: total seconds and frames combined")
+                   : LocalizedStringResource("Saved long exposure \(seconds) s (\(outcome.combined) frames) – stopped: \(shownReason)",
+                                             comment: "A long exposure was saved early: total seconds, frames combined, why it stopped"))
+                : reason == "all frames taken" ? "Saved stack of \(outcome.combined)"
                 : "Saved stack of \(outcome.combined) – stopped: \(shownReason)"
             if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
         }

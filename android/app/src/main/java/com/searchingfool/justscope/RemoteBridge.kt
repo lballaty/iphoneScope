@@ -26,6 +26,10 @@
 //               feat/videosettings): commands videoSettings and photoVideo (J10); state videoSettings, videoOffered,
 //               audioLevel; the old videoStabilization switch maps to Standard / Off; the remote's tap, unlock, All auto
 //               and AE unlock pass their source so a refusal while recording names the remote
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
+//               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
+//               exposureTime accepts up to the longest offered (30 s) in photo modes
 
 package com.searchingfool.justscope
 
@@ -302,7 +306,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             }
             is RemoteCommand.ExposureTime -> {
                 val k = needManualExposure(needCamera())
-                if (cmd.ns !in k.exposureMinNs..k.exposureMaxNs) throw CommandError("BAD_VALUE", "value: outside this camera's shutter range")
+                // Slow shutter J3: photo modes go to 30 s (a Long exposure beyond the camera's longest).
+                val longest = FullScreenGestureRules.longestNs(k.exposureMaxNs, ui.settings.shootMode == ShootMode.VIDEO)
+                if (cmd.ns !in k.exposureMinNs..longest) throw CommandError("BAD_VALUE", "value: outside this camera's shutter range")
                 c.updateSettings { manualFrom(it, ui).copy(exposureNs = cmd.ns) }
             }
             is RemoteCommand.Slowest -> {
@@ -506,6 +512,23 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("nsMax", caps?.exposureMaxNs ?: 0L)
             put("shutterText", CameraMath.shutterText(s.exposureNs))
             put("slowestNs", s.slowestNs)
+            // Slow shutter J3 and ISO Auto J14 (the page shows them when it knows them; an older page ignores them).
+            put("nsMaxPhoto", caps?.let { FullScreenGestureRules.longestNs(it.exposureMaxNs, s.shootMode == ShootMode.VIDEO) } ?: 0L)
+            put("deviceMaxNs", caps?.exposureMaxNs ?: 0L)
+            put("isoAuto", s.isoAuto)
+            put("isoCeiling", s.isoCeiling)
+            ui.isoAuto?.let { a -> put("autoIso", JSONObject().apply {
+                put("iso", a.photoIso); put("shortStops", a.shortStops); put("path", a.path.text) }) }
+        })
+        o.put("slowShutter", JSONObject().apply {
+            if (caps != null && s.exposureMode == ExposureMode.MANUAL) {
+                val live = SlowShutterRules.live(s.exposureNs / 1e9, (ui.isoAuto?.photoIso ?: s.iso).toDouble(), caps.isoMin.toDouble(), caps.isoMax.toDouble())
+                put("liveNs", FullScreenGestureRules.ns(live.duration)); put("liveIso", live.iso.toInt()); put("liveDarkerStops", live.darkerStops)
+            }
+            ui.exposing?.let { e ->
+                put("exposingSeconds", e.secondsLeft(SystemClock.elapsedRealtime()))
+                if (e.frames > 0) { put("longExposureFrame", e.frame); put("longExposureFrames", e.frames) }
+            }
         })
         o.put("wb", JSONObject().apply {
             put("locked", s.wbLocked || s.wbManual)

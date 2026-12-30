@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_slow_shutter.xml
+  Description: English strings for the slow shutter with a smooth live view (J3, Design/Slow-Shutter.md) and shutter
+               priority with ISO Auto (J14, Design/Shutter-Priority.md): the drag's notes, the exposing countdown, the
+               Long exposure's messages, the ISO Auto switch and its ceiling. Czech in values-cs/strings_slow_shutter.xml
+               (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
+  Created: 2026-12-30
+-->
+<resources>
+    <!-- Note under the full-screen readout and in the Exposure tab: the photo's shutter and the live view's ("1 s", "1/15 s"). -->
+    <string name="slow_shutter_split_note">photo %1$s · live view %2$s</string>
+    <!-- Note: beyond the camera's longest shutter, frames at that longest are averaged: count and each frame's shutter. -->
+    <string name="slow_shutter_long_note">Long exposure %1$d × %2$s</string>
+    <!-- Note in the Exposure tab: the live view could not be raised enough (ISO range), stops as "1.3". -->
+    <string name="slow_shutter_live_darker">live view %1$s EV darker</string>
+    <!-- Camera screen while a slow photo is exposing: seconds left. -->
+    <string name="slow_shutter_exposing">Exposing %1$d s</string>
+    <!-- Camera screen during a Long exposure: frame, frames, seconds left. -->
+    <string name="slow_shutter_long_progress">Long exposure %1$d of %2$d · %3$d s</string>
+    <!-- Message when a Long exposure is saved: frames combined and each frame's shutter. -->
+    <string name="slow_shutter_long_saved">Long exposure saved: %1$d × %2$s</string>
+    <!-- Exposure tab, manual exposure: the switch that lets the app choose ISO (shutter priority). -->
+    <string name="iso_auto">ISO Auto</string>
+    <!-- Exposure tab: the highest ISO that ISO Auto may choose (a menu: 400 … 3200, Max). -->
+    <string name="iso_ceiling">ISO ceiling</string>
+    <string name="iso_ceiling_max">Max</string>
+    <!-- Exposure tab: ISO Auto could not reach the metered brightness; stops as "−1.3". -->
+    <string name="iso_auto_short_ceiling">%1$s EV at the ISO ceiling</string>
+    <string name="iso_auto_short_lowest">%1$s EV at the lowest ISO</string>
+</resources>
