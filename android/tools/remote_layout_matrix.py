@@ -27,6 +27,8 @@
 #               scopemodeandroid): E23 Scope / No scope: the fixture carries scopeMode (the header switch shows in every
 #               entry) and WEB-NOSCOPE-* entries (lens buttons, locked during a run, one lens, the mode's presets, two
 #               headings in Settings)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/scopeui): the fixture theme carries roles.good (ThemeGood), the switch's green outline
 
 import argparse
 import asyncio
@@ -136,6 +138,11 @@ def theme_state(tid):
     p, t = r["panel"], r["text"]
     mix = "#" + "".join("%02X" % round(int(p[i:i + 2], 16) + (int(t[i:i + 2], 16) - int(p[i:i + 2], 16)) * 0.12) for i in (1, 3, 5))
     r.update(onAction=on(r["action"]), onOn=on(r["on"]), onError=on(r["error"]), onWarning=on(r["warning"]), panel2=mix)
+    # "good" (Themes.kt ThemeGood): the outline of the Scope / No scope part that is on; Night and a green that would not
+    # stand out (under 3:1 on panel or background) use On.
+    green = "#1E7B34" if _lum(r["background"]) > 0.5 else "#30D158"
+    stands = _contrast(green, r["panel"]) >= 3.0 and _contrast(green, r["background"]) >= 3.0
+    r["good"] = r["on"] if tid == "night" or not stands else green
     return {"id": tid, "name": name, "roles": r, "textSize": size, "bold": bold, "light": _lum(r["background"]) > 0.5,
             "list": [{"id": k, "name": v[0]} for k, v in READY_THEMES.items()]}
 

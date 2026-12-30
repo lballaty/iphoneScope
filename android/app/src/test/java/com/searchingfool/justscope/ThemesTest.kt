@@ -6,6 +6,9 @@
 //              Appearance strings in both languages.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): ThemeGood (the green outline of the Scope / No scope part that is on, a level reading) per
+//               ready-made theme, its 3:1 against panel and background, the fallback to On, and the remote's --good
 
 package com.searchingfool.justscope
 
@@ -193,6 +196,29 @@ class ThemesTest {
         assertTrue("the page sends the choice", "cmd({ cmd: \"theme\", id: e.target.value })" in page)
         val bridge = File("src/main/java/com/searchingfool/justscope/RemoteBridge.kt").readText()
         assertTrue("the state carries the theme", "o.put(\"theme\", ThemeRemote.json(" in bridge)
+    }
+
+    /**
+     * "Good" (ThemeGood, operator 2026-12-30: the outline of the Scope / No scope part that is on, and a level reading):
+     * the same values as the iPhone's ThemesCheck, and it stands out (3:1, WCAG 1.4.11) against panel and background.
+     */
+    @Test fun goodColourPerThemeAndReadable() {
+        assertEquals("#30D158", ThemeGood.color(ThemeCatalog.standard).hex)
+        assertEquals("#30D158", ThemeGood.color(ThemeCatalog.highContrast).hex)
+        assertEquals("#1E7B34", ThemeGood.color(ThemeCatalog.daylight).hex)
+        assertEquals("Night keeps its On colour (no green under the red look)", "#FF6A50", ThemeGood.color(ThemeCatalog.night).hex)
+        for (t in ThemeCatalog.readyMade) {
+            val g = ThemeGood.color(t)
+            assertTrue("${t.id} good on panel", ThemeColor.contrast(g, t.roles.panel) >= ThemeGood.MINIMUM)
+            assertTrue("${t.id} good on background", ThemeColor.contrast(g, t.roles.background) >= ThemeGood.MINIMUM)
+        }
+        // A user's own green theme: the green would not stand out on it, so On is used.
+        val green = ThemeDefinition("custom-1", "Green", ThemeCatalog.standard.roles.copy(background = c("#30D158"), panel = c("#2EC955")))
+        assertEquals(green.roles.on.hex, ThemeGood.color(green).hex)
+        // The browser remote gets it with the theme and draws the switch's outline with it.
+        assertEquals("#1E7B34", ThemeRemote.json(ThemeCatalog.daylight, ThemeLibrary()) { it.id }.getJSONObject("roles").getString("good"))
+        val page = File("src/main/assets/remote/index.html").readText()
+        assertTrue("the page maps good to --good", "good: \"--good\"" in page && "var(--good)" in page)
     }
 
     @Test fun appearanceIsInTheMenuAndBothLanguages() {

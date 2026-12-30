@@ -50,6 +50,11 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): in Scope the focus badge reads ∞ at infinity; off infinity a chip "Focus manual
 //               0.83" / "Focus auto" shows, and a tap on it goes back to infinity (ScopeFocusRule)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the Scope / No scope part that is on has a 2 dp green outline (th.good; the one-button
+//               forms: their outline) and TalkBack "selected"; the level's front/back tilt readout beside its degrees
+//               ("4.5° up" / "4.5° down" / "Level", th.good within 1°) with its ⋯ switch "Front/back tilt" after Level;
+//               the level line's level colour is th.good
 
 package com.searchingfool.justscope
 
@@ -132,6 +137,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -470,7 +476,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
         menuPage = to
     }
     val levelOn by c.levelOn.collectAsStateWithLifecycle()
-    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED, noScope = s.cameraMode == CameraMode.NO_SCOPE)
+    val levelPitchOn by c.levelPitchOn.collectAsStateWithLifecycle()
+    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED, noScope = s.cameraMode == CameraMode.NO_SCOPE,
+        levelOn = levelOn)
     LaunchedEffect(menu, menuPage) {
         if (!menu) return@LaunchedEffect
         menuScroll.scrollTo(0)
@@ -545,6 +553,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // E23 No scope: the level line (levelIndicator, on by default).
                         tag == "menu-level" -> MenuToggle(stringResource(R.string.menu_level), levelOn, tag) {
                             pick { c.setLevelIndicator(!levelOn, "menu") }
+                        }
+                        // The level's front/back tilt readout (operator 2026-12-30), listed only while the level is on.
+                        tag == "menu-level-pitch" -> MenuToggle(stringResource(R.string.menu_level_pitch), levelPitchOn, tag) {
+                            pick { c.setLevelPitch(!levelPitchOn, "menu") }
                         }
                         // The "!" tips on the picture (TipBadge.kt, plan E16).
                         tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
@@ -624,6 +636,9 @@ private const val MODE_SPLIT_FROM_DP = 600
  * The Scope / No scope switch (E23 design section 7). On a phone: one button, the current mode's icon over its short
  * name ("Scope" / "No scope", Czech "Dalek." / "Bez"); a tap switches. On a tablet (600 dp and wider): both parts,
  * the current one filled. TalkBack: "Mode: Scope. Double-tap to switch to No scope."
+ * The part that is on also has a 2 dp green outline (th.good), and the one-button forms (which show the mode that is on)
+ * have it as their outline (operator 2026-12-30: "highlight the outline of the button that is on with a green line so it
+ * is clear that one is active"); TalkBack says "selected" on it.
  */
 @Composable
 private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (CameraMode) -> Unit) {
@@ -641,6 +656,7 @@ private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (Ca
                 // Each part its own control (TalkBack: its name, and "selected" on the current one; the whole sentence on the current).
                 Text("${icon(m)} ${name(m)}", color = if (on) th.onOn else th.text, fontSize = 13.sp, maxLines = 1,
                     modifier = Modifier.background(if (on) Yellow else Color.Transparent)
+                        .then(if (on) Modifier.border(2.dp, th.good, RoundedCornerShape(8.dp)) else Modifier)
                         .semantics { selected = on; if (on) contentDescription = a11y }.clickable { if (!on) onSwitch(m) }
                         .padding(horizontal = 10.dp, vertical = 5.dp).testTag(if (m == CameraMode.SCOPE) "mode-scope" else "mode-noscope"))
             }
@@ -649,13 +665,13 @@ private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (Ca
         // The narrow bar's second row: icon and short name on one line (the tags as below).
         val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
         Text("${icon(mode)} $short", color = th.text, fontSize = 13.sp, maxLines = 1,
-            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
-                .clickable { onSwitch(mode.other) }.semantics { contentDescription = a11y }
+            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, th.good, RoundedCornerShape(8.dp))
+                .clickable { onSwitch(mode.other) }.semantics { contentDescription = a11y; selected = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"))
     } else {
         val short = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope_short else R.string.mode_no_scope_short)
-        Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
-            .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y }
+        Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, th.good, RoundedCornerShape(8.dp))
+            .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y; selected = true }
             // The tag names the mode shown (device tests read the state from it; TalkBack reads the description).
             .padding(horizontal = 4.dp, vertical = 1.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1109,35 +1125,65 @@ private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard,
 /**
  * The No scope level (E23 Q4): a short horizon line through the middle of the picture, turned against the phone's tilt
  * so it lies along the real horizon, lit within 1° (LevelMath), and the tilt in degrees under it. Mirrored with the
- * picture when Flip picture mirrors it.
+ * picture when Flip picture mirrors it. Beside the degrees, when its switch is on, the front/back tilt (operator 2026-12-30):
+ * where the camera points, "↑ 4.5° up" / "↓ 4.5° down", or "Level" within 1°, beside the degrees; it does not turn with
+ * the line.
  */
 @Composable
 private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifier) {
     // Its own small state (review 2026-12-29): a 0.5° step recomposes this line only, not the camera screen.
     val roll = c.levelRoll.collectAsStateWithLifecycle().value ?: return
+    // The front/back tilt: hidden with the line (no roll: the phone lies flat), and when its own switch is off.
+    val pitchOn = c.levelPitchOn.collectAsStateWithLifecycle().value
+    val pitch = c.levelPitch.collectAsStateWithLifecycle().value.takeIf { pitchOn }
     val tilt = LevelMath.tilt(roll)
     val level = LevelMath.isLevel(roll)
-    // Lit in the theme's On colour when level (as every "on" state), the text colour while tilted; Night keeps it red.
-    val colour = if (level) th.on else th.text
+    // Lit in the theme's "good" colour when level (green; On in Night, ThemeGood), the text colour while tilted.
+    val colour = if (level) th.good else th.text
     val shadow = th.background.copy(alpha = 0.5f)
     val text = String.format(java.util.Locale.US, "%+.1f°", tilt).replace("+0.0", "0.0").replace("-0.0", "0.0")
-    val desc = stringResource(R.string.level_a11y, text.removeSuffix("°"))
+    val rollDesc = stringResource(R.string.level_a11y, text.removeSuffix("°"))
+    // One decimal in the app's language (4.5 / 4,5); within 1° it says level instead of a number.
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val pitchNumber = pitch?.let { String.format(locale, "%.1f", abs(it)) }
+    val pitchLevel = pitch != null && LevelMath.isPitchLevel(pitch)
+    val pitchText = when {
+        pitch == null -> null
+        pitchLevel -> stringResource(R.string.level_pitch_level)
+        pitch > 0 -> "↑ " + stringResource(R.string.level_pitch_up, pitchNumber!!)
+        else -> "↓ " + stringResource(R.string.level_pitch_down, pitchNumber!!)
+    }
+    val pitchDesc = when {
+        pitch == null -> null
+        pitchLevel -> stringResource(R.string.level_pitch_a11y_level)
+        pitch > 0 -> stringResource(R.string.level_pitch_a11y_up, pitchNumber!!)
+        else -> stringResource(R.string.level_pitch_a11y_down, pitchNumber!!)
+    }
+    val desc = listOfNotNull(rollDesc, pitchDesc).joinToString(". ")
+    // Beside the degrees, on its own chip (it does not turn with the line).
     // The screen is portrait-only: the line is turned by minus the whole roll, so it lies along the real horizon held
     // upright or sideways (a square box, so a quarter turn is not clipped). Mirrored with the picture.
     val turn = LevelMath.lineRotation(roll).toFloat() * flip.scaleX * flip.scaleY
     // One node for TalkBack and the tests (its text is not exposed separately: it is the description).
     // A small node (the line, turned a quarter, is drawn past it: nothing clips it), so the one-time hint chip and the
     // other overlays do not overlap it in the layout matrix.
-    Box(modifier.width(140.dp).height(48.dp).clearAndSetSemantics { contentDescription = desc }.testTag("level"),
+    // With the front/back tilt the node grows sideways, never taller: the one-time hint chip sits just under it (layout
+    // matrix 2026-12-30: an 18 dp taller node overlapped "Tip: hold the shutter…"). The line keeps its 140 dp.
+    Box(modifier.width(if (pitchText != null) 220.dp else 140.dp).height(48.dp).clearAndSetSemantics { contentDescription = desc }.testTag("level"),
         contentAlignment = Alignment.TopCenter) {
-        Canvas(Modifier.fillMaxWidth().height(24.dp).graphicsLayer { scaleX = flip.scaleX; rotationZ = turn }) {
+        Canvas(Modifier.width(140.dp).height(24.dp).graphicsLayer { scaleX = flip.scaleX; rotationZ = turn }) {
             val y = size.height / 2
             drawLine(shadow, Offset(0f, y + 1.5f), Offset(size.width, y + 1.5f), 4f)
             drawLine(colour, Offset(0f, y), Offset(size.width * 0.38f, y), 3f)
             drawLine(colour, Offset(size.width * 0.62f, y), Offset(size.width, y), 3f)
         }
-        Text(text, color = colour, fontSize = 11.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter)
-            .background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+        Row(Modifier.align(Alignment.BottomCenter), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text, color = colour, fontSize = 11.sp, maxLines = 1,
+                modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+            if (pitchText != null) Text(pitchText, color = if (pitchLevel) th.good else th.text, fontSize = 11.sp, maxLines = 1,
+                modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+        }
     }
 }
 

@@ -9,6 +9,9 @@
 //              Night dim text is #E0564A (lead's decision 2026-12-25: the design's #A02018 is 2.7:1 on black, below 4.5).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): ThemeGood, the derived "good" colour (the outline of the Scope / No scope part that is on,
+//               and a level reading), the same rule as the iPhone's ThemeGood; sent to the browser remote as roles.good
 
 package com.searchingfool.justscope
 
@@ -195,6 +198,29 @@ object ThemeCatalog {
 }
 
 /**
+ * "Good": the outline of the part of a two-way choice that is on (Scope / No scope, operator 2026-12-30: "highlight the
+ * outline of the button that is on with a green line so it is clear that one is active") and a level reading (the level
+ * line and the front/back tilt within 1°). Worked out from the theme, the same as the iPhone's ThemeGood: green on a
+ * dark theme, a darker green on a light one, and the theme's On colour in Night (green would be wrong under the red
+ * night look) or wherever the green would not stand out (under 3:1, WCAG's minimum for a control's outline, against the
+ * theme's panel or background, e.g. a user's own green theme).
+ */
+object ThemeGood {
+    val ON_DARK = ThemeColor.of("#30D158")
+    val ON_LIGHT = ThemeColor.of("#1E7B34")
+    /** WCAG 2.1 1.4.11: a control's outline or a graphic must reach 3:1 against what is next to it. */
+    const val MINIMUM = 3.0
+
+    fun color(theme: ThemeDefinition): ThemeColor {
+        val r = theme.roles
+        if (theme.isNight) return r.on
+        val green = if (theme.isLight) ON_LIGHT else ON_DARK
+        val stands = ThemeColor.contrast(green, r.panel) >= MINIMUM && ThemeColor.contrast(green, r.background) >= MINIMUM
+        return if (stands) green else r.on
+    }
+}
+
+/**
  * The readability guard: every pair the screens draw as text must reach 4.5:1 (WCAG AA). Eleven pairs since every
  * screen follows the theme (Design/Themes.md, iPhone b13f24c): the design's first five plus dim text, action, warning
  * and error on the background and warning and error on the panel. "On" is drawn as text only on panels.
@@ -329,6 +355,8 @@ object ThemeRemote {
         val roles = r.toJson().put("onAction", r.contentOn(r.action).hex).put("onOn", r.contentOn(r.on).hex)
             .put("onError", r.contentOn(r.error).hex).put("onWarning", r.contentOn(r.warning).hex)
             .put("panel2", r.panel.mix(r.text, 0.12).hex)
+            // The green outline of the Scope / No scope part that is on (ThemeGood; the page's --good).
+            .put("good", ThemeGood.color(inUse).hex)
         return JSONObject().put("id", inUse.id).put("name", name(inUse)).put("roles", roles).put("textSize", inUse.textSize)
             .put("bold", inUse.bold).put("light", inUse.isLight)
             .put("list", JSONArray(lib.all.map { JSONObject().put("id", it.id).put("name", name(it)) }))

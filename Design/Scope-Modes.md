@@ -6,6 +6,7 @@
 **Created:** 2026-12-29
 **Last Updated:** 2026-12-30
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): section 11, each mode its own settings and No scope photos like the Camera app's (Photo default, per-shot quality, logs)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): section 12, the switch's green outline and the front/back tilt under the level line. Before that (feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
 
 ## Why
 
@@ -214,4 +215,21 @@ Operator, 2026-12-30 (iPhone 13, build 12): "the image when I use no scope is no
 **Logs:** `SCOPE_MODE_SETTINGS` (settings kept, settings entered with where they came from and what differs from the Photo default in No scope, the selected configuration) and `PHOTO_QUALITY` (each camera photo, and the photo output at start and after a swap), see section 6.
 
 **Device comparison still needed:** same scene, same moment, justScope No scope (Photo default, 1×) against Apple's Camera at 1× in daylight and indoors; compare at 100 % (detail, noise, HDR in the sky and shadows); the log's `PHOTO_QUALITY` line must read `prioritization=quality … picture=as the camera made it`.
+
+## 12. The switch's green outline and the front/back tilt (2026-12-30)
+
+Operator, 2026-12-30 (iPhone 13, build 12): "when choosing scope and no scope highlight the outline of the button that is on with a green line so it is clear that one is active", and "there is a horizon level helper in the screen which is quite nice, is there any way to put also a front and back level helper so tilt front and back not just side to side?"
+
+**The switch** (`ScopeModeSwitch.swift`; Android `ModeSwitch` in `CameraScreen.kt`; the browser remote's header switch):
+- The part that is on has a 2 pt green outline (theme colour "good", `ThemeGood` / Android `good`: #30D158 on a dark theme, #1E7B34 on Daylight, the theme's On colour in Night, where green would go dark under the red filter, and wherever the green stands out less than 3:1 against the theme's panel or background). VoiceOver and TalkBack read it as selected.
+- Phones now show both parts as icons (binoculars | camera) where they fit, before falling back to the one-button forms; the one button, which shows the mode that is on, is outlined too. iPad and Mac keep the two parts with names.
+
+**Front/back tilt** (`ScopePitch.swift`; Android `LevelMath.pitchDegrees`):
+- The back camera's elevation from the same gravity reading as the level line: asin(gz / |g|) on the iPhone (CoreMotion gravity), asin(−az / |a|) on Android (the accelerometer reads the reaction to gravity). The camera's axis is the phone's −z axis upright or sideways, so the same formula is right both ways; 0 means the camera points level, which is also the useful zero on a scope.
+- Shown under the level line, never turned with it: an arrow and "4.5° up" / "4.5° down" (CS "4,5° nahoru" / "4,5° dolů"), or "Level" (CS "Vodorovně") within ±1°, on a chip. VoiceOver "Camera pointing 4.5° up" (CS "Kamera míří 4,5° nahoru").
+- 0.5° steps with the level line's 0.2° hysteresis band; worked out only when the level line is (no extra sensor or per-frame work); sent to the remote with the roll (`levelPitch` in the state, Optional, nil from an older camera phone, which then shows the line alone), at most twice a second.
+- Shown wherever the level line is and only with it; its own ⋯ switch "Front/back tilt" (CS "Náklon vpřed a vzad", key `levelPitch`, on by default, per device) under "Level line", greyed while the line is off. Logged "front/back tilt switched on/off (camera phone|remote)".
+- The level line's "level" colour is now the same green (it was the theme's On, yellow in Standard), so the line and the tilt reading agree.
+- **Checks**: `ScopePitchCheck` (upright, sideways, flat, rolled, units, steps, hysteresis, the source scan that the screens pass the pitch wherever they draw the line); `ThemesCheck` (good colour per theme, 3:1); Android `ScopeModeTest`, `ThemesTest`.
+- **Device checks still needed**: on the iPhone 13 held upright and sideways, the reading says level when a spirit level on the phone's back edge does; the green outline is clear in sunlight and in Daylight and Night; VoiceOver reads "selected" on the part that is on.
 

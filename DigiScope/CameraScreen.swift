@@ -71,6 +71,8 @@ struct CameraScreen: View {
     @AppStorage(ScopeAids.driftArrowKey(.noScope)) private var driftArrowNoScope = false
     /// No scope's level line (E23 Q4), on by default; this phone's own.
     @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
+    /// The front/back tilt under the level line (ScopePitch, operator 2026-12-30), on by default; this phone's own.
+    @AppStorage(ScopePitch.key) private var levelPitchOn = true
     /// The drift arrow's switch for the mode in use.
     private var driftArrowOn: Binding<Bool> { camera.scopeMode == .scope ? $driftArrow : $driftArrowNoScope }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
@@ -233,6 +235,7 @@ struct CameraScreen: View {
                 camera.levelLineOn = on
                 CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (camera phone)")
             }
+            .onChange(of: levelPitchOn) { _, on in LevelIndicatorSetting.logPitch(on, phone: "camera phone") }
             .onChange(of: loupeArea) { _, area in
                 camera.focusAid.setLocalLoupe(on: loupe, area: area)
                 HitCheck.schedule(reason: "loupe moved")
@@ -662,7 +665,7 @@ struct CameraScreen: View {
                                   phone: "camera phone")
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
-                    LevelIndicator(roll: camera.levelTilt)
+                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil)
                         .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
                 }
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
@@ -829,7 +832,7 @@ struct CameraScreen: View {
                              // (operator 2026-12-29: it shrank "too tiny, which is useless").
                              moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac),
                              previewSize: previewSize)
-                    .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
+                    .overlay(alignment: .top) { TransferReminder(heldBy: reminderHeldBy) { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
@@ -883,6 +886,11 @@ struct CameraScreen: View {
         checkLoupeBox()
     }
 
+    /// What is open over the panel, so the "Photos are saved on" reminder waits until it closes (TransferReminder).
+    private var reminderHeldBy: String? {
+        showSetups ? "Settings" : moreCardOpen ? "More… card" : nil
+    }
+
     private var loupeKey: String { "\(loupe) \(loupeArea.logText) \(layoutKey.joined())" }
 
     /// The loupe's position box (mini-map) must be inside the photo as shown (operator 23:15–23:16).
@@ -908,6 +916,8 @@ struct CameraScreen: View {
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             topBarRow(withSetups: true, mode: .segmented)
+            // Both parts as icons, the one on outlined (operator 2026-12-30), before the one-button forms.
+            topBarRow(withSetups: true, mode: .pair)
             topBarRow(withSetups: true, mode: .compact)
             // A phone where the short name does not fit: the icon alone keeps the bar one row (the picture keeps its size).
             topBarRow(withSetups: true, mode: .icon)
@@ -916,7 +926,7 @@ struct CameraScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false, mode: nil)
                 HStack(spacing: 8) {
-                    modeSwitch(.compact)
+                    modeSwitch(.pair)
                     SetupsButton(state: camera.snapshot.setups, maxWidth: 170, timer: timerSeconds,
                                  action: ControlProbe.action("Setups") { showSetups = true },
                                  load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
@@ -1008,7 +1018,10 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
-                               if camera.scopeMode == .noScope { screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine)) }
+                               if camera.scopeMode == .noScope {
+                                   screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
+                                   screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
+                               }
                                screen.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
                                                                                 set: { camera.setFlipMode(FlipMode.at($0)) })))
                                screen.append(TipsSetting.menuRow(isOn: $tipsOn))

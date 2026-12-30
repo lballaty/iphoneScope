@@ -14,6 +14,10 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode review fixes): the level line turned by the roll (along the horizon sideways too);
 //               ScopeAidsOnScreen (what is drawn, for the camera's self-check)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the part that is on outlined in green (ThemeGood) and read as selected, a two-icon form
+//               for phones; the front/back tilt reading under the level line (ScopePitch) with its own ⋯ switch; the
+//               level line's "level" colour is the same green
 //
 
 import SwiftUI
@@ -48,9 +52,17 @@ extension ScopeLens.Kind {
 }
 
 struct ScopeModeSwitch: View {
-    /// segmented: two parts (iPad, Mac); compact: one button, icon and short name; icon: one button, the icon alone, so a
-    /// phone's top bar stays one row where the short name does not fit (VoiceOver still reads the mode).
-    enum Style { case segmented, compact, icon }
+    /// segmented: two parts with icon and name (iPad, Mac); pair: two parts, the icons alone (a phone where both fit);
+    /// compact: one button, icon and short name; icon: one button, the icon alone, so a phone's top bar stays one row
+    /// where nothing wider fits (VoiceOver still reads the mode).
+    /// The part that is on (or the one button, which shows the mode that is on) has a green outline (ThemeGood; operator
+    /// 2026-12-30: "highlight the outline of the button that is on with a green line so it is clear that one is active")
+    /// and VoiceOver reads it as selected.
+    enum Style { case segmented, pair, compact, icon }
+
+    /// The outline's width and corner (the bordered button's own shape is set to the same corner).
+    static let outlineWidth: CGFloat = 2
+    static let corner: CGFloat = 8
 
     let mode: ScopeMode
     let style: Style
@@ -61,7 +73,8 @@ struct ScopeModeSwitch: View {
 
     var body: some View {
         switch style {
-        case .segmented: segmented
+        case .segmented: parts(withNames: true)
+        case .pair: parts(withNames: false)
         case .compact: compact(iconOnly: false)
         case .icon: compact(iconOnly: true)
         }
@@ -71,6 +84,11 @@ struct ScopeModeSwitch: View {
         guard next != mode else { return }
         CaptureDiagnostics.mark("scope mode: \(next.rawValue) asked on the \(phone) (\(how)), was \(mode.rawValue)")
         onSwitch(next)
+    }
+
+    private var outline: some View {
+        RoundedRectangle(cornerRadius: Self.corner).strokeBorder(.themeGood, lineWidth: Self.outlineWidth)
+            .allowsHitTesting(false)
     }
 
     private func compact(iconOnly: Bool) -> some View {
@@ -89,33 +107,48 @@ struct ScopeModeSwitch: View {
             }
         }
         .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: Self.corner))
         .nightAwareTint(role: mode == .noScope ? .on : nil)
+        // The one button shows the mode that is on: outlined like the part that is on in the two-part forms.
+        .overlay { outline }
         .fixedSize()
         .disabled(!enabled)
         .accessibilityLabel(Text("Mode: \(String(localized: mode.shownName))", comment: "VoiceOver: the Scope / No scope switch and the mode in use"))
         .accessibilityHint(Text("Double-tap to switch to \(String(localized: mode.other.shownName))", comment: "VoiceOver hint of the Scope / No scope switch"))
+        .accessibilityAddTraits(.isSelected)
         .accessibilityIdentifier("scopeMode")
         .hitCheckTarget("Mode")
     }
 
-    private var segmented: some View {
+    private func parts(withNames: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(ScopeMode.allCases, id: \.self) { m in
                 Button {
-                    choose(m, how: "two-part switch")
+                    choose(m, how: withNames ? "two-part switch" : "two-icon switch")
                 } label: {
-                    Label {
-                        Text(m.shownName).lineLimit(1)
-                    } icon: {
-                        Image(systemName: m.symbol)
+                    Group {
+                        if withNames {
+                            Label {
+                                Text(m.shownName).lineLimit(1)
+                            } icon: {
+                                Image(systemName: m.symbol)
+                            }
+                            .font(.footnote.weight(m == mode ? .semibold : .regular))
+                            .padding(.horizontal, 10)
+                        } else {
+                            Image(systemName: m.symbol)
+                                .font(.footnote.weight(m == mode ? .semibold : .regular))
+                                .padding(.horizontal, 2)
+                        }
                     }
-                    .font(.footnote.weight(m == mode ? .semibold : .regular))
-                    .padding(.horizontal, 10)
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: Self.corner))
                 .nightAwareTint(role: m == mode ? .on : nil)
+                .overlay { if m == mode { outline } }
+                .accessibilityLabel(Text(m.shownName))
                 .accessibilityAddTraits(m == mode ? .isSelected : [])
                 .accessibilityIdentifier("scopeMode.\(m.rawValue)")
             }
@@ -128,20 +161,35 @@ struct ScopeModeSwitch: View {
     }
 }
 
-/// The ⋯ menu's switch for the level line (Screen and power; No scope only).
+/// The ⋯ menu's switches for the level line and the front/back tilt under it (Screen and power; No scope only).
 enum LevelIndicatorSetting {
     static func menuRow(isOn: Binding<Bool>) -> HoldMenuItem {
         .toggle(String(localized: "Level line", comment: "⋯ menu switch (No scope mode): a line over the picture showing whether the phone is held level"),
                 image: "level", isOn: isOn)
+    }
+
+    /// The front/back tilt's own switch (ScopePitch, on by default); greyed while the level line is off, which hides both.
+    static func pitchRow(isOn: Binding<Bool>, levelLine: Bool) -> HoldMenuItem {
+        .toggle(String(localized: "Front/back tilt", comment: "⋯ menu switch (No scope mode): under the level line, how far the camera points up or down"),
+                image: "arrow.up.and.down", isOn: isOn, disabled: !levelLine)
+    }
+
+    static func logPitch(_ on: Bool, phone: String) {
+        CaptureDiagnostics.mark("front/back tilt switched \(on ? "on" : "off") (\(phone))")
     }
 }
 
 /// No scope's level line (E23 Q4): turned by minus the phone's roll, so it lies along the real horizon whether the phone
 /// is held upright or sideways (the app's screen is portrait-only, so held sideways the horizon runs up the screen).
 /// Review 2026-12-29: it was turned by the tilt from the nearest quarter turn, which drew it across the horizon sideways.
+/// Under it, not turned, the front/back tilt (ScopePitch, operator 2026-12-30): an arrow and "4.5° up" / "4.5° down",
+/// or "Level" within 1°. Both are green when level (ThemeGood, as the Scope / No scope outline).
 struct LevelIndicator: View {
     /// The phone's roll in degrees (ScopeLevel.updated: 0 upright and level, ±90 sideways), nil: not shown.
     let roll: Double?
+    /// The camera's elevation in degrees (ScopePitch.updated, + up), nil: the tilt reading is not shown (its switch is
+    /// off, or an older camera phone sends none).
+    var pitch: Double? = nil
 
     var body: some View {
         if let roll {
@@ -151,7 +199,7 @@ struct LevelIndicator: View {
                 Circle().stroke(lineWidth: 1.5).frame(width: 10, height: 10)
                 Capsule().frame(width: 46, height: level ? 3 : 2)
             }
-            .foregroundStyle(level ? .themeOn : .themeText)
+            .foregroundStyle(level ? .themeGood : .themeText)
             .opacity(level ? 0.95 : 0.75)
             .rotationEffect(.degrees(-roll))
             .allowsHitTesting(false)
@@ -159,7 +207,47 @@ struct LevelIndicator: View {
             .accessibilityLabel(level ? Text("Level", comment: "VoiceOver: No scope's level line, the phone is held level")
                                       : Text("Tilted \(ShownNumber.upTo(abs(ScopeLevel.tilt(rollDeg: roll)), decimals: 1))°", comment: "VoiceOver: No scope's level line, how far the phone is tilted"))
             .accessibilityIdentifier("levelIndicator")
+            // Just below the line's middle, over the line when the phone is held sideways (the chip keeps it readable).
+            .overlay { if let pitch { PitchReading(pitch: pitch).offset(y: 24) } }
         }
+    }
+}
+
+/// The front/back tilt under the level line: never turned with it, small, on a chip so it reads over any picture.
+struct PitchReading: View {
+    let pitch: Double
+
+    var body: some View {
+        let level = ScopePitch.isLevel(pitch)
+        let amount = ShownNumber.upTo(abs(pitch), decimals: 1)
+        HStack(spacing: 3) {
+            Image(systemName: level ? "equal" : pitch > 0 ? "arrow.up" : "arrow.down")
+                .font(.caption2.weight(.bold))
+            Group {
+                if level {
+                    // Its own key: the level line's "Level" is Czech "Vodováha", this one "Vodorovně".
+                    Text(LocalizedStringResource("pitch.level", defaultValue: "Level",
+                                                 comment: "Front/back tilt under the level line (No scope): the camera points level (Czech: Vodorovně)"))
+                } else if pitch > 0 {
+                    Text("\(amount)° up", comment: "Front/back tilt under the level line (No scope): the camera points this many degrees up")
+                } else {
+                    Text("\(amount)° down", comment: "Front/back tilt under the level line (No scope): the camera points this many degrees down")
+                }
+            }
+            .font(.caption2.weight(level ? .semibold : .regular).monospacedDigit())
+            .lineLimit(1)
+        }
+        .foregroundStyle(level ? .themeGood : .themeText)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 4))
+        .fixedSize()
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(level ? Text("Camera pointing level", comment: "VoiceOver: No scope's front/back tilt, the camera points level")
+                            : pitch > 0 ? Text("Camera pointing \(amount)° up", comment: "VoiceOver: No scope's front/back tilt, degrees up")
+                                        : Text("Camera pointing \(amount)° down", comment: "VoiceOver: No scope's front/back tilt, degrees down"))
+        .accessibilityIdentifier("levelPitch")
     }
 }
 

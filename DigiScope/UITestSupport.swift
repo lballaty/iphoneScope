@@ -54,6 +54,8 @@
 //               keyboard covered diag.check on the upright iPad remote, whose screen ignores the keyboard)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the E23 keys (scopeMode, driftArrow.noScope, levelIndicator) may be put back
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): levelPitch (the front/back tilt switch) is put back after tests
 //
 
 import SwiftUI
@@ -86,8 +88,8 @@ enum UITestSupport {
                              // appeared"); run-all.sh's mounting_left_on removes them, and the final put-back too.
                              "mountingMode.on", "mountingMode.by",
                              // Scope / No scope (E23): the layout matrix starts in Scope (scopeMode removed) and walks No
-                             // scope; No scope's own drift arrow and level line switches.
-                             "scopeMode", "driftArrow.noScope", "levelIndicator"]
+                             // scope; No scope's own drift arrow and level line switches, and the front/back tilt's (2026-12-30).
+                             "scopeMode", "driftArrow.noScope", "levelIndicator", "levelPitch"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// Put-back keys whose values are link identifiers: never logged.

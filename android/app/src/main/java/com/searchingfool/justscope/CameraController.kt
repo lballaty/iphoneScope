@@ -39,6 +39,10 @@
 //               any: the Photo default; a configuration being loaded wins; at launch too), a No scope Single without fast
 //               shutter is taken at full quality (NR/edge HIGH_QUALITY, no ZSL frame, JPEG 100), PHOTO_QUALITY and
 //               SCOPE_MODE_SETTINGS log lines (ScopeModeSettings.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the level's front/back tilt (operator 2026-12-30): levelPitch next to levelRoll (cleared when
+//               the level stops), its own switch "Front/back tilt" (levelPitchOn, key levelPitch, on by default) and pitchDeg
+//               in level.state
 
 package com.searchingfool.justscope
 
@@ -4218,9 +4222,26 @@ class CameraController(private val context: Context) {
         updateLevel("switch ${if (on) "on" else "off"}")
     }
 
-    // The No scope level (Q4): the accelerometer at the UI rate, only while No scope is on and the camera runs.
-    private val levelMonitor = LevelMonitor(context) { tilt -> onLevel(tilt) }
+    /**
+     * "Front/back tilt" in ⋯ → Screen and power, right after Level and only while it is on (operator 2026-12-30: "is
+     * there any way to put also a front and back level helper so tilt front and back not just side to side?"): the
+     * readout under the level line of where the camera points, up or down. Key levelPitch, on by default, this phone's.
+     */
+    private val _levelPitchOn = MutableStateFlow(levelPrefs.getBoolean("levelPitch", true))
+    val levelPitchOn: StateFlow<Boolean> = _levelPitchOn
+
+    fun setLevelPitch(on: Boolean, source: String) {
+        _levelPitchOn.value = on
+        levelPrefs.edit().putBoolean("levelPitch", on).apply()
+        DiagnosticsLog.info("level.pitch_switch", mapOf("on" to on, "source" to source,
+            "line" to "level pitch switched ${if (on) "on" else "off"} ($source)"))
+    }
+
+    // The No scope level (Q4): the accelerometer at the UI rate, only while No scope is on and the camera runs. The
+    // front/back tilt comes from the same smoothed gravity (no second sensor).
+    private val levelMonitor = LevelMonitor(context, onTilt = { tilt -> onLevel(tilt) }, onPitch = { pitch -> onLevelPitch(pitch) })
     private var levelWasLevel: Boolean? = null
+    private var pitchWasLevel: Boolean? = null
     private var levelLogMs = 0L
 
     /** Starts or stops the level sensor for the current mode and camera state; [why] is logged. */
@@ -4233,8 +4254,8 @@ class CameraController(private val context: Context) {
         val want = ScopeModeRules.showsLevel(s.cameraMode) && device != null && _levelOn.value && !screenDarkNow() &&
             !mountingFlag && !s.loupe
         if (want == levelMonitor.running) return
-        if (want) levelMonitor.start() else { levelMonitor.stop(); _levelRoll.value = null; _levelTilted.value = false }
-        levelWasLevel = null
+        if (want) levelMonitor.start() else { levelMonitor.stop(); _levelRoll.value = null; _levelPitch.value = null; _levelTilted.value = false }
+        levelWasLevel = null; pitchWasLevel = null
         DiagnosticsLog.info("level.sensor", mapOf("on" to want, "why" to why, "available" to levelMonitor.available))
     }
 
@@ -4242,6 +4263,9 @@ class CameraController(private val context: Context) {
     private val _levelRoll = MutableStateFlow<Double?>(null)
     /** The phone's roll in 0.5° steps (clockwise positive; null: not shown, flat, or no sensor). */
     val levelRoll: StateFlow<Double?> = _levelRoll
+    private val _levelPitch = MutableStateFlow<Double?>(null)
+    /** Where the back camera points, in 0.5° steps (positive up, LevelMath.pitchDegrees; null: not shown or no sensor). */
+    val levelPitch: StateFlow<Double?> = _levelPitch
     private val _levelTilted = MutableStateFlow(false)
     /** Tilted past the level tip's limit (Tips.LEVEL_TIP_DEG): changes rarely, for the "!" tip. */
     val levelTilted: StateFlow<Boolean> = _levelTilted
@@ -4250,13 +4274,30 @@ class CameraController(private val context: Context) {
     private fun onLevel(roll: Double?) {
         _levelRoll.value = roll
         _levelTilted.value = roll != null && abs(LevelMath.tilt(roll)) > Tips.LEVEL_TIP_DEG
+        logLevelState()
+    }
+
+    /** Sensor thread: the front/back tilt shown changed (the same steps and band, LevelMath.updatedPitch). */
+    private fun onLevelPitch(pitch: Double?) {
+        _levelPitch.value = pitch
+        logLevelState()
+    }
+
+    /** level.state: when the line turns level or tilted, or the camera starts or stops pointing level (at most every 2 s). */
+    private fun logLevelState() {
+        val roll = _levelRoll.value
+        val pitch = _levelPitch.value
         val level = roll?.let { LevelMath.isLevel(it) }
+        val pitchLevel = pitch?.let { LevelMath.isPitchLevel(it) }
         val now = SystemClock.elapsedRealtime()
-        if (level != levelWasLevel && now - levelLogMs >= 2000) {
-            levelWasLevel = level; levelLogMs = now
+        if ((level != levelWasLevel || pitchLevel != pitchWasLevel) && now - levelLogMs >= 2000) {
+            levelWasLevel = level; pitchWasLevel = pitchLevel; levelLogMs = now
+            val pitchText = if (pitch == null) "" else String.format(java.util.Locale.US, ", pitch %+.1f° (%s)", pitch,
+                if (pitchLevel == true) "pointing level" else if (pitch > 0) "pointing up" else "pointing down")
             DiagnosticsLog.info("level.state", mapOf("rollDeg" to roll, "tiltDeg" to roll?.let { LevelMath.tilt(it) }, "level" to level,
-                "line" to if (roll == null) "level: phone flat, no horizon" else String.format(java.util.Locale.US,
-                    "level: roll %+.1f°, tilt %+.1f° (%s)", roll, LevelMath.tilt(roll), if (level == true) "level" else "tilted")))
+                "pitchDeg" to pitch, "pitchLevel" to pitchLevel,
+                "line" to (if (roll == null) "level: phone flat, no horizon" else String.format(java.util.Locale.US,
+                    "level: roll %+.1f°, tilt %+.1f° (%s)", roll, LevelMath.tilt(roll), if (level == true) "level" else "tilted")) + pitchText))
         }
     }
 

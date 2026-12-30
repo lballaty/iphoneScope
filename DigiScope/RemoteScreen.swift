@@ -84,6 +84,8 @@ struct RemoteScreen: View {
     /// No scope's own drift arrow switch on this device, off by default (E23 Q3), and the level line (Q4), on.
     @AppStorage(ScopeAids.driftArrowKey(.noScope)) private var driftArrowNoScope = false
     @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
+    /// The front/back tilt under the level line (ScopePitch), on by default; this device's own.
+    @AppStorage(ScopePitch.key) private var levelPitchOn = true
     /// The drift arrow's switch for the camera phone's mode.
     private var driftArrowOn: Binding<Bool> {
         link.remoteState?.shownScopeMode == .noScope ? $driftArrowNoScope : $driftArrow
@@ -440,6 +442,7 @@ struct RemoteScreen: View {
         .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "remote") }
         .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "remote, No scope") }
         .onChange(of: levelLine) { _, on in CaptureDiagnostics.mark("level line switched \(on ? "on" : "off") (remote)") }
+        .onChange(of: levelPitchOn) { _, on in LevelIndicatorSetting.logPitch(on, phone: "remote") }
         .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                      sound: scopeFocusSound, haptic: scopeFocusHaptic))
         .onChange(of: scenePhase) { _, phase in
@@ -527,7 +530,10 @@ struct RemoteScreen: View {
                      // Hold the shutter: the camera phone's preset list (PresetHold.swift), loaded there.
                      presetPhone: link.connectedPeer != nil ? "remote" : nil, onAllSettings: { showSetups = true },
                      moreRoom: room, previewSize: previewSize)
-        .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
+        .overlay(alignment: .top) {
+            // Waits while Settings or the More… card is open (TransferReminder).
+            TransferReminder(heldBy: showSetups ? "Settings" : moreCardOpen ? "More… card" : nil) { showPhotoDestination = true }
+        }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
         .onPreferenceChange(MoreCardOpenKey.self) { moreCardOpen = $0 }
     }
@@ -637,7 +643,7 @@ struct RemoteScreen: View {
                       layoutContext: layoutContext)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
-                if levelLine && !loupe { LevelIndicator(roll: state.levelTilt) }
+                if levelLine && !loupe { LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil) }
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
@@ -788,13 +794,15 @@ struct RemoteScreen: View {
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             topBarRow(withSetups: true, mode: .segmented)
+            // Both parts as icons, the one on outlined (operator 2026-12-30), before the one-button forms.
+            topBarRow(withSetups: true, mode: .pair)
             topBarRow(withSetups: true, mode: .compact)
             // A phone where the short name does not fit: the icon alone keeps the bar one row.
             topBarRow(withSetups: true, mode: .icon)
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false, mode: nil)
                 HStack(spacing: 8) {
-                    modeSwitch(.compact)
+                    modeSwitch(.pair)
                     setupsButton(maxWidth: link.remoteState?.scopeMode == nil ? 280 : 180)
                     Spacer(minLength: 4)
                     batteryRings
@@ -917,6 +925,9 @@ struct RemoteScreen: View {
                                }
                                if connected, link.remoteState?.shownScopeMode == .noScope {
                                    screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
+                                   if link.remoteState?.levelPitch != nil || !levelPitchOn {
+                                       screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
+                                   }
                                }
                                if connected { screen.append(TipsSetting.menuRow(isOn: $tipsOn)) }
                                // Older phones as the remote (E6): fewer live pictures, less work on both phones.
