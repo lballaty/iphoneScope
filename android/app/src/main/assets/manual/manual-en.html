@@ -20,6 +20,9 @@
                 Lucky targets Whole picture / Small bright object (were Moon / Planet), what each is for
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                 feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/videosettings): the Photo / Video switch, the video settings, the level bar, settings held while
+                recording; videos in Review with the frame viewer and Save this frame as a photo
 -->
 <html lang="en">
 <head>
@@ -657,6 +660,11 @@ and the angle are still recorded.</div>
       <span class="ui">Reject</span> the bad ones and finally <span class="ui">Delete rejected</span>.
       To compare, choose 2 to 4 photos (see below) and tap <span class="ui">Compare</span>. <span class="ui">Edit</span>: crop, straighten,
       brighten, colour, haze, sharpen… An edit can always be undone.</li>
+  <li><b>Videos</b> taken with justScope are in Review too, marked <span class="ui">▶ Video</span>.
+      <span class="ui">Play</span> / <span class="ui">Pause</span>, ◀ and ▶ go back or forward one frame, the slider
+      moves through the video, and the line above says which frame it is ("Frame 12 of 150 · 0:00.40").
+      <span class="ui">Save this frame as a photo</span> saves exactly that frame at the video's full size as a new photo,
+      with the video's setup record and the note which frame of which video it is.</li>
 </ol>
 
 <h4 id="p-kontrola-vyber">Choose several photos and delete them</h4>
@@ -1026,7 +1034,7 @@ count only the round picture. The same button is on the computer remote's Zoom t
   <tr><td><span class="ui">More…</span></td><td>Burst count and how many to keep; Stack frame count (12, 50, 100, 200,
       300) and dark frames; Lucky target (<span class="ui">Whole picture</span> or <span class="ui">Small bright
       object</span>); <span class="ui">RAW (DNG) too</span> (also an unprocessed file for editing on
-      a computer; Single mode at 1× zoom only); <span class="ui">Stabilize video</span>; <span class="ui">Fast shutter</span>;
+      a computer; Single mode at 1× zoom only); <span class="ui">Fast shutter</span>;
       <span class="ui">High-speed burst</span> (from the live picture, about 30 a second); <span class="ui">Pre-capture</span>
       (saves up to 2 s before you press); <span class="ui">Aspect ratio</span>: <span class="ui">4:3</span> (the whole
       picture, as before), <span class="ui">3:2</span>, <span class="ui">16:9</span>, <span class="ui">1:1</span>, and in Scope
@@ -1035,6 +1043,20 @@ count only the round picture. The same button is on the computer remote's Zoom t
       it is saved, RAW stays whole. Photos only: video and timelapse keep the whole picture. Scope and No scope each keep
       their own choice, and a saved configuration keeps it too. A yellow dot on More… = something inside is not at its
       usual value.</td></tr>
+  <tr><td><span class="ui">Photo</span> / <span class="ui">Video</span></td><td>The switch at the bottom left of the
+      live picture. <span class="ui">Video</span> chooses Video mode; <span class="ui">Photo</span> goes back to the photo
+      mode you used last. It does nothing while a video records. Hold it to open the video settings.</td></tr>
+  <tr><td>Video settings</td><td>In Video mode, at the top of More…: <span class="ui">Resolution</span> (720p, 1080p,
+      4K), <span class="ui">Frame rate</span> (24, 25, 30, 60), <span class="ui">Stabilisation</span>
+      (<span class="ui">Off</span>, <span class="ui">Standard</span>, <span class="ui">Cinematic</span>; only what this
+      camera offers), <span class="ui">Sound</span> (off at first; the phone asks for the microphone the first time you
+      turn it on), <span class="ui">Microphone</span> (only when an external one is plugged in). The line below says
+      about how many MB a minute takes and how long fits in the free space. Stabilisation starts Off in Scope (the
+      scope is on a tripod) and Standard in No scope. The video is the middle 16:9 part of the picture. While
+      recording, the settings stay as they are; a bar beside <b>REC</b> shows the sound level (green, amber when loud,
+      red when too loud). If you set exposure, white balance or focus by hand, the video keeps them: a shutter slower
+      than a frame is shortened (for example 1/30 s at 30 fps), and switching back to automatic waits until the video
+      ends. When the phone gets warm with 4K, 60 fps or Cinematic, a message suggests 1080p 30.</td></tr>
   <tr><td><span class="ui">Timer</span></td><td>Off, 2 s, 5 s, <span class="ui">Steady</span> (waits for stillness; if it
       never comes within 15 s, shoots anyway).</td></tr>
   <tr><td><span class="ui">Repeat …</span></td><td>A series over time and timelapse (<a href="#p-serie">3.6</a>).</td></tr>
