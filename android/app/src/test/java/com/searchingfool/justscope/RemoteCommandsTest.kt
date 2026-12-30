@@ -8,6 +8,8 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): the shutter hold's presets from the page
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): videoSettings (whole value, strict checks, microphone id kept out of the log) and photoVideo
 
 package com.searchingfool.justscope
 
@@ -303,5 +305,39 @@ class RemoteCommandsTest {
         assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"presets","result":"chosen","row":10}"""))
         // A result only belongs to the presets hold; others ignore it.
         assertEquals(RemoteCommand.HoldShortcut(Hold.MORE), RemoteCommand.parse("""{"cmd":"hold","value":"more","result":"closed"}"""))
+    }
+
+    // ---- video settings and the Photo / Video switch (J10, Design/Video-Settings.md) ----
+
+    @Test fun videoSettingsCommand() {
+        assertEquals(RemoteCommand.SetVideoSettings(VideoSettings(VideoResolution.UHD4K, 25, true, VideoStabilization.CINEMATIC, "usb-1")),
+            RemoteCommand.parse("""{"cmd":"videoSettings","value":{"resolution":"4K","fps":25,"sound":true,"stabilization":"Cinematic","microphone":"usb-1"}}"""))
+        // No stabilisation = the mode default; missing values = the defaults.
+        assertEquals(RemoteCommand.SetVideoSettings(VideoSettings()), RemoteCommand.parse("""{"cmd":"videoSettings","value":{}}"""))
+        assertEquals(RemoteCommand.SetVideoSettings(VideoSettings(stabilization = null)),
+            RemoteCommand.parse("""{"cmd":"videoSettings","value":{"stabilization":null}}"""))
+        assertEquals("videoSettings", RemoteCommand.parse("""{"cmd":"videoSettings","value":{}}""").logName())
+        // The microphone id is not in toString (the log).
+        assertEquals(false, RemoteCommand.parse("""{"cmd":"videoSettings","value":{"sound":true,"microphone":"usb-1"}}""").toString().contains("usb-1"))
+    }
+
+    @Test fun videoSettingsRefusals() {
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":"1080p"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"resolution":"8K"}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"fps":1000}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"fps":0}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"fps":29.97}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"sound":"yes"}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"stabilization":"Hyper"}}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"videoSettings","value":{"microphone":""}}"""))
+    }
+
+    @Test fun photoVideoCommand() {
+        assertEquals(RemoteCommand.PhotoVideo(true), RemoteCommand.parse("""{"cmd":"photoVideo","value":"video"}"""))
+        assertEquals(RemoteCommand.PhotoVideo(false), RemoteCommand.parse("""{"cmd":"photoVideo","value":"photo"}"""))
+        assertEquals("photoVideo", RemoteCommand.PhotoVideo(true).logName())
+        assertEquals("BAD_VALUE", refused("""{"cmd":"photoVideo","value":"VIDEO"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"photoVideo"}"""))
     }
 }

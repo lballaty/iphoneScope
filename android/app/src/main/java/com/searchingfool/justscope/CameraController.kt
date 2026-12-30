@@ -53,6 +53,15 @@
 //               Burst, Stack, Lucky, long stack, pre-capture, high-speed burst, the remote's seen frame), never to RAW,
 //               video or a timelapse (a Repeat timelapse gets whole-picture copies); aspectRatio / cropRect / cropSource
 //               in the setup record; the live mask (aspectMask)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): video settings (J10 + E11, Design/Video-Settings.md, VideoControls.kt): the recording
+//               uses VideoFormatRules' choice (16:9 recorder size, exact frame rate as the AE target range, bitrate, HEVC
+//               where there is an encoder, stabilisation Off / Standard / Cinematic, sound with the chosen microphone);
+//               setVideoSettings (refused while recording), setPhotoVideo (the Photo / Video switch); manual exposure,
+//               white balance and focus held while recording (shutter at most 1/fps, the switch back to auto refused:
+//               VideoRecordingHold); the level meter 5 a second (getMaxAmplitude → dBFS) with a per-second log line;
+//               the thermal status while recording with the heat warning before throttling (heatAdvice); the
+//               "recording finished" line with frames, dropped frames, thermal start -> end, file size, codec, audio
 
 package com.searchingfool.justscope
 
@@ -331,6 +340,16 @@ class CameraController(private val context: Context) {
     @Volatile private var hwCaps: CameraCaps? = null
     private val video = VideoRecorder(context)
     @Volatile private var recording = false
+    /** Video settings, offered choices and the sound level (VideoControls.kt; J10). */
+    val videoControls = VideoControls(context).apply { load(_state.value.settings.videoStabilization) }
+    /** The format the current recording uses (null when not recording). */
+    @Volatile private var videoChoice: VideoFormatChoice? = null
+    /** Thermal state (0..3) at the start of the recording, the highest during it, and the advice already given. */
+    private var videoThermalStart = 0
+    private var videoThermalNow = 0
+    private var videoHeatWarned: VideoFormatRules.HeatAdvice? = null
+    private var shutterClampSaid = false
+    private val levelSamples = mutableListOf<Double>()
     private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
@@ -388,6 +407,9 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
         refreshAspectMask()
         DiagnosticsLog.info("camera.open", capsDetails(caps))
+        runCatching { videoControls.readCamera(manager.getCameraCharacteristics(caps.cameraId)) }
+            .onFailure { DiagnosticsLog.warn("video.camera_unreadable", mapOf("exception" to it.javaClass.simpleName, "message" to it.message)) }
+        videoControls.refreshOffered(_state.value.settings.cameraMode.key)
         if (profile != null) DiagnosticsLog.info("camera.profile_applied", capsDetails(shown) + mapOf("profile" to profile.name))
         // E23: the camera as each mode uses it, the scenes per mode (they need this phone's lenses; offered once), then
         // the mode's self-check.
@@ -510,13 +532,40 @@ class CameraController(private val context: Context) {
         val caps = _state.value.caps ?: return
         warnings.checkStorage()
         try {
-            val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
-            val sizes = VideoSize.recordable(map)
-            val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
+            val st = _state.value.settings
+            val vs = videoControls.settings.value
+            val mode = st.cameraMode.key
+            // The video settings' format (VideoSettings.kt): the 16:9 recorder size, the exact rate, the stabilisation.
+            val choice = VideoFormatRules.choose(vs, mode, videoControls.candidates)
+            val (w, h) = if (choice != null) choice.resolution.width to choice.resolution.height else {
+                // No usable recorder size by the rules (an unusual camera): the size chosen before video settings.
+                val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+                (VideoSize.choose(VideoSize.recordable(map)) ?: throw java.io.IOException("no video size")).also {
+                    DiagnosticsLog.warn("video.format", mapOf("code" to "VIDEO_FORMAT", "line" to "video format [VIDEO_FORMAT]: no 16:9 recorder size: ${it.first}x${it.second} at 30 fps")) }
+            }
+            val fps = choice?.fps ?: 30
+            val hevc = videoControls.hevc
+            // Sound only with the microphone permission (asked when the person turns sound on); else without, said once.
+            val sound = vs.sound && videoControls.hasMicPermission()
+            if (vs.sound && !sound) {
+                DiagnosticsLog.warn("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to "video audio [VIDEO_AUDIO]: no microphone permission: recording without sound"))
+                _state.update { it.copy(message = str(R.string.video_no_mic_permission)) }
+            }
+            val mic = if (sound) videoControls.device(vs.microphone) else null
+            val bitrate = VideoFormatRules.bitrate(w, h, fps, hevc)
+            videoChoice = choice
+            shutterClampSaid = false
+            DiagnosticsLog.info("video.settings", mapOf("code" to "VIDEO_SETTINGS", "line" to VideoFormatRules.settingsLine(vs, mode, "record start")))
+            choice?.let { DiagnosticsLog.info("video.format", mapOf("code" to "VIDEO_FORMAT", "line" to VideoFormatRules.logLine(it, videoControls.codecName, hevc, sound),
+                "recorder" to "${w}x$h", "bitrate" to bitrate, "aeRange" to VideoCandidates.aeRange(videoControls.aeRanges, fps).toString())) }
+            if (sound) DiagnosticsLog.info("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to String.format(java.util.Locale.US,
+                "video audio [VIDEO_AUDIO]: microphone %s, 48000 Hz 1 ch, AAC %d kb/s", mic?.productName ?: "built-in", VideoFormatRules.AUDIO_BITRATE / 1000)))
+            logExposureHeld(st, fps)
             val g = snapshotGeo("video")
             shotScope = scopeNow()   // E23: the video's record carries the mode and lens at its start
-            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, _state.value.settings.adjustments,
-                { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g)
+            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, st.adjustments,
+                { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g,
+                VideoRecorder.Format(fps, bitrate, hevc, sound, mic))
             _state.update { it.copy(capturing = true) }
             configureSession(camera, caps, surface) {
                 try {
@@ -524,9 +573,12 @@ class CameraController(private val context: Context) {
                     recording = true
                     updateRepeating()   // now with the video surface as a target
                     _state.update { it.copy(capturing = false, recordingSince = SystemClock.elapsedRealtime()) }
-                    DiagnosticsLog.info("video.start", mapOf("size" to "${w}x$h", "stabilization" to _state.value.settings.videoStabilization))
+                    DiagnosticsLog.info("video.start", mapOf("size" to "${w}x$h", "fps" to fps, "codec" to videoControls.codecName,
+                        "bitrate" to bitrate, "stabilization" to (choice?.stabilization?.raw ?: "Off"), "sound" to sound))
+                    startVideoMonitor()
                 } catch (e: Exception) {
                     video.cancel()
+                    videoChoice = null
                     _state.update { it.copy(capturing = false, recordingSince = null) }
                     fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
                     configureSession(camera, caps, null)
@@ -534,9 +586,142 @@ class CameraController(private val context: Context) {
             }
         } catch (e: Exception) {
             video.cancel()
+            videoChoice = null
             _state.update { it.copy(capturing = false, recordingSince = null) }
             fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
+    }
+
+    /** "video exposure held [VIDEO_EXPOSURE]: manual 1/60 s ISO 200, white balance locked 4800 K, focus locked 0.92". */
+    private fun logExposureHeld(s: CameraSettings, fps: Int) {
+        val ui = _state.value
+        val parts = mutableListOf<String>()
+        if (s.exposureMode == ExposureMode.MANUAL) {
+            val ns = minOf(s.exposureNs, 1_000_000_000L / fps)
+            parts += String.format(java.util.Locale.US, "manual 1/%d s ISO %d", Math.round(1e9 / ns), s.iso)
+        } else if (ui.aeLocked) parts += "exposure locked"
+        if (s.wbManual) parts += "white balance manual ${s.wbKelvin} K"
+        else if (s.wbLocked) parts += "white balance locked${ui.readout.kelvin?.let { " $it K" } ?: ""}"
+        if (s.focusMode == FocusMode.MANUAL) parts += String.format(java.util.Locale.US, "focus manual %.2f", s.focusDiopters)
+        else if (ui.afLocked) parts += "focus locked${ui.readout.focusDiopters?.let { String.format(java.util.Locale.US, " %.2f", it) } ?: ""}"
+        if (parts.isNotEmpty()) DiagnosticsLog.info("video.exposure", mapOf("code" to "VIDEO_EXPOSURE", "line" to "video exposure held [VIDEO_EXPOSURE]: ${parts.joinToString(", ")}"))
+    }
+
+    /**
+     * While recording: the sound level 5 a second (getMaxAmplitude since the last poll → dBFS, 2 dB steps for the
+     * screen and remotes; a log line each second with its average and peak) and the thermal status once a second
+     * (heatAdvice: warned before the phone throttles). Cost: one recorder call every 200 ms, no per-frame work.
+     */
+    private fun startVideoMonitor() {
+        videoThermalStart = VideoFormatRules.thermalStateOf(runCatching { powerManager.currentThermalStatus }.getOrDefault(0))
+        videoThermalNow = videoThermalStart
+        videoHeatWarned = null
+        levelSamples.clear()
+        var ticks = 0
+        val tick = object : Runnable {
+            override fun run() {
+                if (!recording) { videoControls.setLevel(null); return }
+                ticks++
+                if (video.recordingSound) {
+                    val db = AudioLevelRule.dbfs(video.maxAmplitude())
+                    levelSamples += db
+                    videoControls.setLevel(AudioLevelRule.quantised(db))
+                }
+                if (ticks % 5 == 0) {
+                    if (levelSamples.isNotEmpty()) {
+                        val avg = levelSamples.average(); val peak = levelSamples.max()
+                        DiagnosticsLog.info("video.audio_level", mapOf("line" to String.format(java.util.Locale.US, "level avg %.0f dBFS peak %.0f dBFS", avg, peak)))
+                        levelSamples.clear()
+                    }
+                    checkVideoHeat()
+                }
+                mainHandler.postDelayed(this, 200)
+            }
+        }
+        mainHandler.postDelayed(tick, 200)
+    }
+
+    private fun checkVideoHeat() {
+        val now = VideoFormatRules.thermalStateOf(runCatching { powerManager.currentThermalStatus }.getOrDefault(0))
+        if (now != videoThermalNow) {
+            DiagnosticsLog.info("video.thermal", mapOf("from" to VideoFormatRules.thermalName(videoThermalNow), "to" to VideoFormatRules.thermalName(now)))
+            videoThermalNow = now
+        }
+        val c = videoChoice ?: return
+        val advice = VideoFormatRules.heatAdvice(now, c.resolution, c.fps, c.stabilization) ?: return
+        if (videoHeatWarned != null && videoHeatWarned!!.ordinal >= advice.ordinal) return
+        videoHeatWarned = advice
+        val vs = videoControls.settings.value.copy(resolution = c.resolution, fps = c.fps, stabilization = c.stabilization)
+        DiagnosticsLog.warn("video.heat", mapOf("code" to "VIDEO_HEAT", "line" to VideoFormatRules.heatLine(now, vs, advice)))
+        val l = VideoFormatRules.lighter(vs)
+        _state.update { it.copy(message = when (advice) {
+            VideoFormatRules.HeatAdvice.WARM_HEAVY -> str(R.string.video_heat_warm, c.resolution.raw, c.fps, l.resolution.raw, l.fps)
+            VideoFormatRules.HeatAdvice.HOT -> str(R.string.video_heat_hot)
+            VideoFormatRules.HeatAdvice.CRITICAL -> str(R.string.video_heat_critical)
+        }) }
+    }
+
+    // ---- video settings and the Photo / Video switch (J10) ----------------------------------------------------------
+
+    /** New video settings (screen, remote); refused while recording. Returns false when refused. */
+    fun setVideoSettings(new: VideoSettings, source: String): Boolean {
+        if (recording) {
+            DiagnosticsLog.info("video.settings_refused", mapOf("code" to "VIDEO_SETTINGS", "line" to "video settings [VIDEO_SETTINGS]: change refused while recording, from $source"))
+            _state.update { it.copy(message = str(R.string.video_settings_recording)) }
+            return false
+        }
+        val old = videoControls.settings.value
+        if (new == old) return true
+        videoControls.store(new)
+        val mode = _state.value.settings.cameraMode.key
+        videoControls.refreshOffered(mode)
+        DiagnosticsLog.info("video.settings", mapOf("code" to "VIDEO_SETTINGS", "line" to VideoFormatRules.settingsLine(new, mode, source),
+            "used" to videoControls.offered.value?.used?.logText(mode)))
+        // Video mode's preview runs at the chosen rate (exact), so the picture matches the recording.
+        handler?.post { updateRepeating() }
+        return true
+    }
+
+    /** The microphone permission was refused when sound was turned on: sound stays off, said and logged. */
+    fun micPermissionDenied() {
+        DiagnosticsLog.info("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to "video audio [VIDEO_AUDIO]: microphone permission refused: sound stays off"))
+        _state.update { it.copy(message = str(R.string.video_mic_denied)) }
+    }
+
+    /** The Photo / Video switch: Video picks Video mode, Photo the photo mode used last. Refused while busy. */
+    fun setPhotoVideo(video: Boolean, source: String): Boolean {
+        val st = _state.value
+        if (recording || repeatRun != null) {
+            DiagnosticsLog.info("video.switch_refused", mapOf("to" to if (video) "video" else "photo", "source" to source,
+                "why" to if (recording) "recording" else "Repeat running"))
+            _state.update { it.copy(message = str(if (recording) R.string.video_settings_recording else R.string.mode_refused_repeating)) }
+            return false
+        }
+        val from = st.settings.shootMode
+        val to = if (video) ShootMode.VIDEO else videoControls.lastPhotoMode
+        if (from != ShootMode.VIDEO) videoControls.lastPhotoMode = from
+        DiagnosticsLog.info("video.switch", mapOf("from" to from.name, "to" to to.name, "source" to source))
+        if (to != from) updateSettings { it.copy(shootMode = to) }
+        return true
+    }
+
+    /**
+     * While recording, a switch back to automatic is refused when exposure, white balance or focus was set by hand
+     * (VideoRecordingHold). [kind]: the iPhone's command name. Returns true when refused (message and log given).
+     */
+    private fun refusedWhileRecording(kind: String, source: String): Boolean {
+        if (!recording) return false
+        val ui = _state.value
+        val s = ui.settings
+        val held = VideoRecordingHold.refusal(kind, s.exposureMode == ExposureMode.MANUAL, ui.aeLocked,
+            !s.wbManual && !s.wbLocked, s.focusMode == FocusMode.MANUAL || ui.afLocked) ?: return false
+        DiagnosticsLog.info("video.exposure_refused", mapOf("code" to "VIDEO_EXPOSURE", "line" to VideoRecordingHold.logLine(held, kind, source)))
+        _state.update { it.copy(message = str(when (held) {
+            VideoRecordingHold.Held.EXPOSURE -> R.string.video_held_exposure
+            VideoRecordingHold.Held.WHITE_BALANCE -> R.string.video_held_wb
+            VideoRecordingHold.Held.FOCUS -> R.string.video_held_focus
+        })) }
+        return true
     }
 
     /** Stops and saves the video; [reconfigure] = false when the camera is closing anyway. */
@@ -548,13 +733,26 @@ class CameraController(private val context: Context) {
         try {
             val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo, published = false) }
             checkJustTaken(uri)
-            DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(),
-                "seconds" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }))
-            _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
+            val seconds = since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }
+            DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(), "seconds" to seconds))
+            // "recording finished: ... frames N, dropped D (x %), thermal fair -> serious, file 1920x1080 30.0 fps HEVC, audio yes"
+            val f = video.lastFacts
+            val fps = videoChoice?.fps ?: 30
+            val dropped = (f?.framesShort ?: 0L).toInt()
+            val pct = VideoFormatRules.droppedPercent(dropped, (f?.ms ?: 0L) / 1000.0, fps)
+            DiagnosticsLog.info("video.finished", mapOf("line" to String.format(java.util.Locale.US,
+                "recording finished: %.1f s, frames %s, dropped %d (%.1f %%), thermal %s -> %s, file %sx%s %s fps %s, audio %s",
+                seconds ?: 0.0, f?.frames?.toString() ?: "?", dropped, pct, VideoFormatRules.thermalName(videoThermalStart),
+                VideoFormatRules.thermalName(videoThermalNow), f?.width ?: "?", f?.height ?: "?", f?.fps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "?",
+                videoControls.codecName, if (f?.audio == true) "yes" else "no")))
+            val note = if (VideoFormatRules.droppedWorthWarning(dropped)) " " + str(R.string.video_dropped, dropped) else ""
+            _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved) + note, lastVideo = uri) }
         } catch (e: Exception) {
             _state.update { it.copy(recordingSince = null) }
             fail("VIDEO_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
+        videoChoice = null
+        videoControls.setLevel(null)
         val camera = device; val caps = _state.value.caps
         if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
     }
@@ -795,7 +993,7 @@ class CameraController(private val context: Context) {
     fun updateSettings(change: (CameraSettings) -> CameraSettings) {
         val caps = _state.value.caps
         val before = _state.value.settings
-        var next = change(before)
+        var next = holdManualWhileRecording(before, change(before))
         // Each mode keeps its own camera settings (ScopeModeSettings, operator 2026-12-30: Scope's Action carried into No
         // scope): a switch brings the new mode's own last ones (No scope without any: the Photo default). A configuration
         // being loaded (or the framing that loaded it) has set everything itself and wins.
@@ -866,6 +1064,8 @@ class CameraController(private val context: Context) {
         // The live mask follows the ratio, the mode (Video hides it) and the zoom (Eyepiece square's circle).
         if (next.aspectRatio != before.aspectRatio || next.shootMode != before.shootMode || next.zoom != before.zoom ||
             next.cameraMode != before.cameraMode) refreshAspectMask()
+        // The video stabilisation's default follows the Scope mode (Off in Scope, Standard in No scope).
+        if (next.cameraMode != before.cameraMode || next.shootMode != before.shootMode) videoControls.refreshOffered(next.cameraMode.key)
         // Scope focus moved off infinity (slider, −/+, Auto, a remote): one line, by the user or by the rule's profile.
         if (next.cameraMode == CameraMode.SCOPE && before.cameraMode == CameraMode.SCOPE && !mountingFlag &&
             scopeAtInfinity(before) && !scopeAtInfinity(next)) {
@@ -888,7 +1088,8 @@ class CameraController(private val context: Context) {
      * Tap at (nx, ny) on the camera's picture (upright, 0..1; the screen has already undone in-app zoom and the
      * loupe): focus and/or meter there as the Tap setting says, then lock. Focus set by hand is never moved.
      */
-    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false) {
+    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false, source: String = "screen") {
+        if (!fromHold && forceMode == null && refusedWhileRecording("focusAt", source)) return
         val caps = _state.value.caps ?: return
         val s = session ?: return
         val st0 = _state.value.settings
@@ -940,6 +1141,7 @@ class CameraController(private val context: Context) {
 
     /** Focus once on the centre, then lock (the Focus tab's "AF centre"). Switches manual focus back to auto. */
     fun afCentre() {
+        if (refusedWhileRecording("focusAndLockCentre", "screen")) return
         if (_state.value.settings.focusMode == FocusMode.MANUAL) updateSettings { it.copy(focusMode = FocusMode.AUTO) }
         handler?.post { tapToFocus(0.5f, 0.5f, TapMode.FOCUS) }
     }
@@ -958,8 +1160,9 @@ class CameraController(private val context: Context) {
     }
 
     /** Lock or unlock the current auto exposure (the Exposure tab's Lock AE). */
-    fun setAeLock(locked: Boolean) {
+    fun setAeLock(locked: Boolean, source: String = "screen") {
         if (_state.value.caps?.aeLock != true) return
+        if (!locked && refusedWhileRecording("toggleExposureLock", source)) return
         _state.update { it.copy(aeLocked = locked) }
         if (!locked) aeRegion = null
         updateSettings { it.copy(aeLocked = locked) }   // kept between launches
@@ -968,13 +1171,29 @@ class CameraController(private val context: Context) {
     }
 
     /** The Focus tab's "Auto": continuous auto focus and auto exposure, every lock cleared. */
-    fun allAuto() {
+    fun allAuto(source: String = "screen") {
+        if (refusedWhileRecording("unlock", source)) return
         updateSettings { it.copy(focusMode = FocusMode.AUTO, exposureMode = ExposureMode.AUTO) }
         unlockTap()
     }
 
+    /** The person's switch of exposure / white balance / focus to automatic while recording, refused (updateSettings). */
+    private fun holdManualWhileRecording(before: CameraSettings, next: CameraSettings): CameraSettings {
+        if (!recording) return next
+        var out = next
+        if (before.exposureMode == ExposureMode.MANUAL && next.exposureMode == ExposureMode.AUTO &&
+            refusedWhileRecording("autoExposure", "settings")) out = out.copy(exposureMode = ExposureMode.MANUAL)
+        if ((before.wbManual && !next.wbManual || before.wbLocked && !next.wbLocked && !next.wbManual) &&
+            refusedWhileRecording("autoWhiteBalance", "settings")) out = out.copy(wbManual = before.wbManual, wbLocked = before.wbLocked)
+        if (before.focusMode == FocusMode.MANUAL && next.focusMode == FocusMode.AUTO &&
+            refusedWhileRecording("autoFocusOnly", "settings")) out = out.copy(focusMode = FocusMode.MANUAL)
+        return out
+    }
+
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
-    fun unlockTap() {
+    fun unlockTap(source: String? = null) {
+        // The person's own unlock (screen, remote) is refused while recording with locks held; the app's own is not.
+        if (source != null && refusedWhileRecording("unlock", source)) return
         afRegion = null; aeRegion = null; forgetPauseLock("unlock")
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
@@ -1002,6 +1221,7 @@ class CameraController(private val context: Context) {
      * yellow "AE/AF LOCK" label. Manual focus or exposure is kept, and the message says which one stays manual.
      */
     fun holdLockAt(nx: Float, ny: Float, source: String) {
+        if (refusedWhileRecording("lockAEAFAt", source)) return
         val st = _state.value
         val caps = st.caps ?: return
         val plan = HoldLock.plan(st.settings.focusMode == FocusMode.MANUAL, st.settings.exposureMode == ExposureMode.MANUAL, caps.aeLock)
@@ -1824,11 +2044,18 @@ class CameraController(private val context: Context) {
             }
             if (videoSurface != null) {
                 b.addTarget(videoSurface)
-                val stab = _state.value.settings.videoStabilization
-                b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    if (stab) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                // The chosen stabilisation (VideoFormatRules.choose already fell back to what this camera offers):
+                // Standard = video stabilisation where offered, else optical; Cinematic = preview stabilisation (API 33).
+                when (videoChoice?.stabilization ?: VideoStabilization.OFF) {
+                    VideoStabilization.OFF -> b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                    VideoStabilization.STANDARD -> if (videoControls.videoStabOn)
+                        b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+                        else b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)
+                    VideoStabilization.CINEMATIC -> b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, VideoControls.PREVIEW_STABILIZATION)
+                }
             }
             applySaverFrameRate(b)
+            applyVideoFrameRate(b)
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
@@ -1977,6 +2204,36 @@ class CameraController(private val context: Context) {
         if (RemoteWatch.wakeScreenOff(was, connected, _state.value.settings.screenOff)) {
             DiagnosticsLog.info("battery.screen_wake", mapOf("why" to "the browser remote disconnected"))
             updateSettings { it.copy(screenOff = false) }
+        }
+    }
+
+    /**
+     * In Video mode (and while recording) the frame rate is exact (Design/Video-Settings.md decision 5): the AE target
+     * range [fps, fps] where offered, and with manual exposure a frame duration of 1/fps and a shutter at most 1/fps
+     * (said once: "Shutter 1/30 s for 30 fps video"). The power saver's cap never applies here (busyForSaver).
+     */
+    private fun applyVideoFrameRate(b: CaptureRequest.Builder) {
+        val st = _state.value
+        if (!recording && st.settings.shootMode != ShootMode.VIDEO) return
+        val fps = videoChoice?.fps ?: videoControls.offered.value?.used?.fps ?: return
+        val caps = hwCaps ?: st.caps
+        val s = st.settings
+        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
+            val frameNs = 1_000_000_000L / fps
+            val clamped = VideoFormatRules.shutterForRecording(s.exposureNs / 1e9, fps)
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, frameNs)
+            if (clamped != null) {
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, frameNs)
+                if (recording && !shutterClampSaid) {
+                    shutterClampSaid = true
+                    DiagnosticsLog.info("video.exposure", mapOf("code" to "VIDEO_EXPOSURE", "line" to String.format(java.util.Locale.US,
+                        "video exposure held [VIDEO_EXPOSURE]: shutter %.4f s shortened to 1/%d s for %d fps", s.exposureNs / 1e9, fps, fps)))
+                    _state.update { it.copy(message = str(R.string.video_shutter_clamped, fps, fps)) }
+                }
+            }
+        } else {
+            val r = VideoCandidates.aeRange(videoControls.aeRanges, fps)
+            b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(r.first, r.second))
         }
     }
 

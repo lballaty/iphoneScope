@@ -1,7 +1,7 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/VideoRecorder.kt
 // Description: Video mode (counterpart of the iPhone app's VideoRecorder.swift): records the camera to an MP4 in
-//              the gallery (Movies/justScope) with MediaRecorder reading from a surface. No sound (the app
-//              has no microphone permission), 30 frames a second, at most 1920 px wide, upright via the
+//              the gallery (Movies/justScope) with MediaRecorder reading from a surface, at the size, frame
+//              rate, bitrate and sound the video settings chose (VideoSettings.kt), upright via the
 //              orientation hint. With picture adjustments on, the camera draws into a GPU step (VideoGl) that
 //              adjusts every frame and passes it on to the recorder; if that step cannot be set up the video is
 //              recorded directly (unadjusted) and the reason logged. After recording, before the video is
@@ -11,6 +11,11 @@
 //              Size choice is pure (unit-tested).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): video settings (J10, Design/Video-Settings.md): [Format] carries the size (the 16:9
+//               recorder size the camera crops itself), frame rate, bitrate from VideoFormatRules, HEVC where the phone
+//               has an encoder, and sound (CAMCORDER source, AAC 128 kb/s mono 48 kHz, the chosen microphone);
+//               [maxAmplitude] for the level bar; [stop] returns the file's facts (frames, frame rate, size, audio).
 
 package com.searchingfool.justscope
 
@@ -51,7 +56,27 @@ object VideoSize {
 }
 
 class VideoRecorder(private val context: Context) {
+    /**
+     * What a recording is asked for: [fps] exact, [bitrate] from VideoFormatRules.bitrate, HEVC or H.264, sound with
+     * the preferred microphone (null = the phone's own). The defaults are the recording before video settings.
+     */
+    data class Format(val fps: Int = 30, val bitrate: Int? = null, val hevc: Boolean = false, val sound: Boolean = false,
+                      val microphone: android.media.AudioDeviceInfo? = null)
+
+    /** What the finished file holds (read back from it), for the "recording finished" line. */
+    data class FileFacts(val frames: Long?, val ms: Long?, val fps: Double?, val width: Int?, val height: Int?, val audio: Boolean,
+                         val bytes: Long?, val framesShort: Long?)
+
     private var recorder: MediaRecorder? = null
+    private var format = Format()
+    /** The finished file's facts (set by [stop]). */
+    var lastFacts: FileFacts? = null
+        private set
+    /** True while the recording takes sound. */
+    val recordingSound get() = recorder != null && format.sound
+
+    /** The loudest sample since the last call (0..32767), 0 without sound. */
+    fun maxAmplitude(): Int = if (!format.sound) 0 else runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
     private var pfd: ParcelFileDescriptor? = null
     private var gl: VideoGl? = null
     var uri: Uri? = null
@@ -75,9 +100,11 @@ class VideoRecorder(private val context: Context) {
      * dark level for Haze, read on the GPU thread twice a second. [geo]: kept as [geo] for the record after stopping.
      */
     fun prepare(size: Size, orientation: Int, position: GeoPosition? = null, adjust: Adjustments? = null,
-                darkLevel: () -> Float = { 0f }, geo: CaptureGeo? = null): Surface {
+                darkLevel: () -> Float = { 0f }, geo: CaptureGeo? = null, format: Format = Format()): Surface {
         this.geo = geo
         this.size = size
+        this.format = format
+        lastFacts = null
         val name = PhotoNaming.next(context, ShootMode.VIDEO) + ".mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
@@ -96,13 +123,26 @@ class VideoRecorder(private val context: Context) {
             DiagnosticsLog.info("video.recorder", mapOf("api" to Build.VERSION.SDK_INT, "path" to "legacy"))
             MediaRecorder()
         }
+        // Sound first: the audio source must be set before the output format.
+        if (format.sound) r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER)
         r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setOutputFile(fd.fileDescriptor)
-        r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+        r.setVideoEncoder(if (format.hevc) MediaRecorder.VideoEncoder.HEVC else MediaRecorder.VideoEncoder.H264)
         r.setVideoSize(size.width, size.height)
-        r.setVideoFrameRate(30)
-        r.setVideoEncodingBitRate((size.width * size.height * 30 * 0.2).toInt().coerceIn(4_000_000, 20_000_000))
+        r.setVideoFrameRate(format.fps)
+        r.setVideoEncodingBitRate(format.bitrate
+            ?: VideoFormatRules.bitrate(size.width, size.height, format.fps, format.hevc))
+        if (format.sound) {
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(48_000)
+            r.setAudioEncodingBitRate(VideoFormatRules.AUDIO_BITRATE)
+            format.microphone?.let { mic ->
+                val ok = r.setPreferredDevice(mic)
+                DiagnosticsLog.info("video.microphone", mapOf("id" to mic.id, "name" to mic.productName?.toString(), "type" to mic.type, "accepted" to ok))
+            }
+        }
         r.setOrientationHint(orientation)
         position?.let { r.setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
         r.prepare()
@@ -170,11 +210,16 @@ class VideoRecorder(private val context: Context) {
                 val ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 val bytes = context.contentResolver.openFileDescriptor(u, "r")?.use { it.statSize }
                 val fps = if (frames != null && ms != null && ms > 0) Math.round(frames * 10000.0 / ms) / 10.0 else null
-                // A 30 fps recording that held fewer frames than its length allows lost frames somewhere.
-                val expected = ms?.let { Math.round(it * 30 / 1000.0) }
+                // A recording that held fewer frames than its length allows at the asked rate lost frames somewhere.
+                val expected = ms?.let { Math.round(it * format.fps / 1000.0) }
+                val short = if (frames != null && expected != null) (expected - frames).coerceAtLeast(0) else null
+                val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                val audio = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+                lastFacts = FileFacts(frames, ms, fps, w, h, audio, bytes, short)
                 DiagnosticsLog.info("video.file", mapOf("path" to if (gl != null) "gpu" else "direct", "size" to size?.toString(),
-                    "frames" to frames, "ms" to ms, "fps" to fps, "framesShort" to if (frames != null && expected != null) (expected - frames).coerceAtLeast(0) else null,
-                    "bytes" to bytes))
+                    "frames" to frames, "ms" to ms, "fps" to fps, "askedFps" to format.fps, "framesShort" to short,
+                    "file" to "${w}x$h", "codec" to if (format.hevc) "HEVC" else "H.264", "audio" to audio, "bytes" to bytes))
             } finally {
                 mmr.release()
             }

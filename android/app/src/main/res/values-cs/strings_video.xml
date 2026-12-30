@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_video.xml
+  Description: Czech strings for the video settings (release plan J10 + E11, Design/Video-Settings.md), following
+               Design/Czech-Glossary.md (vykání, infinitive buttons, status lines as participles, snímek = one frame
+               of a sequence, fotka = photo). English in values/strings_video.xml.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="pv_photo">Foto</string>
+    <string name="pv_video">Video</string>
+    <string name="pv_desc">Foto nebo video</string>
+    <string name="video_settings_title">Video</string>
+    <string name="video_resolution">Rozlišení</string>
+    <string name="video_frame_rate">Snímky za sekundu</string>
+    <string name="video_sound">Zvuk</string>
+    <string name="video_microphone">Mikrofon</string>
+    <string name="video_mic_builtin">Mikrofon telefonu</string>
+    <string name="video_stabilisation">Stabilizace</string>
+    <string name="video_stab_off">Vyp.</string>
+    <string name="video_stab_standard">Standardní</string>
+    <string name="video_stab_cinematic">Filmová</string>
+    <string name="video_sound_on">se zvukem</string>
+    <string name="video_sound_off">bez zvuku</string>
+    <string name="video_size_line">Asi %1$d MB za minutu · vejde se %2$s</string>
+    <string name="video_size_line_unknown">Asi %1$d MB za minutu</string>
+    <string name="video_hours_minutes">%1$d h %2$d min</string>
+    <string name="video_minutes">%1$d min</string>
+    <string name="video_used">Nahrává se %1$s</string>
+    <string name="video_not_ready">Nastavení videa se objeví, až poběží kamera</string>
+    <string name="video_no_mic_permission">Bez přístupu k mikrofonu: nahrává se bez zvuku</string>
+    <string name="video_mic_denied">Zvuk potřebuje přístup k mikrofonu</string>
+    <string name="video_settings_recording">Během nahrávání se nastavení videa nemění</string>
+    <string name="video_held_exposure">Během nahrávání zůstává expozice nastavená</string>
+    <string name="video_held_wb">Během nahrávání zůstává vyvážení bílé nastavené</string>
+    <string name="video_held_focus">Během nahrávání zůstává ostření nastavené</string>
+    <string name="video_shutter_clamped">Závěrka 1/%1$d s pro video %2$d fps</string>
+    <string name="video_heat_warm">Telefon je teplý: %1$s / %2$d fps se může zastavit – %3$s %4$d hřeje méně</string>
+    <string name="video_heat_hot">Telefon je horký: video může vynechávat snímky</string>
+    <string name="video_heat_critical">Telefon je příliš horký: video může vynechávat snímky nebo se zastavit</string>
+    <string name="video_dropped">Vynechané snímky: %1$d</string>
+    <string name="video_level_desc">Hlasitost zvuku %1$d dBFS</string>
+    <string name="review_frame">Snímek %1$d z %2$d · %3$s</string>
+    <string name="review_save_frame">Uložit tento snímek jako fotku</string>
+    <string name="review_frame_saved">Snímek uložen jako fotka</string>
+    <string name="review_frame_not_saved">Snímek neuložen – %1$s</string>
+    <string name="review_play">Přehrát</string>
+    <string name="review_pause">Pozastavit</string>
+    <string name="review_prev_frame">Předchozí snímek</string>
+    <string name="review_next_frame">Další snímek</string>
+    <string name="review_video_badge">Video</string>
+    <string name="review_video_unreadable">Toto video nelze přečíst</string>
+</resources>
