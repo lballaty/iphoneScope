@@ -48,6 +48,15 @@ extension CameraModel {
         let micAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         CaptureDiagnostics.mark("videosettings test: start, found \(foundSettings.logText(scopeMode: scopeMode.rawValue)), mode \(foundMode.rawValue), microphone \(micAllowed ? "allowed" : "not allowed")")
 
+        // Mounting mode left on (by an earlier run or the person) blocks every recording: off for the test, back after
+        // (first device run 2026-12-30 23:21: both clips were "capture BLOCKED" by mounting left on at launch).
+        let foundMounting = mounting.isOn
+        if foundMounting {
+            CaptureDiagnostics.mark("videosettings test: mounting mode was on at the start; off for the test, back on at the end")
+            setMounting(false, source: "video settings test")
+            await pause(3)
+        }
+
         // Video mode via the Photo / Video switch.
         setPhotoVideo(true, source: "video settings test")
         await pause(2)
@@ -96,6 +105,11 @@ extension CameraModel {
         await pause(2)
         check(videoSettings == foundSettings, "settings put back (\(videoSettings.logText(scopeMode: scopeMode.rawValue)))")
         check(captureMode == foundMode, "mode put back (\(captureMode.rawValue))")
+        if foundMounting {
+            setMounting(true, source: "video settings test (put back)")
+            await pause(2)
+            check(mounting.isOn, "mounting mode put back on")
+        }
         CaptureDiagnostics.mark("videosettings test: end")
     }
 }
