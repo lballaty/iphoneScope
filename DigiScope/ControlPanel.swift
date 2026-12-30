@@ -63,6 +63,8 @@
 //               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): Shoot → More… → "Hold volume up to lock focus and exposure" under "Side buttons take a photo"
 //
 
 import SwiftUI
@@ -106,6 +108,8 @@ struct ControlPanel: View {
     var scopeFocusHaptic: Binding<Bool> = .constant(false)
     /// Camera phone only: "Side buttons take a photo" in the Shoot tab's More… card (nil on the remote: it has none).
     var sideButtons: Binding<Bool>? = nil
+    /// "Hold volume up to lock focus and exposure" (J6, VolumeHold.swift), shown under "Side buttons take a photo".
+    @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
     /// The shutter's hold (PresetHold.swift): "camera phone" or "remote" for its log; nil: no hold on the shutter.
     var presetPhone: String? = nil
     /// Opens the full Settings screen (the preset list's All settings…).
@@ -1259,6 +1263,17 @@ struct ControlPanel: View {
                     Text("Side buttons take a photo")
                 }
                 .accessibilityIdentifier("sideButtonsToggle")
+                // J6: a short press of volume up stays the shutter; a 0.5 s hold locks or unlocks focus and exposure.
+                if sideButtons.wrappedValue {
+                    Toggle(isOn: $volumeHold) {
+                        Text("Hold volume up to lock focus and exposure",
+                             comment: "Shoot → More… switch: holding the volume-up button 0.5 s toggles the AE/AF lock; a short press still takes the photo")
+                    }
+                    .accessibilityIdentifier("volumeHoldToggle")
+                    .onChange(of: volumeHold) { _, on in
+                        CaptureDiagnostics.mark("volume up hold to lock: \(on ? "on" : "off (volume up is only the shutter)") (camera phone) [VOLUME_HOLD]")
+                    }
+                }
             }
             Text(shootNote)
                 .font(.caption)

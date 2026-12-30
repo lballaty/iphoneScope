@@ -14,4 +14,7 @@
     <string name="mounting_button_hint">Turns the shutter off while you put the phone on the scope</string>
     <string name="mounting_finish_assistant">Finish the scope focus assistant before mounting</string>
     <string name="side_buttons_shutter">Side buttons take a photo</string>
+    <!-- J6 (Design/Volume-Hold-Lock.md): a short press of volume up still takes the photo. -->
+    <string name="volume_hold_lock">Hold volume up to lock focus and exposure</string>
+    <string name="volume_hold_unlocked">Focus and exposure unlocked</string>
 </resources>
