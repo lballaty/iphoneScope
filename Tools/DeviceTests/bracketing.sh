@@ -83,7 +83,7 @@ for key in ("cameraSettings", "cameraSettings.noScope"):
     for k in fields:
         if fa.get(k) != fb.get(k):
             bad.append(f"{key}.{k}: found {fa.get(k)!r}, now {fb.get(k)!r}")
-for k in ("zebraLevel", "exposureWarnings", "reviewBlinkBlown"):
+for k in ("zebraLevel", "exposureWarnings", "reviewBlinkBlown", "mountingMode.on"):
     if a.get(k) != b.get(k):
         bad.append(f"{k}: found {a.get(k)!r}, now {b.get(k)!r}")
 added = sorted(set(b) - set(a))
@@ -98,7 +98,8 @@ else result bracketing-settings FAIL "$(head -1 "$OUT/bracketing-settings.txt")"
 pull_optional "$C" Documents/Diagnostics/test-photo-ids.txt "$OUT/ids-after.txt" || : > "$OUT/ids-after.txt"
 grep -vxF -f "$OUT/ids-before.txt" "$OUT/ids-after.txt" > "$OUT/bracketing-photo-ids.txt" 2>/dev/null || true
 [[ -s $OUT/ids-before.txt ]] || cp "$OUT/ids-after.txt" "$OUT/bracketing-photo-ids.txt"
-n=$(grep -c . "$OUT/bracketing-photo-ids.txt" 2>/dev/null || echo 0)
+n=$(grep -c . "$OUT/bracketing-photo-ids.txt" 2>/dev/null)
+n=${n:-0}
 if [[ $n -eq 4 ]]; then result bracketing-photos PASS "4 photos taken by this run (3 bracket + 1 spot), ids in $OUT/bracketing-photo-ids.txt"
 else result bracketing-photos FAIL "$n photos recorded by this run, expected 4 (ids in $OUT/bracketing-photo-ids.txt)"; fi
 delete_ids "$OUT/bracketing-photo-ids.txt"

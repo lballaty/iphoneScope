@@ -4515,7 +4515,9 @@ final class CameraModel: NSObject, ObservableObject {
                 photo.exposureSeconds = exif?.seconds ?? 0
                 if let exif {
                     delivered.append(Bracketing.Delivered(offsetEV: shot.offsetEV, seconds: exif.seconds, iso: exif.iso,
-                                                          exifBias: exif.bias, limited: shot.limited))
+                                                          exifBias: exif.bias,
+                                                          limited: shot.limited || plan.range.atLimit(seconds: exif.seconds, iso: exif.iso,
+                                                                                                      towards: shot.offsetEV)))
                 }
                 CaptureDiagnostics.mark(String(format: "bracket %@: photo %d of %d at %@ EV delivered: %@ [BRACKET]", id, shot.index, count,
                                                Bracketing.evText(shot.offsetEV),
@@ -4533,7 +4535,8 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// The bracket's photos as the camera can take them now (session queue reads the device), logged per photo.
-    private func bracketPlan(_ b: BracketSettings, id: String) async throws -> (shots: [Bracketing.Shot], manual: Bool, requests: [[Bracketing.Shot]]?) {
+    private func bracketPlan(_ b: BracketSettings, id: String) async throws -> (shots: [Bracketing.Shot], manual: Bool, requests: [[Bracketing.Shot]]?,
+                                                                                 range: Bracketing.Range) {
         try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
                 guard let d = self.device else {
@@ -4551,7 +4554,13 @@ final class CameraModel: NSObject, ObservableObject {
                 let maxCount = self.photoOutput.maxBracketedCapturePhotoCount
                 for s in shots { CaptureDiagnostics.mark(Bracketing.shotLine(id: id, s, of: shots.count)) }
                 CaptureDiagnostics.mark("bracket \(id): camera takes at most \(maxCount) photos per bracket request [BRACKET]")
-                continuation.resume(returning: (shots, manual, Bracketing.requests(shots, maxPerRequest: maxCount)))
+                // How far the camera can go: auto exposure stops at its longest auto shutter, manual at the format's.
+                let range = Bracketing.Range(minSeconds: f.minExposureDuration.seconds,
+                                             maxSeconds: manual ? f.maxExposureDuration.seconds : d.activeMaxExposureDuration.seconds,
+                                             minISO: Double(f.minISO), maxISO: Double(f.maxISO))
+                CaptureDiagnostics.mark(String(format: "bracket %@: camera range 1/%.0f–1/%.0f s, ISO %.0f–%.0f [BRACKET]", id,
+                                               1 / max(range.minSeconds, 1e-9), 1 / max(range.maxSeconds, 1e-9), range.minISO, range.maxISO))
+                continuation.resume(returning: (shots, manual, Bracketing.requests(shots, maxPerRequest: maxCount), range))
             }
         }
     }

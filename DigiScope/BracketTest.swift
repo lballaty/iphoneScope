@@ -64,11 +64,19 @@ extension CameraModel {
             return ok
         }
 
+        // Mounting mode left on (the shared iPhone 12, 2026-12-30): off for the test (its Done puts the user's camera
+        // settings back), on again at the end, so the phone is left as found.
+        let wasMounting = mounting.isOn
+        if wasMounting {
+            note("mounting mode is on: turned off for the test, back on at the end")
+            setMounting(false, source: "bracket test")
+            await pause(3)
+        }
         let found = currentSettings()
         let foundMetering = metering, foundBracket = bracket
         note("start, found: \(found.summary)")
         if mounting.isOn {
-            check(false, "mounting mode is on: no photos can be taken (turn it off and run again)")
+            check(false, "mounting mode did not turn off: no photos can be taken")
             CaptureDiagnostics.mark("bracket test: end")
             return
         }
@@ -129,7 +137,12 @@ extension CameraModel {
         }
         if let bright = readings.max(by: { $0.ratio < $1.ratio }), let dark = readings.min(by: { $0.ratio < $1.ratio }), dark.ratio > 0 {
             let contrast = log2(bright.ratio / dark.ratio)
-            if contrast >= 1 {
+            // A dark scene (device run 2026-12-30, iPhone 12 in a dark room: frame 2 of 255, 1/15 s ISO 5830 at every
+            // spot) leaves the camera at its auto exposure's end: no spot can change it, and 1-step means give no ratio.
+            let darkest = lastSpotReading?.frameMean ?? 0
+            if darkest < 20 {
+                note(String(format: "SKIP spot exposure order: the scene is too dark to judge (frame %.0f of 255; the camera is at its longest auto exposure)", darkest))
+            } else if contrast >= 1 {
                 check(bright.ev < dark.ev, String(format: "spot on the brightest quarter (%@) exposes less than on the darkest (%@): %+.2f EV (scene %.1f EV between them)",
                                                   bright.name, dark.name, bright.ev - dark.ev, contrast))
             } else {
@@ -158,6 +171,11 @@ extension CameraModel {
         check(back.metering == found.metering && back.bracket == found.bracket && back.captureMode == found.captureMode
               && (back.manualDuration == nil) == (found.manualDuration == nil),
               "put back: \(back.summary)")
+        if wasMounting {
+            setMounting(true, source: "bracket test put back")
+            await pause(2)
+            check(mounting.isOn, "put back: mounting mode on again, as found")
+        }
         CaptureDiagnostics.mark("bracket test: end")
     }
 }

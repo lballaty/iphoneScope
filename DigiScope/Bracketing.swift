@@ -130,6 +130,19 @@ enum Bracketing {
         var exposureEV: Double { log2(max(seconds, 1e-9) * max(iso, 1)) }
     }
 
+    /// The camera's exposure range at the press: auto exposure never goes past its longest auto shutter
+    /// (activeMaxExposureDuration) and the format's highest ISO, so a brighter photo in a dark scene stops there (device
+    /// run 2026-12-30, iPhone 12 in a dark room: 1/15 s ISO 5000 metered, the +1 EV photo got 1/15 s ISO 6400).
+    struct Range: Equatable {
+        var minSeconds: Double, maxSeconds: Double, minISO: Double, maxISO: Double
+        /// A photo at the end of the range in the offset's direction (within 3 %): it could not go further.
+        func atLimit(seconds: Double, iso: Double, towards offset: Double) -> Bool {
+            if offset > 0 { return seconds >= maxSeconds * 0.97 && iso >= maxISO * 0.97 }
+            if offset < 0 { return seconds <= minSeconds * 1.03 && iso <= minISO * 1.03 }
+            return false
+        }
+    }
+
     /// How far each photo's exposure lies from the metered (first) one, against its offset: nil when fine (each within
     /// `tolerance` EV of its offset, a limited photo only on the right side), else why not. The camera may round the
     /// shutter and ISO to its own steps, so the tolerance is 0.4 EV by default.

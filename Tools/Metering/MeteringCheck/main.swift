@@ -188,6 +188,21 @@ let five = Bracketing.autoPlan(BracketSettings(shots: 5, stepThirds: 3), current
 check("5 photos at a camera maximum of 3: requests of 3 and 2", Bracketing.requests(five, maxPerRequest: 3)?.map(\.count) == [3, 2])
 check("a camera maximum of 5: one request", Bracketing.requests(five, maxPerRequest: 5)?.map(\.count) == [5])
 check("a camera that takes no bracket: none (one photo instead)", Bracketing.requests(five, maxPerRequest: 0) == nil)
+// The device run in a dark room (iPhone 12, 2026-12-30): metered 1/15 s ISO 5000, +1 EV got 1/15 s ISO 6400 at the
+// camera's end of auto exposure; that photo is limited (direction only), not a failure.
+let darkRange = Bracketing.Range(minSeconds: 1.0 / 8000, maxSeconds: 1.0 / 15, minISO: 32, maxISO: 6400)
+check("a photo at the camera's longest auto shutter and highest ISO is at its limit",
+      darkRange.atLimit(seconds: 1.0 / 15, iso: 6400, towards: 1) && !darkRange.atLimit(seconds: 1.0 / 15, iso: 2500, towards: 1)
+      && !darkRange.atLimit(seconds: 1.0 / 15, iso: 6400, towards: -1))
+let darkRun = [Bracketing.Delivered(offsetEV: 0, seconds: 1.0 / 15, iso: 5000, exifBias: -0.48, limited: false),
+               Bracketing.Delivered(offsetEV: -1, seconds: 1.0 / 15, iso: 2500, exifBias: -1.48, limited: false),
+               Bracketing.Delivered(offsetEV: 1, seconds: 1.0 / 15, iso: 6400, exifBias: -0.25,
+                                    limited: darkRange.atLimit(seconds: 1.0 / 15, iso: 6400, towards: 1))]
+check("dark-room bracket: as asked once the limited photo is judged on direction", Bracketing.checkDelivered(darkRun) == nil,
+      Bracketing.checkDelivered(darkRun) ?? "")
+var unlimited = darkRun
+unlimited[2].limited = false
+check("the same without the limit is not as asked (+0.36 of +1)", Bracketing.checkDelivered(unlimited) != nil)
 check("EV texts", Bracketing.evText(0) == "0" && Bracketing.evText(1) == "+1" && Bracketing.evText(-1) == "-1"
       && Bracketing.evText(-2.0 / 3) == "-0.7" && Bracketing.evText(1.0 / 3) == "+0.3" && Bracketing.evText(-4) == "-4",
       [0, 1, -1, -2.0 / 3, 1.0 / 3, -4].map(Bracketing.evText).joined(separator: " "))
