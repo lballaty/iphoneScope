@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_whitebalance.xml
+  Description: English strings for the white-balance presets (Colour tab "Light" menu, plan J7,
+               Design/White-Balance-Presets.md). Same words as the iPhone.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7)
+  Created: 2026-12-30
+-->
+<resources>
+    <!-- The preset menu's name: the kind of light ("Preset" is the shutter hold's configurations). -->
+    <string name="wb_light">Light</string>
+    <string name="wb_daylight">Daylight</string>
+    <string name="wb_cloudy">Cloudy</string>
+    <string name="wb_shade">Shade</string>
+    <string name="wb_tungsten">Tungsten</string>
+    <string name="wb_fluorescent">Fluorescent</string>
+</resources>

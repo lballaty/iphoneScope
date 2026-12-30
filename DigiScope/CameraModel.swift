@@ -89,6 +89,7 @@
 //               feat/loglonger): the always-on log gets "picture 10 s" instead of "picture second" and the per-jump
 //               line (both kept in the test-mode log); shake dot changes and the picture's measurable / not measurable
 //               flips are logged once they have held 1 s (LogCoalescer), with "shake 10 s" summaries of the flips
+//               J7): white-balance presets logged [WB_PRESET] with kelvin, tint and the gains asked / given
 //
 
 import AVFoundation
@@ -146,6 +147,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var whiteBalance: WhiteBalanceMode = .auto
     @Published var temperature: Float = 5500
     @Published var tint: Float = 0
+    /// The white-balance preset last logged ("auto", "daylight" … or "custom"), so slider moves log once (J7).
+    private var wbPresetLogged = ""
     // Zoom
     @Published var zoom: CGFloat = 1.0
     @Published var maxZoom: CGFloat = 10.0
@@ -2653,6 +2656,12 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - White balance
 
     func setAutoWhiteBalance() {
+        // Auto is one of the white-balance presets (WhiteBalancePreset.swift): logged when it is chosen, not on repeats.
+        if whiteBalance != .auto || wbPresetLogged != "auto" {
+            wbPresetLogged = "auto"
+            CaptureDiagnostics.mark(WhiteBalancePreset.logLine(preset: .auto, temperature: temperature, tint: tint,
+                                                               asked: nil, given: nil, source: "was \(whiteBalance.rawValue)"))
+        }
         whiteBalance = .auto
         withDevice { d in
             if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
@@ -2674,12 +2683,24 @@ final class CameraModel: NSObject, ObservableObject {
         whiteBalance = .manual
         temperature = t
         tint = ti
+        // A preset (Daylight … Fluorescent) is logged each time it is chosen; slider moves only once, when they leave
+        // a preset for Custom (the slider sends on every step).
+        let preset = WhiteBalancePreset.matching(auto: false, manual: true, temperature: t, tint: ti)
+        let presetKey = preset?.rawValue ?? "custom"
+        let logPreset = preset != nil || wbPresetLogged != presetKey
+        wbPresetLogged = presetKey
         withDevice { d in
             guard d.isWhiteBalanceModeSupported(.locked), self.customWhiteBalanceSupported(d, asked: "manual \(Int(t)) K") else { return }
             let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: t, tint: ti)
             let g = d.deviceWhiteBalanceGains(for: values)
             let c = WhiteBalanceGainLimits.clamp(red: g.redGain, green: g.greenGain, blue: g.blueGain,
                                                  maxGain: d.maxWhiteBalanceGain)
+            if logPreset {
+                CaptureDiagnostics.mark(WhiteBalancePreset.logLine(preset: preset, temperature: t, tint: ti,
+                                                                   asked: (g.redGain, g.greenGain, g.blueGain),
+                                                                   given: (c.red, c.green, c.blue),
+                                                                   source: "\(d.localizedName), max gain \(String(format: "%.2f", d.maxWhiteBalanceGain))"))
+            }
             d.setWhiteBalanceModeLocked(with: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue),
                                         completionHandler: nil)
         }

@@ -106,6 +106,14 @@ for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot"):
 # it (2026-12-29: the cards slide out over the picture, never shrink it).
 entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open",
       [("tap", "tab-Colour"), ("tap", "colour-view-1"), ("mark_picture",), ("tap", "adjust-more")])
+# White-balance presets (plan J7): the "Light" menu open, and Tungsten chosen (Manual sliders with the menu's label);
+# put back to Auto afterwards. Shown only on cameras with a preset (manual white balance or their own AWB modes).
+entry("AND-WB-PRESET-MENU", "Colour tab, white-balance Light menu open",
+      [("tap", "tab-Colour"), ("tap", "colour-view-0"), ("tap", "wb-preset"), ("expect", "wb-preset-auto")],
+      cleanup=[("key", "KEYCODE_BACK"), ("sleep", 0.5)])
+entry("AND-WB-PRESET-TUNGSTEN", "Colour tab, white balance Tungsten chosen from the Light menu",
+      [("tap", "tab-Colour"), ("tap", "colour-view-0"), ("tap", "wb-preset"), ("tap", "wb-preset-tungsten"), ("expect", "wb-preset")],
+      cleanup=[("tap_if", "wb-preset"), ("tap_if", "wb-preset-auto"), ("sleep", 0.5)])
 entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
 entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "repeat")])
 entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",

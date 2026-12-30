@@ -1521,7 +1521,44 @@ private fun NoScopeZoomPanel(s: CameraSettings, caps: CameraCaps, c: CameraContr
     }
 }
 
-/** Colour tab: White balance (Auto / Lock / Manual with Temp and Tint) or Picture (Haze, Enhanced/Original, More…). */
+/** The white-balance preset's name on screen (WbPreset, plan J7). */
+@Composable
+private fun wbPresetName(p: WbPreset): String = stringResource(when (p) {
+    WbPreset.AUTO -> R.string.auto
+    WbPreset.DAYLIGHT -> R.string.wb_daylight
+    WbPreset.CLOUDY -> R.string.wb_cloudy
+    WbPreset.SHADE -> R.string.wb_shade
+    WbPreset.TUNGSTEN -> R.string.wb_tungsten
+    WbPreset.FLUORESCENT -> R.string.wb_fluorescent
+})
+
+/**
+ * "Light: Daylight ▾" beside Temp (plan J7): one menu so six names fit 320 dp in Czech. Only the presets this camera
+ * can take (its own AWB mode, or the Temp/Tint gains); hidden when it can take none but Auto.
+ */
+@Composable
+private fun WbPresetMenu(s: CameraSettings, caps: CameraCaps, c: CameraController) {
+    val offered = WbPreset.offered(caps.awbModes, caps.manualWb)
+    if (offered.size < 2) return
+    var open by remember { mutableStateOf(false) }
+    val current = WbPreset.matching(s)
+    val label = current?.let { wbPresetName(it) } ?: stringResource(if (s.wbLocked) R.string.wb_lock else R.string.custom)
+    Box {
+        Text("${stringResource(R.string.wb_light)}: $label ▾", color = th.text, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp, vertical = 5.dp).testTag("wb-preset"))
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            offered.forEach { p ->
+                DropdownMenuItem(text = { Text(wbPresetName(p) + (p.kelvin?.let { " · $it K" } ?: "")) },
+                    modifier = Modifier.testTag("wb-preset-${p.key}"),
+                    onClick = { open = false; c.setWbPreset(p, "camera phone") })
+            }
+        }
+    }
+}
+
+/** Colour tab: White balance (Auto / Lock / Manual with Temp and Tint, the Light presets) or Picture (Haze, Enhanced/Original, More…). */
 @Composable
 private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
     val s = ui.settings
@@ -1536,7 +1573,8 @@ private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController
         }
         val modes = buildList { add("auto"); if (caps.awbLock) add("lock"); if (caps.manualWb) add("manual") }
         val current = when { s.wbManual -> "manual"; s.wbLocked -> "lock"; else -> "auto" }
-        Choice(options, modes.indexOf(current).coerceAtLeast(0), "wb") { i ->
+        // A preset on a camera without Manual (its own AWB mode, WbPreset) highlights none of Auto / Lock.
+        Choice(options, if (current == "manual" && "manual" !in modes) -1 else modes.indexOf(current).coerceAtLeast(0), "wb") { i ->
             val m = modes[i]
             c.updateSettings {
                 // Manual starts from the temperature Auto measured, so the picture does not jump.
@@ -1544,7 +1582,8 @@ private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController
                     wbKelvin = if (m == "manual" && !it.wbManual) (ui.readout.kelvin ?: it.wbKelvin) else it.wbKelvin)
             }
         }
-        if (s.wbManual) {
+        WbPresetMenu(s, caps, c)
+        if (s.wbManual && caps.manualWb) {
             LabeledSlider(stringResource(R.string.temp), "${s.wbKelvin}K", s.wbKelvin.toFloat(),
                 WhiteBalance.KELVIN_MIN.toFloat()..WhiteBalance.KELVIN_MAX.toFloat(), "temp",
                 onReset = { c.resetControl(ResetControl.TEMP, "screen") }) { v ->
