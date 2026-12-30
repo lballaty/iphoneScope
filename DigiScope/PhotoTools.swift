@@ -8,6 +8,8 @@
 // Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shared encode for stacks
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): cropped (aspect ratio, adjustments in the same encoding), encode with a crop and quality
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import CoreImage
@@ -24,6 +26,13 @@ enum PhotoTools {
     /// Higher = sharper. Average edge strength over the central half of the photo.
     static func sharpness(_ data: Data, context: CIContext) -> Float {
         guard let image = uprightImage(data) else { return 0 }
+        return sharpness(image: image, context: context)
+    }
+
+    /// The same measure on an image already decoded (a live frame for "Sharpest from before the press", J11).
+    static func sharpness(image source: CIImage, context: CIContext) -> Float {
+        let s = source.extent
+        let image = source.transformed(by: CGAffineTransform(translationX: -s.minX, y: -s.minY))
         let e = image.extent
         let centre = CGRect(x: e.width / 4, y: e.height / 4, width: e.width / 2, height: e.height / 2)
         let edges = image.cropped(to: centre)

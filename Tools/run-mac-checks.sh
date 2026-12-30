@@ -48,6 +48,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ae4bf219993be8a40): PreRollCheck (video pre-roll ring, trim and a real segmented encode + export; sharpest frame before the press)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -107,6 +108,7 @@ CHECKS=(
   "CameraControl/CameraControlCheck|$D/CameraControlMapping.swift|"
   "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
+  "PreRoll/PreRollCheck|$D/PreRoll.swift $D/VideoRecorder.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"

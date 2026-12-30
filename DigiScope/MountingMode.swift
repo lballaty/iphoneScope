@@ -25,6 +25,8 @@
 //               feat/scopemode): setScopeMode refused while mounting (E23)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import Foundation
@@ -164,7 +166,7 @@ enum MountingRules {
     /// Commands that change the camera or its capture settings: refused (logged) so the camera stays at 1×, focus ∞.
     static let refusedCommands: Set<String> = captureCommands.union([
         "setRepeat", "setLensPosition", "focusAtInfinity", "setScopeFocus", "setTapAction", "setBurst", "setFastShutter",
-        "setShutterLimit", "setPreCapture", "setHighSpeedBurst", "focusAndLockCentre", "unlock", "autoFocusOnly",
+        "setShutterLimit", "setPreCapture", "setHighSpeedBurst", "setPreRoll", "setPreCaptureBest", "focusAndLockCentre", "unlock", "autoFocusOnly",
         "fitZoomToEyepiece", "toggleExposureLock", "setExposureBias", "setManualExposure", "autoExposure",
         "autoWhiteBalance", "lockWhiteBalance", "setWhiteBalance", "setZoom", "focusAt", "setRaw", "setCaptureMode",
         "setLuckyTarget", "setStackFrames", "setStabilizeVideo", "setMotionTrigger", "setArmed", "setPicture", "setups",

@@ -15420,6 +15420,94 @@
         }
       }
     },
+    "Pre-roll" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video-Vorlauf"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação"
+          }
+        }
+      }
+    },
+    "Pre-roll armed" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam aktivní"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aktiv"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação ativa"
+          }
+        }
+      }
+    },
+    "Pre-roll off – battery low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa vypnut – slabá baterie"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aus – Akku schwach"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação desligada – bateria fraca"
+          }
+        }
+      }
+    },
+    "Pre-roll off – phone hot" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa vypnut – telefon je horký"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aus – Telefon heiß"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação desligada – telefone quente"
+          }
+        }
+      }
+    },
     "Preparing %lld photos…" : {
       "localizations" : {
         "cs" : {
@@ -17935,6 +18023,28 @@
         }
       }
     },
+    "Saved the sharpest photo from before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložena nejostřejší fotka z doby před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfstes Foto vor dem Auslösen gesichert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guardada a foto mais nítida antes de premir"
+          }
+        }
+      }
+    },
     "Saved to Photos" : {
       "localizations" : {
         "cs" : {
@@ -17975,6 +18085,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo guardado (%@)"
+          }
+        }
+      }
+    },
+    "Saved video (%@) with %lld s before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video uloženo (%@) s %lld s před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video gesichert (%@) mit %lld s vor dem Auslösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vídeo guardado (%@) com %lld s antes de premir"
           }
         }
       }
@@ -19388,6 +19520,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Arestas mais nítidas contornadas a vermelho (só no ecrã)"
+          }
+        }
+      }
+    },
+    "Sharpest from before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejostřejší z doby před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfstes vor dem Auslösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais nítida antes de premir"
           }
         }
       }

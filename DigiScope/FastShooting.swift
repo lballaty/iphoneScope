@@ -16,6 +16,8 @@
 //               added with its ready-made id (name shown in the phone's language)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): the Scope "Action" offered with focus ∞ and tap = exposure only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import AVFoundation
@@ -56,6 +58,11 @@ struct FastShootingState: Codable, Equatable {
     /// Nil from older camera builds, which did not expose these controls.
     var preCaptureSeconds: Double? = nil
     var highSpeedBurst: Bool? = nil
+    /// Video pre-roll (PreRoll.swift, J11): length in seconds (0 = off) and whether it is armed now. Nil from older builds.
+    var preRollSeconds: Int? = nil
+    var preRollArmed: Bool? = nil
+    /// "Sharpest from before the press" (J11). Nil from older builds.
+    var preCaptureBest: Bool? = nil
 }
 
 /// The longest shutter time auto exposure may use. Faster shutters freeze movement; auto
