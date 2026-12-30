@@ -1,0 +1,54 @@
+# RAW and High-Resolution Photos (J15 + E7)
+
+**File:** Design/RAW-And-High-Resolution.md
+**Description:** RAW beyond Single 1× (Burst, Stack, zoomed shots, Repeat), Apple ProRAW, 48 MP photos and Android's maximum-resolution mode: what each phone can do, the rules both apps follow, the logging, and the decisions made overnight for the operator to review.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
+**Created:** 2026-12-30
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
+
+## 1. Capability matrix (from Design/Research-Camera-Modes-And-Newest-Phones.md)
+
+| Phone | Bayer RAW (DNG) | Apple ProRAW | Largest photo | What justScope offers |
+|---|---|---|---|---|
+| iPhone 12, 13 (operator's test phones) | Yes, main camera in Scope; not on No scope's lens-switching camera | No | 12 MP | RAW in Single, Repeat and Burst; a zoomed Single gets the whole sensor's RAW; Stack gets a 16-bit TIFF. No kind choice, no Full resolution (both hidden). |
+| iPhone 12 Pro, 13 Pro | Yes | Yes (12 MP) | 12 MP | As above, plus **RAW kind: Bayer / ProRAW**. ProRAW works zoomed and in No scope. |
+| iPhone 14 Pro and later Pro, every iPhone 15 and later, 17, Air, 18 Pro | Yes (12 MP binned on the 48 MP sensor) | Pro models only (up to 48 MP) | 48 MP (24 MP only through deferred delivery) | As above, plus **Full resolution (48 MP)** for Single photos: a size choice in No scope, a switch with "adds size, not detail" in Scope. |
+| Android with RAW (hardware level 3) | Yes, `RAW_SENSOR`, always the whole sensor | n/a | The camera's largest JPEG | RAW in Single and Repeat, zoomed in Scope too (same capture); Stack gets a 16-bit TIFF. |
+| Android declaring `ULTRA_HIGH_RESOLUTION_SENSOR` (Android 12+) | Also a maximum-resolution RAW | n/a | e.g. 50 MP | Detected and logged; **capture not built yet** (section 5), so no Full choice. |
+
+Facts used (Apple's `AVCapturePhotoOutput.h`, iOS SDK on this Mac): Bayer RAW needs `photoQualityPrioritization` speed and `videoZoomFactor` 1.0; Apple ProRAW has neither rule; enabling ProRAW (`isAppleProRAWEnabled`, only where `isAppleProRAWSupported`) adds its formats after the Bayer ones; 24 MP (5712 × 4284) "is only serviced as 24MP via deferred photo delivery"; per-photo `maxPhotoDimensions` must be one of the format's `supportedMaxPhotoDimensions` and not above the output's. Android: `SCALER_CROP_REGION` says RAW streams "are not croppable" (the crop is applied after the RAW-to-colour conversion), so a Scope zoom on the main lens never crops the DNG.
+
+## 2. Rules (one source each platform: `DigiScope/RawAndResolution.swift`, `android/.../RawAndResolution.kt`)
+
+- **Kind:** the person's choice where the camera has it, else the kind it has. The choice is shown only where both exist.
+- **Single and Repeat:** RAW in the same capture at 1×; ProRAW at any zoom. **Zoomed with Bayer (iPhone, Scope):** the photo is taken as now, then the camera's zoom is set to 1 for one RAW-only capture of the whole sensor and put back as soon as the sensor has taken it (the live picture shows 1× for a moment; the shutter is held until then, so no photo is ever taken at the wrong zoom). The screen says "Saved photo + RAW of the whole sensor (1×)". Not on No scope's lens-switching camera, where 1× on the device can be another lens: photo without RAW, as before. Android: the RAW of the same capture is already the whole sensor.
+- **Burst:** RAW in every frame up to 10 frames, kept with the frames that are kept. Over 10 frames, or zoomed with Bayer, the burst is taken without RAW and the screen says why. RAW frames never overlap, so a RAW burst is slower (the log's rate line shows it).
+- **Stack (12 frames and long stack):** with RAW on, the combined result is also saved as a **16-bit TIFF** (`<photo name>_16bit`), its own Photos/gallery item, whole (no aspect-ratio crop, like RAW). The frames' RAW is not kept.
+- **Lucky and Video:** no RAW (live picture).
+- **Storage:** RAW, Full resolution and the TIFF are refused when writing them would leave under 1 GB free (estimates: Bayer 2 bytes a pixel, ProRAW 2.1, TIFF 6, a Full HEIC 0.5). The shot is still taken, without the large file, and the screen says "storage low". `-diagFakeStorageMB` tests it.
+- **Full resolution:** Standard is the largest size up to 13 MP; Full is the largest size when at least 1.5 times Standard. It applies to Single photos only (Burst and Stack hold many frames in memory). Kept per Scope mode.
+
+## 3. Logging (always on)
+
+- `[RAW_PLAN]` per shot: `raw plan [RAW_PLAN] shot=single zoom=2.06: Bayer RAW of the whole sensor at 1x right after the photo (zoomed in)`, and `raw formats [RAW_PLAN] at start: Bayer …, ProRAW none (supported false, enabled false)` per camera.
+- `[PHOTO_SAVED]` per saved item: `photo saved [PHOTO_SAVED] name=… photo=HEIC 4032x3024 2.1 MB raw=Bayer DNG 4032x3024 11.8 MB (whole sensor at 1x, …)` (header reads only, no decoding). Android writes it in `photo.saved` (photo) and `raw.saved` (DNG), which are separate gallery items there.
+- `[PHOTO_RESOLUTION]` at start, after a camera change and on a change of the choice; Full refusals for storage.
+- The whole-sensor RAW: the zoom change, `zoom put back to 2.06x after N ms`, its size, failure or 15 s give-up.
+
+## 4. Decisions made overnight (for the operator to review)
+
+1. **Stack result as 16-bit TIFF, not DNG.** ImageIO cannot write DNG, and a DNG of a processed, averaged picture would be a "Linear DNG" with none of RAW's advantages. The TIFF keeps the precision averaging adds (about log2(N)/2 bits) for stretching star fields. Keeping each frame's RAW was rejected: 12 to 300 DNGs per stack, and the stack is made from the processed frames anyway. Android's TIFF is written from the linear sums before picture adjustments and uncompressed (~6 bytes a pixel); the iPhone's after the adjustments, LZW.
+2. **Zoomed Bayer RAW is a second, RAW-only capture at 1×** (not the photo itself at 1× cropped by the app): the photo keeps Apple's full processing and exact framing; the RAW is the honest whole sensor. Cost: a short 1× flash in the live picture and about 0.3–1 s more before the next press.
+3. **24 MP not offered** (deferred delivery only). Standard (12 MP) is now the default size: before this change the app asked every photo for the output's largest size, so a 48 MP iPhone took 48 MP photos in every mode, Burst and Stack included.
+4. **The RAW kind and the resolution are phone settings**, not part of configurations (they depend on the phone's hardware, like the grid).
+5. **Burst RAW on Android is not built yet.** It needs each frame's DNG paired with its capture result by timestamp and written as it arrives (the RAW reader holds two images), then the kept frames' DNGs kept and the rest removed. A burst with RAW on Android is taken without RAW (logged `raw.burst_not_built`).
+6. **Android maximum-resolution capture is not built yet.** It needs a second session configuration with a `SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION` JPEG/RAW stream and, on most sensors, a still capture without the live streams. Neither Android phone the operator has is known to declare `ULTRA_HIGH_RESOLUTION_SENSOR` (Pixel 8 Pro: open question in the research doc; Galaxy S21 FE: 12 MP), so it could not be tested. Detection and logging are in (`photo.resolution`, and the camera report lists the maximum-resolution stream map).
+7. A Stack photo's name in Photos now matches the name in its setup record (the save used to take a new number).
+
+## 5. Testing
+
+- Mac: `Tools/RawCapture/RawRulesCheck` (rules, sizes, log lines, source scan) and `Tools/RawCapture/StackTIFFCheck` (ImageIO round trip: 16 bits, size, LZW, EXIF), in `Tools/run-mac-checks.sh`.
+- Android JVM: `RawAndResolutionTest` (rules port, sRGB 16-bit encoding of the TIFF samples).
+- Device: `Tools/DeviceTests/rawcapture.sh` on the iPhone 12: Single 1×, Single 2× (whole sensor, zoom put back), Burst, Stack (TIFF), and the gating lines (ProRAW none, Full not offered).
+- **Untested, pending a newer phone (decision A in the release plan):** real ProRAW capture and 48 MP capture (neither test iPhone has them); their choices were checked for layout on the iPhone 17 Pro simulator with `-diagFakeProRAW YES -diagFake48MP YES`. Android Stack TIFF and Scope-zoomed RAW: JVM only (no Android phone was attached).

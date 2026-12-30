@@ -40,6 +40,12 @@ struct CapturedPhoto {
     var photoName: String?
     /// The aspect-ratio crop already made on `processed` (AspectRatioCapture.swift); nil: whole, or not yet cropped.
     var aspectApplied: AspectApplied?
+    /// Which RAW `raw` is (J15): Bayer or Apple ProRAW; nil without RAW.
+    var rawKind: RawKind?
+    /// How the RAW was taken when it is not the photo's own frame (a zoomed shot's whole-sensor RAW at 1x), for the log.
+    var rawNote: String?
+    /// `processed` is Stack's 16-bit TIFF (J15): saved as its own Photos item, sent to the remote only with "Send RAW too".
+    var isTIFF16 = false
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
@@ -87,9 +93,12 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     /// into the file's EXIF orientation by the same writer (no re-encode, no pixel cost). For a photo held landscape the
     /// caller passes FlipMode.forPhoto(captureAngle:), so it matches the live frames.
     private let flip: FlipMode
+    /// The RAW kind asked (J15), carried into the result with the RAW.
+    private let rawKind: RawKind?
 
-    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current,
+    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current, rawKind: RawKind? = nil,
          onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.rawKind = rawKind
         self.geo = geo
         self.resolveGeo = resolveGeo
         self.flip = flip
@@ -168,8 +177,13 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         } else {
             data = photo.fileDataRepresentation()
         }
+        if data == nil {
+            CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): the camera's file writer gave no data for the \(photo.isRawPhoto ? "RAW" : "photo") (pixel buffer \(photo.pixelBuffer != nil ? "present" : "none"))",
+                                    level: .error)
+        }
         if photo.isRawPhoto {
             result.raw = data
+            result.rawKind = rawKind ?? .bayer
         } else {
             result.processed = data
         }
@@ -351,6 +365,12 @@ enum PhotoLibrary {
                 }
             }
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            // J15: every saved item's format, pixel size and bytes, and its RAW's kind, size and bytes (header reads only).
+            for shot in shots {
+                CaptureDiagnostics.mark(SavedPhotoLine.text(name: shot.photoName, photo: shot.processed.map(savedPart),
+                                                            raw: shot.raw.map(savedPart), rawKind: shot.rawKind, rawNote: shot.rawNote),
+                                        capture: capture)
+            }
             JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
             recordTestPhotos(newIDs.values, capture: capture)
             // Album (2026-12-17) after the save, so an album problem can never cost the photo.
@@ -376,6 +396,17 @@ enum PhotoLibrary {
         }
         await MainActor.run { DiagnosticsLog.shared.checkPermissions(reason: "Photos save") }
         return after
+    }
+
+    /// Format, pixel size and bytes of one saved file (ImageIO reads the header only; DNG included).
+    static func savedPart(_ data: Data) -> SavedPhotoLine.Part {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return SavedPhotoLine.Part(format: "unknown", size: nil, bytes: data.count)
+        }
+        let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let w = p?[kCGImagePropertyPixelWidth] as? Int, h = p?[kCGImagePropertyPixelHeight] as? Int
+        return SavedPhotoLine.Part(format: SavedPhotoLine.format(uti: CGImageSourceGetType(source) as String?),
+                                   size: w.flatMap { w in h.map { PixelSize(width: w, height: $0) } }, bytes: data.count)
     }
 
     /// Uniform type of image data, read from the data itself.

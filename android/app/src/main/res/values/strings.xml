@@ -148,7 +148,7 @@
     <string name="dark_failed">Dark frames failed: %1$s</string>
     <string name="dark_not_kept">Dark frames could not be kept: %1$s</string>
     <string name="dark_removed">Dark frames removed</string>
-    <string name="stack_note">Stack combines the 9 sharpest of 12 photos into one with much less grain. Still subjects only. No RAW.</string>
+    <string name="stack_note">Stack combines the 9 sharpest of 12 photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF.</string>
     <string name="long_stack_note">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: %2$s.</string>
     <string name="long_stack_note_no_dark">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: none kept.</string>
     <string name="stack_saved_of">Saved stack of %1$d</string>
@@ -176,6 +176,8 @@
     <string name="err_video">Video not saved – %1$s</string>
     <string name="raw_saved">Saved photo + RAW</string>
     <string name="raw_needs_1x">Saved photo – no RAW: RAW needs 1× zoom</string>
+    <string name="raw_storage_low">Saved photo – no RAW: storage low</string>
+    <string name="raw_whole_sensor_saved">Saved photo + RAW of the whole sensor (1×)</string>
 
     <string name="repeat">Repeat</string>
     <string name="every">Every</string>

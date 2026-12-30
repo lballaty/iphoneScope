@@ -621,7 +621,8 @@ do {
     check("source: no other place sets a shot's prioritization", model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 3)
     check("source: quality ceiling at start and after a camera swap", model.components(separatedBy: "maxPhotoQualityPrioritization = .quality").count == 3)
     check("source: a Single takes the person's fast shutter only (Photo default: off => quality)",
-          model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)"))
+          // J15: the RAW in the capture comes from the shot's RAW plan (RawAndResolution.swift); fast is still the person's.
+          model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: singleRaw.inCapture != nil, fast: fast,"))
     check("source: PHOTO_QUALITY logged per shot and for the output", model.contains("CaptureDiagnostics.mark(PhotoQuality.line(")
           && model.contains("photo output [PHOTO_QUALITY]"))
     check("source: constituent photos never forced", !model.contains("isVirtualDeviceConstituentPhotoDeliveryEnabled = true"))

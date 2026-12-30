@@ -174,6 +174,8 @@ enum MountingRules {
         "setScopeMode",
         // Photos' aspect ratio (Design/Aspect-Ratio.md): a capture setting, set after Done like the others.
         "setAspectRatio",
+        // RAW kind and photo resolution (J15, Design/RAW-And-High-Resolution.md): capture settings, set after Done.
+        "setRawKind", "setPhotoResolution",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").

@@ -175,6 +175,12 @@ enum RemoteCommand: Codable, Equatable {
     /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
     /// to a camera phone whose state has aspectRatio (an older one cannot read it).
     case setAspectRatio(String)
+    /// RAW kind (J15, Design/RAW-And-High-Resolution.md) by its raw value ("bayer", "proRAW"). Sent only to a camera phone
+    /// whose state has rawKind (an older one cannot read it); refused while mounting like the other Shoot options.
+    case setRawKind(String)
+    /// Photo resolution of the camera phone's current Scope mode ("standard", "full"). Sent only to a camera phone whose
+    /// state has photoResolution.
+    case setPhotoResolution(String)
 }
 
 extension RemoteState {
@@ -383,6 +389,14 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// J15: the RAW kinds the camera phone has and the one chosen (RawKind raw value), and its Full resolution size
+    /// (nil when its camera has none) with the current mode's choice (PhotoResolution raw value). Nil from an older
+    /// build: the remote offers neither choice.
+    var bayerRawSupported: Bool? = nil
+    var proRAWSupported: Bool? = nil
+    var rawKind: String? = nil
+    var fullResolutionPixels: PixelSize? = nil
+    var photoResolution: String? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

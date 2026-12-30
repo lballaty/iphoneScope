@@ -1295,6 +1295,16 @@
     "100%" : {
       "shouldTranslate" : false
     },
+    "16-bit TIFF not saved – %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16bitový TIFF neuložen – %@"
+          }
+        }
+      }
+    },
     "2 second timer" : {
       "localizations" : {
         "cs" : {
@@ -3051,6 +3061,16 @@
         }
       }
     },
+    "Bayer: the sensor’s own data, unprocessed; about 12 MB a photo; at 1× only (zoomed in: the whole sensor at 1×)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bayer: vlastní data snímače bez zpracování; asi 12 MB na fotku; jen při 1× (při přiblížení celý snímač při 1×)."
+          }
+        }
+      }
+    },
     "Bearing (°, from true north)" : {
       "localizations" : {
         "cs" : {
@@ -3458,52 +3478,28 @@
         }
       }
     },
-    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Série nepodporuje RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Serie nimmt %1$lld Fotos in voller Auflösung auf und behält die %2$lld schärfsten. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. No RAW in burst."
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
           }
         },
-        "pt-PT" : {
+        "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O contínuo tira %1$lld fotografias em resolução total e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "state" : "translated",
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
           }
         }
       }
     },
-    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst." : {
+    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Série nepodporuje RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Serie nimmt %lld Fotos in voller Auflösung auf und behält alle. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O contínuo tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
           }
         }
       }
@@ -3554,6 +3550,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O contínuo tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW in bursts of up to 10 photos" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW jen v sérii nejvýš 10 fotek"
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW needs 1× zoom in Burst" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW v sérii potřebuje zoom 1×"
+          }
+        }
+      }
+    },
+    "Burst without RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: málo úložiště"
           }
         }
       }
@@ -8649,6 +8675,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Náklon vpřed a vzad"
+          }
+        }
+      }
+    },
+    "Full (%lld MP)" : {
+      "comment" : "Photo size choice: the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné (%lld MP)"
+          }
+        }
+      }
+    },
+    "Full resolution (%lld MP)" : {
+      "comment" : "Scope: switch for the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné rozlišení (%lld MP)"
           }
         }
       }
@@ -15553,6 +15601,26 @@
         }
       }
     },
+    "ProRAW keeps a processed RAW of what you see, zoom included. Picture adjustments apply to the normal photo only." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW uchová zpracovaný RAW toho, co vidíte, i se zoomem. Úpravy obrazu platí jen pro běžnou fotku."
+          }
+        }
+      }
+    },
+    "ProRAW: processed like a normal photo, works zoomed in; about 25 MB a photo (more at full resolution)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW: zpracovaný jako běžná fotka, funguje i při přiblížení; asi 25 MB na fotku (v plném rozlišení víc)."
+          }
+        }
+      }
+    },
     "Problem" : {
       "localizations" : {
         "cs" : {
@@ -15730,25 +15798,13 @@
         }
       }
     },
-    "RAW is unavailable in %@ mode. Choose Single in Shoot. A DNG is saved only at 1× zoom." : {
-      "comment" : "The argument is a shooting mode (Burst, Stack, Video, Lucky)",
+    "RAW is unavailable in %@ mode. Choose Single, Burst or Stack in Shoot." : {
+      "comment" : "The argument is a shooting mode (Video, Lucky)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden na kartě Focení. DNG se ukládá jen při zoomu 1×."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "RAW ist im Modus %@ nicht verfügbar. Wähle Einzeln unter Aufnahme. Ein DNG wird nur bei 1× Zoom gesichert."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O RAW não está disponível no modo %@. Escolha Simples em Captura. Um DNG só é guardado com zoom 1×."
+            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden, Série nebo Skládání na kartě Focení."
           }
         }
       }
@@ -15793,6 +15849,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O RAW guarda a imagem completa, sem zoom e sem processamento. Os ajustes de imagem aplicam-se só à fotografia normal."
+          }
+        }
+      }
+    },
+    "RAW kind" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druh RAW"
           }
         }
       }
@@ -16901,6 +16967,16 @@
         }
       }
     },
+    "Resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozlišení"
+          }
+        }
+      }
+    },
     "Resume" : {
       "comment" : "Button: let assistants use justScope again after Stop.",
       "localizations" : {
@@ -17727,6 +17803,16 @@
         }
       }
     },
+    "Saved photo + RAW of the whole sensor (1×)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena + RAW celého snímače (1×)"
+          }
+        }
+      }
+    },
     "Saved photo – no RAW: RAW needs 1× zoom" : {
       "localizations" : {
         "cs" : {
@@ -17745,6 +17831,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia guardada – sem RAW: o RAW precisa de zoom 1×"
+          }
+        }
+      }
+    },
+    "Saved photo – no RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena – bez RAW: málo úložiště"
           }
         }
       }
@@ -19729,6 +19825,16 @@
         }
       }
     },
+    "Single photos. Full resolution makes larger files and saves more slowly." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jednotlivé fotky. Plné rozlišení dává větší soubory a ukládá se pomaleji."
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "cs" : {
@@ -19946,30 +20052,18 @@
         }
       }
     },
-    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
+    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF." : {
       "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Bez RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Stapel kombiniert die %1$lld schärfsten von %2$lld Fotos zu einem mit viel weniger Rauschen. Nur ruhige Motive. Kein RAW."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. No RAW."
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
           }
         },
-        "pt-PT" : {
+        "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "A pilha combina as %1$lld mais nítidas de %2$lld fotografias numa só, com muito menos grão. Só motivos parados. Sem RAW."
+            "state" : "translated",
+            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Se zapnutým RAW se uloží i jako 16bitový TIFF."
           }
         }
       }
@@ -20103,6 +20197,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Padrão"
+          }
+        }
+      }
+    },
+    "Standard (12 MP)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardní (12 MP)"
           }
         }
       }
@@ -20660,6 +20764,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pouco espaço para fotos em espera"
+          }
+        }
+      }
+    },
+    "Storage low – photo taken at standard resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Málo úložiště – fotka pořízena ve standardním rozlišení"
           }
         }
       }
@@ -22080,6 +22194,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta semana"
+          }
+        }
+      }
+    },
+    "Through a scope this adds size, not detail: the eyepiece limits what the sensor can record." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přes dalekohled to přidá velikost, ne detail: okulár omezuje, co snímač zachytí."
           }
         }
       }
@@ -24371,6 +24495,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zoom"
+          }
+        }
+      }
+    },
+    "Zoomed in, the RAW is the whole sensor at 1×, taken right after the photo (the picture shows 1× for a moment)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při přiblížení je RAW celý snímač při 1×, pořízený hned po fotce (obraz na okamžik ukáže 1×)."
           }
         }
       }

@@ -124,6 +124,11 @@ data class CameraCaps(
     /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
     val raw: Boolean = false,
     val rawSize: Size? = null,
+    /** J15: the sensor's maximum-resolution mode (ULTRA_HIGH_RESOLUTION_SENSOR, Android 12): its largest JPEG and RAW
+     *  sizes from SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION; null on phones without it. Detected and logged;
+     *  capture in that mode is not built yet (Design/RAW-And-High-Resolution.md), so no Full choice is offered. */
+    val maxResJpeg: Size? = null,
+    val maxResRaw: Size? = null,
     /** Zero shutter lag can be asked for on a still request (CONTROL_ENABLE_ZSL among the capture request keys). */
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
@@ -479,6 +484,13 @@ class CameraController(private val context: Context) {
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
                             "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
+                        // J15: what the camera offers for RAW and high resolution, in the iPhone's words.
+                        val sizes = listOfNotNull(PixelSize(caps.jpegSize.width, caps.jpegSize.height),
+                            caps.maxResJpeg?.let { PixelSize(it.width, it.height) })
+                        DiagnosticsLog.info("photo.resolution", mapOf("maxResJpeg" to caps.maxResJpeg?.toString(), "maxResRaw" to caps.maxResRaw?.toString(),
+                            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, PhotoResolution.STANDARD, sizes, "at open") +
+                                " (maximum-resolution capture not built on Android yet: Full not offered)",
+                            "rawLine" to "raw formats [RAW_PLAN] at open: Bayer ${caps.rawSize ?: "none"}, ProRAW none (Android), camera ${caps.cameraId}"))
                         updateRepeating()
                         onReady?.invoke()
                     }
@@ -587,7 +599,12 @@ class CameraController(private val context: Context) {
         saver.execute {
             try {
                 val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position, rawFlip)
-                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
+                // J15: [PHOTO_SAVED] for the DNG (its photo is a separate gallery item with the same name, logged by photo.saved).
+                val bytes = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
+                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}", "bytes" to bytes,
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "$name.dng"), null,
+                        SavedPhotoLine.Part("DNG", PixelSize(img.width, img.height), bytes), RawKind.BAYER,
+                        if (rawWholeSensorZoomed) "whole sensor, taken in the zoomed photo's capture" else null)))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
                 fail("RAW_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -692,6 +709,8 @@ class CameraController(private val context: Context) {
                 c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 &&
                 !map.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty(),
             rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
+            maxResJpeg = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width * it.height },
+            maxResRaw = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             cameraId = id,
@@ -761,6 +780,13 @@ class CameraController(private val context: Context) {
         val limit = CameraMath.mainLensZoomLimit(eqs[main], eqs.filterIndexed { i, _ -> i != main }, maxZoom)
         DiagnosticsLog.info("camera.lenses", mapOf("equivalentFocalMm" to eqs.joinToString(), "mainIndex" to main, "zoomLimit" to limit))
         return limit
+    }
+
+    /** J15: the maximum-resolution stream map, only on a camera declaring ULTRA_HIGH_RESOLUTION_SENSOR (Android 12+). */
+    private fun maxResMap(c: CameraCharacteristics, capsList: List<Int>): android.hardware.camera2.params.StreamConfigurationMap? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+        if (!capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)) return null
+        return runCatching { c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION) }.getOrNull()
     }
 
     private fun pickFourByThree(sizes: List<Size>, maxPixels: Int): Size {
@@ -2039,6 +2065,11 @@ class CameraController(private val context: Context) {
     private val startRotations = java.util.ArrayDeque<Float>()
     @Volatile private var lastShotMoved = false
     @Volatile private var rawSkippedForZoom = false
+    /** J15: this Single's RAW is the whole sensor while zoomed in Scope (said on screen); RAW refused for storage. */
+    @Volatile private var rawWholeSensorZoomed = false
+    @Volatile private var rawSkippedStorage = false
+    /** J15: this Stack saves a 16-bit TIFF too (RAW on, storage allowing), decided at the press. */
+    @Volatile private var stackTiffAtPress = false
     /** The RAW was skipped in No scope (the screen says so in the iPhone's words). */
     @Volatile private var rawSkippedNoScope = false
 
@@ -2139,16 +2170,43 @@ class CameraController(private val context: Context) {
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
-        // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
+        // RAW too (J15, RawAndResolution.kt, the iPhone's rules): Single and Repeat at 1x, and zoomed in Scope (the zoom
+        // stays on the main lens there and Camera2's RAW_SENSOR is always the whole sensor, so the same capture carries
+        // it); never off 1x in No scope: below 1x No scope is on the ultra wide, whose RAW the DNG would label with the
+        // main lens's calibration (RawSaver writes the logical camera's characteristics). Burst RAW is not built on
+        // Android yet (design note); Stack saves a 16-bit TIFF.
         val raw = rawReader
+        val rawShot = when (mode) {
+            ShootMode.SINGLE -> if (repeatRun != null) RawShot.REPEAT_SINGLE else RawShot.SINGLE
+            ShootMode.BURST -> RawShot.BURST
+            ShootMode.STACK -> RawShot.STACK
+            else -> RawShot.VIDEO
+        }
+        var rawPlan = RawPlanRule.plan(rawShot, st.raw, RawKind.BAYER, raw != null, false, !RawRule.allowed(st.zoom),
+            st.cameraMode == CameraMode.NO_SCOPE, if (mode == ShootMode.BURST) count else 0)
+        if (rawPlan.takesRaw || rawPlan.stackTiff) {
+            val px = caps.rawSize?.let { it.width * it.height } ?: (caps.activeWidth * caps.activeHeight)
+            val needed = if (rawPlan.stackTiff) LargeFileGuard.estimate(null, 0, tiffPixels = px) else LargeFileGuard.estimate(RawKind.BAYER, px)
+            val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+            if (!LargeFileGuard.allows(free, needed)) {
+                DiagnosticsLog.warn("raw.refused", mapOf("code" to "RAW_STORAGE_LOW", "needed" to needed, "free" to free,
+                    "line" to "raw plan [RAW_PLAN] refused: ${LargeFileGuard.megabytes(needed)} needed, ${free?.let { LargeFileGuard.megabytes(it) } ?: "?"} free (1 GB must stay free)"))
+                rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.LOW_STORAGE)
+            }
+        }
+        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(rawShot, rawPlan, st.zoom.toDouble())))
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
-        // E23 review: at 1× only (the main lens): below 1× No scope is on the ultra wide, whose RAW the DNG would label
-        // with the main lens's calibration (RawSaver writes the logical camera's characteristics).
-        val withRaw = wantRaw && RawRule.allowed(st.zoom)
-        rawSkippedForZoom = wantRaw && !withRaw
+        val withRaw = mode == ShootMode.SINGLE && raw != null && rawPlan.takesRaw
+        rawWholeSensorZoomed = withRaw && rawPlan.sensorFrameAfter
+        stackTiffAtPress = rawPlan.stackTiff
+        rawSkippedForZoom = wantRaw && !withRaw && rawPlan.skipped != RawPlanRule.Skip.LOW_STORAGE
         rawSkippedNoScope = rawSkippedForZoom && st.cameraMode == CameraMode.NO_SCOPE
+        rawSkippedStorage = wantRaw && rawPlan.skipped == RawPlanRule.Skip.LOW_STORAGE
         if (rawSkippedForZoom) DiagnosticsLog.info("raw.skipped", mapOf("zoom" to st.zoom, "mode" to st.cameraMode.key,
             "why" to if (rawSkippedNoScope) "No scope off the main lens (RAW only at 1x)" else "zoomed (RAW only at 1x)"))
+        if (mode == ShootMode.BURST && st.raw && raw != null) {
+            DiagnosticsLog.info("raw.burst_not_built", mapOf("line" to "Burst taken without RAW: Burst RAW is not built on Android yet (Design/RAW-And-High-Resolution.md)"))
+        }
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
@@ -2389,6 +2447,7 @@ class CameraController(private val context: Context) {
         val sc = shotScope
         val crop = shotCrop
         val whole = timelapseCopyFor(run, crop)
+        val stackTiff = stackTiffAtPress
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -2397,7 +2456,8 @@ class CameraController(private val context: Context) {
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole) else null
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole,
+                        tiff = stackTiff) else null
                 val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
@@ -2439,6 +2499,8 @@ class CameraController(private val context: Context) {
         val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
         val noRawNoScope = rawSkippedNoScope
+        val noRawStorage = rawSkippedStorage
+        val wholeSensor = rawWholeSensorZoomed
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -2460,11 +2522,19 @@ class CameraController(private val context: Context) {
                 recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
-                    "processMs" to SystemClock.elapsedRealtime() - t0))
+                    "processMs" to SystemClock.elapsedRealtime() - t0,
+                    // J15: format, pixel size (header only) and bytes; its RAW, when taken, is logged by raw.saved.
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, name), SavedPhotoLine.Part("JPEG",
+                        android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            .also { android.graphics.BitmapFactory.decodeByteArray(out, 0, out.size, it) }
+                            .let { if (it.outWidth > 0) PixelSize(it.outWidth, it.outHeight) else null }, out.size.toLong()),
+                        null, null)))
                 _state.update { it.copy(message = str(when {
                         moved -> R.string.moved_during_shot
                         noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
+                        noRawStorage -> R.string.raw_storage_low
+                        wholeSensor -> R.string.raw_whole_sensor_saved
                         else -> R.string.photo_saved
                     }),
                     photosSaved = it.photosSaved + 1, lastPhoto = uri,
