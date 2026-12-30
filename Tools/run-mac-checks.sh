@@ -52,6 +52,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6): VolumeHoldCheck (volume-up hold to lock)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J4): MountPresetsCheck (mount in the presets: values, migration, current mount, hold list order, source scan)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7): WhiteBalancePresetCheck (white-balance presets: kelvin table, read-back, old settings, gain clamping)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): SlowShutterCheck (slow shutter with a smooth live view, Long exposure, Auto ISO, J3/J14)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -83,6 +84,7 @@ CHECKS=(
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "FullScreenGestures/FullScreenGestureCheck|$D/FullScreenGestureRules.swift $D/ExposureResponseSummary.swift|$D"
+  "SlowShutter/SlowShutterCheck|$D/SlowShutterRules.swift $D/FullScreenGestureRules.swift|$D"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
   "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"

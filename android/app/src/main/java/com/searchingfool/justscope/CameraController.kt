@@ -56,6 +56,16 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): volume-up hold to lock (volumeHold setting, volumeHoldToggleLock, volumeUpReleased; event
 //               side_button.volume_hold with heldMs)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 (Design/Slow-Shutter.md, SlowShutterRules.kt): in manual
+//               exposure the repeating request never runs slower than 1/15 s (ISO raised, liveExposure); the press takes a
+//               slower shutter as its own TEMPLATE_STILL_CAPTURE request (AE off, the photo's shutter and ISO, frame
+//               duration at least as long), Burst / Stack / long-stack / dark frames too; beyond the camera's longest a
+//               Single is a Long exposure (n frames at that longest, ISO raised, the long stack's running mean); "Exposing
+//               N s" / "Long exposure k of n" countdown (exposing); [SLOW_SHUTTER] lines for the live view, the press and
+//               each delivery (CaptureResult exposure and ISO, kept / CLAMPED). ISO Auto J14 (Design/Shutter-Priority.md):
+//               Android 16's CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY where offered (ISO read back, the app
+//               loop above the ceiling), else the app loop on checkPicture's twice-a-second mean luma; [AUTO_ISO] lines
 
 package com.searchingfool.justscope
 
@@ -87,6 +97,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executor
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Mounting mode kept between launches (the iPhone's MountingDefaults keys), and "Side buttons take a photo". */
 private const val MOUNTING_ON_KEY = "mountingMode.on"
@@ -145,6 +156,8 @@ data class CameraCaps(
     /** NOISE_REDUCTION_MODE_HIGH_QUALITY / EDGE_MODE_HIGH_QUALITY offered (asked for on a No scope quality photo, PhotoQuality). */
     val nrHighQuality: Boolean = false,
     val edgeHighQuality: Boolean = false,
+    /** CONTROL_AE_AVAILABLE_PRIORITY_MODES (Android 16+; empty before or when not reported): ISO Auto's path (J14). */
+    val aePriorityModes: List<Int> = emptyList(),
 ) {
     /** The zoom range [mode] allows on this camera (ScopeModeRules.zoomBounds). */
     fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
@@ -159,6 +172,17 @@ data class RepeatStatus(val taken: Int, val total: Int, val nextSeconds: Long, v
 
 data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null,
                    val kelvin: Int? = null)
+
+/**
+ * A slow photo exposing now (slow shutter J3): it ends at [untilMs] (elapsedRealtime); a Long exposure is on frame
+ * [frame] of [frames] (0 of 0 for a single still). The camera screen counts it down.
+ */
+data class Exposing(val untilMs: Long, val frame: Int = 0, val frames: Int = 0) {
+    fun secondsLeft(nowMs: Long): Int = maxOf(0L, (untilMs - nowMs + 999) / 1000).toInt()
+}
+
+/** ISO Auto's choice (J14): the photo's ISO, the stops it is short (ceiling > 0, lowest ISO < 0), and the path. */
+data class IsoAutoReadout(val photoIso: Int, val shortStops: Double, val path: SlowShutterRules.AutoIsoPath)
 
 data class CameraUiState(
     val settings: CameraSettings = CameraSettings(),
@@ -221,6 +245,10 @@ data class CameraUiState(
      * (the area outside is dimmed); null at 4:3 and in Video mode.
      */
     val aspectMask: AspectCrop? = null,
+    /** A slow photo or Long exposure exposing now (J3), for the countdown; null otherwise. */
+    val exposing: Exposing? = null,
+    /** ISO Auto's current choice in manual exposure (J14); null while ISO Auto is off. */
+    val isoAuto: IsoAutoReadout? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -733,6 +761,8 @@ class CameraController(private val context: Context) {
             nrHighQuality = c.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
                 ?.contains(CameraCharacteristics.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true,
             edgeHighQuality = c.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.contains(CameraCharacteristics.EDGE_MODE_HIGH_QUALITY) == true,
+            aePriorityModes = if (android.os.Build.VERSION.SDK_INT >= SlowShutterRules.PRIORITY_MODE_API)
+                c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_PRIORITY_MODES)?.toList() ?: emptyList() else emptyList(),
         )
     }
 
@@ -788,7 +818,11 @@ class CameraController(private val context: Context) {
         exposureMode = if (c.manualExposure) s.exposureMode else ExposureMode.AUTO,
         evIndex = s.evIndex.coerceIn(c.evMin, c.evMax),
         iso = s.iso.coerceIn(c.isoMin, c.isoMax),
-        exposureNs = s.exposureNs.coerceIn(c.exposureMinNs, c.exposureMaxNs),
+        // Slow shutter J3: photo modes may ask up to 30 s (a Long exposure beyond the camera's longest); Video keeps the
+        // camera's own range. The requests never send more than the camera's longest (liveExposure, the still plans).
+        exposureNs = s.exposureNs.coerceIn(c.exposureMinNs,
+            if (c.manualExposure && s.shootMode != ShootMode.VIDEO) maxOf(c.exposureMaxNs, FullScreenGestureRules.ns(SlowShutterRules.LONGEST_OFFERED))
+            else c.exposureMaxNs),
         wbLocked = s.wbLocked && c.awbLock,
         // Without manual white balance a preset the camera has its own mode for stays (WbPreset, J7).
         wbManual = s.wbManual && (c.manualWb || WbPreset.path(s, c.awbModes, false).first == WbPreset.Path.PRESET_MODE),
@@ -806,6 +840,8 @@ class CameraController(private val context: Context) {
         "iso" to "${c.isoMin}-${c.isoMax}", "exposureNs" to "${c.exposureMinNs}-${c.exposureMaxNs}",
         "ev" to "${c.evMin}..${c.evMax} x ${c.evStep}", "aeLock" to c.aeLock, "awbLock" to c.awbLock,
         "zoomRatioRange" to "${c.zoomMin}-${c.zoomMaxAll}", "lenses" to c.lenses.joinToString { it.label },
+        "aePriorityModes" to c.aePriorityModes.joinToString().ifEmpty { "none" },
+        "isoAutoPath" to SlowShutterRules.autoIsoPath(c.aePriorityModes.toIntArray(), android.os.Build.VERSION.SDK_INT).text,
     )
 
     // ---- user actions ----------------------------------------------------------------------------
@@ -875,6 +911,23 @@ class CameraController(private val context: Context) {
         }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
+        // ISO Auto (J14): switched or its ceiling changed: a new start (the priority mode gets another chance); off
+        // forgets its choice. Logged with the path the camera offers.
+        if (next.isoAuto != before.isoAuto || next.isoCeiling != before.isoCeiling ||
+            (next.exposureMode != before.exposureMode && next.isoAuto)) {
+            autoIsoFallback = false
+            if (!next.isoAuto || next.exposureMode != ExposureMode.MANUAL) {
+                autoIsoPhoto = null
+                _state.update { it.copy(isoAuto = null) }
+            }
+            val c = hwCaps ?: caps
+            DiagnosticsLog.info("auto_iso.settings", mapOf("code" to "AUTO_ISO", "line" to String.format(java.util.Locale.US,
+                "[AUTO_ISO] ISO Auto %s, ceiling %s, exposure %s; path %s (priority modes offered: %s, Android API %d)",
+                if (next.isoAuto) "on" else "off", SlowShutterRules.ceilingText(SlowShutterRules.ceilingOf(next.isoCeiling)),
+                next.exposureMode.name.lowercase(java.util.Locale.US),
+                c?.let { isoAutoPath(next, it)?.text } ?: "none (not in use)",
+                c?.aePriorityModes?.joinToString()?.ifEmpty { "none" } ?: "unknown", android.os.Build.VERSION.SDK_INT)))
+        }
         if (next.aspectRatio != before.aspectRatio) {
             DiagnosticsLog.info("aspect_ratio.change", mapOf("code" to "ASPECT_RATIO", "from" to before.aspectRatio.recordName,
                 "to" to next.aspectRatio.recordName, "mode" to next.cameraMode.key, "source" to aspectAskedBy,
@@ -1584,6 +1637,126 @@ class CameraController(private val context: Context) {
 
     fun dismissMessage() = _state.update { it.copy(message = null, error = null) }
 
+    // ---- Slow shutter (J3, Design/Slow-Shutter.md) and ISO Auto (J14, Design/Shutter-Priority.md) -----------------
+
+    /** The photo ISO ISO Auto chose (app loop or the priority mode's read-back); null while it has not chosen one. */
+    @Volatile private var autoIsoPhoto: Double? = null
+    /** The priority mode went above the ceiling: the app loop has taken over until ISO Auto or its ceiling changes. */
+    @Volatile private var autoIsoFallback = false
+    /** The live view line last logged ([SLOW_SHUTTER]), so a steady exposure writes nothing. */
+    @Volatile private var slowLiveLogged: String? = null
+
+    /** The photo's ISO in manual exposure: ISO Auto's choice when it is on, else the user's. */
+    private fun photoIso(s: CameraSettings): Double = if (s.isoAuto) autoIsoPhoto ?: s.iso.toDouble() else s.iso.toDouble()
+
+    /** The live view's exposure for the manual photo exposure (≤ 1/15 s, ISO raised within the camera's range). */
+    private fun liveExposure(s: CameraSettings, caps: CameraCaps): SlowShutterRules.Live =
+        SlowShutterRules.live(s.exposureNs / 1e9, photoIso(s), caps.isoMin.toDouble(), caps.isoMax.toDouble())
+
+    private fun liveNs(live: SlowShutterRules.Live, caps: CameraCaps): Long =
+        FullScreenGestureRules.ns(live.duration).coerceIn(caps.exposureMinNs, caps.exposureMaxNs)
+
+    /** ISO Auto's path now, or null when it is not in use (off, auto exposure, no manual sensor). */
+    private fun isoAutoPath(s: CameraSettings, caps: CameraCaps): SlowShutterRules.AutoIsoPath? = when {
+        !s.isoAuto || s.exposureMode != ExposureMode.MANUAL || !caps.manualExposure -> null
+        autoIsoFallback -> SlowShutterRules.AutoIsoPath.APP_LOOP
+        else -> SlowShutterRules.autoIsoPath(caps.aePriorityModes.toIntArray(), android.os.Build.VERSION.SDK_INT)
+    }
+
+    /** How a press takes the manual photo (live / one still / Long exposure); LiveExposure outside manual exposure. */
+    private fun stillPlan(s: CameraSettings, caps: CameraCaps): SlowShutterRules.Still =
+        if (s.exposureMode != ExposureMode.MANUAL || !caps.manualExposure) SlowShutterRules.Still.LiveExposure
+        else SlowShutterRules.still(s.exposureNs / 1e9, photoIso(s), caps.exposureMaxNs / 1e9, caps.isoMin.toDouble(), caps.isoMax.toDouble())
+
+    /** One frame's exposure (ns, ISO) for a still plan: the single still, or a Long exposure's frame; null: the live view's. */
+    private fun stillFrame(plan: SlowShutterRules.Still, caps: CameraCaps): Pair<Long, Int>? = when (plan) {
+        is SlowShutterRules.Still.LiveExposure -> null
+        is SlowShutterRules.Still.Single -> FullScreenGestureRules.ns(plan.duration).coerceIn(caps.exposureMinNs, caps.exposureMaxNs) to
+            plan.iso.roundToInt().coerceIn(caps.isoMin, caps.isoMax)
+        is SlowShutterRules.Still.Stack -> FullScreenGestureRules.ns(plan.frameDuration).coerceIn(caps.exposureMinNs, caps.exposureMaxNs) to
+            plan.iso.roundToInt().coerceIn(caps.isoMin, caps.isoMax)
+    }
+
+    /** A still request with the photo's own shutter: AE off, the shutter and ISO, the frame at least as long. */
+    private fun applyStillExposure(b: CaptureRequest.Builder, frame: Pair<Long, Int>) {
+        b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+        b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, frame.first)
+        b.set(CaptureRequest.SENSOR_SENSITIVITY, frame.second)
+        b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(frame.first, 33_333_333L))
+    }
+
+    /** Logs the live view's exposure when it changes while the photo's shutter is slower than 1/15 s (or stops being). */
+    private fun logSlowLive(s: CameraSettings, live: SlowShutterRules.Live) {
+        val line = if (live.split) SlowShutterRules.liveLine(s.exposureNs / 1e9, photoIso(s), live) else null
+        if (line == slowLiveLogged) return
+        val was = slowLiveLogged
+        slowLiveLogged = line
+        if (line != null) DiagnosticsLog.info("slow_shutter.live", mapOf("code" to "SLOW_SHUTTER", "line" to line,
+            "liveDarkerStops" to live.darkerStops))
+        else if (was != null) DiagnosticsLog.info("slow_shutter.live", mapOf("code" to "SLOW_SHUTTER",
+            "line" to "[SLOW_SHUTTER] photo shutter ${SlowShutterRules.secondsText(s.exposureNs / 1e9)} s: the live view is the photo's exposure again"))
+    }
+
+    /**
+     * ISO Auto's tick (J14), every 0.5 s on the analysis thread from the mean luma checkPicture already measures (no
+     * added per-frame work): the app loop moves the photo ISO by the metered offset (offsetFromLuma minus the
+     * compensation); the priority mode only reads back the camera's ISO and hands over to the app loop above the
+     * ceiling. Only changes are logged ([AUTO_ISO]).
+     */
+    private fun autoIsoTick(meanY: Double, s: CameraSettings, caps: CameraCaps, ui: CameraUiState) {
+        val path = isoAutoPath(s, caps)
+        if (path == null) {
+            if (ui.isoAuto != null) _state.update { it.copy(isoAuto = null) }
+            return
+        }
+        val photoS = s.exposureNs / 1e9
+        val ceiling = SlowShutterRules.ceilingOf(s.isoCeiling)
+        val live = liveExposure(s, caps)
+        val minIso = caps.isoMin.toDouble(); val maxIso = caps.isoMax.toDouble()
+        val before = photoIso(s)
+        when (path) {
+            SlowShutterRules.AutoIsoPath.PRIORITY_MODE -> {
+                val got = ui.readout.iso ?: return
+                val photo = SlowShutterRules.priorityPhotoISO(got.toDouble(), live.duration, photoS)
+                if (SlowShutterRules.overCeiling(photo, ceiling, maxIso)) {
+                    autoIsoFallback = true
+                    autoIsoPhoto = minOf(photo, minOf(maxIso, ceiling ?: maxIso))
+                    DiagnosticsLog.warn("auto_iso.change", mapOf("code" to "AUTO_ISO", "path" to path.text, "line" to String.format(java.util.Locale.US,
+                        "[AUTO_ISO] Android priority mode chose live ISO %d (photo %s s ISO %.0f) above the ceiling %s: the app loop takes over",
+                        got, SlowShutterRules.secondsText(photoS), photo, SlowShutterRules.ceilingText(ceiling))))
+                    _state.update { it.copy(isoAuto = IsoAutoReadout(autoIsoPhoto!!.roundToInt(), 0.0, SlowShutterRules.AutoIsoPath.APP_LOOP)) }
+                    handler?.post { updateRepeating() }
+                    return
+                }
+                if (abs(photo - before) >= 1.0 || ui.isoAuto == null) {
+                    autoIsoPhoto = photo
+                    val a = SlowShutterRules.AutoISO(photo, got.toDouble(), 0.0, 0.0)
+                    DiagnosticsLog.info("auto_iso.change", mapOf("code" to "AUTO_ISO", "path" to path.text,
+                        "line" to SlowShutterRules.autoISOLine(a, 0.0, live.duration, photoS, ceiling, path.text) + " (metered by the camera)"))
+                    _state.update { it.copy(isoAuto = IsoAutoReadout(photo.roundToInt(), 0.0, path)) }
+                }
+            }
+            SlowShutterRules.AutoIsoPath.APP_LOOP -> {
+                val bias = s.evIndex * caps.evStep.toDouble()
+                val offset = SlowShutterRules.offsetFromLuma(meanY) - bias
+                val a = SlowShutterRules.autoISO(offset, live.iso, live.duration, photoS, ceiling, minIso, maxIso)
+                if (a == null || abs(a.photoISO - before) < 0.5) {
+                    // Inside the dead band the photo is on target (0 stops short); at a limit the stops short are shown.
+                    val shown = IsoAutoReadout(before.roundToInt(), a?.shortStops ?: 0.0, path)
+                    val cur = ui.isoAuto
+                    if (cur == null || cur.path != path || cur.photoIso != shown.photoIso || abs(cur.shortStops - shown.shortStops) > 0.05)
+                        _state.update { it.copy(isoAuto = shown) }
+                    return
+                }
+                autoIsoPhoto = a.photoISO
+                DiagnosticsLog.info("auto_iso.change", mapOf("code" to "AUTO_ISO", "path" to path.text, "meanLuma" to "%.3f".format(java.util.Locale.US, meanY),
+                    "biasEV" to bias, "line" to SlowShutterRules.autoISOLine(a, offset, live.duration, photoS, ceiling, path.text)))
+                _state.update { it.copy(isoAuto = IsoAutoReadout(a.photoISO.roundToInt(), a.shortStops, path)) }
+                handler?.post { updateRepeating() }
+            }
+        }
+    }
+
     // ---- requests --------------------------------------------------------------------------------
 
     private fun baseRequest(template: Int): CaptureRequest.Builder? {
@@ -1623,10 +1796,23 @@ class CameraController(private val context: Context) {
         }
         // Exposure.
         if (s.exposureMode == ExposureMode.MANUAL && caps.manualExposure) {
-            b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-            b.set(CaptureRequest.SENSOR_SENSITIVITY, s.iso)
-            b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, s.exposureNs)
-            b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(s.exposureNs, 33_333_333L))
+            // Slow shutter J3: the live view never slower than 1/15 s, ISO raised to keep the brightness (a still that
+            // needs the photo's own shutter sets it on its own request: takePhoto, the long run, dark frames).
+            val live = liveExposure(s, caps)
+            val liveNs = liveNs(live, caps)
+            if (isoAutoPath(s, caps) == SlowShutterRules.AutoIsoPath.PRIORITY_MODE && android.os.Build.VERSION.SDK_INT >= SlowShutterRules.PRIORITY_MODE_API) {
+                // ISO Auto on Android 16 (J14): the camera's own shutter priority; it picks ISO, the app reads it back.
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                b.set(CaptureRequest.CONTROL_AE_PRIORITY_MODE, android.hardware.camera2.CameraMetadata.CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY)
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, liveNs)
+                b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, s.evIndex.coerceIn(caps.evMin, caps.evMax))
+            } else {
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                b.set(CaptureRequest.SENSOR_SENSITIVITY, live.iso.roundToInt().coerceIn(caps.isoMin, caps.isoMax))
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, liveNs)
+                b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(liveNs, 33_333_333L))
+            }
+            logSlowLive(s, live)
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             // The person's EV plus the eyepiece ring's metering correction (0 without a ring; EyepieceRing.kt).
@@ -2024,16 +2210,19 @@ class CameraController(private val context: Context) {
         val s = _state.value.settings
         val still = capped && pictureStill
         val range = PowerSaverPolicy.cameraFpsRange(caps?.fpsRanges ?: emptyList(), capped, still)
-        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
-            val normal = maxOf(s.exposureNs, 33_333_333L)
-            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(s.exposureNs, normal, capped, still))
+        val priorityMode = caps != null && isoAutoPath(s, caps) == SlowShutterRules.AutoIsoPath.PRIORITY_MODE
+        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true && !priorityMode) {
+            // The live view's own shutter (≤ 1/15 s with a slow photo shutter, J3), not the photo's.
+            val liveNs = liveNs(liveExposure(s, caps), caps)
+            val normal = maxOf(liveNs, 33_333_333L)
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(liveNs, normal, capped, still))
         } else if (range != null) {
             b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(range.first, range.second))
         }
         saverCapApplied = capped
         val text = when {
             !capped -> "full rate"
-            s.exposureMode == ExposureMode.MANUAL ->
+            s.exposureMode == ExposureMode.MANUAL && !priorityMode ->
                 "frame duration ≥ 1/${if (still) PowerSaverPolicy.STILL_CAMERA_FPS else PowerSaverPolicy.IDLE_CAMERA_FPS} s (manual exposure${if (still) ", picture still" else ""})"
             range != null -> "AE target ${range.first}-${range.second} fps${if (still) " (picture still 10 s)" else ""}"
             else -> "no range at or under ${PowerSaverPolicy.IDLE_CAMERA_FPS} fps offered: full rate"
@@ -2114,7 +2303,7 @@ class CameraController(private val context: Context) {
         }
         val exposure = when {
             st.exposureMode == ExposureMode.MANUAL && caps.manualExposure ->
-                "manual ISO ${st.iso} 1/${Math.round(1e9 / st.exposureNs.coerceAtLeast(1))}"
+                "manual ISO ${photoIso(st).roundToInt()}${if (st.isoAuto) " (ISO Auto)" else ""} ${CameraMath.shutterText(st.exposureNs)}"
             slowestNs != null -> "auto, slowest 1/${Math.round(1e9 / slowestNs.coerceAtLeast(1))} (ISO raised)"
             else -> "auto EV ${st.evIndex}" + if (_state.value.aeLocked) " locked" else ""
         }
@@ -2173,8 +2362,24 @@ class CameraController(private val context: Context) {
         val series = repeatRun
         shotCrop = if (series == null) aspectCropAtPress(mode.name.lowercase(java.util.Locale.US))
             else { if (!series.cropTaken) { series.crop = aspectCropAtPress("repeat series"); series.cropTaken = true }; series.crop }
-        if (mode == ShootMode.LUCKY) { startLucky(); return }
-        if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
+        // Slow shutter J3: a manual shutter slower than 1/15 s is taken as its own still at the press (the live view stays
+        // at 1/15 s or faster); beyond the camera's longest, a Single is a Long exposure (frames at that longest, averaged)
+        // and each Burst / Stack frame is taken at that longest with its ISO raised.
+        val plan = stillPlan(st, caps)
+        val liveNow = if (st.exposureMode == ExposureMode.MANUAL && caps.manualExposure) liveExposure(st, caps) else null
+        if (mode == ShootMode.LUCKY) {
+            if (liveNow?.split == true) DiagnosticsLog.info("slow_shutter.press", mapOf("code" to "SLOW_SHUTTER", "mode" to mode.name,
+                "line" to "[SLOW_SHUTTER] Lucky uses live frames: live view ${SlowShutterRules.secondsText(liveNow.duration)} s ISO ${liveNow.iso.roundToInt()}, not the photo's ${SlowShutterRules.secondsText(st.exposureNs / 1e9)} s"))
+            startLucky(); return
+        }
+        if (plan !is SlowShutterRules.Still.LiveExposure && liveNow != null && !(mode == ShootMode.BURST && st.highSpeedBurst)) {
+            DiagnosticsLog.info("slow_shutter.press", mapOf("code" to "SLOW_SHUTTER", "mode" to mode.name,
+                "line" to SlowShutterRules.pressLine(st.exposureNs / 1e9, photoIso(st), plan, liveNow) +
+                    if (plan is SlowShutterRules.Still.Stack && mode != ShootMode.SINGLE) " (${mode.name.lowercase(java.util.Locale.US)}: each frame at the camera's longest)" else ""))
+        }
+        if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(stillFrame(plan, caps)); return }
+        if (mode == ShootMode.SINGLE && plan is SlowShutterRules.Still.Stack) { startLongExposure(plan, st.exposureNs / 1e9, caps); return }
+        val slowFrame = stillFrame(plan, caps)
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
@@ -2230,6 +2435,8 @@ class CameraController(private val context: Context) {
                     if (it == 0) DiagnosticsLog.info("slowest.applied", mapOf("autoExposureNs" to r.exposureNs, "autoIso" to r.iso,
                         "exposureNs" to e, "iso" to iso))
                 }
+                // Slow shutter J3: the photo's own shutter and ISO on this still (the live view is not touched).
+                slowFrame?.let { f -> applyStillExposure(b, f) }
                 when (quality.processing) {
                     // Fast shutter (Single): less noise reduction and sharpening per photo, so the next follows sooner.
                     "FAST" -> {
@@ -2252,6 +2459,9 @@ class CameraController(private val context: Context) {
             }
             synchronized(startRotations) { startRotations.clear() }
             if (count > 1) { collector = ArrayList(); collectTarget = count; collectMode = mode }
+            // Slow shutter J3: the countdown while the slow still(s) expose; each delivery logged against what was asked.
+            val slowDelivered = java.util.concurrent.atomic.AtomicInteger(0)
+            if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
                     if (clock.startedNs == null) clock.startedNs = SystemClock.elapsedRealtimeNanos()   // first frame only
@@ -2265,6 +2475,16 @@ class CameraController(private val context: Context) {
                         if (caps.zsl) clock.zslResult = result.get(CaptureResult.CONTROL_ENABLE_ZSL)
                     }
                     if (withRaw) { pendingRawResult = result; maybeSaveRaw() }
+                    if (slowFrame != null) {
+                        val k = slowDelivered.incrementAndGet()
+                        val line = SlowShutterRules.deliveredLine(slowFrame.first / 1e9, slowFrame.second.toDouble(), expNs.takeIf { it > 0 }?.let { it / 1e9 },
+                            result.get(CaptureResult.SENSOR_SENSITIVITY), if (count > 1) " (frame $k of $count)" else "")
+                        val details = mapOf("code" to "SLOW_SHUTTER", "line" to line, "askedNs" to slowFrame.first, "askedIso" to slowFrame.second,
+                            "gotNs" to expNs, "gotIso" to result.get(CaptureResult.SENSOR_SENSITIVITY),
+                            "frameDurationNs" to result.get(CaptureResult.SENSOR_FRAME_DURATION))
+                        if (line.endsWith("kept")) DiagnosticsLog.info("slow_shutter.delivered", details) else DiagnosticsLog.warn("slow_shutter.delivered", details)
+                        if (k >= count) _state.update { it.copy(exposing = null) }
+                    }
                     if (count == 1) {
                         // Single: warn when the phone turned enough during the exposure to blur it.
                         val rot = maxOf(motion.rotationSpeed, synchronized(startRotations) { startRotations.peekLast() ?: 0f })
@@ -2279,7 +2499,9 @@ class CameraController(private val context: Context) {
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
                     collector = null
                     if (shotClock === clock) shotClock = null
-                    _state.update { it.copy(capturing = false, progress = null) }
+                    _state.update { it.copy(capturing = false, progress = null, exposing = null) }
+                    if (slowFrame != null) DiagnosticsLog.warn("slow_shutter.delivered", mapOf("code" to "SLOW_SHUTTER",
+                        "line" to "[SLOW_SHUTTER] still failed (camera reason ${failure.reason}) for asked ${SlowShutterRules.secondsText(slowFrame.first / 1e9)} s ISO ${slowFrame.second}"))
                     fail("CAPTURE_FAILED", str(R.string.err_capture_reason, failure.reason), fatal = false)
                 }
             }
@@ -2290,7 +2512,7 @@ class CameraController(private val context: Context) {
         } catch (e: Exception) {
             collector = null
             shotClock = null
-            _state.update { it.copy(capturing = false, progress = null) }
+            _state.update { it.copy(capturing = false, progress = null, exposing = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
         }
     }
@@ -3198,7 +3420,13 @@ class CameraController(private val context: Context) {
     private val stackExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-longstack") }
     private val darkDir get() = java.io.File(context.filesDir, "dark")
 
-    private class LongRun(val total: Int, val startMs: Long, val exposureNs: Long?, val iso: Int?, val zoom: Float) {
+    /**
+     * [frameOverride]: each frame is taken at [exposureNs] / [iso] with AE off (slow shutter J3: a Stack frame slower than
+     * 1/15 s, or a Long exposure's frame at the camera's longest); [longExposureS]: the Long exposure's asked total (null:
+     * a long stack).
+     */
+    private class LongRun(val total: Int, val startMs: Long, val exposureNs: Long?, val iso: Int?, val zoom: Float,
+                          val frameOverride: Boolean = false, val longExposureS: Double? = null) {
         @Volatile var stopAsked = false
         @Volatile var awaiting = false
         @Volatile var taken = 0
@@ -3217,21 +3445,49 @@ class CameraController(private val context: Context) {
      * another with focus, exposure and white balance held, each combined as it arrives; stops at the shutter, the
      * frame count, a critically hot phone, Repeat's battery-stop level, or 10 frames in a row not lined up.
      */
-    private fun startLongStack() {
+    private fun startLongStack(slowFrame: Pair<Long, Int>? = null) {
         val st = _state.value
         val s = st.settings
-        val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
-        val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
-        val run = LongRun(s.stackFrames, SystemClock.elapsedRealtime(), exposureNs, iso, s.zoom)
+        // Slow shutter J3: a manual shutter slower than 1/15 s is each frame's own (the live view stays at 1/15 s).
+        val caps = hwCaps ?: st.caps ?: return
+        val manual = s.exposureMode == ExposureMode.MANUAL && caps.manualExposure
+        val exposureNs = slowFrame?.first ?: if (manual) liveNs(liveExposure(s, caps), caps) else st.readout.exposureNs
+        val iso = slowFrame?.second ?: if (manual) photoIso(s).roundToInt() else st.readout.iso
+        val run = LongRun(s.stackFrames, SystemClock.elapsedRealtime(), exposureNs, iso, s.zoom, frameOverride = slowFrame != null)
         DiagnosticsLog.info("longstack.start", mapOf("frames" to run.total, "exposureNs" to exposureNs, "iso" to iso,
-            "exposure" to if (s.exposureMode == ExposureMode.MANUAL) "manual" else "auto (held)",
+            "exposure" to if (s.exposureMode == ExposureMode.MANUAL) (if (slowFrame != null) "manual, each frame a slow still" else "manual") else "auto (held)",
             "dark" to (st.darkInfo?.summary ?: "none kept"), "thermal" to thermalStatus(), "battery" to warnings.batteryPercent,
             "batteryStop" to s.repeatBattery))
+        beginLongRun(run, st)
+    }
+
+    /**
+     * Slow shutter J3: a Single beyond the camera's longest shutter is a Long exposure, n frames at that longest, each
+     * at the plan's ISO, combined by the long stack's running mean (aligned as the long stack aligns).
+     */
+    private fun startLongExposure(plan: SlowShutterRules.Still.Stack, photoS: Double, caps: CameraCaps) {
+        val st = _state.value
+        val frame = stillFrame(plan, caps) ?: return
+        val run = LongRun(plan.frames, SystemClock.elapsedRealtime(), frame.first, frame.second, st.settings.zoom,
+            frameOverride = true, longExposureS = photoS)
+        DiagnosticsLog.info("slow_shutter.long_exposure", mapOf("code" to "SLOW_SHUTTER", "frames" to plan.frames, "frameNs" to frame.first,
+            "frameIso" to frame.second, "askedS" to photoS, "totalS" to plan.frames * plan.frameDuration, "darkerStops" to plan.darkerStops,
+            "dark" to (st.darkInfo?.summary ?: "none kept"),
+            "line" to String.format(java.util.Locale.US, "[SLOW_SHUTTER] Long exposure %s s: %d × %s s at ISO %d, averaged (total %s s)",
+                SlowShutterRules.secondsText(photoS), plan.frames, SlowShutterRules.secondsText(frame.first / 1e9), frame.second,
+                SlowShutterRules.secondsText(plan.frames * frame.first / 1e9))))
+        if (st.settings.raw) DiagnosticsLog.info("raw.skipped", mapOf("why" to "Long exposure (frames are combined; no RAW)"))
+        beginLongRun(run, st)
+    }
+
+    private fun beginLongRun(run: LongRun, st: CameraUiState) {
         warnings.checkStorage()
         holdCameraSettings()
         longRun = run
         remote.frames.runActive = true   // battery package: the browser stream pauses during the long stack
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.total}") }
+        val exposureNs = run.exposureNs
+        val iso = run.iso
         stackExec.execute {
             val master = if (_state.value.darkInfo != null) DarkFrames.load(darkDir) else null
             run.stack = LongStack(master, (exposureNs ?: 0L) / 1e9, (iso ?: 0).toFloat())
@@ -3297,8 +3553,32 @@ class CameraController(private val context: Context) {
             b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
             b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
             b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+            // Slow shutter J3: the frame's own shutter and ISO (the live view between frames stays at 1/15 s or faster).
+            val frameNs = run.exposureNs; val frameIso = run.iso
+            val slow = if (run.frameOverride && frameNs != null && frameIso != null) frameNs to frameIso else null
+            slow?.let { applyStillExposure(b, it) }
+            if (slow != null) {
+                val left = (run.total - run.taken).coerceAtLeast(1)
+                _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + left * slow.first / 1_000_000L,
+                    if (run.longExposureS != null) run.taken + 1 else 0, if (run.longExposureS != null) run.total else 0)) }
+            }
+            val frameNo = run.taken + 1
             run.awaiting = true
             s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                    slow ?: return
+                    // Every Long exposure frame, a long stack's first and any not kept (up to 300 frames).
+                    val gotNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+                    val line = SlowShutterRules.deliveredLine(slow.first / 1e9, slow.second.toDouble(), gotNs?.let { it / 1e9 },
+                        result.get(CaptureResult.SENSOR_SENSITIVITY), " (frame $frameNo of ${run.total})")
+                    val kept = line.endsWith("kept")
+                    if (run.longExposureS != null || frameNo == 1 || !kept) {
+                        val details = mapOf("code" to "SLOW_SHUTTER", "line" to line, "askedNs" to slow.first, "gotNs" to gotNs,
+                            "gotIso" to result.get(CaptureResult.SENSOR_SENSITIVITY))
+                        if (kept) DiagnosticsLog.info("slow_shutter.delivered", details) else DiagnosticsLog.warn("slow_shutter.delivered", details)
+                    }
+                }
+
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
                     run.awaiting = false
                     DiagnosticsLog.warn("longstack.frame_failed", mapOf("frame" to run.taken + 1, "reason" to failure.reason))
@@ -3351,7 +3631,7 @@ class CameraController(private val context: Context) {
         longRun = null
         remote.frames.runActive = false; lastRunEndMs = SystemClock.elapsedRealtime()
         releaseCameraSettings()
-        _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1) }
+        _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1, exposing = null) }
         val ui = _state.value
         val caps = ui.caps
         val swZoom = if (caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
@@ -3396,16 +3676,25 @@ class CameraController(private val context: Context) {
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
-                val record = "justScope Long stack $combined of ${run.taken} frames" +
-                    (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
+                val longS = run.longExposureS
+                val frameText = run.exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
+                val record = (if (longS != null)
+                        "justScope Long exposure ${SlowShutterRules.secondsText(longS)} s: $combined of ${run.taken} frames × $frameText"
+                    else "justScope Long stack $combined of ${run.taken} frames" + (run.exposureNs?.let { ", $frameText" } ?: "")) +
+                    (run.iso?.let { ", ISO $it" } ?: "") +
                     ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""
                 recordSetup(uri, ShootMode.STACK, g, record, mapOf("framesTaken" to run.taken, "framesUsed" to combined,
-                    "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed), scope = sc)
+                    "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed, "longExposureS" to longS), scope = sc)
                 repeat?.add(uri, flip)
-                DiagnosticsLog.info("longstack.saved", mapOf("uri" to uri.toString(), "combined" to combined, "taken" to run.taken,
-                    "bytes" to jpeg.size, "ms" to SystemClock.elapsedRealtime() - t0))
+                DiagnosticsLog.info(if (longS != null) "slow_shutter.long_exposure_saved" else "longstack.saved", mapOf("uri" to uri.toString(),
+                    "combined" to combined, "taken" to run.taken, "bytes" to jpeg.size, "ms" to SystemClock.elapsedRealtime() - t0,
+                    "line" to record))
                 _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1, photosSaved = it.photosSaved + 1, lastPhoto = uri,
-                    message = if (shown == null) str(R.string.stack_saved_of, combined) else str(R.string.stack_saved_stopped, combined, shown)) }
+                    message = when {
+                        longS != null && shown == null -> str(R.string.slow_shutter_long_saved, combined, frameText)
+                        shown == null -> str(R.string.stack_saved_of, combined)
+                        else -> str(R.string.stack_saved_stopped, combined, shown)
+                    }) }
             } catch (e: Throwable) {
                 _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1) }
                 fail("LONG_STACK_NOT_SAVED", str(R.string.stack_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -3440,12 +3729,16 @@ class CameraController(private val context: Context) {
             }
             val sess = session; val reader = jpegReader; val caps = hwCaps ?: ui.caps
             if (sess == null || reader == null || caps == null) return@post
-            DiagnosticsLog.info("dark.start", mapOf("frames" to DarkFrames.FRAME_COUNT, "exposureNs" to s.exposureNs, "iso" to s.iso))
+            // Slow shutter J3: the frames a stack would take (a slow still, or a Long exposure's frame at the camera's longest).
+            val frame = stillFrame(stillPlan(s, caps), caps) ?: (liveNs(liveExposure(s, caps), caps) to photoIso(s).roundToInt())
+            DiagnosticsLog.info("dark.start", mapOf("frames" to DarkFrames.FRAME_COUNT, "exposureNs" to frame.first, "iso" to frame.second,
+                "photoExposureNs" to s.exposureNs))
             holdCameraSettings()
-            val run = DarkRun(s.exposureNs, s.iso)
+            val run = DarkRun(frame.first, frame.second)
             try {
                 val requests = (0 until DarkFrames.FRAME_COUNT).map {
                     val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: throw IllegalStateException("camera closed")
+                    applyStillExposure(b, frame)
                     b.addTarget(reader.surface)
                     b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
                     b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
@@ -3853,17 +4146,21 @@ class CameraController(private val context: Context) {
             else if (changed == false) DiagnosticsLog.info("picture.rate_back", mapOf("line" to String.format(java.util.Locale.US, "live picture back to %.1f fps", rate)))
         }
         val shutter = if (manual) s.exposureNs else ui.readout.exposureNs
-        val long = shutter != null && LongShutter.isLong(shutter)
+        // The live view's own shutter: with a slow photo shutter it stays at 1/15 s (J3), so no "long shutter" note then.
+        val liveShutter = if (manual && caps.manualExposure) liveNs(liveExposure(s, caps), caps) else shutter
+        val long = liveShutter != null && LongShutter.isLong(liveShutter)
         if (long != longLogged) {
             longLogged = long
-            DiagnosticsLog.info("picture.long_shutter", mapOf("line" to if (long) "long shutter ${CameraMath.shutterText(shutter!!)}: live picture updates slowly (note shown)"
-                else "shutter back to ${shutter?.let { CameraMath.shutterText(it) } ?: "?"}: live picture at normal speed"))
+            DiagnosticsLog.info("picture.long_shutter", mapOf("line" to if (long) "long shutter ${CameraMath.shutterText(liveShutter!!)}: live picture updates slowly (note shown)"
+                else "shutter back to ${liveShutter?.let { CameraMath.shutterText(it) } ?: "?"}: live picture at normal speed"))
         }
-        var notes = ui.notes.copy(longShutterNs = if (long) shutter else null,
+        var notes = ui.notes.copy(longShutterNs = if (long) liveShutter else null,
             slowFps = if (!long && rateWatch.isSlow) rateWatch.lastRate.roundToIntSafe() else null)
         if (now - lastLumaMs >= 500) {
             lastLumaMs = now
             val mean = PictureChecks.meanLuma(y, w, h, stride)
+            // ISO Auto (J14): this twice-a-second mean luma is the app loop's meter (no added per-frame work).
+            if (mean != null) autoIsoTick(mean, s, caps, ui)
             if (mean != null) {
                 val ev = s.evIndex * caps.evStep
                 val iso = if (manual) s.iso else ui.readout.iso ?: 0

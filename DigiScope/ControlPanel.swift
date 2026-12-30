@@ -839,6 +839,35 @@ struct ControlPanel: View {
                     .accessibilityElement(children: .combine)
                 }
                 Spacer(minLength: 0)
+                // ISO Auto and its ceiling (J14): manual exposure with ISO chosen from the light. Hidden for a camera
+                // phone on an older build (no slowShutter in its state).
+                if state.isManualExposure, let slow = state.slowShutter {
+                    Button(action: ControlProbe.action("ISO Auto", scope: probeScope) { send(.setISOAuto(!slow.isoAuto)) }) {
+                        Text("ISO Auto", comment: "Manual exposure: ISO chosen automatically from the light (shutter priority)")
+                            .lineLimit(1)
+                    }
+                    .nightAwareTint(role: slow.isoAuto ? .on : nil)
+                    .accessibilityValue(slow.isoAuto ? Text("On") : Text("Off"))
+                    if slow.isoAuto {
+                        StableMenu(key: "iso ceiling \(slow.isoCeiling) \(probeScope)") {
+                            Picker("ISO ceiling", selection: ControlProbe.binding("ISO ceiling", scope: probeScope, Binding(
+                                get: { SlowShutterRules.isoCeilings.firstIndex { $0 == slow.ceiling } ?? 2 },
+                                set: { send(.setISOCeiling(SlowShutterRules.isoCeilings[$0])) }))) {
+                                ForEach(SlowShutterRules.isoCeilings.indices, id: \.self) { i in
+                                    if let c = SlowShutterRules.isoCeilings[i] {
+                                        Text("≤ \(String(Int(c)))", comment: "ISO Auto's ceiling: the highest ISO it may choose, for example ≤ 1600").tag(i)
+                                    } else {
+                                        Text("≤ Max", comment: "ISO Auto's ceiling: up to the camera's highest ISO").tag(i)
+                                    }
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                        .stable()
+                    }
+                }
                 if !state.isManualExposure {
                     Button("EV 0", action: ControlProbe.action("EV 0", scope: probeScope) { send(.setExposureBias(0)) })
                     // The lock as a symbol with "AE": the words did not fit this row on a 320 pt phone. One Text, so the
@@ -857,13 +886,21 @@ struct ControlPanel: View {
             if state.isManualExposure {
                 // Shutter on a log scale: equal slider steps = equal stops.
                 ValueSlider(title: "Shutter", value: shutterPosition(state.exposureDuration), range: 0...1,
-                            label: { formatShutter(shutterDuration($0)) }) {
+                            label: { shutterLabel(shutterDuration($0)) }) {
                     send(.setManualExposure(duration: shutterDuration($0), iso: nil))
                 }
-                ValueSlider(title: "ISO", value: Double(state.iso),
-                            range: Double(state.minISO)...Double(max(state.maxISO, state.minISO + 1)),
-                            label: { ShownNumber.fixed($0, decimals: 0) }) {
-                    send(.setManualExposure(duration: nil, iso: Float($0)))
+                if state.slowShutter?.isoAuto == true {
+                    // ISO Auto: the camera picks ISO; the compensation is what it aims at.
+                    ValueSlider(title: "EV", value: Double(state.exposureBias), range: -3...3,
+                                label: { ShownNumber.signed($0, decimals: 1) }) {
+                        send(.setExposureBias(Float($0)))
+                    }
+                } else {
+                    ValueSlider(title: "ISO", value: Double(state.iso),
+                                range: Double(state.minISO)...Double(max(state.maxISO, state.minISO + 1)),
+                                label: { ShownNumber.fixed($0, decimals: 0) }) {
+                        send(.setManualExposure(duration: nil, iso: Float($0)))
+                    }
                 }
             } else {
                 ValueSlider(title: "EV", value: Double(state.exposureBias), range: -3...3,
@@ -875,18 +912,48 @@ struct ControlPanel: View {
                     HStack {
                         Text("Slowest").font(.caption).foregroundStyle(.themeDim)
                             .lineLimit(1).minimumScaleFactor(0.7)
-                        FitSegments(title: "Slowest auto shutter", selection: Binding(
-                            get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
-                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) }),
-                                    segments: ShutterLimit.choices.indices.map { i in
-                                        FitSegment(value: i, label: ShutterLimit.choices[i].map { "\(ShutterLimit.label($0))" }
-                                                   ?? LocalizedStringResource("Any", comment: "Slowest auto shutter: no limit"))
-                                    },
-                                    identifier: "shutterLimitPicker")
+                        // Nine choices (1/15 … 1/2000, J14): a menu, as segments they do not fit a 320 pt row. A camera
+                        // phone's own limit outside the list (an older build's) still shows as the nearest.
+                        StableMenu(key: "slowest \(String(describing: fast.shutterLimit)) \(probeScope)") {
+                            Picker("Slowest auto shutter", selection: ControlProbe.binding("Slowest auto shutter", scope: probeScope, Binding(
+                                get: { ShutterLimit.choiceIndex(fast.shutterLimit) },
+                                set: { send(.setShutterLimit(ShutterLimit.choices[$0])) }))) {
+                                ForEach(ShutterLimit.choices.indices, id: \.self) { i in
+                                    if let limit = ShutterLimit.choices[i] {
+                                        Text(verbatim: ShutterLimit.label(limit)).tag(i)
+                                    } else {
+                                        Text("Any", comment: "Slowest auto shutter: no limit").tag(i)
+                                    }
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .fixedSize()
+                            .accessibilityIdentifier("shutterLimitPicker")
+                        }
+                        .stable()
+                        Spacer(minLength: 0)
                     }
                 }
             }
         }
+    }
+
+    /// The manual shutter's value as the slider shows it, honest about the live view (J3): "1 s · live 1/15",
+    /// "8 s · 8 × 1 s" (a Long exposure), with ISO Auto's chosen ISO.
+    private func shutterLabel(_ d: Double) -> String {
+        var text = formatShutter(d)
+        if let slow = state.slowShutter, state.captureMode != .video {
+            switch FullScreenGestureRules.liveNote(duration: d, deviceMax: slow.deviceMaxDuration, video: false) {
+            case .none: break
+            case .split:
+                text += " · " + String(localized: "live 1/15", comment: "Manual shutter label: the live picture stays at 1/15 s while the photo uses the slower shutter")
+            case .longExposure(let frames, let frame):
+                text += " · \(frames) × \(SlowShutterRules.secondsText(frame)) s"
+            }
+            if slow.isoAuto { text += " · ISO \(Int(state.iso))" }
+        }
+        return text
     }
 
     private func shutterDuration(_ position: Double) -> Double {

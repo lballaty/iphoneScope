@@ -45,6 +45,8 @@
 #               warm-up on each device before the run's build is installed (waits up to 15 min for the passcode, with a
 #               message, notification, sound and /tmp/iphonescope-device-attention.txt); --dry-run prints the planned
 #               xcodebuild runs per device and touches no device
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a6f9e1a7a0e84436a, J3/J14): part "slowshutter" (slowshutter.sh; not in the default list)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -173,6 +175,8 @@ for t in ${=ONLY}; do
     dark) zsh "$HERE/dark.sh" ;;
     nightsetups) zsh "$HERE/nightsetups.sh" ;;
     longstack) zsh "$HERE/longstack.sh" ;;
+    # Slow shutter with a smooth live view and ISO Auto (camera phone only; J3/J14). Not in the default list yet.
+    slowshutter) zsh "$HERE/slowshutter.sh" || result slowshutter FAIL "check exited before completion ($?)" ;;
     trails) zsh "$HERE/trails.sh" ;;
     # The drift arrow (camera phone only; fake drift, switch off, phone still).
     driftarrow) zsh "$HERE/driftarrow.sh" || result driftarrow FAIL "check exited before completion ($?)" ;;
