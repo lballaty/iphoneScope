@@ -53,6 +53,14 @@ Release plan J10 (HIGH, operator 2026-12-30: "the video controls are missing") a
 - Device: `Tools/DeviceTests/videosettings.sh` records 5 s at 1080p 30 fps sound off and at 720p 60 fps (or the fastest offered) sound on, pulls each clip's facts from the app's log and checks dimensions, frame rate and the audio track; deletes only its own clips; puts the settings back as found.
 - Layout: the switch and the settings sheet at 320 × 693 pt in English and Czech (layout matrix).
 
+## As built (iPhone, iPad, Mac)
+
+- `VideoSettings.swift` (rules), `VideoAudio.swift` (microphone input and level from the audio connection's own channel levels, no per-sample work), `VideoRecorder.swift` (plan: 16:9 band, size, fps, bitrate, AAC; frames passed straight to the encoder when nothing changes them), `VideoSettingsViews.swift` (switch, row, sheet, level bar), `VideoSettingsTest.swift` (the in-app device test), CameraModel's "Video settings" section (format per setting, settings carried over a format change, frame rate, held manual settings, heat, the recording plan and finished line).
+- The format change keeps what the person set: before the switch the device's exposure mode, duration, ISO, bias, white balance mode and gains, focus mode and lens position and zoom are read; after it they are put back (custom exposure clamped to the new format and to 1/fps; custom gains only where the camera takes them). Leaving Video mode sets the `.photo` preset again, so photos always come from the photo format (ScopeModeCheck now allows exactly one forced format, Video mode's).
+- Remote link: `setVideoSettings`, `setPhotoVideo`; state `videoSettings`, `videoOffered`, `audioLevel`, `videoCrop`. Both new commands are refused while mounting (MountingRules).
+- Review (E11): `DigiScope/Review/ReviewVideoView.swift` and `VideoFrameRecord.swift`, see `Design/Review-And-Editing.md` → Videos in Review; Mac check `VideoFrameCheck`.
+- Per-frame cost: unchanged when the video needs no crop or adjusting (passed through); otherwise one Core Image crop/scale render per frame on the GPU (as before, now at the chosen size). The level meter reads two floats per audio buffer. Format choice runs only on a mode or settings change.
+
 ## Not done / later
 
 - 4K 60 and high frame rates on phones without such 4:3 formats (decision 1).

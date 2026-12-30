@@ -32,6 +32,20 @@ done
 L=$(log_since "$OUT/videosettings-camera.jsonl" "$since")
 echo "$L" | grep -o '"event":"\(videosettings test\|video format \[VIDEO_FORMAT\]\|file \[VIDEO_FILE\]\|recording finished\|video audio\)[^"]*' \
   | sed 's/^"event":"/  /' | tee "$OUT/videosettings-lines.txt" | tee -a "$OUT/run.log"
+# VS_SCREENS=1: screenshots of the Photo / Video switch, Shoot → More… and the Video settings sheet in English and Czech
+# (launch arguments only last for that launch; -diagCaptureMode keeps the person's saved mode), for the 320 x 693 pt check.
+if [[ ${VS_SCREENS:-0} == 1 ]]; then
+  mkdir -p "$OUT/screens"
+  for lang in en cs; do
+    for set in "more|-diagShowMoreCard YES" "sheet|-diagShowVideoSettings YES"; do
+      name=${set%%|*}; args=(${(s: :)${set#*|}})
+      cam "videosettings_screen_${lang}_$name" 8 -AppleLanguages "($lang)" -panelTab Shoot -diagCaptureMode video "${args[@]}"
+      xcrun devicectl device capture screenshot --device "$C" --destination "$OUT/screens/video-$lang-$name.png" --timeout 30 >/dev/null 2>&1 \
+        && say "screenshot video-$lang-$name" || say "screenshot video-$lang-$name FAILED"
+    done
+  done
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/videosettings-camera.jsonl"
+fi
 prefs "$C" "$OUT/videosettings-prefs-after.plist"
 pull_optional "$C" Documents/Diagnostics/test-photo-ids.txt "$OUT/videosettings-ids-after.txt"
 # Leave justScope in front (the phone must not auto-lock on the home screen).
