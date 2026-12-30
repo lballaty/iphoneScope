@@ -34,6 +34,9 @@
 //               feat/scopelevelcal): calibrateScopeLevel(from:) for the ⋯ menu; the quick level calibration (no bearing,
 //               elevation 0) says "Scope level calibrated: eyepiece at …° to the scope" or "Hold still and try again",
 //               and logs succeeded (offset) or failed (spread) with its source
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J4): each configuration's mount, the current mount (set on load), its migration, the hold list ordered
+//               by it, setConfigurationMount (MountRules.swift, Design/Mount-In-Presets.md)
 //               feat/aspectratio): "aspect ratio" in a configuration's differences
 //
 
@@ -131,6 +134,9 @@ struct NamedConfiguration: Codable, Equatable {
     /// at infinity, or the user's own locked focus kept by the one-time migration). nil: loading it in Scope puts the focus
     /// at infinity (ScopeFocusRule.swift). Never on the last settings.
     var focusChosen: Bool? = nil
+    /// How the phone is mounted for it (J4, MountRules.swift): "scope", "tripod", "handheld" or "adapter". nil only before
+    /// the one-time migration (SetupLibrary.migrateMounts); read with MountRules.effective (its mode's default).
+    var mount: String? = nil
 }
 
 /// A physical setup: name, the 5 field values, and the configuration it loads (by name).
@@ -169,6 +175,26 @@ struct SetupLibrary: Codable, Equatable {
     var scopeModes: Int?
     /// Scope focus migration done (ScopeFocusMigration.version); nil in lists saved before 2026-12-30.
     var scopeFocus: Int?
+    /// The current mount (J4, MountRules.current): set when a configuration loads; nil = the mode's default. A Scope / No
+    /// scope switch leaves it as it is (a mount that does not fit the mode reads as the mode's default).
+    var currentMount: String?
+    /// Mount migration done (MountMigration.version); nil in lists saved before J4.
+    var mounts: Int?
+
+    /// A configuration's mount (its stored one, else from its ready-made id or its mode).
+    func mount(of c: NamedConfiguration) -> Mount {
+        MountRules.effective(stored: c.mount, mode: c.mode, readyMade: c.readyMade)
+    }
+
+    /// Once per saved library (J4): every configuration without a mount gets the one its ready-made id or its mode gives
+    /// (Scope → Scope, No scope → Handheld). Returns the log line with the counts, or nil when already done.
+    mutating func migrateMounts() -> String? {
+        guard (mounts ?? 0) < MountMigration.version else { return nil }
+        let out = MountMigration.migrated(configurations.map { .init(mount: $0.mount, mode: $0.mode, readyMade: $0.readyMade) })
+        for i in configurations.indices { configurations[i].mount = out.mounts[i] }
+        mounts = MountMigration.version
+        return MountLog.migration(out.counts)
+    }
 
     /// Once per saved library (2026-12-30): Scope focus that only came from defaults becomes infinity; the user's own
     /// locked focus stays and is marked chosen (ScopeFocusMigration). Ready-made Scope ones also get tap = exposure only.
@@ -295,6 +321,8 @@ struct SetupsState: Codable, Equatable {
         var readyMade: String? = nil
         /// The configuration's mode ("scope" / "noScope", E23); nil from an older camera phone (read as scope).
         var mode: String? = nil
+        /// The configuration's mount (J4, Mount raw value); nil from an older camera phone.
+        var mount: String? = nil
         var id: String { name }
     }
     var configurations: [ConfigurationInfo]
@@ -341,6 +369,9 @@ struct SetupsState: Codable, Equatable {
     /// The camera phone's mode, by which the quick choice and the shutter hold's list are filtered (E23). Nil from an
     /// older camera phone: no filtering.
     var scopeMode: String? = nil
+    /// The camera phone's current mount (J4, MountRules.current); nil from an older camera phone: no mount order, no
+    /// mount choice in the editor.
+    var mount: String? = nil
 
     /// The shutter hold's list (QuickSettings.presets): pinned, ready-made, recent; computed on each phone from the
     /// camera phone's lists, so an older camera phone still gets one. Only the camera phone's current mode's
@@ -348,7 +379,20 @@ struct SetupsState: Codable, Equatable {
     var presets: [(name: String, source: QuickSettings.PresetSource)] {
         var readyMade: [String: String] = [:]
         for c in configurations { if let id = c.readyMade { readyMade[c.name] = id } }
+        // J4: the current mount's presets first (from a camera phone that sends its mount).
+        if let current = Mount.from(mount) {
+            var mounts: [String: Mount] = [:]
+            for c in configurations { mounts[c.name] = MountRules.effective(stored: c.mount, mode: c.mode, readyMade: c.readyMade) }
+            return MountRules.presets(pinned: pinned ?? [], recent: recent ?? [], all: namesInMode, readyMade: readyMade,
+                                      mounts: mounts, current: current)
+        }
         return QuickSettings.presets(pinned: pinned ?? [], recent: recent ?? [], all: namesInMode, readyMade: readyMade)
+    }
+
+    /// A configuration's mount by its stored name (nil from an older camera phone or when not found).
+    func mount(of name: String) -> Mount? {
+        guard mount != nil, let c = configurations.first(where: { $0.name == name }) else { return nil }
+        return MountRules.effective(stored: c.mount, mode: c.mode, readyMade: c.readyMade)
     }
 
     /// The configurations of the camera phone's current mode (all of them from an older camera phone).
@@ -427,6 +471,9 @@ enum SetupAction: Codable, Equatable {
     /// Pin a configuration to the Settings button's quick choice, or unpin it (five at most). Sent only to a camera
     /// phone whose SetupsState has `pinned`.
     case pinConfiguration(name: String, pinned: Bool)
+    /// A configuration's mount (J4, Mount raw value), from the editor. Sent only to a camera phone whose SetupsState has
+    /// `mount`. A mount of the other mode is refused (the mount and the mode go together).
+    case setConfigurationMount(name: String, mount: String)
 }
 
 extension CameraModel {
@@ -456,7 +503,7 @@ extension CameraModel {
         return SetupsState(
             // The list line in the camera phone's language (sent as text, as before).
             configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary, readyMade: $0.readyMade,
-                                                           mode: ScopeMode.from($0.mode).rawValue) },
+                                                           mode: ScopeMode.from($0.mode).rawValue, mount: lib.mount(of: $0).rawValue) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
@@ -471,8 +518,12 @@ extension CameraModel {
             quick: lib.quickList(in: scopeMode).map(\.name),
             pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil },
             recent: (lib.recentConfigurations ?? []).filter { lib.configuration(named: $0) != nil },
-            scopeMode: scopeMode.rawValue)
+            scopeMode: scopeMode.rawValue,
+            mount: currentMount.rawValue)
     }
+
+    /// The current mount (J4): the stored one while it fits the current mode, else the mode's default.
+    var currentMount: Mount { MountRules.current(stored: setups.currentMount, mode: scopeMode) }
 
     /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).
     static let cameraTimerKey = "timerSeconds"
@@ -513,8 +564,11 @@ extension CameraModel {
             // Saved in the current mode (E23): listed under it and loading it switches to it.
             // Scope: the focus counts as chosen only when it is not at infinity (ScopeFocusRule.focusChosenOnSave).
             let chosen = scopeFocusChosenOnSave(name)
+            // J4: with the current mount.
+            let mount = currentMount
             setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, mode: scopeMode.rawValue,
-                                                                                                          focusChosen: chosen)], \.name)
+                                                                                                          focusChosen: chosen, mount: mount.rawValue)], \.name)
+            CaptureDiagnostics.mark(MountLog.saved(DiagnosticsText.userText(name), mount: mount))
             // The selected configuration stays selected (operator: "saved under a new name not
             // affecting the current one"); with none selected, the new one becomes the selection.
             if setups.selectedConfiguration == nil { setups.selectedConfiguration = name }
@@ -532,6 +586,10 @@ extension CameraModel {
             let wasMode = ScopeMode.from(setups.configurations[i].mode)
             setups.configurations[i].mode = scopeMode.rawValue
             setups.configurations[i].focusChosen = scopeFocusChosenOnSave(name)
+            // J4: its own mount stays when it fits the mode it is now saved in, else the current mount.
+            let keptMount = Mount.from(setups.configurations[i].mount).flatMap { $0.mode == scopeMode ? $0 : nil } ?? currentMount
+            setups.configurations[i].mount = keptMount.rawValue
+            CaptureDiagnostics.mark(MountLog.saved(DiagnosticsText.userText(name), mount: keptMount))
             CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary); mode \(scopeMode.rawValue)\(wasMode != scopeMode ? " (was \(wasMode.rawValue))" : "")")
             show("Configuration “\(setups.shownName(ofConfiguration: name))” updated")
 
@@ -687,6 +745,23 @@ extension CameraModel {
             // Design/Press-And-Hold.md: "Pinned" / "Unpinned" (from the quick choice, the Settings screen or a remote).
             show(pin ? "Pinned: \(name)" : "Unpinned: \(name)")
             CaptureDiagnostics.mark("setups: quick choice: “\(name)” \(pin ? "pinned" : "unpinned"), from the \(from); pinned [\(CaptureDiagnostics.userTextList(now))]; quick choice [\(CaptureDiagnostics.userTextList(setups.quickList.map { "\($0.name) (\($0.source.rawValue))" }))]")
+
+        case .setConfigurationMount(let name, let raw):
+            // J4: the editor's mount choice. Only a mount of the configuration's own mode (the mount and the mode go together).
+            guard let i = setups.configurations.firstIndex(where: { $0.name == name }) else {
+                setupsProblem("Configuration “\(name)” not found – mount not changed", from: from)
+                return
+            }
+            let mode = ScopeMode.from(setups.configurations[i].mode)
+            guard let mount = Mount.from(raw), mount.mode == mode else {
+                CaptureDiagnostics.mark(MountLog.refused(DiagnosticsText.userText(name), mount: raw, why: "not a \(mode.rawValue) mount"), level: .warning)
+                return
+            }
+            let was = setups.mount(of: setups.configurations[i])
+            setups.configurations[i].mount = mount.rawValue
+            // The configuration in use: its new mount is the current one too.
+            if setups.selectedConfiguration == name && mode == scopeMode { setups.currentMount = mount.rawValue }
+            CaptureDiagnostics.mark(MountLog.edited(DiagnosticsText.userText(name), mount: mount, was: was) + " from the \(from)")
         }
     }
 
@@ -809,6 +884,11 @@ extension CameraModel {
             ThemeStore.shared.loadCarried(c.appearance, configNight: c.nightMode, night: wasNight)
         }
         setNightMode(c.nightMode)
+        // J4: loading a configuration sets the mount (its mode was set above).
+        let mountWas = currentMount
+        let mount = setups.mount(of: named)
+        setups.currentMount = mount.rawValue
+        CaptureDiagnostics.mark(MountLog.loaded(DiagnosticsText.userText(name), mount: mount, was: mountWas, mode: configMode))
         setups.selectedConfiguration = name
         // Most recent first, for the Settings button's quick choice (QuickSettings.swift).
         setups.recentConfigurations = QuickSettings.recent(after: name, in: setups.recentConfigurations ?? [])

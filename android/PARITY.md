@@ -142,6 +142,18 @@ Not yet checked on a real phone: a snapshot after a real anomaly (e.g. a failed 
 
 Not yet checked on a real phone: the hold by hand and with a clicker on both phones (Design/Manual-Test-Playbook.md G3b).
 
+## 0h. Mounting in the presets (J4, build 13; both platforms together)
+
+Operator 2026-12-30: "including the mounting in the presets is a high priority". `Design/Mount-In-Presets.md`; rules `DigiScope/MountRules.swift` = `Mount.kt` (JVM `MountTest`, Mac `MountPresetsCheck`).
+
+| iPhone / iPad / Mac | Android | Status |
+|---|---|---|
+| Each configuration's mount `scope` / `adapter` (Scope mode) or `tripod` / `handheld` (No scope); without one: ready-made table, else Scope → Scope, No scope → Handheld; one-time migration `MOUNT_MIGRATION` with counts | The configuration map's `mount`, the same table and rule; `SetupsStore.migrateMounts` at start (`mount.migration`) | **Same** |
+| Current mount (`currentMount` in the saved lists): set by loading a configuration, read through the current mode, kept across a switch; saving records it, saving over keeps a fitting own mount | `SetupsModel.mount` in setups.json (`currentMount`), the same rules | **Same** |
+| Shutter hold's list: current mode only (E23), the current mount's presets first; heading "Presets · Adapter" | `presetList(mode)` in the same order (also the browser remote's list); heading "Presets · Scope · Adapter" | **Same** order; Android's heading names the mode too, as before |
+| Configuration actions: "Mount: Scope" row, the mode's two mounts as rows; `setConfigurationMount` from the remotes | A row under Save / Rename / Delete: "Mount:" and the mode's two mounts | **Same** choice; the browser remote's page shows no mount yet |
+| Log `MOUNT_SET`, `MOUNT_SAVED`, `MOUNT_EDIT`, `MOUNT_LAUNCH`, `MOUNT_LIST` | `mount.set`, `mount.saved`, `mount.edit`, `mount.launch`; the `presets` event with `mount`, `mounts` and the `MOUNT_LIST` line | **Same** words |
+
 ## 1. Settings and ready-made configurations
 
 | Item | iPhone | Android | Status |
@@ -240,6 +252,7 @@ Not yet checked on a real phone: the hold by hand and with a clicker on both pho
 ## 7. Change log
 
 - 2026-12-30 (J6, volume-up hold to lock): a short press of volume up stays the shutter (now at the key up), a 500 ms hold toggles the focus and exposure lock with the AE/AF LOCK label; Shoot → More… switch; `side_button.volume_hold` with `heldMs` (section 0g). Tests: VolumeHoldTest (7).
+- 2026-12-30 (J4, mount in the presets): each configuration records its mount (Scope / Adapter / Tripod / Handheld), migrated from its mode; loading one sets the current mount; the shutter hold lists the current mount's presets first; the mount in the configuration's actions (section 0h). Tests: MountTest.
 - 2026-12-30 (scopelevelcal, operator "the calibration function doesn't make sense to me" / "calibration should be quickly available from main menu"): ⋯ → **Calibrate scope level** (Kalibrovat náklon dalekohledu), first on the first page in Scope only, with a 3 – 2 – 1 hold-still countdown and Cancel; the level method from the level sensor's accelerometer (`ScopeAim.calibrateLevelFromGravity`, the same axis as the iPhone's level method; Android's orientation sensor runs only with location on); after it, in Scope, the front/back tilt is the scope's own elevation with a "kal." mark and TalkBack "Scope pointing …" (No scope ignores it); Settings' Calibrate aim… text in plain words. Logs `level.calibrate_start`, `level.calibrate_cancel`, `aim.calibrated` / `aim.calibrate_failed` (source, spreadDeg), `level.pitch_source`. **Differs**: the browser remote has no row yet (the iPhone remote has). `Design/Scope-Modes.md` section 14. Tests: ScopeAimTest, MenuGroupsTest.
 - 2026-12-30 (aspectratio, operator "we need to be able to change the aspect ratio too"): photos' aspect ratio 4:3 / 3:2 / 16:9 / 1:1 / Eyepiece square (Scope), Shoot → More…, cropped when saved, RAW, video and timelapse whole, per mode and in configurations, live mask on the phone and the browser remote, setup record fields and `[ASPECT_RATIO]` / `[ASPECT_CROP]` log lines (section 2). Tests: `AspectRatioTest` (23).
 - 2026-12-30 (level in Scope, operator "I dont see the tilt and horizon helper in the scope mode"): the level and its front/back tilt show in both modes (`ScopeModeRules.showsLevel` true; ⋯ → Screen and power → Level and Front/back tilt listed in Scope too), as the iPhone (`Design/Scope-Modes.md` section 13). Tests: ScopeModeTest.

@@ -50,6 +50,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger): LibPull (lib.sh's pull joins the always-on log's three parts; test-lib-pull.sh)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6): VolumeHoldCheck (volume-up hold to lock)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J4): MountPresetsCheck (mount in the presets: values, migration, current mount, hold list order, source scan)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -114,6 +115,7 @@ CHECKS=(
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift|"
+  "MountPresets/MountPresetsCheck|$D/MountRules.swift $D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|$D"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }

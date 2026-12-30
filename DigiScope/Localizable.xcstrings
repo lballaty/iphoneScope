@@ -4900,6 +4900,28 @@
         }
       }
     },
+    "Configuration “%@” not found – mount not changed" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfigurace „%@“ nenalezena – uchycení nezměněno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration „%@“ nicht gefunden – Halterung nicht geändert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração “%@” não encontrada – montagem não alterada"
+          }
+        }
+      }
+    },
     "Configuration “%@” not found – not pinned" : {
       "localizations" : {
         "cs" : {
@@ -11976,6 +11998,149 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Disparo por movimento desativado durante a repetição"
+          }
+        }
+      }
+    },
+    "Mount Adapter" : {
+      "comment" : "Mount of a configuration: in an adapter on binoculars or a microscope",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptér"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adapter"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Adapter"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adaptador"
+          }
+        }
+      }
+    },
+    "Mount Handheld" : {
+      "comment" : "Mount of a configuration: the phone in the hand",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z ruky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus der Hand"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Handheld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na mão"
+          }
+        }
+      }
+    },
+    "Mount Scope" : {
+      "comment" : "Mount of a configuration: the phone on a spotting scope or telescope",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spektiv"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telescópio"
+          }
+        }
+      }
+    },
+    "Mount Tripod" : {
+      "comment" : "Mount of a configuration: the phone on its own tripod",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stativ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stativ"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tripod"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tripé"
+          }
+        }
+      }
+    },
+    "Mount: %@" : {
+      "comment" : "Configuration actions: the row showing how the phone is mounted for it (Scope, Tripod, Handheld, Adapter)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uchycení: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Halterung: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Montagem: %@"
           }
         }
       }
@@ -25748,6 +25913,42 @@
     "justScope kept the log around %lld problems so it is not overwritten. Send it with Send diagnostics, or delete it." : {
       "comment" : "Kept problem logs dialog: why the log is kept and what the user can do",
       "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problému, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope hat das Protokoll rund um %lld Probleme aufbewahrt, damit es nicht überschrieben wird. Senden Sie es mit „Diagnose senden“ oder löschen Sie es."
+          }
+        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -25764,42 +25965,6 @@
                 }
               }
             }
-          }
-        },
-        "cs" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "justScope uložil protokol kolem %lld problému, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
-                }
-              },
-              "few" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "justScope hat das Protokoll rund um %lld Probleme aufbewahrt, damit es nicht überschrieben wird. Senden Sie es mit „Diagnose senden“ oder löschen Sie es."
           }
         },
         "pt-PT" : {

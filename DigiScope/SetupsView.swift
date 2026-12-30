@@ -25,9 +25,23 @@
 //               Calibrate aim… in Scope only (E23)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): Calibrate aim… explained in plain words, pointing to ⋯ → Calibrate scope level
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J4): each configuration's mount in its actions ("Mount: Scope", the mode's two mounts as rows)
 //
 
 import SwiftUI
+
+/// The mounts' names on screen (J4, MountRules.swift).
+extension Mount {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .scope: return LocalizedStringResource("Mount Scope", defaultValue: "Scope", comment: "Mount of a configuration: the phone on a spotting scope or telescope")
+        case .tripod: return LocalizedStringResource("Mount Tripod", defaultValue: "Tripod", comment: "Mount of a configuration: the phone on its own tripod")
+        case .handheld: return LocalizedStringResource("Mount Handheld", defaultValue: "Handheld", comment: "Mount of a configuration: the phone in the hand")
+        case .adapter: return LocalizedStringResource("Mount Adapter", defaultValue: "Adapter", comment: "Mount of a configuration: in an adapter on binoculars or a microscope")
+        }
+    }
+}
 
 /// Top-bar button: the current framing's name, or "Setups".
 /// Equatable (used with .equatable()): drawn again only when what it shows changes, never on the screens' many redraws,
@@ -200,6 +214,8 @@ struct SetupsSheet: View, Equatable {
     /// menu: a menu in a sheet over the live picture never let the remote go idle and cancelled the finger on its row
     /// (the Repeat sheet's "Every" menu, build 10 run 8, fixed the same way in fe6f63f).
     @State private var actionsFor: String?
+    /// J4: the configuration whose mount choices are shown under its "Mount:" row (rows, not a menu, as above).
+    @State private var mountFor: String?
 
     private struct ConfigurationRowID: Hashable {
         let name: String
@@ -573,6 +589,47 @@ struct SetupsSheet: View, Equatable {
         actionRow("Save current settings here…", "square.and.arrow.down", "save", config) { confirmOverwrite = config.name }
         actionRow("Rename…", "pencil", "rename", config) { renameText = config.shownName; renaming = config.name }
         actionRow("Delete…", "trash", "delete", config, destructive: true) { confirmDeleteConfiguration = config.name }
+        // J4: its mount (from a camera phone that sends mounts). The mode's two mounts as rows under it; loading the
+        // configuration sets the current mount.
+        if let mount = Mount.from(config.mount) {
+            Button {
+                let open = mountFor != config.name
+                mountFor = open ? config.name : nil
+                CaptureDiagnostics.mark("settings sheet: mount choices \(open ? "shown" : "hidden") for \(config.name) (now \(mount.rawValue))")
+            } label: {
+                Label {
+                    Text("Mount: \(String(localized: mount.shownName))",
+                         comment: "Configuration actions: the row showing how the phone is mounted for it (Scope, Tripod, Handheld, Adapter)")
+                } icon: { Image(systemName: "camera.metering.center.weighted") }
+                .foregroundStyle(.themeText)
+                .padding(.leading, 20)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("config.action.mount.\(config.name)")
+            if mountFor == config.name {
+                ForEach(Mount.editorOrder.filter { $0.mode == mount.mode }, id: \.self) { choice in
+                    Button {
+                        mountFor = nil
+                        CaptureDiagnostics.mark("settings sheet: mount \(choice.rawValue) chosen for \(config.name)")
+                        if choice != mount { send(.setConfigurationMount(name: config.name, mount: choice.rawValue)) }
+                    } label: {
+                        HStack {
+                            Text(choice.shownName).foregroundStyle(.themeText)
+                            Spacer(minLength: 4)
+                            if choice == mount { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                        .padding(.leading, 52)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityAddTraits(choice == mount ? .isSelected : [])
+                    .accessibilityIdentifier("config.mount.\(choice.rawValue).\(config.name)")
+                }
+            }
+        }
     }
 
     private func actionRow(_ title: LocalizedStringKey, _ icon: String, _ id: String, _ config: SetupsState.ConfigurationInfo,
