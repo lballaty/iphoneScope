@@ -411,6 +411,17 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld %%" : {
+      "comment" : "Zebra level: percent of full brightness",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
+          }
+        }
+      }
+    },
     "%lld frames" : {
       "comment" : "Configuration summary: Stack frame count",
       "localizations" : {
@@ -3205,6 +3216,17 @@
         }
       }
     },
+    "Blink blown areas" : {
+      "comment" : "Review: flash the overexposed parts of the photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blikat přepaly"
+          }
+        }
+      }
+    },
     "Blown %@%%" : {
       "comment" : "Share of the picture that is overexposed",
       "localizations" : {
@@ -3269,6 +3291,39 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Baixo"
+          }
+        }
+      }
+    },
+    "Bracket" : {
+      "comment" : "Shoot tab More…: exposure bracketing (several photos at different exposures per press)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expoziční řada"
+          }
+        }
+      }
+    },
+    "Bracket step" : {
+      "comment" : "Exposure bracketing: the exposure difference between its photos",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krok expoziční řady"
+          }
+        }
+      }
+    },
+    "Bracket: each press takes %lld photos, the metered one first, then darker and brighter by %@ steps. Each is saved on its own. No RAW." : {
+      "comment" : "Shoot tab note in Single with bracketing on; %@ is the step such as 1 EV",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expoziční řada: fotek na jedno stisknutí %lld, nejdřív změřená, pak tmavší a světlejší po krocích %@. Každá se uloží zvlášť. Bez RAW."
           }
         }
       }
@@ -4082,6 +4137,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Centro 100%"
+          }
+        }
+      }
+    },
+    "Centre-weighted" : {
+      "comment" : "Metering: mostly the middle of the picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdůrazněný střed"
           }
         }
       }
@@ -11361,6 +11427,17 @@
         }
       }
     },
+    "Metering" : {
+      "comment" : "Exposure tab: how the exposure is measured",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Měření expozice"
+          }
+        }
+      }
+    },
     "Minus 1" : {
       "localizations" : {
         "cs" : {
@@ -14268,6 +14345,17 @@
         }
       }
     },
+    "Photo not saved – the camera returned no bracket photos" : {
+      "comment" : "Warning when a bracket delivered nothing",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka neuložena – fotoaparát nevrátil žádnou fotku řady"
+          }
+        }
+      }
+    },
     "Photo of %@ pixels, date unknown" : {
       "comment" : "Approval card: which photo, when its date is unknown.",
       "localizations" : {
@@ -15571,6 +15659,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Problema"
+          }
+        }
+      }
+    },
+    "Protect highlights" : {
+      "comment" : "Metering: darker so bright parts (white birds, the Moon) keep detail",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chránit světla"
+          }
+        }
+      }
+    },
+    "Pure white only" : {
+      "comment" : "Zebra level 100 %: only fully blown parts are marked",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen čistě bílá"
           }
         }
       }
@@ -17701,6 +17811,23 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Guardadas todas as %1$lld de %2$lld (rápido)"
+          }
+        }
+      }
+    },
+    "Saved bracket %lld of %lld" : {
+      "comment" : "After saving one photo of an exposure bracket",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložena řada: %1$lld z %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved bracket %1$lld of %2$lld"
           }
         }
       }
@@ -19873,6 +20000,17 @@
         }
       }
     },
+    "Spot (tap point)" : {
+      "comment" : "Metering: a small spot where you tapped",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bodové (místo klepnutí)"
+          }
+        }
+      }
+    },
     "Stabilize video" : {
       "localizations" : {
         "cs" : {
@@ -20386,6 +20524,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Estável"
+          }
+        }
+      }
+    },
+    "Step" : {
+      "comment" : "Exposure bracketing: the step between its photos",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krok"
           }
         }
       }
@@ -21893,6 +22042,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta câmara não consegue definir a velocidade do obturador"
+          }
+        }
+      }
+    },
+    "This camera cannot bracket – one photo taken" : {
+      "comment" : "When the camera has no bracketed capture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát neumí expoziční řadu – pořízena jedna fotka"
           }
         }
       }
@@ -24352,6 +24512,17 @@
         }
       }
     },
+    "Zebra level" : {
+      "comment" : "Menu: how bright a part must be before the exposure warnings mark it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úroveň zeber"
+          }
+        }
+      }
+    },
     "Zoom" : {
       "comment" : "Camera Control button: the zoom slider\nControl panel tab",
       "localizations" : {
@@ -25054,6 +25225,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "exposição auto, bloqueada"
+          }
+        }
+      }
+    },
+    "exposure bracketing on" : {
+      "comment" : "More… mark: a hidden setting not at its default",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "expoziční řada zapnuta"
           }
         }
       }

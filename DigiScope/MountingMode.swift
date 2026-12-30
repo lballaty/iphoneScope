@@ -25,6 +25,8 @@
 //               feat/scopemode): setScopeMode refused while mounting (E23)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): setMetering and setBracket refused while mounting (capture settings)
 //
 
 import Foundation
@@ -174,6 +176,8 @@ enum MountingRules {
         "setScopeMode",
         // Photos' aspect ratio (Design/Aspect-Ratio.md): a capture setting, set after Done like the others.
         "setAspectRatio",
+        // Metering and exposure bracketing (Design/Metering.md, Design/Bracketing.md): capture settings too.
+        "setMetering", "setBracket",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").

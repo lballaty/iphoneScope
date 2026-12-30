@@ -48,6 +48,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): RemoteState.levelPitchCalibrated (the tilt reading is the scope's elevation)
 //               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): RemoteCommand.setMetering / setBracket, RemoteState.metering, meteringCorrection, bracket
 //
 
 import CryptoKit
@@ -175,6 +177,12 @@ enum RemoteCommand: Codable, Equatable {
     /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
     /// to a camera phone whose state has aspectRatio (an older one cannot read it).
     case setAspectRatio(String)
+    /// Metering (Design/Metering.md) by its raw value ("whole", "centre", "spot", "highlights"). Sent only to a camera
+    /// phone whose state has metering (an older one cannot read it).
+    case setMetering(String)
+    /// Exposure bracketing in Single (Design/Bracketing.md): photos per press (0 off, 3, 5) and the step in thirds of an
+    /// EV. Sent only to a camera phone whose state has bracket.
+    case setBracket(BracketSettings)
 }
 
 extension RemoteState {
@@ -383,6 +391,12 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// Metering on the camera phone (MeteringMode raw value) and the app's correction in use (EV); nil from an older build
+    /// (no choice shown on the remote).
+    var metering: String? = nil
+    var meteringCorrection: Double? = nil
+    /// Exposure bracketing in Single; nil from an older build (no bracket rows on the remote).
+    var bracket: BracketSettings? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -1282,7 +1296,9 @@ extension RemoteLink: MCSessionDelegate {
                 return true
             }
             if analyseNow, let cg = picture.image.cgImage {
-                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
+                // At this phone's own zebra level (the ⋯ menu; ZebraLevel).
+                let level = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
+                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext, level: level)
             }
             // Is the picture changing (the scope's knob turned, the view moved)? A 48 x 64 grey copy, made here off the
             // main thread, keeps the full rate while someone focuses by hand (feat/focusstreamrate, StreamRate.decide).

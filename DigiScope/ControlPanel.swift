@@ -63,6 +63,8 @@
 //               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): Expo → metering menu beside EV; Shoot → More… → Bracket and Step (Single)
 //
 
 import SwiftUI
@@ -442,6 +444,7 @@ struct ControlPanel: View {
             if let frames = state.stackFrames, frames != CameraModel.stackCount { changed.append("stack frames \(frames)") }
             if state.darkFrame != nil { changed.append("dark frames kept") }
             if let target = state.luckyTarget, target != .moon { changed.append("Lucky target \(target.shownName)") }
+            if state.bracket?.isOn == true { changed.append("exposure bracketing on") }
         case .focus:
             switch state.tapAction {
             case .focusOnly: changed.append("tap sets focus only")
@@ -860,9 +863,14 @@ struct ControlPanel: View {
                     send(.setManualExposure(duration: nil, iso: Float($0)))
                 }
             } else {
-                ValueSlider(title: "EV", value: Double(state.exposureBias), range: -3...3,
-                            label: { ShownNumber.signed($0, decimals: 1) }) {
-                    send(.setExposureBias(Float($0)))
+                HStack(spacing: 6) {
+                    ValueSlider(title: "EV", value: Double(state.exposureBias), range: -3...3,
+                                label: { ShownNumber.signed($0, decimals: 1) }) {
+                        send(.setExposureBias(Float($0)))
+                    }
+                    // Metering (Design/Metering.md), beside the compensation it works with: a symbol button, so the
+                    // row keeps its width on a 320 pt phone. Hidden for a camera phone on an older build.
+                    if let raw = state.metering { meteringMenu(MeteringMode.from(raw)) }
                 }
                 // Hidden for a camera phone on an older build, which can't take the setting.
                 if let fast = state.fastShooting {
@@ -881,6 +889,34 @@ struct ControlPanel: View {
                 }
             }
         }
+    }
+
+    /// The metering choice as a menu behind Apple's metering symbol (Design/Metering.md): Whole picture (in Scope the
+    /// image inside the eyepiece circle), Centre-weighted, Spot (at the tap point), Protect highlights.
+    private func meteringMenu(_ current: MeteringMode) -> some View {
+        StableMenu(key: "metering \(current.rawValue) \(state.scopeMode ?? "scope") \(probeScope)") {
+            Menu {
+                Picker("Metering", selection: ControlProbe.binding("Metering", scope: probeScope,
+                                                                   Binding(get: { current },
+                                                                           set: { send(.setMetering($0.rawValue)) }))) {
+                    ForEach(MeteringMode.allCases, id: \.self) { mode in
+                        Label { Text(mode.shownName) } icon: { Image(systemName: mode.symbol) }
+                            .tag(mode)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: current.symbol)
+                    .font(.body)
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .nightAwareTint(role: current == .whole ? nil : .on)
+            .accessibilityLabel(Text("Metering"))
+            .accessibilityValue(Text(current.shownName))
+            .accessibilityIdentifier("meteringMenu")
+        }
+        .stable()
     }
 
     private func shutterDuration(_ position: Double) -> Double {
@@ -1244,6 +1280,10 @@ struct ControlPanel: View {
                     .stable()
                 }
             }
+            // Exposure bracketing (Design/Bracketing.md): Single's drive option, offered only by a camera phone that has it.
+            if let b = state.bracket, state.captureMode == .single {
+                bracketRows(b)
+            }
             // Photos' aspect ratio (Design/Aspect-Ratio.md): offered only by a camera phone that has it.
             if let raw = state.aspectRatio {
                 aspectRatioRow(AspectRatio.from(raw))
@@ -1270,6 +1310,51 @@ struct ControlPanel: View {
             Button("OK", role: .cancel) { rawNotice = nil }
         } message: { (notice: LocalizedStringResource) in
             Text(notice)
+        }
+    }
+
+    /// "Bracket [3 photos ▾]" and, when on, "Step [1 EV ▾]" (Design/Bracketing.md): each press takes the photos around
+    /// the exposure now (the metered one first, then under and over), each saved on its own.
+    private func bracketRows(_ b: BracketSettings) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Bracket").lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                StableMenu(key: "bracket shots \(b.shots) \(probeScope)") {
+                    Picker("Bracket", selection: ControlProbe.binding("Bracket", scope: probeScope, Binding(
+                        get: { b.shots },
+                        set: { send(.setBracket(BracketSettings(shots: $0, stepThirds: b.stepThirds))) }))) {
+                        ForEach(BracketSettings.shotChoices, id: \.self) { n in
+                            Text(BracketSettings.shownShots(n)).tag(n)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("bracketPicker")
+                }
+                .stable()
+            }
+            if b.isOn {
+                HStack {
+                    Text("Step").lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    StableMenu(key: "bracket step \(b.stepThirds) \(probeScope)") {
+                        Picker("Bracket step", selection: ControlProbe.binding("Bracket step", scope: probeScope, Binding(
+                            get: { b.stepThirds },
+                            set: { send(.setBracket(BracketSettings(shots: b.shots, stepThirds: $0))) }))) {
+                            ForEach(BracketSettings.stepChoices, id: \.self) { t in
+                                Text(verbatim: BracketSettings.stepText(t)).tag(t)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("bracketStepPicker")
+                    }
+                    .stable()
+                }
+            }
         }
     }
 
@@ -1476,7 +1561,9 @@ struct ControlPanel: View {
             // No target named here (E30): the target row says what each is for.
             return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
         case .single:
-            break
+            if let b = state.bracket, b.isOn {
+                return "Bracket: each press takes \(b.shots) photos, the metered one first, then darker and brighter by \(BracketSettings.stepText(b.stepThirds)) steps. Each is saved on its own. No RAW."
+            }
         }
         if state.fastShooting?.fastShutter == true, !state.rawEnabled {
             return "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain."

@@ -15,6 +15,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): CapturedPhoto.aspectApplied (the aspect-ratio crop made on the processed photo)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): bracketed captures (CapturedPhoto.bracketParts, one per photo of the bracket)
 //
 
 import AVFoundation
@@ -40,6 +42,11 @@ struct CapturedPhoto {
     var photoName: String?
     /// The aspect-ratio crop already made on `processed` (AspectRatioCapture.swift); nil: whole, or not yet cropped.
     var aspectApplied: AspectApplied?
+    /// A bracketed capture (Design/Bracketing.md): each photo of the bracket in the order iOS delivered them (its
+    /// sequence number 1, 2, …), each with its own processed data; `processed` stays nil then.
+    var bracketParts: [CapturedPhoto] = []
+    /// The photo's place in its capture request (AVCapturePhoto.photoCount, 1-based); used for bracket parts.
+    var sequence = 0
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
@@ -170,6 +177,13 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         }
         if photo.isRawPhoto {
             result.raw = data
+        } else if photo.bracketSettings != nil {
+            // One photo of a bracket (Design/Bracketing.md): kept on its own, in the order delivered.
+            var part = CapturedPhoto()
+            part.processed = data
+            part.geo = result.geo ?? geo
+            part.sequence = photo.photoCount
+            result.bracketParts.append(part)
         } else {
             result.processed = data
         }
@@ -182,7 +196,7 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         signalCaptured()
         if let error = error ?? firstError {
             finish(.failure(error))
-        } else if result.processed == nil && result.raw == nil {
+        } else if result.processed == nil && result.raw == nil && result.bracketParts.isEmpty {
             finish(.failure(CaptureError.noData))
         } else {
             finish(.success(result))
@@ -413,11 +427,19 @@ extension PhotoLibrary {
     /// phone to confirm), logs "test photos deleted: N (M not found)", and clears the record. Deleting needs read/write
     /// access to the library: the app normally has add-only access, so the first use shows iOS's access question
     /// (logged before and after).
+    /// -diagDeleteTestPhotoIDs "id1,id2,…" (build 13, Tools/DeviceTests/bracketing.sh): only those of the recorded assets,
+    /// so a test deletes the photos it took and not another test's still on record (the phones are shared); the rest stay
+    /// on record.
     static func deleteTestPhotosIfRequested() {
-        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagDeleteTestPhotos") else { return }
+        let only = UserDefaults.standard.string(forKey: "diagDeleteTestPhotoIDs")
+            .map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }) }
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagDeleteTestPhotos") || only != nil else { return }
         Task {
             guard let dir = try? DiagnosticsLog.folder() else { return }
-            let ids = TestPhotoRecord.read(in: dir)
+            let recorded = TestPhotoRecord.read(in: dir)
+            let ids = only.map { wanted in recorded.filter { wanted.contains($0) } } ?? recorded
+            let keep = recorded.filter { !ids.contains($0) }
+            if let only { CaptureDiagnostics.mark("test photos: deleting \(ids.count) of the \(only.count) asked (on record: \(recorded.count))") }
             guard !ids.isEmpty else {
                 CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: 0, notFound: 0) + "; none on record")
                 return
@@ -440,7 +462,7 @@ extension PhotoLibrary {
                         PHAssetChangeRequest.deleteAssets(found as NSArray)
                     }
                 }
-                try TestPhotoRecord.keepOnly([], in: dir)
+                try TestPhotoRecord.keepOnly(keep, in: dir)
                 CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: found.count, notFound: notFound))
             } catch {
                 let nsError = error as NSError

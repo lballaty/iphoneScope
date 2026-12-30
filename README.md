@@ -4,8 +4,8 @@
 **Description:** User guide and build instructions for justScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): Using a Mac as the remote (English and Czech); earlier Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Record location and direction (Setups › Location), merged with worker-assist's Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket): metering choice, exposure bracketing, zebra level and blinking blown areas; earlier Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): Using a Mac as the remote (English and Czech); earlier Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Record location and direction (Setups › Location), merged with worker-assist's Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -108,6 +108,9 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 **Exposure warnings** (⋯ menu)
 - A small **brightness graph** (histogram) at the top right: dark tones on the left, bright on the right.
 - Areas that are **blown out** (pure white, no detail left) are marked **red** on the picture, and the graph says how much, e.g. "Blown 2.4%". Lower EV or the shutter speed until the red disappears from your subject. Watch for this on white birds, sunlit water, snow and the Moon.
+- **Zebra level** (⋯ → Screen and power): mark earlier, from 90 %, 95 % or 98 % of full brightness (98 % is the plain blown marking), or only pure white (100 %). Parts between the level and blown get **red stripes**; blown parts stay solid red.
+- In Review, the **triangle** button at the top of a photo makes its blown parts **blink**.
+- For white birds and the Moon, try **Protect highlights** (the metering button in the Expo tab) and **Bracket** (Shoot → More…).
 
 **Night mode** (⋯ menu)
 - Turns the whole screen a dim red, so your eyes stay adjusted to the dark. Each phone has its own setting.
@@ -163,6 +166,7 @@ Choose **Auto** or **Manual** at the top.
 **Auto**
 - **EV slider:** makes the picture brighter (+) or darker (−) while the app keeps controlling exposure. Use it when a bright sky or dark plumage fools the meter.
 - **EV 0:** resets brightness.
+- **Metering** (the symbol beside the EV slider): what the exposure is measured on. **Whole picture** (default: in Scope the image inside the eyepiece circle, never the black edge; in No scope the phone's own metering), **Centre-weighted** (mostly the middle), **Spot (tap point)** (a small spot where you last tapped, the centre until then), **Protect highlights** (darker, step by step, until hardly anything is blown: white birds, the Moon). Each mode (Scope, No scope) remembers its own, and configurations keep it.
 - **Lock AE / Unlock AE:** freezes the current exposure.
 - The grey text shows the shutter speed and ISO the camera is using right now.
 - **Slowest:** the slowest shutter speed auto exposure may use: **Any** (the camera chooses), **1/250**, **1/500** or **1/1000** s. For birds in flight or other moving subjects, choose 1/1000: the camera then raises ISO instead of slowing the shutter, so movement is frozen at the cost of a little more grain. In dim light the picture can come out darker if the ISO is already at its highest. Kept across launches and saved in configurations.
@@ -221,6 +225,7 @@ On the tab: **Mode** with **More…** beside it, the **Repeat** row, and **Trigg
 | **Burst** in **More…** | Set the number taken (5 to 30, default 10) and the number kept (1 to 10 or **Keep all**). A burst that keeps many photos may hold the shutter while those photos save. The settings persist across launches and in configurations. |
 | **Fast shutter** in **More…** | In Single mode, reduces processing so the next non-RAW photo can follow sooner. Pictures may have slightly more grain. The setting persists across launches and in configurations. |
 | **High-speed burst** in **More…** | Takes lower-resolution frames from live view. Turn it off to take full-resolution burst photos. Both modes use the selected shot and keep counts. |
+| **Bracket** in **More…** | In Single, each press takes **3 or 5 photos** at different exposures: the metered one first, then darker and brighter by the **Step** (⅓, ⅔, 1 or 2 EV). For backlit birds and bright skies; pick the best later or merge them. Each photo is saved on its own, and its setup record says which bracket it belongs to and its EV. No RAW. Off by default; kept per mode and in configurations. |
 | **Pre-capture** in **More…** | In Single and Burst, keeps up to two seconds of live frames in memory and saves them when you shoot. The setting is off by default. |
 | **Mode: Stack** | Takes 12 photos with focus, exposure and colour held fixed, drops the 3 blurriest, lines the rest up and **combines them into one photo with much less grain** (roughly a quarter of a single shot's, in tests) and almost the same sharpness. Best for still subjects in dull light or at higher ISO. Motion can make the result blurred or doubled. Frames that moved too far are left out, and frames taken while the phone or the picture was moving are ranked lower. The shutter shows the frame count, then “Combining…”. Only the combined photo is saved. |
 | **Mode: Video** | The shutter **starts and stops a video**: its centre is red, and it becomes a red square while recording. **REC** and the running time show on both phones. Picture adjustments are applied to the video too. No sound. Videos are saved to **Photos** on the camera phone, at up to 1920 px. If the camera is interrupted (a call, leaving the app), the recording is stopped and saved. |

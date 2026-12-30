@@ -72,6 +72,8 @@
 //               feat/scopelevelcal): ⋯ "Calibrate scope level" (camera phone in Scope that takes the calibrateAim
 //               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
 //               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): ⋯ → Screen and power → Zebra level (this phone's marking of the live picture)
 //
 
 import SwiftUI
@@ -84,6 +86,8 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// Where the exposure warnings start marking (ZebraLevel; this phone's own, read by RemoteLink's analysis).
+    @AppStorage(ZebraLevel.key) private var zebraLevel = ZebraLevel.standard
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
@@ -961,6 +965,11 @@ struct RemoteScreen: View {
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                                   // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
+                                   screen.append(ZebraLevelSetting.menuRow(level: Binding(get: { zebraLevel }, set: { l in
+                                       zebraLevel = l
+                                       CaptureDiagnostics.mark("zebras: level \(l) % (marked from \(ZebraLevel.threshold(l)) of 255) (asked by ⋯ menu (remote)) [ZEBRA]")
+                                   })))
                                }
                                // Both modes (operator 2026-12-30); a camera phone before that sends no tilt in Scope, so no switch for nothing.
                                if connected, link.remoteState?.shownScopeMode == .noScope || link.remoteState?.levelTilt != nil {

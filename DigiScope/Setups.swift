@@ -34,6 +34,8 @@
 //               feat/scopelevelcal): calibrateScopeLevel(from:) for the ⋯ menu; the quick level calibration (no bearing,
 //               elevation 0) says "Scope level calibrated: eyepiece at …° to the scope" or "Hold still and try again",
 //               and logs succeeded (offset) or failed (spread) with its source
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): a configuration's metering and bracket count as changes
 //               feat/aspectratio): "aspect ratio" in a configuration's differences
 //
 
@@ -108,6 +110,8 @@ struct CameraConfiguration: Codable, Equatable {
         if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
         if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
         if AspectRatio.from(a.aspectRatio) != AspectRatio.from(b.aspectRatio) { out.append("aspect ratio") }
+        if MeteringMode.from(a.metering) != MeteringMode.from(b.metering) { out.append("metering") }
+        if a.bracket != b.bracket { out.append("bracket") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

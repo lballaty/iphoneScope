@@ -618,7 +618,11 @@ do {
     // Quality: the per-shot rule decides; .quality is set for it; the ceiling is .quality at start and after a swap.
     check("source: photo settings take PhotoQuality's rule", model.contains("switch PhotoQuality.prioritization(fast: fast, overlapped: false")
           && model.contains("case .quality: settings.photoQualityPrioritization = .quality"))
-    check("source: no other place sets a shot's prioritization", model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 3)
+    // One exception (build 13, Design/Bracketing.md): an exposure bracket asks for speed (no multi-frame fusion of
+    // brackets; each photo keeps its own exposure for a later merge). MeteringCheck checks that line itself.
+    check("source: no other place sets a shot's prioritization (bracket's speed aside)",
+          model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 4
+          && model.components(separatedBy: "// iOS: brackets get no multi-frame processing; speed is always allowed").count == 2)
     check("source: quality ceiling at start and after a camera swap", model.components(separatedBy: "maxPhotoQualityPrioritization = .quality").count == 3)
     check("source: a Single takes the person's fast shutter only (Photo default: off => quality)",
           model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)"))
