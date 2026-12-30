@@ -72,6 +72,12 @@
                 feat/aspectratio): More… → Aspect ratio (4:3, 3:2, 16:9, 1:1, Eyepiece square in Scope only; command
                 aspectRatio, state aspectRatio) with the "photos only" note; the picture dims what a photo will not keep
                 (state aspectCrop, the phone's own rectangle; not with this page's loupe, none in Video)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/videosettings): video settings (J10): the Photo / Video switch bottom left of the picture (command
+                photoVideo), More… → Video in Video mode (resolution, frame rate, stabilisation, sound, microphone when
+                more than one, MB a minute and what fits, what a recording uses after a fallback; command videoSettings
+                with the whole value; state videoSettings / videoOffered), the sound level bar beside REC (state
+                audioLevel); an older phone sends none of them and the page keeps its old Stabilize video switch
 -->
 <html lang="en">
 <head>
@@ -144,6 +150,11 @@
   #overview div { position:absolute; border:1.5px solid var(--yellow); }
   #banner { position:absolute; top:10px; left:50%; transform:translateX(-50%); max-width:90%; padding:6px 12px; border-radius:8px; background:rgba(var(--panelrgb),.9); display:none; }
   #banner.err { background:var(--red); color:var(--onred); }
+  /* Photo / Video switch (J10), bottom left of the picture; the level bar beside REC. */
+  #pvSwitch { position:absolute; left:8px; bottom:8px; background:rgba(var(--panelrgb),.85); }
+  #pvSwitch button { padding:4px 10px; font-weight:700; }
+  .level { display:inline-block; width:64px; height:8px; border-radius:3px; background:rgba(var(--panelrgb),.85); overflow:hidden; vertical-align:middle; margin-left:6px; }
+  .level > i { display:block; height:100%; }
   #nopic { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; }
   #status { padding:6px 2px; color:var(--text); font-size:13px; min-height:24px; }
   #status span { margin-right:12px; white-space:nowrap; }
@@ -305,6 +316,7 @@
           <div id="drift" class="hidden"><span id="driftArrowIcon">➜</span> <span id="driftText"></span></div>
           <div id="overview"><div></div></div>
           <div id="loupetag" data-t="loupe"></div>
+          <span class="seg hidden" id="pvSwitch"><button data-v="photo" data-t="pvPhoto"></button><button data-v="video" data-t="pvVideo"></button></span>
           <div id="banner"></div>
         </div>
       </div>
@@ -451,6 +463,16 @@
     <section id="moreSide" aria-labelledby="moreTitle">
       <div class="moreHead"><h2 id="moreTitle"></h2><button id="moreClose" data-t="close"></button></div>
       <div class="panel" data-panel="more">
+        <div class="card hidden" id="videoCard">
+          <h3 data-t="videoTitle"></h3>
+          <div class="row"><label data-t="vResolution"></label><span class="seg" id="vResSeg"></span></div>
+          <div class="row"><label data-t="vFrameRate"></label><span class="seg" id="vFpsSeg"></span></div>
+          <div class="row"><label data-t="vStab"></label><span class="seg" id="vStabSeg"></span></div>
+          <div class="row"><button id="vSound" data-t="vSound"></button></div>
+          <div class="row" id="vMicRow"><label data-t="vMic" for="vMicSel"></label><select id="vMicSel"></select></div>
+          <div class="note" id="vSize"></div>
+          <div class="note" id="vUsed"></div>
+        </div>
         <div class="card">
           <h3 data-t="shootMore"></h3>
           <div class="row"><label data-t="target"></label><span class="seg" id="luckySeg"></span></div>
@@ -1061,6 +1083,69 @@ const EVERY = [1, 2, 5, 10, 30, 60, 300, 900], SHOTS = [0, 10, 30, 100, 300], MI
 // Photos' aspect ratios, the phone's raw values (AspectRatio.kt); the choice row is rebuilt when the mode or language changes.
 const ASPECTS = ["4:3", "3:2", "16:9", "1:1", "eyepiece"];
 let aspectKey = "";
+// ---- Video settings (J10, Design/Video-Settings.md): the phone's videoSettings, videoOffered and audioLevel. A phone
+// that does not send videoSettings (older) hides the switch and the card. The whole settings value is sent back.
+Object.assign(T.en, {
+  pvPhoto: "Photo", pvVideo: "Video", videoTitle: "Video", vResolution: "Resolution", vFrameRate: "Frame rate",
+  vStab: "Stabilisation", vSound: "Sound", vMic: "Microphone",
+  vStabNames: { Off: "Off", Standard: "Standard", Cinematic: "Cinematic" },
+  vSize: (mb, fit) => fit == null ? `About ${mb} MB a minute` : `About ${mb} MB a minute · ${fit} fit`,
+  vHm: (h, m) => `${h} h ${m} min`, vM: m => `${m} min`, vUsed: x => `Recording uses ${x}`,
+  vLevel: db => `Sound level ${db} dBFS`,
+});
+Object.assign(T.cs, {
+  pvPhoto: "Foto", pvVideo: "Video", videoTitle: "Video", vResolution: "Rozlišení", vFrameRate: "Snímky za sekundu",
+  vStab: "Stabilizace", vSound: "Zvuk", vMic: "Mikrofon",
+  vStabNames: { Off: "Vyp.", Standard: "Standardní", Cinematic: "Filmová" },
+  vSize: (mb, fit) => fit == null ? `Asi ${mb} MB za minutu` : `Asi ${mb} MB za minutu · vejde se ${fit}`,
+  vHm: (h, m) => `${h} h ${m} min`, vM: m => `${m} min`, vUsed: x => `Nahrává se ${x}`,
+  vLevel: db => `Hlasitost zvuku ${db} dBFS`,
+});
+let videoKey = "";
+function videoSend(change) { if (state && state.videoSettings) cmd({ cmd: "videoSettings", value: Object.assign({}, state.videoSettings, change) }); }
+function renderVideo(s) {
+  const vs = s.videoSettings, vo = s.videoOffered, has = !!vs;
+  // The switch: on the picture, not over the loupe's position box; disabled while recording.
+  const pv = $("pvSwitch");
+  pv.classList.toggle("hidden", !has || (s.loupe && s.loupe.on) || !!(s.repeat && s.repeat.status));
+  if (has) { mark("pvSwitch", s.mode === "VIDEO" ? "video" : "photo"); pv.querySelectorAll("button").forEach(b => b.disabled = s.recordingSeconds != null); }
+  $("videoCard").classList.toggle("hidden", !has || !vo || s.mode !== "VIDEO");
+  // An older page's Stabilize video switch is replaced by the card when the phone has video settings.
+  $("oStab").classList.toggle("hidden", has);
+  if (!has || !vo) return;
+  const used = vo.used || vs, key = lang + JSON.stringify([vo.resolutions, vo.frameRates, vo.stabilization]);
+  if (videoKey !== key) {
+    videoKey = key;
+    seg("vResSeg", vo.resolutions, r => r, r => videoSend({ resolution: r }));
+    seg("vFpsSeg", vo.frameRates, f => String(f), f => videoSend({ fps: f }));
+    seg("vStabSeg", vo.stabilization, x => t().vStabNames[x] || x, x => videoSend({ stabilization: x }));
+  }
+  mark("vResSeg", used.resolution); mark("vFpsSeg", used.fps); mark("vStabSeg", used.stabilization);
+  const locked = s.recordingSeconds != null;
+  ["vResSeg", "vFpsSeg", "vStabSeg"].forEach(id => $(id).querySelectorAll("button").forEach(b => b.disabled = locked));
+  $("vSound").classList.toggle("on", !!vs.sound); $("vSound").disabled = locked;
+  const mics = vo.microphones || [];
+  $("vMicRow").style.display = vs.sound && mics.length ? "" : "none";
+  if (mics.length) {
+    const sel = $("vMicSel"), want = vs.microphone || "built-in";
+    if (sel.dataset.k !== JSON.stringify(mics)) {
+      sel.dataset.k = JSON.stringify(mics); sel.textContent = "";
+      mics.forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.name; sel.appendChild(o); });
+    }
+    if (document.activeElement !== sel) sel.value = want;
+  }
+  const fit = vo.minutesFit == null ? null : vo.minutesFit >= 60 ? t().vHm(Math.floor(vo.minutesFit / 60), vo.minutesFit % 60) : t().vM(vo.minutesFit);
+  $("vSize").textContent = t().vSize(Math.round(vo.megabytesPerMinute), fit);
+  const fell = used.resolution !== vs.resolution || used.fps !== vs.fps || (vs.stabilization && used.stabilization !== vs.stabilization);
+  $("vUsed").textContent = fell ? t().vUsed(`${used.resolution} ${used.fps} fps · ${t().vStabNames[used.stabilization] || used.stabilization}`) : "";
+}
+function levelBar(db) {
+  // AudioLevelRule: fill from −50 dBFS; green, amber above −12, red above −3.
+  const b = document.createElement("span"); b.className = "level"; b.setAttribute("role", "img"); b.setAttribute("aria-label", t().vLevel(Math.round(db)));
+  const i = document.createElement("i"); i.style.width = Math.max(0, Math.min(1, (db + 50) / 50)) * 100 + "%";
+  i.style.background = db > -3 ? "var(--red)" : db > -12 ? "var(--orange)" : "var(--good)";
+  b.appendChild(i); return b;
+}
 function seg(id, values, label, onPick) {
   const e = $(id); e.textContent = "";
   values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
@@ -1214,6 +1299,13 @@ toggle("oPower", s => cmd({ cmd: "options", powerSaver: !s.options.powerSaver })
 $("pAuto").addEventListener("change", e => cmd({ cmd: "options", powerMode: e.target.value }));
 toggle("oRaw", s => cmd({ cmd: "shootOptions", raw: !s.shoot.raw }));
 toggle("oStab", s => cmd({ cmd: "shootOptions", videoStabilization: !s.shoot.videoStabilization }));
+// Video settings (J10): the switch on the picture, Sound and the microphone; the choice rows send from renderVideo.
+$("pvSwitch").querySelectorAll("button").forEach(b => b.addEventListener("click", e => {
+  e.stopPropagation(); cmd({ cmd: "photoVideo", value: b.dataset.v });
+}));
+["pointerdown", "pointerup"].forEach(ev => $("pvSwitch").addEventListener(ev, e => e.stopPropagation()));
+toggle("vSound", s => videoSend({ sound: !(s.videoSettings && s.videoSettings.sound) }));
+$("vMicSel").addEventListener("change", e => videoSend({ microphone: e.target.value === "built-in" ? null : e.target.value }));
 toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
 toggle("oHigh", s => cmd({ cmd: "shootOptions", highSpeedBurst: !s.shoot.highSpeedBurst }));
 
@@ -1558,7 +1650,13 @@ function render(s) {
   const bd = $("badges"); bd.textContent = "";
   const shake = { STILL: "var(--text)", SETTLING: "var(--orange)", SHAKING: "var(--red)" }[s.shake];
   if (shake) { const d = document.createElement("span"); d.style.cssText = "width:12px;height:12px;border-radius:6px;display:inline-block;background:" + shake; bd.appendChild(d); }
-  if (s.recordingSeconds != null) { const r = badge(t().rec + " " + Math.floor(s.recordingSeconds / 60) + ":" + pad2(s.recordingSeconds % 60), "var(--onred)"); r.style.background = "var(--red)"; bd.appendChild(r); }
+  if (s.recordingSeconds != null) {
+    const r = badge(t().rec + " " + Math.floor(s.recordingSeconds / 60) + ":" + pad2(s.recordingSeconds % 60), "var(--onred)"); r.style.background = "var(--red)";
+    // The sound level beside REC while recording with sound (J10).
+    if (typeof s.audioLevel === "number") { const w = document.createElement("span"); w.appendChild(r); w.appendChild(levelBar(s.audioLevel)); bd.appendChild(w); }
+    else bd.appendChild(r);
+  }
+  renderVideo(s);
   if (s.trigger.state === "ARMED") bd.appendChild(badge(t().armedBadge, "var(--yellow)"));
   if (s.trigger.state === "PAUSED") bd.appendChild(badge(t().pausedBadge, "var(--orange)"));
   if (s.waitingSteady) bd.appendChild(badge(t().waitingSteady, "var(--yellow)"));
