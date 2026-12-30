@@ -36,7 +36,7 @@ for t in testScopeDragsTrackTheFinger testNoScopeShutterLimitDrags; do
   xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$C" \
     -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-fsdrag-$t.xcresult" test-without-building \
     -only-testing:DigiScopeUITests/FullScreenDragTests/$t > "$OUT/ui-fsdrag-$t.txt" 2>&1 || rc=1
-  grep -h "UISIM FSDrag" "$OUT/ui-fsdrag-$t.txt" | grep -v " readout '" | sed 's/^/   /' | tee -a "$OUT/run.log"
+  grep -h "UISIM FSDrag" "$OUT/ui-fsdrag-$t.txt" | grep -E " (PASS|FAIL) – " | sed 's/^/   /' | tee -a "$OUT/run.log"
   # Keep justScope in front between tests (iPhone Auto-Lock is at most 5 minutes; a home screen locks).
   launch "$C" camera -isRemoteMode NO
 done
@@ -61,14 +61,18 @@ def drag_stops(cur, mn=1/71429, mx=1.0):
     return [s for s in allowed if s <= slow * 1.001]
 def nearest(d, lst): return min(range(len(lst)), key=lambda i: abs(math.log2(lst[i] / d)))
 def rnd(x): return math.floor(abs(x) + 0.5) * (1 if x >= 0 else -1)   # Swift's .rounded() (half away from zero)
-fails, n, resp = [], 0, []
+fails, n, resp, other, after_drag = [], 0, [], [], False
 for line in open(path, encoding="utf-8"):
     try: x = json.loads(line)
     except ValueError: continue
     if x.get("t", "") < since: continue
     e = x.get("ev", "")
-    if "[EXPOSURE_RESPONSE]" in e: resp.append(e)
+    # Only a drag's own response counts (the next one after its end line); the others (an app start restoring a 1 s
+    # manual exposure waited 1386 ms for its first frame in run 3) are listed apart.
+    if "[EXPOSURE_RESPONSE]" in e:
+        (resp if after_drag else other).append(e); after_drag = False
     if not e.startswith("touch: full-screen") or "drag ended:" not in e or "nothing set" in e: continue
+    after_drag = True
     n += 1
     lift = re.search(r"at lift (-?\d+),(-?\d+)", e); used = re.search(r"translation used (-?\d+),(-?\d+)", e)
     if not lift or not used: fails.append("no track: " + e[:120]); continue
@@ -109,7 +113,8 @@ applied = [int(v) for r in resp for v in re.findall(r"max (\d+) ms", r)]
 medians = [int(v) for r in resp for v in re.findall(r"median (\d+) ms", r)]
 settled = [int(v) for r in resp for v in re.findall(r"settled (\d+) ms", r)]
 if applied and max(applied) > 500: fails.append(f"a camera frame with the value waited {max(applied)} ms (> 500)")
-summary = (f"{n} drags checked against the finger's travel; camera: {len(resp)} response lines, frame with the value after "
+summary = (f"{n} drags checked against the finger's travel; camera after the drags: {len(resp)} response lines "
+           f"(+{len(other)} not after a drag), frame with the value after "
            f"median {sorted(medians)[len(medians)//2] if medians else '?'} ms (longest {max(applied) if applied else '?'} ms), "
            f"exposure settled {min(settled) if settled else '?'}–{max(settled) if settled else '?'} ms after the last command")
 print(("PASS " if n >= 8 and not fails else "FAIL ") + summary + ("; " + " | ".join(fails[:6]) if fails else ""))

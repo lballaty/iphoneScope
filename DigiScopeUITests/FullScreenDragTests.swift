@@ -79,7 +79,10 @@ final class FullScreenDragTests: XCTestCase {
     }
 
     private func iso(_ readout: String?) -> Double? {
-        readout?.components(separatedBy: "ISO ").last.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        // The readout groups thousands ("ISO 7,616"; first device run 2026-12-30 20:48 failed to read it).
+        readout?.components(separatedBy: "ISO ").last.flatMap {
+            Double($0.filter { $0.isNumber || $0 == "." })
+        }
     }
 
     /// Scope: Back Camera, custom exposure. Up/down EV in auto, sideways shutter with the 1/15 s cap, up/down in manual.
@@ -110,14 +113,22 @@ final class FullScreenDragTests: XCTestCase {
                "readout '\(r.0 ?? "none")', expected 1/160 s")
         // Manual now: up/down moves ISO, and the shutter carries on at ISO's limit, so brightness always changes.
         func product(_ s: String?) -> Double? { shutter(s).flatMap { d in iso(s).map { d * $0 } } }
-        let before = product(r.0), shutterBefore = shutter(r.0)
+        let before = product(r.0)
         r = drag("scope: up 60 in manual", x: cx, y: low, dx: 0, dy: -60, speed: 400)
         let ratio = product(r.0).flatMap { a in before.map { a / $0 } }
         report("scope: up 60 in manual is one stop brighter", ratio.map { abs($0 - 2) < 0.15 } ?? false,
                "readout '\(r.0 ?? "none")', shutter × ISO ×\(ratio.map { String(format: "%.2f", $0) } ?? "?")")
-        r = drag("scope: down 480 in manual", x: cx, y: 60, dx: 0, dy: 480, speed: 1200)
+        // Up 300 more (5 stops): past ISO's ceiling the shutter gets longer, never past 1/15 s.
+        let shutterMid = shutter(r.0)
+        r = drag("scope: up 300 in manual", x: cx, y: low, dx: 0, dy: -300, speed: 800)
+        let longer = shutter(r.0).flatMap { d in shutterMid.map { d > $0 * 1.1 && d <= 1.0 / 15 + 1e-4 } } ?? false
+        report("scope: up 300 in manual goes on into a longer shutter, at most 1/15 s", longer,
+               "readout '\(r.0 ?? "none")' note '\(r.1 ?? "none")' (before \(shutterMid.map { "1/\(Int((1 / $0).rounded()))" } ?? "?"))")
+        // Down 540 (9 stops): ISO to its floor, then a faster shutter (the first run stopped at −3 stops: ISO 952).
+        let shutterBefore = shutter(r.0)
+        r = drag("scope: down 540 in manual", x: cx, y: 60, dx: 0, dy: 540, speed: 1200)
         let faster = shutter(r.0).flatMap { d in shutterBefore.map { d < $0 * 0.9 } } ?? false
-        report("scope: down 480 in manual goes on with the shutter at ISO's floor", faster && iso(r.0).map { $0 < 60 } == true,
+        report("scope: down 540 in manual goes on with the shutter at ISO's floor", faster && iso(r.0).map { $0 < 60 } == true,
                "readout '\(r.0 ?? "none")' note '\(r.1 ?? "none")' (ISO at its floor and a shutter faster than \(shutterBefore.map { "1/\(Int((1 / $0).rounded()))" } ?? "?"))")
         backToAuto("scope: auto at the end")
     }

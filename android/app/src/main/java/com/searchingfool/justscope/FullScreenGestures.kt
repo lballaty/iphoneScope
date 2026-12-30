@@ -296,6 +296,17 @@ class FullScreenDragTracker(private val density: Float) {
     }
 
     /**
+     * The drag's finger lifted at these root positions (px, released pointers of the same event): its lift position is
+     * the final travel (the iPhone's device run saw 2 pt more between the last move and the lift on fast drags).
+     */
+    fun lift(released: Map<Long, Pair<Float, Float>>) {
+        if (!active) return
+        val p = released[id] ?: return
+        dxDp = (p.first - startX) / density
+        dyDp = (p.second - startY) / density
+    }
+
+    /**
      * The movement (dxDp, dyDp) is kept until the next finger comes down: the ENDED event's apply reads it. Zeroed here,
      * as it was, every lift sent the drag's start value back (fsdragfix 2026-12-30).
      */
@@ -481,6 +492,12 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                     val r = coords.localToRoot(ch.position)
                     ch.id.value to (r.x to r.y)
                 } else emptyMap()
+                if (coords != null && coords.isAttached) {
+                    tracker.lift(e.changes.filter { !it.pressed && it.previousPressed }.associate { ch ->
+                        val r = coords.localToRoot(ch.position)
+                        ch.id.value to (r.x to r.y)
+                    })
+                }
                 val root = coords?.takeIf { it.isAttached }?.findRootCoordinates()
                 val event = tracker.update(down, now) { x, y ->
                     if (root == null) "no layout yet"

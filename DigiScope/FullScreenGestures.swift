@@ -287,7 +287,7 @@ struct FullScreenExposureGestures: UIViewRepresentable {
                 lastText = "EV \(Rules.evText(value))"
                 shown = String(localized: "EV \(Rules.evText(value))")
             case .iso(let start, let duration, let lo, let hi, let minDuration, let maxDuration):
-                let ev = Rules.bias(start: 0, dy: Double(t.y), range: -16...16)
+                let ev = Rules.manualEV(dy: Double(t.y))
                 let m = Rules.manualBrightness(startISO: start, startDuration: duration, evDelta: ev, minISO: lo, maxISO: hi,
                                                minDuration: minDuration, maxDuration: maxDuration)
                 command = .setManualExposure(duration: m.duration, iso: Float(m.iso))
@@ -471,6 +471,9 @@ final class OneFingerDragRecognizer: UIGestureRecognizer {
         note(touch, event)
         let p = touch.location(in: anchor)
         track.endTranslation = CGPoint(x: p.x - start.x, y: p.y - start.y)
+        // The lift's own position counts (fast drags moved another 2 pt between the last move and the lift: device run
+        // 2026-12-30 20:48, "translation used -61,-416" vs "at lift -59,-418").
+        if state == .began || state == .changed { translation = track.endTranslation ?? translation }
         state = (state == .began || state == .changed) ? .ended : .failed
     }
 
