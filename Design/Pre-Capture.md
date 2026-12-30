@@ -56,15 +56,20 @@
 
 Run by `Tools/DeviceTests/preroll.sh` (step 2): 3 minutes in Video mode without pre-roll (baseline), then 10 minutes with 30 s pre-roll armed; the once-a-minute measure lines and the load lines' CPU are compared.
 
-**Status: pending a free, unlocked phone** (see the worker report for the run's state). Numbers go here:
+Measured 2026-12-30 23:41–23:51 UTC on the **iPhone 12** (wired, so charging), build of this branch, run `run-20261230-233718-53200`:
 
-| | Baseline (Video, not armed) | Pre-roll 30 s armed |
+| | Baseline (Video, not armed, 3 min) | Pre-roll 30 s armed (10 min) |
 |---|---|---|
-| CPU (load lines) | pending | pending |
-| Thermal state, start → end | pending | pending |
-| Battery % per minute | pending (wired phones charge: see note) | pending |
-| Ring memory, bit rate | n/a | pending |
-| Frames skipped / dropped | pending | pending |
+| CPU (load lines, 100 % = one core) | 16 % (17 lines) | 30 % (62 lines): **+14 points** |
+| Thermal state, start → end | serious → fair → nominal (cooling after the earlier tests) | **nominal → nominal** (never fair or worse) |
+| Battery | 95 % → 100 % over the run, charging | +5 % since arming, charging: not a drain figure |
+| Ring | n/a | 30 one-second segments, 30.0 s, 1.4–1.5 MB (0.4 Mbit/s) |
+| Frames | n/a | 9172 offered in 10.2 min, **0 skipped, 0 dropped** |
+| Automatic disarm | n/a | none |
+
+What the numbers say, and their limits: (1) the 10-minute armed cost on the iPhone 12 is about 14 % of one CPU core and no heat build-up on the bench; (2) the phone lay still in the dark (frames at about 15 a second, exposure 1/15 s), so the encoder had almost nothing to encode: 0.4 Mbit/s and 1.5 MB is far below a bright, moving scene, where HEVC at this size typically runs near 10 Mbit/s (an estimate; the measure line will report it in the field); (3) the battery figure is not usable while wired. **The same run showed the heat rule working on the device**: the clip step started while the phone was at **thermal serious** (after other tests), and pre-roll was refused with `pre-roll: not armed – phone hot` and the message "Pre-roll off – phone hot"; the press then recorded a normal video.
+
+The first run (22:35) was blocked entirely by mounting mode left on by an earlier run; `preroll.sh` now ends it (logged `pr-mounting-found-on`), and both apps log why a chosen length is not armed (`pre-roll: N s chosen, not armed (mounting mode on)`).
 
 Note: the test phones are on the Mac's cable and charge, so battery % per minute while wired is not the drain; the CPU rise and the thermal state are the usable measures on the bench. An unplugged measurement is a step for the operator (Manual test below).
 
