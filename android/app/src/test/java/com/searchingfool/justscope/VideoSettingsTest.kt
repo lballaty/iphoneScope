@@ -7,7 +7,8 @@
 //              Scope mode, decoding of old or unknown stored values, the refusals while recording, what the remote is
 //              told and the sound level bar. Android only: Camera2's lists as candidates (VideoCandidates), the AE
 //              target range for an exact rate, Android's thermal status mapped to the four states, getMaxAmplitude as
-//              dBFS, the old "Stabilize video" switch read.
+//              dBFS, the old "Stabilize video" switch read, and Review's saved-frame record (ReviewVideo.kt
+//              VideoFrameRecord: frame line, caption, source* fields).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 // Created: 2026-12-30
 
@@ -309,6 +310,34 @@ class VideoSettingsTest {
         // No range ends at 25: the narrowest one holding it.
         assertEquals(15 to 30, VideoCandidates.aeRange(listOf(15 to 30, 7 to 60), 25))
         assertEquals(15 to 25, VideoCandidates.aeRange(listOf(15 to 25, 15 to 30), 25))
+    }
+
+    // ---- Review: the saved frame's record (ReviewVideo.kt VideoFrameRecord) ----
+
+    @Test fun frameRecord() {
+        assertEquals("Frame 13 of 150 at 0:00.40 from justScope_V_003", VideoFrameRecord.frameLine(12, 150, 30.0, "justScope_V_003"))
+        assertEquals("0:05", VideoFrameRecord.durationText(5.9))
+        assertEquals("1:02:03", VideoFrameRecord.durationText(3723.0))
+        assertEquals("justScope_V_003", VideoFrameRecord.baseName("justScope_V_003.mp4"))
+        assertEquals("0.4", VideoFrameRecord.number(0.4))
+        assertEquals("30", VideoFrameRecord.number(30.0))
+        val (caption, json) = VideoFrameRecord.photo("justScope · Video · justScope_V_003", """{"schemaVersion":"1","mode":"Video","iso":200}""",
+            12, 150, 30.0, "justScope_V_003", "justScope_V_003_frame0013")
+        // The video's own name at the end is replaced by the frame line and the photo's name.
+        assertEquals("justScope · Video · Frame 13 of 150 at 0:00.40 from justScope_V_003 · justScope_V_003_frame0013", caption)
+        val o = JSONObject(json)
+        assertEquals("VideoFrame", o.getString("mode"))
+        assertEquals(200, o.getInt("iso"))
+        assertEquals("13", o.getString("sourceFrame"))
+        assertEquals("150", o.getString("sourceFrameCount"))
+        assertEquals("0.4", o.getString("sourceFrameSeconds"))
+        assertEquals("30", o.getString("sourceVideoFPS"))
+        assertEquals("justScope_V_003", o.getString("sourceVideoName"))
+        // A video without a record: "justScope" and the frame line, a fresh record.
+        val (c2, j2) = VideoFrameRecord.photo(null, null, 0, 10, 25.0, "clip", null)
+        assertEquals("justScope · Frame 1 of 10 at 0:00.00 from clip", c2)
+        assertEquals("1", JSONObject(j2).getString("schemaVersion"))
+        assertFalse(JSONObject(j2).has("photoName"))
     }
 
     @Test fun jsonKeysMatchTheIphone() {

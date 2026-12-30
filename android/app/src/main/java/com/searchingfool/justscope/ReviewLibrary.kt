@@ -17,6 +17,9 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter): names, modified
 //               time, size and type per photo; flag/reject several; the photo index's per-photo read
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): justScope's own videos in every source (Recent: last 24 hours), their first frame as
+//               the fitted picture, their setup record from the MP4's XMP box (J10/E11, ReviewVideo.kt)
 
 package com.searchingfool.justscope
 
@@ -116,10 +119,43 @@ class ReviewLibrary(private val context: Context) {
                     arrayOf(since.toString(), (since / 1000).toString())) + queryIds(captured), now, captured)
             }
         }
-        val newest = list.firstOrNull()?.let { "${(System.currentTimeMillis() - it.takenMs) / 1000} s ago" } ?: "none"
-        DiagnosticsLog.info("review.open", mapOf("source" to source.logName, "photos" to list.size, "newest_taken" to newest,
-            "own" to list.count { it.owned }, "access" to libraryAccess().name, "ms" to ms(t0)))
-        return list
+        // justScope's own videos (J10/E11): in every source, the last 24 hours only in Recent. The app reads its own
+        // videos without any permission; other apps' videos are not shown.
+        val videos = runCatching { queryOwnVideos() }.onFailure {
+            DiagnosticsLog.warn("review.videos_failed", mapOf("exception" to it.javaClass.simpleName, "message" to it.message))
+        }.getOrDefault(emptyList()).let { v ->
+            if (source == ReviewSource.RECENT) v.filter { it.takenMs > System.currentTimeMillis() - ReviewRules.RECENT_WINDOW_MS } else v
+        }
+        val all = if (videos.isEmpty()) list else ReviewRules.sorted(list + videos)
+        val newest = all.firstOrNull()?.let { "${(System.currentTimeMillis() - it.takenMs) / 1000} s ago" } ?: "none"
+        DiagnosticsLog.info("review.open", mapOf("source" to source.logName, "photos" to list.size, "videos" to videos.size, "newest_taken" to newest,
+            "own" to all.count { it.owned }, "access" to libraryAccess().name, "ms" to ms(t0)))
+        return all
+    }
+
+    /** justScope's videos (Movies/justScope and session folders), the app's own only. */
+    private fun queryOwnVideos(ids: Set<Long>? = null): List<ReviewPhoto> {
+        val col = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_TAKEN, MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.ORIENTATION,
+            MediaStore.Video.Media.IS_FAVORITE, MediaStore.Video.Media.OWNER_PACKAGE_NAME, MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DATE_MODIFIED, MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.MIME_TYPE)
+        val (sel, args) = if (ids != null) "${MediaStore.Video.Media._ID} IN (${ids.joinToString(",") { "?" }})" to ids.map { it.toString() }.toTypedArray()
+            else "${MediaStore.Video.Media.OWNER_PACKAGE_NAME} = ?" to arrayOf(context.packageName)
+        val out = ArrayList<ReviewPhoto>()
+        resolver.query(col, projection, sel, args, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val added = c.getLong(2) * 1000
+                val taken = if (c.isNull(1)) added else c.getLong(1).takeIf { it > 0 } ?: added
+                val mime = c.getString(12) ?: "video/mp4"
+                out += ReviewPhoto(id, ContentUris.withAppendedId(col, id).toString(), taken, added, c.getInt(3), c.getInt(4),
+                    ((c.getInt(5) % 360) + 360) % 360, c.getInt(6) == 1, c.getString(7) == context.packageName,
+                    c.getString(8), c.getString(9), c.getLong(10), c.getLong(11), if (mime.startsWith("video/")) mime else "video/mp4")
+            }
+        }
+        return out
     }
 
     /**
@@ -173,7 +209,8 @@ class ReviewLibrary(private val context: Context) {
     }
 
     /** The current state of one photo (after a flag or an edit); null when it is gone. */
-    fun refreshed(p: ReviewPhoto): ReviewPhoto? = queryIds(setOf(p.id)).firstOrNull()
+    fun refreshed(p: ReviewPhoto): ReviewPhoto? =
+        if (p.isVideo) queryOwnVideos(setOf(p.id)).firstOrNull() else queryIds(setOf(p.id)).firstOrNull()
 
     // ---- Loading -----------------------------------------------------------------------------------------------
 
@@ -192,6 +229,8 @@ class ReviewLibrary(private val context: Context) {
 
     /** The whole photo, upright, decoded at about [maxSide] pixels on its longer side (power-of-two sampling). */
     fun fitted(p: ReviewPhoto, maxSide: Int): Bitmap? {
+        // A video (compare, the hold overlay): its first frame, upright (ReviewVideo.kt).
+        if (p.isVideo) return VideoFrames.frame(context, Uri.parse(p.uri), 0L, maxSide)
         val t0 = SystemClock.elapsedRealtime()
         val uri = Uri.parse(p.uri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -265,6 +304,17 @@ class ReviewLibrary(private val context: Context) {
         var position: ReviewPosition? = null
         var exifCaption: String? = null
         var bytes = -1L
+        // A video: its setup record is the MP4's XMP box (Mp4Xmp), location in its justscope:gps fields.
+        if (p.isVideo) {
+            val xmp = resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                bytes = pfd.statSize
+                java.io.FileInputStream(pfd.fileDescriptor).channel.use { Mp4Xmp.read(it) }
+            }
+            val record = ReviewMetadata.parse(xmp, null)
+            DiagnosticsLog.info("review.info", mapOf("photo" to ReviewRules.ref(p.id), "video" to true, "setup_rows" to record.setupRows.size,
+                "caption" to (record.caption != null), "geo_fields" to record.geoFields.size, "bytes" to bytes, "ms" to ms(t0)))
+            return Info(record, null, false, bytes)
+        }
         resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             bytes = pfd.statSize
             val exif = ExifInterface(pfd.fileDescriptor)
@@ -343,6 +393,11 @@ class ReviewLibrary(private val context: Context) {
     fun indexEntry(p: ReviewPhoto): ReviewIndexEntry {
         val uri = Uri.parse(p.uri)
         var exposure: Double? = null; var iso: Int? = null; var lat: Double? = null; var lon: Double? = null; var caption: String? = null
+        if (p.isVideo) {
+            // A video's record is its MP4 XMP box; it has no EXIF.
+            val xmp = resolver.openFileDescriptor(uri, "r")?.use { pfd -> java.io.FileInputStream(pfd.fileDescriptor).channel.use { Mp4Xmp.read(it) } }
+            return ReviewIndexEntry.build(p.id, ReviewIndexEntry.signature(p.modifiedS, p.bytes), p.name, p.mime, xmp, null, null, null, null, null)
+        }
         resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             val exif = ExifInterface(pfd.fileDescriptor)
             exposure = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, Double.NaN).takeIf { it.isFinite() && it > 0 }
