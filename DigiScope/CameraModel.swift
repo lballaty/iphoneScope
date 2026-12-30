@@ -86,6 +86,9 @@
 //               how fast the exposure settles, one [EXPOSURE_RESPONSE] line per burst
 //               feat/aspectratio): photos' aspect ratio (aspectRatio, saved settings, state, command; the crop taken at
 //               each press and applied when the photos are saved; the timelapse keeps the whole picture)
+//               feat/loglonger): the always-on log gets "picture 10 s" instead of "picture second" and the per-jump
+//               line (both kept in the test-mode log); shake dot changes and the picture's measurable / not measurable
+//               flips are logged once they have held 1 s (LogCoalescer), with "shake 10 s" summaries of the flips
 //
 
 import AVFoundation
@@ -838,8 +841,12 @@ final class CameraModel: NSObject, ObservableObject {
         UserDefaults.standard.set(enabled, forKey: FrameBurstSettings.highSpeedKey)
         refreshFrameSettings()
     }
-    /// Once-a-second picture summary for the log (frameQueue).
+    /// Once-a-second picture summary for the test-mode log, and the 10 s one for the always-on log (frameQueue).
     private var pictureSecond = PictureSummary()
+    private var pictureTen = PictureSummary(period: 10)
+    /// Shake dot changes and the picture's measurable / not measurable flips, logged once held 1 s (main).
+    private var shakeLog = LogCoalescer(initial: ShakeLevel.still.rawValue)
+    private var pictureMeasureLog = LogCoalescer(initial: "not measurable", period: nil)
     /// Latest picture sample, for the per-capture log line (any queue).
     private let latestPicture = OSAllocatedUnfairLock<PictureSteadiness.Sample?>(initialState: nil)
     /// Recent picture speeds (main): time, photo px/s.
@@ -1547,18 +1554,46 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Shake dot: the less steady of the sensors and the picture (picture ignored when its last
-    /// measurement is over 0.5 s old). Logs every change with the signal that decided it (main).
+    /// measurement is over 0.5 s old). Logs a change, with the signal that decided it, once the new level has held 1 s
+    /// (shakeLog; the dot itself changes at once), and a "shake 10 s" line for every 10 s in which it changed: in wind
+    /// every change was logged, 16 % of the field log on 2026-12-29 (main).
     private func updateShakeLevel(_ now: Date) {
         let picture = now.timeIntervalSince(pictureLevelAt) < 0.5 ? pictureLevel : nil
         let level = picture.map { sensorLevel.worse($0) } ?? sensorLevel
-        guard level != shake else { return }
-        let decider = picture == nil ? "sensors (picture not measured)"
-            : picture == sensorLevel ? "both" : level == sensorLevel ? "sensors" : "picture"
-        CaptureDiagnostics.mark(String(format: "shake %@ -> %@, decided by %@: sensors %@, picture %@ (%.1f photo px/s at 1/%.0f s)",
-                                       shake.rawValue, level.rawValue, decider, sensorLevel.rawValue,
-                                       picture?.rawValue ?? "none", recentPictureSpeed.map(\.1).max() ?? -1,
-                                       1 / max(exposureDuration, 1e-6)))
-        shake = level
+        let clock = now.timeIntervalSinceReferenceDate
+        if level != shake {
+            let decider = picture == nil ? "sensors (picture not measured)"
+                : picture == sensorLevel ? "both" : level == sensorLevel ? "sensors" : "picture"
+            shakeLog.change(to: level.rawValue, detail: String(format: "decided by %@: sensors %@, picture %@ (%.1f photo px/s at 1/%.0f s)",
+                                                               decider, sensorLevel.rawValue, picture?.rawValue ?? "none",
+                                                               recentPictureSpeed.map(\.1).max() ?? -1,
+                                                               1 / max(exposureDuration, 1e-6)), now: clock)
+            shake = level
+        }
+        let (held, summary) = shakeLog.tick(now: clock)
+        if let held {
+            CaptureDiagnostics.mark("shake \(held.from) -> \(held.to), \(held.detail)" + LogCoalescer.heldSuffix(held, hold: shakeLog.hold))
+        }
+        if let summary { CaptureDiagnostics.mark(LogCoalescer.summaryLine("shake", summary)) }
+        // Also here (30 a second), so a flip is confirmed even when the picture checks pause.
+        tickPictureMeasureLog(clock)
+    }
+
+    /// The picture became measurable or not (tiles with detail): logged once held 1 s (pictureMeasureLog; in wind the
+    /// flips were 17 % of the field log on 2026-12-29) (main).
+    private func notePictureMeasurable(_ measurable: Bool, tiles: Int, now: Date) {
+        let clock = now.timeIntervalSinceReferenceDate
+        pictureMeasureLog.change(to: measurable ? "measuring" : "not measurable",
+                                 detail: "\(tiles) of 16 tiles with detail", now: clock)
+        tickPictureMeasureLog(clock)
+    }
+
+    /// Writes the picture's measurable / not measurable change that has held, if any (main).
+    private func tickPictureMeasureLog(_ clock: Double) {
+        guard let held = pictureMeasureLog.tick(now: clock).held else { return }
+        CaptureDiagnostics.mark("picture steadiness: \(held.to) (\(held.detail))"
+                                + (held.to == "not measurable" ? "; sensors decide alone" : "")
+                                + LogCoalescer.heldSuffix(held, hold: pictureMeasureLog.hold))
     }
 
     /// A picture-steadiness sample from the frame queue (main).
@@ -1582,12 +1617,11 @@ final class CameraModel: NSObject, ObservableObject {
     private func handlePictureSample(_ sample: PictureSteadiness.Sample) {
         let now = Date()
         if sample.jumped {
+            // Test-mode log only (CaptureDiagnostics.testOnlyPrefixes): the always-on log counts jumps in "picture 10 s".
             CaptureDiagnostics.mark("picture steadiness: picture jumped (no tile matched, \(sample.tiles) of 16 with detail): shaking")
         }
+        notePictureMeasurable(sample.measurable, tiles: sample.tiles, now: now)
         guard sample.measurable else {
-            if pictureLevel != nil {
-                CaptureDiagnostics.mark("picture steadiness: not measurable (\(sample.tiles) of 16 tiles with detail); sensors decide alone")
-            }
             pictureLevel = nil
             pictureCalmSince = nil
             updateShakeLevel(now)
@@ -1598,9 +1632,6 @@ final class CameraModel: NSObject, ObservableObject {
         recentPictureSpeed.removeAll { now.timeIntervalSince($0.0) > PictureSteadiness.window }
         let speed = recentPictureSpeed.map(\.1).max() ?? sample.confirmedSpeed
         let level = PictureSteadiness.level(speed: speed, exposure: exposureDuration)
-        if pictureLevel == nil {
-            CaptureDiagnostics.mark("picture steadiness: measuring (\(sample.tiles) of 16 tiles with detail)")
-        }
         pictureLevel = level
         pictureLevelAt = now
         // Calm uses this sample's speed, not the window peak, as the sensors' calmSince does.
@@ -5019,14 +5050,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 if sample.measurable { picturePeaks.record(sample.confirmedSpeed) }
                 latestPicture.withLock { $0 = sample }
                 pictureSecond.add(sample)
+                pictureTen.add(sample)
                 pictureDrift.add(sample)
-                if let line = pictureSecond.lineIfDue(now: frameTime) {
-                    let measured = pictureDrift.reading()
-                    let drift = measured.map {
+                func driftText(_ measured: PictureDrift.Reading?) -> String {
+                    measured.map {
                         String(format: "; drift %.1f, %.1f photo px/s (%.0f s, %d checks, scatter %.0f)", $0.x, $0.y, $0.seconds, $0.checks, $0.spread)
                     } ?? "; drift not measured"
-                    CaptureDiagnostics.mark(line + drift)
+                }
+                if let line = pictureSecond.lineIfDue(now: frameTime) {
+                    // Test-mode log only (CaptureDiagnostics.testOnlyPrefixes): the always-on log gets the 10 s line.
+                    let measured = pictureDrift.reading()
+                    CaptureDiagnostics.mark(line + driftText(measured))
                     updateDriftArrow(Self.fakeDrift ?? measured, now: frameTime)
+                }
+                if let line = pictureTen.lineIfDue(now: frameTime) {
+                    CaptureDiagnostics.mark(line + driftText(pictureDrift.reading()))
                 }
                 // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
                 // measurement arrives, and a stale one is ignored after 0.5 s.

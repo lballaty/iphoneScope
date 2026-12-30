@@ -8,6 +8,8 @@
 //              package is unpacked with macOS's ditto into a temporary folder, read, and removed.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): reads app-log.2.jsonl too (oldest first); kept problem logs never taken for the live log
 import Foundation
 
 /// One always-on log line (DigiScope/DiagnosticsLog.swift: t, lvl, ev, src, cap, sess, seq; app/dev/ios/role are
@@ -62,11 +64,13 @@ struct LogPackage {
         guard ditto.terminationStatus == 0 else { throw AssistantError("The camera phone's log package could not be unpacked.") }
         var files: [String: URL] = [:]
         if let walker = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) {
-            for case let url as URL in walker { files[url.lastPathComponent] = url }
+            // Kept problem logs (kept/<snapshot>/app-log.jsonl …) share the live log's names: never taken for it.
+            for case let url as URL in walker where !url.path.contains("/kept/") { files[url.lastPathComponent] = url }
         }
         let summary = files["summary.txt"].flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "(no summary in the package)"
         var lines: [LogLine] = []
-        for name in ["app-log.1.jsonl", "app-log.jsonl"] {
+        // Oldest first: the always-on log keeps three parts (feat/loglonger).
+        for name in ["app-log.2.jsonl", "app-log.1.jsonl", "app-log.jsonl"] {
             guard let url = files[name], let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             for raw in text.split(separator: "\n") {
                 guard let json = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }

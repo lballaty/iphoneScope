@@ -84,6 +84,16 @@
     <string name="exposure_now">Now %1$s · ISO %2$d</string>
 
     <string name="send_diagnostics">Send diagnostics</string>
+    <!-- Kept problem logs (KeptLogs.kt, feat/loglonger). -->
+    <string name="kept_logs_row">Problem logs kept (%1$d) – send or delete</string>
+    <plurals name="kept_logs_title">
+        <item quantity="one">%1$d problem log kept</item>
+        <item quantity="other">%1$d problem logs kept</item>
+    </plurals>
+    <string name="kept_logs_explain">justScope kept the log around something that went wrong, so it is not overwritten. Send it with Send diagnostics, or delete it. Nothing is deleted without your yes.</string>
+    <string name="kept_logs_keep">Keep</string>
+    <string name="kept_logs_after_send">Delete the kept problem logs now?</string>
+    <string name="kept_logs_after_send_explain">They were attached to what you just shared. Keep them if you did not send it.</string>
     <string name="warn_hot">Phone hot – Enhanced view off to cool it; photos still enhanced</string>
     <string name="warn_too_hot">Phone too hot – camera may stop. Enhanced view off</string>
     <string name="warn_battery">Battery %1$d%%</string>

@@ -7,9 +7,12 @@
 #              Checks: a copy that never succeeds reports FAIL "log not copied" and removes the old file; a hanging copy
 #              is killed and reported "timed out"; old content reports FAIL "log stale"; fresh content passes; a copy
 #              that fails once then works passes with "OK on try 2"; a rotated .1.jsonl may be old; log.1.jsonl is put
-#              in front of log.jsonl; pull_optional never leaves a stale file. Exit status 0 when every case passes.
+#              in front of log.jsonl; app-log.2.jsonl and app-log.1.jsonl are put in front of app-log.jsonl, oldest
+#              first, unless PULL_RAW=1; pull_optional never leaves a stale file. Exit status 0 when every case passes.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 # Created: 2026-12-11
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/loglonger): the always-on log in three parts, and PULL_RAW
 HERE="${0:A:h}"
 TMP=$(mktemp -d)
 mkdir -p "$TMP/tools" "$TMP/bin" "$TMP/out"
@@ -31,12 +34,18 @@ case $STUB_MODE in
   fail) echo "ERROR: The specified file could not be transferred. (CoreDeviceError 7000)"; exit 1 ;;
   hang) sleep 30; exit 0 ;;
   old) echo '{"time":"2026-12-11T15:28:00Z","event":"old"}' > "$dest" ;;
-  fresh) [[ $src == *.1.jsonl ]] && { echo "ERROR: no such file"; exit 1; }
+  fresh) [[ $src == *.[12].jsonl ]] && { echo "ERROR: no such file"; exit 1; }
          echo '{"t":"2026-12-11T23:35:00.123Z","ev":"fresh"}' > "$dest" ;;
   rotated) if [[ $src == *.1.jsonl ]]; then echo '{"time":"2026-12-11T23:34:00Z","event":"older part"}' > "$dest"
+           elif [[ $src == *.2.jsonl ]]; then echo "ERROR: no such file"; exit 1
            else echo '{"time":"2026-12-11T23:35:00Z","event":"newer part"}' > "$dest"; fi ;;
+  rotated3) case $src in
+              *.2.jsonl) echo '{"t":"2026-12-11T23:33:00Z","ev":"oldest part"}' > "$dest" ;;
+              *.1.jsonl) echo '{"t":"2026-12-11T23:34:00Z","ev":"older part"}' > "$dest" ;;
+              *) echo '{"t":"2026-12-11T23:35:00Z","ev":"newer part"}' > "$dest" ;;
+            esac ;;
   flaky) if [[ $n == 1 ]]; then echo "ERROR: busy (test stub)"; exit 1; fi
-         [[ $src == *.1.jsonl ]] && { echo "ERROR: no such file"; exit 1; }
+         [[ $src == *.[12].jsonl ]] && { echo "ERROR: no such file"; exit 1; }
          echo '{"time":"2026-12-11T23:36:00Z","event":"fresh"}' > "$dest" ;;
 esac
 exit 0
@@ -78,6 +87,13 @@ check "fresh content (always-on log, t field): returns 0" '[[ $rc == 0 ]] && ! g
 export STUB_MODE=rotated; pull dev Documents/Diagnostics/log.jsonl "$OUT/r.jsonl"; rc=$?
 check "rotated test log: returns 0" '[[ $rc == 0 ]]'
 check "rotated test log: log.1.jsonl put in front" '[[ $(head -1 "$OUT/r.jsonl") == *"older part"* && $(tail -1 "$OUT/r.jsonl") == *"newer part"* ]]'
+
+export STUB_MODE=rotated3; pull dev Documents/Diagnostics/app-log.jsonl "$OUT/a3.jsonl"; rc=$?
+check "always-on log in 3 parts: returns 0" '[[ $rc == 0 ]]'
+check "always-on log in 3 parts: .2, .1, live in time order" '[[ $(sed -n 1p "$OUT/a3.jsonl") == *"oldest part"* && $(sed -n 2p "$OUT/a3.jsonl") == *"older part"* && $(sed -n 3p "$OUT/a3.jsonl") == *"newer part"* && $(wc -l < "$OUT/a3.jsonl") -eq 3 ]]'
+PULL_RAW=1 pull dev Documents/Diagnostics/app-log.jsonl "$OUT/a3raw.jsonl"; rc=$?
+check "PULL_RAW=1: the live part alone" '[[ $rc == 0 && $(wc -l < "$OUT/a3raw.jsonl") -eq 1 && $(cat "$OUT/a3raw.jsonl") == *"newer part"* ]]'
+check "always-on log in 3 parts: no temporary parts left" '[[ -z $(ls "$OUT" | grep -E "older[12]\.|joined\.") ]]'
 
 export STUB_MODE=flaky; echo 0 > "$STUB_COUNT"; pull dev Documents/Diagnostics/log.jsonl "$OUT/d.jsonl"; rc=$?
 check "fails once then works: returns 0" '[[ $rc == 0 ]] && ! grep -q "^copy-d.jsonl" "$OUT/results.txt"'

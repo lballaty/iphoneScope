@@ -8,6 +8,7 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): "Calibrate scope level" first on the first page in Scope only, within MAX_ROWS
+//               feat/loglonger): the "Problem logs kept" row only while logs are kept, after Send diagnostics, in budget
 
 package com.searchingfool.justscope
 
@@ -51,6 +52,20 @@ class MenuGroupsTest {
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
             MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
+    }
+
+    @Test fun keptLogsRowOnlyWhileLogsAreKept() {
+        assertTrue("menu-kept" !in MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
+        val rows = MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs, keptLogs = 2)
+        assertEquals("right after Send diagnostics", rows.indexOf("menu-diagnostics") + 1, rows.indexOf("menu-kept"))
+        assertTrue(MenuGroups.shownRows(MenuPage.ABOUT_DIAGNOSTICS, true, true, langs, keptLogs = 2) <= MenuGroups.MAX_ROWS)
+        val src = File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
+        assertTrue("the camera screen draws menu-kept", "tag == \"menu-kept\"" in src)
+        for (res in listOf("src/main/res/values/strings.xml", "src/main/res/values-cs/strings.xml")) {
+            val xml = File(res).readText()
+            for (name in listOf("kept_logs_row", "kept_logs_title", "kept_logs_explain", "kept_logs_keep", "kept_logs_after_send"))
+                assertTrue("$name missing in $res", "name=\"$name\"" in xml)
+        }
     }
 
     @Test fun brightViewHiddenWhileTheSaverIsOn() {

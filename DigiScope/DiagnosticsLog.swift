@@ -2,9 +2,10 @@
 // File: DigiScope/DiagnosticsLog.swift
 // Description: Always-on diagnostics log, kept on the device in every build and launch, so a problem
 //              can be traced afterwards (operator, 2026-12-11: "make sure the logging is very robust").
-//              - JSON lines in Documents/Diagnostics/app-log.jsonl, rotated at 2 MB into app-log.1.jsonl
-//                (two files, the newest kept). Written on a background queue; never blocks the camera
-//                or the stream. A write failure goes to os_log and is counted, never thrown.
+//              - JSON lines in Documents/Diagnostics/app-log.jsonl, rotated at 3 MB into app-log.1.jsonl and
+//                app-log.2.jsonl (three files, about 9 MB, the newest kept; LogRotation.swift). Written on a
+//                background queue; never blocks the camera or the stream. A write failure goes to os_log and is
+//                counted, never thrown.
 //              - Every line: time (UTC, ms), level, event, code path, capture ID (when a capture is
 //                running), app version and build, device model, iOS version, role, session ID, sequence.
 //              - At most 60 lines a second are kept; any above that are counted and reported.
@@ -27,6 +28,9 @@
 //               Mac: model identifier, role "Mac", battery from macOS
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): setLocationMode in the log
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): three files of 3 MB (app-log.jsonl → .1 → .2; two of 2 MB held 43 minutes of a windy
+//               field session), all three sent; a "log: filling fast" warning when a part fills in under 80 min
 //
 
 import AVFoundation
@@ -45,19 +49,18 @@ enum DiagLevel: String {
 final class DiagnosticsLog: NSObject {
     static let shared = DiagnosticsLog()
 
-    /// One file is rotated out at this size; two files are kept. Test mode only: -diagLogCapBytes N
-    /// lowers it (at least 4000), to check the rotation on a device without writing 2 MB.
+    /// One file is rotated out at this size; LogRotation.fileCount files are kept. Test mode only: -diagLogCapBytes N
+    /// lowers it (at least 4000), to check the rotation on a device without writing 3 MB.
     static let maxFileBytes: Int = {
         let d = UserDefaults.standard
         if d.bool(forKey: "diagCapture"), d.integer(forKey: "diagLogCapBytes") > 0 {
             return max(4000, d.integer(forKey: "diagLogCapBytes"))
         }
-        return 2_000_000
+        return LogRotation.fileBytes
     }()
     /// Lines kept per second; more are counted and reported once the second is over.
     static let maxLinesPerSecond = 60
-    static let fileName = "app-log.jsonl"
-    static let previousFileName = "app-log.1.jsonl"
+    static let fileName = LogRotation.fileName
     static let metricKitFolderName = "MetricKit"
     /// MetricKit reports kept (newest).
     static let maxMetricKitFiles = 30
@@ -83,6 +86,23 @@ final class DiagnosticsLog: NSObject {
     private var windowStart = Date.distantPast
     private var windowCount = 0
     private var droppedInWindow = 0
+    /// Set by a rotation when the part filled too fast (LogRotation.fillWarning); written right after (queue only).
+    private var fillWarning: String?
+    /// Problem logs (KeptLogs.swift) and the anomaly table that starts them (LogAnomaly.swift); queue only. Off in test
+    /// mode unless -diagKeepLogs YES, so device tests leave no kept logs (or menu row) on a tester's phone.
+    private lazy var keeper: KeptLogs? = keepEnabled ? (try? Self.folder()).map { KeptLogs(diagnostics: $0) } : nil
+    private var detector = AnomalyDetector()
+    /// True while the keeper's own lines are written (they are never anomalies themselves).
+    private var writingKeeperLine = false
+    let keepEnabled: Bool = {
+        let d = UserDefaults.standard
+        return !d.bool(forKey: "diagCapture") || d.bool(forKey: "diagKeepLogs")
+    }()
+    /// Kept problem-log snapshots now (any thread); the ⋯ menu shows the count when it is above 0.
+    private let keptState = OSAllocatedUnfairLock(initialState: 0)
+    var keptCount: Int { keptState.withLock { $0 } }
+    /// Posted on the main queue when keptCount changes.
+    static let keptChanged = Notification.Name("DiagnosticsLog.keptChanged")
     private let timeFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -224,16 +244,18 @@ final class DiagnosticsLog: NSObject {
         return dir
     }
 
-    /// The log files, oldest first, and the MetricKit reports (after pending lines are written).
+    /// The log files, oldest first, the MetricKit reports and the kept problem logs (after pending lines are written).
     func filesForSending() -> [URL] {
         queue.sync {
             try? handle?.synchronize()
             guard let dir = try? Self.folder() else { return [] }
-            var files = [Self.previousFileName, Self.fileName]
+            var files = LogRotation.namesOldestFirst()
                 .map { dir.appendingPathComponent($0) }
                 .filter { FileManager.default.fileExists(atPath: $0.path) }
             let mk = dir.appendingPathComponent(Self.metricKitFolderName, isDirectory: true)
             if FileManager.default.fileExists(atPath: mk.path) { files.append(mk) }
+            // Kept problem logs (KeptLogs.swift), as their own folder in the package.
+            if !KeptLogs.snapshots(in: dir).isEmpty { files.append(dir.appendingPathComponent(KeptLogs.folderName, isDirectory: true)) }
             return files
         }
     }
@@ -271,6 +293,7 @@ final class DiagnosticsLog: NSObject {
               + (CaptureDiagnostics.isEnabled ? ", test mode on" : ""),
               level: .info, capture: nil, source: "DiagnosticsLog")
         reportPreviousSession(previous)
+        countKeptAtLaunch()
         CaptureDiagnostics.clearCapturesIfRequested()
         PhotoLibrary.deleteTestPhotosIfRequested()
 
@@ -413,7 +436,9 @@ final class DiagnosticsLog: NSObject {
         guard percent != lastBattery || state != lastBatteryState else { return }
         lastBattery = percent
         lastBatteryState = state
-        write("device: battery \(percent.map { "\($0)%" } ?? "unknown"), \(state)",
+        // With Low Power Mode and the thermal state on the same line (29 Dec: a field session's drain is read from these
+        // lines; LogAnomaly's battery-fast expectation reads the level). iOS reports the level in 5 % steps.
+        write("device: battery \(percent.map { "\($0)%" } ?? "unknown"), \(state); low power mode \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off"), thermal \(Self.thermalName(ProcessInfo.processInfo.thermalState))",
               level: (percent ?? 100) <= 10 && state == "on battery" ? .warning : .info, capture: nil, source: "DiagnosticsLog")
     }
 
@@ -526,10 +551,107 @@ final class DiagnosticsLog: NSObject {
             line.append(0x0A)
             try append(line)
             counters.withLock { $0.lines += 1 }
+            if let warning = fillWarning {
+                fillWarning = nil
+                writeLine(warning, level: .warning, capture: nil, source: "DiagnosticsLog", time: time)
+            }
+            keep(line: line, event: entry["ev"] as? String ?? event, level: level, time: time)
         } catch {
             counters.withLock { $0.writeFailures += 1 }
             handle = nil
             osLog.error("app log write failed (\(self.writeFailures) so far): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: - Kept problem logs
+
+    /// Queue only, after each line is written: into the open snapshot, then the anomaly table; an anomaly takes or
+    /// joins a snapshot (KeptLogs). The keeper's own lines go into the snapshot but are never anomalies.
+    private func keep(line: Data, event: String, level: DiagLevel, time: Date) {
+        guard keeper != nil else { return }
+        if let closed = keeper?.lineWritten(line, now: time) {
+            keeperLine(String(format: "problem log kept: %@ closed after its 10 minutes, %.1f MB", closed.name, Double(closed.bytes) / 1_000_000),
+                       level: .info, time: time)
+        }
+        guard !writingKeeperLine else { return }
+        let hits = detector.observe(AnomalyLine(time: time.timeIntervalSinceReferenceDate, level: level.rawValue, event: event))
+        for hit in hits {
+            try? handle?.synchronize()
+            do {
+                switch try keeper?.anomaly(id: hit.id, reason: hit.reason, evidence: hit.evidence, now: time) {
+                case let .created(name, bytes)?:
+                    refreshKeptCount()
+                    keeperLine(String(format: "problem log kept: %@ – %@ (%@); %.1f MB of log before it copied, the next 10 minutes follow",
+                                      name, hit.reason, String(hit.evidence.prefix(120)), Double(bytes) / 1_000_000), level: .warning, time: time)
+                case let .joined(name)?:
+                    keeperLine("problem log kept: \(hit.id) – \(hit.reason) joins \(name)", level: .info, time: time)
+                case let .atCap(firstTime, bytes)?:
+                    if firstTime {
+                        keeperLine(String(format: "problem log NOT kept: the kept problem logs reached %.0f MB (cap %.0f MB); nothing old is deleted – send or delete them from the ⋯ menu (%@: %@)",
+                                          Double(bytes) / 1_000_000, Double(KeptLogs.capBytes) / 1_000_000, hit.id, hit.reason),
+                                   level: .warning, time: time)
+                    }
+                case nil:
+                    break
+                }
+            } catch {
+                keeperLine("problem log could not be kept (\(hit.id)): \(error.localizedDescription) (KEPT_LOG_FAILED)", level: .error, time: time)
+            }
+        }
+    }
+
+    private func keeperLine(_ event: String, level: DiagLevel, time: Date) {
+        writingKeeperLine = true
+        writeLine(event, level: level, capture: nil, source: "DiagnosticsLog", time: time)
+        writingKeeperLine = false
+    }
+
+    /// Queue only: recounts the snapshots and tells the screens on the main queue.
+    private func refreshKeptCount() {
+        guard let dir = try? Self.folder() else { return }
+        let n = KeptLogs.snapshots(in: dir).count
+        let changed = keptState.withLock { (old: inout Int) -> Bool in
+            let differs = old != n
+            old = n
+            return differs
+        }
+        if changed { DispatchQueue.main.async { NotificationCenter.default.post(name: Self.keptChanged, object: nil) } }
+    }
+
+    /// The kept snapshots now (count, bytes), for Send diagnostics (any thread; waits for pending lines).
+    func keptSummary() -> (count: Int, bytes: Int) {
+        queue.sync {
+            guard let dir = try? Self.folder() else { return (0, 0) }
+            let s = KeptLogs.snapshots(in: dir)
+            return (s.count, s.reduce(0) { $0 + $1.bytes })
+        }
+    }
+
+    /// Deletes every kept snapshot: only with the user's yes (the dialog's Delete makes the confirmation). `from` says
+    /// which dialog, for the log. Calls back on the main queue with what was deleted.
+    func deleteKept(_ confirmation: KeptLogs.Confirmation, from: String, done: (@MainActor (Int, Int) -> Void)? = nil) {
+        queue.async {
+            guard let dir = try? Self.folder() else { return }
+            var k = self.keeper ?? KeptLogs(diagnostics: dir)
+            let (count, bytes) = k.deleteAll(confirmation)
+            if self.keeper != nil { self.keeper = k }
+            self.refreshKeptCount()
+            self.keeperLine(String(format: "problem logs deleted: %d (%.1f MB), the user said Delete (%@)", count, Double(bytes) / 1_000_000, from),
+                            level: .info, time: Date())
+            DispatchQueue.main.async { done?(count, bytes) }
+        }
+    }
+
+    /// Once at launch (start): counts the snapshots left from earlier launches. Not in test mode (keepEnabled off), so
+    /// a tester's kept logs never add a menu row during a device test.
+    private func countKeptAtLaunch() {
+        guard keepEnabled else { return }
+        queue.async {
+            self.refreshKeptCount()
+            let n = self.keptCount
+            if n > 0 {
+                self.keeperLine("problem logs kept from earlier: \(n) (shown in the ⋯ menu until sent or deleted)", level: .info, time: Date())
+            }
         }
     }
 
@@ -548,9 +670,13 @@ final class DiagnosticsLog: NSObject {
         if fileSize + line.count > Self.maxFileBytes {
             try? handle?.close()
             handle = nil
-            let previous = dir.appendingPathComponent(Self.previousFileName)
-            try? FileManager.default.removeItem(at: previous)
-            try FileManager.default.moveItem(at: url, to: previous)
+            // A part that filled in under 80 min (the parts then hold under 4 h): said in the log, after this line.
+            // Not with a test cap (-diagLogCapBytes), which fills in seconds on purpose.
+            if Self.maxFileBytes == LogRotation.fileBytes,
+               let created = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.creationDate] as? Date {
+                fillWarning = LogRotation.fillWarning(seconds: Date().timeIntervalSince(created), bytes: fileSize)
+            }
+            try LogRotation.rotate(dir: dir)
             FileManager.default.createFile(atPath: url.path, contents: nil)
             handle = try FileHandle(forWritingTo: url)
             fileSize = 0

@@ -48,6 +48,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger): LibPull (lib.sh's pull joins the always-on log's three parts; test-lib-pull.sh)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -131,6 +132,7 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
              "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
              "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
              "DeviceLocks|Tools/DeviceTests/test-device-locks.sh" \
+             "LibPull|Tools/DeviceTests/test-lib-pull.sh" \
              "OneSession|Tools/DeviceTests/test-onesession.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi

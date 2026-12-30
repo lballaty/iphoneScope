@@ -11,6 +11,11 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-photos): optional note first, note.txt,
 //               support address, build revision
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): the log goes as one zip (justscope-logs.zip: the three parts oldest first and the kept
+//               problem logs under kept/), about 20 to 1 for this text; logs.kept_sent; on the return from the share
+//               sheet the camera screen asks whether to delete the kept problem logs (pendingKeptPrompt); the zip is
+//               made on its own thread, not the screen's
 
 package com.searchingfool.justscope
 
@@ -43,7 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +81,15 @@ object DiagnosticsNote {
 }
 
 object DiagnosticsSend {
+    /** The one zip with every log part and the kept problem logs, rebuilt at each send. */
+    const val LOG_ZIP = "justscope-logs.zip"
+
+    /**
+     * Kept snapshots included in the share just offered (0: none). Android's share sheet does not say whether anything
+     * was sent, so the camera screen asks "Delete the kept problem logs now?" when the app is back on screen, then clears it.
+     */
+    val pendingKeptPrompt = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     /** App version and build revision, phone and Android version, session: in the app's language. */
     private fun details(context: Context): String = buildString {
         appendLine("justScope ${BuildConfig.VERSION_NAME} (Android), revision ${ReleaseNotes.revision() ?: "unknown"}")
@@ -103,8 +119,17 @@ object DiagnosticsSend {
         } catch (e: Exception) {
             DiagnosticsLog.error("diagnostics.note_not_written", mapOf("code" to "DIAGNOSTICS_NOTE_NOT_WRITTEN"), e)
         }
-        val files = listOf("app-log.jsonl", "app-log.1.jsonl", CameraReport.FILE_NAME, DiagnosticsNote.FILE_NAME)
-            .map { File(dir, it) }.filter { it.isFile && it.length() > 0 }
+        val parts = DiagnosticsLog.logParts(dir).filter { it.length() > 0 }
+        val keptDirs = KeptLogs.snapshots(dir)
+        val raw = parts.sumOf { it.length() } + keptDirs.sumOf { KeptLogs.sizeOf(it) }
+        val zip = File(dir, LOG_ZIP)
+        try {
+            if (parts.isEmpty() && keptDirs.isEmpty()) zip.delete() else LogZip.write(zip, parts, keptDirs, dir)
+        } catch (e: Exception) {
+            DiagnosticsLog.error("diagnostics.zip_failed", mapOf("code" to "DIAGNOSTICS_ZIP_FAILED"), e)
+            zip.delete()
+        }
+        val files = listOf(zip, File(dir, CameraReport.FILE_NAME), noteFile).filter { it.isFile && it.length() > 0 }
         if (files.none { it.name != DiagnosticsNote.FILE_NAME }) {
             DiagnosticsLog.error("diagnostics.nothing_to_send", mapOf("code" to "DIAGNOSTICS_EMPTY"))
             return null
@@ -112,7 +137,13 @@ object DiagnosticsSend {
         val authority = context.packageName + ".files"
         val uris = ArrayList<Uri>(files.map { FileProvider.getUriForFile(context, authority, it) })
         DiagnosticsLog.info("diagnostics.send", mapOf("files" to files.joinToString { it.name }, "bytes" to files.sumOf { it.length() },
-            "noteCharacters" to text.length))
+            "logParts" to parts.joinToString { it.name }, "logBytes" to raw, "zipBytes" to (if (zip.isFile) zip.length() else 0L),
+            "keptSnapshots" to keptDirs.size, "noteCharacters" to text.length))
+        if (keptDirs.isNotEmpty()) {
+            DiagnosticsLog.info("logs.kept_sent", mapOf("count" to keptDirs.size, "bytes" to keptDirs.sumOf { KeptLogs.sizeOf(it) },
+                "line" to "problem logs offered to the share sheet: ${keptDirs.size} kept snapshot(s)"))
+            pendingKeptPrompt.value = keptDirs.size
+        }
         val body = DiagnosticsNote.mailText(context.getString(R.string.diag_mail_note_header), text,
             context.getString(R.string.diag_mail_no_note), details(context) + DiagnosticsNote.summaryLine(text) + "\n")
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -161,15 +192,78 @@ fun DiagnosticsNoteDialog(from: String, onClose: () -> Unit) {
                 NoteButton(stringResource(R.string.diag_note_send), "diagnostics-send", th.action) {
                     DiagnosticsLog.info("diagnostics.note_screen", mapOf("action" to "send", "noteCharacters" to DiagnosticsNote.clean(note).length))
                     onClose()
-                    DiagnosticsSend.intent(context, note)?.let { i ->
-                        runCatching { context.startActivity(i) }.onFailure {
-                            DiagnosticsLog.error("diagnostics.share_failed", mapOf("code" to "DIAGNOSTICS_SHARE_FAILED"), it)
+                    // The zip (three log parts and up to 30 MB of kept problem logs) is made off the screen's thread,
+                    // so a large one never freezes it; the share sheet opens on the main thread when it is ready.
+                    val text = note
+                    Thread({
+                        val i = DiagnosticsSend.intent(context, text)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            i?.let { share ->
+                                runCatching { context.startActivity(share) }.onFailure {
+                                    DiagnosticsLog.error("diagnostics.share_failed", mapOf("code" to "DIAGNOSTICS_SHARE_FAILED"), it)
+                                }
+                            }
                         }
-                    }
+                    }, "justScope-diagnostics-zip").start()
                 }
             }
         }
     }
+}
+
+/**
+ * ⋯ → Problem logs kept (N): what they are, then Send diagnostics / Delete / Keep. Delete is the user's yes
+ * (KeptLogs.Confirmation); Keep and dismissing change nothing.
+ */
+@Composable
+fun KeptLogsDialog(onSend: () -> Unit, onClose: () -> Unit) {
+    val count by DiagnosticsLog.keptCount.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { DiagnosticsLog.info("logs.kept_dialog", mapOf("action" to "shown", "count" to count)) }
+    androidx.compose.material3.AlertDialog(onDismissRequest = {
+        DiagnosticsLog.info("logs.kept_dialog", mapOf("action" to "dismissed")); onClose()
+    }, modifier = Modifier.testTag("kept-dialog"),
+        title = { Text(pluralStringResource(R.plurals.kept_logs_title, count, count)) },
+        text = { Text(stringResource(R.string.kept_logs_explain)) },
+        confirmButton = {
+            Row {
+                androidx.compose.material3.TextButton(onClick = {
+                    DiagnosticsLog.info("logs.kept_dialog", mapOf("action" to "delete"))
+                    DiagnosticsLog.deleteKept(KeptLogs.Confirmation.userSaidDelete(), "menu")
+                    onClose()
+                }, modifier = Modifier.testTag("kept-delete")) { Text(stringResource(R.string.delete).trimEnd('…'), color = th.error) }
+                androidx.compose.material3.TextButton(onClick = {
+                    DiagnosticsLog.info("logs.kept_dialog", mapOf("action" to "send")); onSend()
+                }, modifier = Modifier.testTag("kept-send")) { Text(stringResource(R.string.send_diagnostics)) }
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                DiagnosticsLog.info("logs.kept_dialog", mapOf("action" to "keep")); onClose()
+            }, modifier = Modifier.testTag("kept-keep")) { Text(stringResource(R.string.kept_logs_keep)) }
+        })
+}
+
+/** Back from the share sheet that included [count] kept snapshots: "Delete the kept problem logs now?" Delete / Keep. */
+@Composable
+fun KeptLogsAfterSendDialog(count: Int, onClose: () -> Unit) {
+    LaunchedEffect(Unit) { DiagnosticsLog.info("logs.kept_after_send", mapOf("action" to "asked", "count" to count)) }
+    androidx.compose.material3.AlertDialog(onDismissRequest = {
+        DiagnosticsLog.info("logs.kept_after_send", mapOf("action" to "dismissed")); onClose()
+    }, modifier = Modifier.testTag("kept-after-send"),
+        title = { Text(stringResource(R.string.kept_logs_after_send)) },
+        text = { Text(stringResource(R.string.kept_logs_after_send_explain)) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                DiagnosticsLog.info("logs.kept_after_send", mapOf("action" to "delete"))
+                DiagnosticsLog.deleteKept(KeptLogs.Confirmation.userSaidDelete(), "after send")
+                onClose()
+            }, modifier = Modifier.testTag("kept-after-delete")) { Text(stringResource(R.string.delete).trimEnd('…'), color = th.error) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                DiagnosticsLog.info("logs.kept_after_send", mapOf("action" to "keep")); onClose()
+            }, modifier = Modifier.testTag("kept-after-keep")) { Text(stringResource(R.string.kept_logs_keep)) }
+        })
 }
 
 @Composable

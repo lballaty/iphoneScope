@@ -16,6 +16,8 @@
 //              at 50 MB, oldest removed first, and all removed at a device hand-back (-diagClearCaptures YES).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): every always-on log part (app-log.2.jsonl too) is kept, never taken for a capture copy
 //
 
 import Foundation
@@ -84,8 +86,10 @@ enum TestLogFiles {
     /// Files in the diagnostics folder that are not capture copies: the logs, the Send diagnostics test copy, and
     /// the MetricKit folder.
     static func isCaptureCopy(_ name: String) -> Bool {
-        let keep: Set<String> = [fileName, previousName, "app-log.jsonl", "app-log.1.jsonl", "last-sent.zip", "MetricKit"]
-        return !keep.contains(name) && !name.hasPrefix(".")
+        // Every always-on log part (app-log.jsonl, .1, .2; LogRotation.swift): app-log.2.jsonl came with feat/loglonger.
+        let keep: Set<String> = [fileName, previousName, "last-sent.zip", "MetricKit"]
+        let alwaysOnLog = name.hasPrefix("app-log") && name.hasSuffix(".jsonl")
+        return !keep.contains(name) && !alwaysOnLog && !name.hasPrefix(".")
     }
 
     /// The capture copies, oldest first, with their sizes.

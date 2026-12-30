@@ -5,6 +5,8 @@
 //              the main thread; a log that cannot be read says so with its log reference.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): reads all three log parts, oldest first (app-log.2, .1, app-log)
 
 package com.searchingfool.justscope
 
@@ -45,7 +47,7 @@ import java.io.File
 object LogText {
     const val MAX_LINES = 2000
 
-    /** The last [max] lines of the files, oldest file first (the rotated app-log.1 before app-log). */
+    /** The last [max] lines of the files, oldest file first (the rotated app-log.2 and app-log.1 before app-log). */
     fun lastLines(files: List<File>, max: Int = MAX_LINES): List<String> {
         val all = ArrayList<String>()
         files.filter { it.isFile }.forEach { f -> f.useLines { seq -> seq.forEach { all += it } } }
@@ -68,7 +70,7 @@ fun LogScreen(onClose: () -> Unit) {
                 // The heading in the app's language; the record below is technical (it is what is sent to us).
                 listOf(context.getString(R.string.log_technical_note), "") +
                     DiagnosticsSend.summary(context).trimEnd().lines().drop(2) + "" +
-                    LogText.lastLines(listOf(File(dir, "app-log.1.jsonl"), File(dir, "app-log.jsonl")))
+                    LogText.lastLines(LogRotation.namesOldestFirst().map { File(dir, it) })
             }
             lines = loaded
             DiagnosticsLog.info("diagnostics.view_log", mapOf("action" to "shown", "lines" to loaded.size))

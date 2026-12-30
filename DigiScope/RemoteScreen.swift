@@ -72,6 +72,7 @@
 //               feat/scopelevelcal): ⋯ "Calibrate scope level" (camera phone in Scope that takes the calibrateAim
 //               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
 //               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
+//               feat/loglonger): "Problem logs kept (N) – send or delete" next to Send diagnostics while any are kept
 //
 
 import SwiftUI
@@ -984,9 +985,17 @@ struct RemoteScreen: View {
                                    rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),
                                                        image: "square.and.arrow.down.on.square") { showPhotoDestination = true })
                                }
+                               let keptLogs = DiagnosticsLog.shared.keptCount
                                var about: [HoldMenuItem] = [
                                    .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
                                    .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
+                               ]
+                               // Kept problem logs (KeptLogs.swift), as on the camera phone.
+                               if keptLogs > 0 {
+                                   about.append(.action(String(localized: "Problem logs kept (\(keptLogs)) – send or delete"),
+                                                        image: "exclamationmark.triangle", id: "menu.keptLogs") { showKeptLogs() })
+                               }
+                               about += [
                                    .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "remote") },
                                    .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
                                    .action(String(localized: "Paired phones…"), image: "lock.shield", id: "menu.pairedPhones") { showPairedPhones = true },
@@ -1002,7 +1011,7 @@ struct RemoteScreen: View {
                                    rows.append(.action(String(localized: "Use this phone as camera"), image: "camera",
                                                        id: "menu.switchRole") { switchRole(from: "⋯ menu") })
                                }
-                               rows.append(.submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", about))
+                               rows.append(.submenu(MenuGroups.aboutAndDiagnostics, image: keptLogs > 0 ? "exclamationmark.triangle" : "info.circle", about))
                                done(rows)
                            },
                            log: { CaptureDiagnostics.mark("⋯ \($0) (remote)") })
@@ -1117,6 +1126,17 @@ struct RemoteScreen: View {
             cameraLog = { await remoteLink.requestCameraDiagnostics() }
         }
         DiagnosticsSender.shared.send(summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
+    }
+
+    /// "Problem logs kept (N) – send or delete": Send diagnostics (with the camera phone's log when connected), Delete
+    /// or Keep (KeptLogs.swift). This deletes the remote's own kept logs; the camera phone's stay there.
+    private func showKeptLogs() {
+        let remoteLink = link
+        var cameraLog: (@MainActor () async -> (url: URL?, note: String))?
+        if remoteLink.connectedPeer != nil {
+            cameraLog = { await remoteLink.requestCameraDiagnostics() }
+        }
+        DiagnosticsSender.shared.showKeptChoices(from: "remote", summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
     }
 
     /// Diagnostics sample picture with a slight width variation like the live JPEG stream.

@@ -62,6 +62,9 @@
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
 //               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
+//               feat/loglonger): ⋯ → About and diagnostics → "Problem logs kept (N) – send or delete" while problem logs
+//               are kept (Send diagnostics / Delete / Keep), and "Delete the kept problem logs now?" back from a share
+//               that included them
 
 package com.searchingfool.justscope
 
@@ -476,6 +479,15 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     if (diagnosticsOpen) DiagnosticsNoteDialog(from = "menu") { diagnosticsOpen = false }
     var feedbackOpen by remember { mutableStateOf(false) }
     if (feedbackOpen) FeedbackDialog(from = "menu") { feedbackOpen = false }
+    // Kept problem logs (KeptLogs.kt): the menu row's dialog, and the question after a share that included them.
+    var keptOpen by remember { mutableStateOf(false) }
+    if (keptOpen) KeptLogsDialog(onSend = { keptOpen = false; diagnosticsOpen = true }, onClose = { keptOpen = false })
+    val keptPrompt by DiagnosticsSend.pendingKeptPrompt.collectAsStateWithLifecycle()
+    var backFromShare by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (DiagnosticsSend.pendingKeptPrompt.value > 0) backFromShare = true
+    }
+    if (backFromShare && keptPrompt > 0) KeptLogsAfterSendDialog(keptPrompt) { backFromShare = false; DiagnosticsSend.pendingKeptPrompt.value = 0 }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Always-on logs (as the iPhone's "⋯ menu shown / closed"): menu.shown, menu.submenu (open / back), menu.closed
     // (an item chosen, dismissed, or the hold on ⋯), and menu.page_fits, the self-check that the page shown needs no
@@ -500,9 +512,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     }
     val levelOn by c.levelOn.collectAsStateWithLifecycle()
     val levelPitchOn by c.levelPitchOn.collectAsStateWithLifecycle()
+    val keptLogs by DiagnosticsLog.keptCount.collectAsStateWithLifecycle()
     val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED,
         showsLevel = ScopeModeRules.showsLevel(s.cameraMode), levelOn = levelOn,
-        showsCalibrateLevel = ScopeLevelCalibration.offered(s.cameraMode))
+        showsCalibrateLevel = ScopeLevelCalibration.offered(s.cameraMode), keptLogs = keptLogs)
     LaunchedEffect(menu, menuPage) {
         if (!menu) return@LaunchedEffect
         menuScroll.scrollTo(0)
@@ -616,6 +629,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         tag == "menu-about" -> MenuAction(stringResource(R.string.about), tag) { pick { onAbout() } }
                         tag == "menu-manual" -> MenuAction(stringResource(R.string.manual_title), tag) { pick { onManual() } }
                         tag == "menu-diagnostics" -> MenuAction(stringResource(R.string.send_diagnostics), tag) { pick { diagnosticsOpen = true } }
+                        tag == "menu-kept" -> MenuAction(stringResource(R.string.kept_logs_row, keptLogs), tag) { pick { keptOpen = true } }
                         tag == "menu-feedback" -> MenuAction(stringResource(R.string.send_feedback), tag) { pick { feedbackOpen = true } }
                         tag == "menu-log" -> MenuAction(stringResource(R.string.view_log), tag) { pick { onLog() } }
                         tag == "menu-remote" -> MenuAction(stringResource(R.string.remote_menu), tag) { pick { c.remote.openSheet() } }
