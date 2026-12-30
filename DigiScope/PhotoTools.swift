@@ -6,6 +6,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shared encode for stacks
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): cropped (aspect ratio, adjustments in the same encoding), encode with a crop and quality
 //
 
 import CoreImage
@@ -41,16 +43,40 @@ enum PhotoTools {
                       likeOriginal: data, context: context)
     }
 
+    /// A photo cropped to `rect` (upright pixels, origin top left; AspectCrop.photoRect), with the picture adjustments
+    /// applied when `settings` is given and not neutral, encoded once in the original's file type at `quality` with the
+    /// original's metadata (EXIF, TIFF, GPS; pixel sizes set to the crop). Nil when it cannot be made.
+    static func cropped(_ data: Data, to rect: (x: Int, y: Int, width: Int, height: Int), settings: PictureSettings? = nil,
+                        context: CIContext, quality: Double = 0.95) -> Data? {   // AspectCrop.encodeQuality
+        guard var image = uprightImage(data) else { return nil }
+        if let settings, !settings.isNeutral { image = PictureFilter.apply(image, settings: settings, context: context) }
+        return encode(image, likeOriginal: data, context: context, cropTopLeft: rect, quality: quality)
+    }
+
     /// Encodes an upright image (origin 0,0, same size as the original once upright) in the original's
-    /// file type, with the original's metadata. Used for adjusted photos and for stacks.
-    static func encode(_ image: CIImage, likeOriginal data: Data, context: CIContext) -> Data? {
+    /// file type, with the original's metadata. Used for adjusted photos and for stacks. `cropTopLeft`: only that part
+    /// (upright pixels, origin top left), with the EXIF pixel sizes set to it.
+    static func encode(_ image: CIImage, likeOriginal data: Data, context: CIContext,
+                       cropTopLeft: (x: Int, y: Int, width: Int, height: Int)? = nil, quality: Double = 0.9) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source),
               var properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let original = uprightImage(data)
         else { return nil }
         let colourSpace = original.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let cgImage = context.createCGImage(image, from: original.extent, format: .RGBA8, colorSpace: colourSpace)
+        var area = original.extent
+        if let c = cropTopLeft {
+            // Core Image's origin is bottom left.
+            area = CGRect(x: CGFloat(c.x), y: original.extent.height - CGFloat(c.y + c.height),
+                          width: CGFloat(c.width), height: CGFloat(c.height))
+            guard area.width >= 1, area.height >= 1, original.extent.contains(area) else { return nil }
+            if var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                exif[kCGImagePropertyExifPixelXDimension] = c.width
+                exif[kCGImagePropertyExifPixelYDimension] = c.height
+                properties[kCGImagePropertyExifDictionary] = exif
+            }
+        }
+        guard let cgImage = context.createCGImage(image, from: area, format: .RGBA8, colorSpace: colourSpace)
         else { return nil }
 
         // Orientation is already applied to the pixels.
@@ -66,7 +92,7 @@ enum PhotoTools {
         // (The damaged EXIF seen 2026-12-10 came from the camera's JPEG output, not from here;
         // capture now uses HEIC, see CameraModel.takePhoto.)
         properties[kCGImagePropertyMakerAppleDictionary] = nil
-        properties[kCGImageDestinationLossyCompressionQuality] = 0.9
+        properties[kCGImageDestinationLossyCompressionQuality] = quality
 
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil) else { return nil }

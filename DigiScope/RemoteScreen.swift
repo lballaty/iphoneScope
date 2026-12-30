@@ -71,6 +71,7 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): ⋯ "Calibrate scope level" (camera phone in Scope that takes the calibrateAim
 //               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
+//               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
 //
 
 import SwiftUI
@@ -647,7 +648,8 @@ struct RemoteScreen: View {
                       driftArrow: driftArrowOn.wrappedValue ? state.driftArrow : nil,
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
-                      layoutContext: layoutContext)
+                      layoutContext: layoutContext,
+                      aspectCrop: link.connectedPeer != nil && !loupe ? state.aspectCrop : nil)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
                 if levelLine && !loupe {

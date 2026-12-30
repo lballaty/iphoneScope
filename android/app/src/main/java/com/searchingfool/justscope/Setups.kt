@@ -27,6 +27,9 @@
 //               feat/scopefocusinfinity): every Scope ready-made is focus at infinity + tap = exposure (ScopeFocusRule);
 //               a Scope save records "focusChosen" only when the focus is not at infinity (never "changed"); the one-time
 //               migration "scopeFocus": 1 (logged with counts)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): a configuration stores photos' aspect ratio only when not 4:3; none loads 4:3; the
+//               changes list gets "aspectRatio" when the current ratio differs
 
 package com.searchingfool.justscope
 
@@ -214,13 +217,21 @@ data class SetupsModel(
             // As on the iPhone: peaking and screen off belong to the phone, not to a configuration.
             "peaking", "screenOff", "brightView")
 
+        /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
+            .let { c -> if (s.aspectRatio.storedValue == null) c - AspectRatio.KEY else c }
 
-        /** Loads a configuration onto the current settings (per-phone choices stay as they are). */
+        /**
+         * Loads a configuration onto the current settings (per-phone choices stay as they are). A configuration without
+         * an aspect ratio (saved at 4:3, or before it existed) loads 4:3.
+         */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + config.filterKeys { it !in PER_PHONE })
+            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) + config.filterKeys { it !in PER_PHONE })
 
-        /** Keys whose values differ between the current settings and a configuration. */
+        /**
+         * Keys whose values differ between the current settings and a configuration. Photos' aspect ratio is compared
+         * even when the configuration has none (none = 4:3): "aspectRatio" in the list.
+         */
         fun changes(current: CameraSettings, config: Map<String, Any>): List<String> {
             val now = configOf(current)
             // Numbers compare as numbers: a saved 0 (read back from JSON) equals the live 0.0f.
@@ -228,7 +239,9 @@ data class SetupsModel(
                 else a?.toString() == b?.toString()
             // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
             // Nor is focusChosen (how it was saved, ScopeFocusRule).
-            return config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && !same(now[k], config[k]) }.sorted()
+            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && !same(now[k], config[k]) }
+            val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
+            return (if (aspectDiffers) keys + AspectRatio.KEY else keys).sorted()
         }
 
         /**

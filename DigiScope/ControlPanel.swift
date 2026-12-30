@@ -61,6 +61,8 @@
 //               feat/scopemode): Scope / No scope (E23): No scope's Zoom tab has the lens buttons (0.5× 1× tele), the
 //               slider from the lowest lens and the lens in use instead of Fit to eyepiece; the scope focus assistant is
 //               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
 //
 
 import SwiftUI
@@ -1242,6 +1244,10 @@ struct ControlPanel: View {
                     .stable()
                 }
             }
+            // Photos' aspect ratio (Design/Aspect-Ratio.md): offered only by a camera phone that has it.
+            if let raw = state.aspectRatio {
+                aspectRatioRow(AspectRatio.from(raw))
+            }
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
                                               Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
                 Text("Stabilize video")
@@ -1264,6 +1270,38 @@ struct ControlPanel: View {
             Button("OK", role: .cancel) { rawNotice = nil }
         } message: { (notice: LocalizedStringResource) in
             Text(notice)
+        }
+    }
+
+    /// "Aspect ratio [16:9 ▾]" with "Photos only: …" below (Design/Aspect-Ratio.md): 4:3, 3:2, 16:9, 1:1, and in Scope
+    /// Eyepiece square. Photos are cropped when saved; the live pictures dim what is left out.
+    private func aspectRatioRow(_ current: AspectRatio) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("Aspect ratio")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                // A menu picker: not rebuilt while open on the panel's per-picture redraws (StableMenu; stackRow's comment).
+                StableMenu(key: "aspect ratio \(current.rawValue) \(state.scopeMode ?? "scope") \(probeScope)") {
+                    Picker("Aspect ratio", selection: ControlProbe.binding("Aspect ratio", scope: probeScope,
+                                                                           Binding(get: { current },
+                                                                                   set: { send(.setAspectRatio($0.rawValue)) }))) {
+                        ForEach(AspectRatio.offered(scopeMode: state.scopeMode), id: \.self) { ratio in
+                            Text(verbatim: ratio.shownName).tag(ratio)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("aspectRatioPicker")
+                }
+                .stable()
+            }
+            Text("Photos only: video and timelapse keep the whole picture.")
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

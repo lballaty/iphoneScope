@@ -34,6 +34,7 @@
 //               feat/scopelevelcal): calibrateScopeLevel(from:) for the ⋯ menu; the quick level calibration (no bearing,
 //               elevation 0) says "Scope level calibrated: eyepiece at …° to the scope" or "Hold still and try again",
 //               and logs succeeded (offset) or failed (spread) with its source
+//               feat/aspectratio): "aspect ratio" in a configuration's differences
 //
 
 import Foundation
@@ -106,6 +107,7 @@ struct CameraConfiguration: Codable, Equatable {
         if !near(a.shutterLimit, b.shutterLimit, 0.000_01) { out.append("shutter limit") }
         if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
         if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
+        if AspectRatio.from(a.aspectRatio) != AspectRatio.from(b.aspectRatio) { out.append("aspect ratio") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

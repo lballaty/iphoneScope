@@ -47,6 +47,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal): ScopePitchCheck also builds CaptureGeo.swift and its sources (the scope's elevation after the quick level calibration)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -108,6 +109,8 @@ CHECKS=(
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
+  "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
+  "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift|"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }

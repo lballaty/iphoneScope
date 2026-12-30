@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/noscopequality): ScopeModeStore, each mode's kept camera settings and selected configuration
 //               (ScopeModeSettings.kt; operator 2026-12-30: Scope's Action carried into No scope)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): aspectRatio, key "aspectRatio" (photos only, AspectRatio.kt; missing or unknown = 4:3)
 
 package com.searchingfool.justscope
 
@@ -105,6 +107,8 @@ data class CameraSettings(
     val edgeProtection: Int = 0,
     /** Bright view: the live picture brightened by 0..4 stops (screen only, never photos); kept between launches. */
     val brightView: Int = 0,
+    /** Photos' aspect ratio (AspectRatio.kt): photos are cropped when saved; video and timelapse keep the whole picture. */
+    val aspectRatio: AspectRatio = AspectRatio.STANDARD,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -127,6 +131,7 @@ data class CameraSettings(
                 if (stackFrames != d.stackFrames) add("stack frames $stackFrames")
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
+                if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
             }
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
@@ -192,6 +197,9 @@ data class CameraSettings(
         "stackFrames" to stackFrames,
         "edgeProtection" to edgeProtection,
         "brightView" to brightView,
+        // Always in the live settings and a mode's kept ones (so the Photo default puts 4:3 back); a configuration
+        // stores it only when not 4:3 (SetupsModel.configOf).
+        AspectRatio.KEY to aspectRatio.raw,
     )
 
     companion object {
@@ -277,6 +285,7 @@ data class CameraSettings(
                     .let { if (it in LongStack.FRAME_CHOICES) it else d.stackFrames },
                 edgeProtection = get("edgeProtection", d.edgeProtection) { (it as Number).toInt() }.coerceIn(0, 10),
                 brightView = get("brightView", d.brightView) { (it as Number).toInt() }.coerceIn(0, BRIGHT_MAX),
+                aspectRatio = AspectRatio.from(m[AspectRatio.KEY]),
             )
         }
     }

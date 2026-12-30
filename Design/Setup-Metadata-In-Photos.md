@@ -4,8 +4,8 @@
 **Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **confirmed by the lead and the operator (2026-12-11 14:48 UTC); built on `feat/stabilize`, Mac-tested, device test pending.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): the `target` field says Whole picture / Small bright object and the Lucky caption names no target; earlier: Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes (Lucky, LongStack, StarTrails) and the `target` field, added only (schema 1); earlier: location is its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): `aspectRatio`, `cropRect`, `cropSource` on cropped photos (added only, schema 1); earlier: Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): the `target` field says Whole picture / Small bright object and the Lucky caption names no target; earlier: Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes (Lucky, LongStack, StarTrails) and the `target` field, added only (schema 1); earlier: location is its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -105,6 +105,7 @@ Notes on fields:
 | `pictureSpeedPhotoPxPerSec`, `shimmerPhotoPx` | real | 14.0, 0.3 |
 | `thermalState`, `batteryPercent`, `charging` | text, integer, boolean | nominal, 80, False |
 | `sessionName`, `photoName` (2026-12-17) | text, text | Jupiter 17 Dec, justScope_2026-12-17_2245_Jupiter-17-Dec_Lucky_014 |
+| `aspectRatio`, `cropRect`, `cropSource` (2026-12-30, only on a cropped photo; Design/Aspect-Ratio.md) | text, text "x,y,w,h" (pixels of the camera's whole upright picture), text: frame, ring, centre | 16:9, 378,0,2268,4032, frame |
 
 ## 3. Where it is written (one place, before saving)
 

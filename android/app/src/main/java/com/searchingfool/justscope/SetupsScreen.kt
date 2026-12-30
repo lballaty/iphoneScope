@@ -16,6 +16,7 @@
 //               good; loading one of the other mode switches mode); each framing shows its mode; scope aim in Scope only
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): a plain-words note under Calibrate aim… pointing to ⋯ → Calibrate scope level
+//               feat/aspectratio): "Aspect ratio" in the changed list
 
 package com.searchingfool.justscope
 
@@ -98,6 +99,7 @@ fun changeLabels(keys: List<String>): String = keys.map { k ->
         k == "peaking" -> stringResource(R.string.peaking)
         k == "nightMode" -> stringResource(R.string.menu_night)
         k == "themeId" -> stringResource(R.string.appearance_title)
+        k == AspectRatio.KEY -> stringResource(R.string.aspect_ratio)
         else -> k
     }
 }.distinct().joinToString(", ")

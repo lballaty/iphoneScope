@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/noscopequality): saved per mode (ScopeModeSettings.cameraKey; Scope keeps "cameraSettings"), No scope's
 //               Photo default
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): aspectRatio (photos' aspect ratio; nil = 4:3)
 //
 
 import Foundation
@@ -70,6 +72,9 @@ struct SavedCameraSettings: Codable, Equatable {
     /// Ready-made No scope scenes only (E23, Design/Scope-Modes.md): the lens to use on whichever phone loads it
     /// ("ultraWide", "wide", "telephoto"); loading sets the zoom of that lens there (1x without it). nil: the saved zoom.
     var lensChoice: String?
+    /// Photos' aspect ratio (AspectRatio raw value); nil = 4:3, the whole sensor (the default, and older saves). Saved per
+    /// mode with the rest, so Scope and No scope each keep their own, and in configurations.
+    var aspectRatio: String?
 
     /// Scope's key (and every existing user's settings); No scope has its own (ScopeModeSettings.cameraKey).
     static let key = ScopeModeSettings.cameraKey(.scope)
@@ -108,6 +113,7 @@ struct SavedCameraSettings: Codable, Equatable {
         s.shutterLimit = p.shutterLimit
         s.preCaptureSeconds = nil
         s.highSpeedBurst = nil
+        s.aspectRatio = nil   // 4:3, the whole sensor, as the Camera app's Photo
         return s
     }
 
@@ -150,6 +156,7 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append(burst.summary)
         parts.append("fast shutter \(fastShutter == true ? "on" : "off")")
         parts.append("shutter limit \(ShutterLimit.label(shutterLimit))")
+        parts.append("aspect \(AspectRatio.from(aspectRatio).recordName)")
         return parts.joined(separator: ", ")
     }
 }

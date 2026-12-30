@@ -58,6 +58,8 @@ extension CameraModel {
         setup?.target = target.recordName
         // The press's position; a fresh fix the press asked for ("When I move") is bound when the result is saved.
         let geoShot = captureGeo.shotGeo()
+        // Photos' aspect ratio as at the press: the combined photo is cropped when it is saved (AspectRatioCapture.swift).
+        let crop = aspectCropAtPress("lucky")
 
         let summary: LuckyRunner.Summary = await withCheckedContinuation { continuation in
             lucky.start(plan, progress: { [weak self] n in self?.burstProgress = n }) { continuation.resume(returning: $0) }
@@ -134,7 +136,7 @@ extension CameraModel {
         }
         setup?.framesTaken = summary.measured
         setup?.framesUsed = result.used.count
-        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "lucky")
+        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "lucky", crop: crop)
         let saved = stamped.photo.processed ?? data
         let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(saved.count) bytes)" : "lucky save failed: \(saveError ?? "")",
@@ -142,7 +144,8 @@ extension CameraModel {
         if let saveError {
             warningMonitor.saveFailed("Lucky photo not saved – \(Self.shownReason(saveError))")
         } else {
-            collectTimelapseFrame(saved)
+            // The whole picture for a timelapse (only the photo is cropped to the aspect ratio).
+            collectTimelapseFrame(data)
             let few = FewFramesLinedUp.isFew(used: result.used.count, intended: summary.kept.count)
             if few {
                 CaptureDiagnostics.mark("lucky WARNING: only \(result.used.count) of \(summary.kept.count) sharpest frames lined up (the view moved or too little detail); person told",

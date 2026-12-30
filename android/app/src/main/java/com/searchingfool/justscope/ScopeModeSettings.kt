@@ -17,6 +17,9 @@
 //              Pure Kotlin (org.json only, real in the JVM tests), unit-tested in ScopeModeSettingsTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos' aspect ratio kept per mode (kept settings without it read as 4:3), in the
+//               Photo-default differences and the summary line
 
 package com.searchingfool.justscope
 
@@ -54,7 +57,14 @@ object ScopeModeSettings {
 
     /** [current] with the camera settings [kept] put back (screen options stay as they are) and the mode set to [mode]. */
     fun restore(current: CameraSettings, kept: Map<String, *>, mode: CameraMode): CameraSettings =
-        CameraSettings.fromMap(current.toMap() + kept.filterKeys { it !in SHARED_KEYS }).copy(cameraMode = mode)
+        CameraSettings.fromMap(current.toMap() + keptAspect(kept) + kept.filterKeys { it !in SHARED_KEYS }).copy(cameraMode = mode)
+
+    /**
+     * Photos' aspect ratio is a camera setting of each mode (feat/aspectratio): settings kept before it existed have no
+     * value, which is 4:3 (never the other mode's ratio carried in).
+     */
+    private fun keptAspect(kept: Map<String, *>): Map<String, Any> =
+        if (kept.containsKey(AspectRatio.KEY)) emptyMap() else mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw)
 
     /**
      * The plain Photo default for No scope, as the phone's own camera takes a photo (identical on both platforms): 1x
@@ -133,6 +143,7 @@ object ScopeModeSettings {
         if (s.trigger != d.trigger) add("trigger ${word(s.trigger)}")
         if (s.armed != d.armed) add("armed")
         if (!s.adjustments.isNeutral || s.edgeProtection != 0) add("picture adjusted")
+        if (s.aspectRatio != d.aspectRatio) add("aspect ratio ${s.aspectRatio.recordName}")
     }
 
     /** One line of the camera settings for the log (no names the person typed). */
@@ -151,6 +162,7 @@ object ScopeModeSettings {
         if (s.raw) add("RAW")
         if (s.trigger != TriggerSensitivity.OFF) add("trigger ${word(s.trigger)}" + if (s.armed) " armed" else "")
         add(if (s.adjustments.isNeutral && s.edgeProtection == 0) "picture neutral" else "picture ${s.adjustments}")
+        if (s.aspectRatio != AspectRatio.STANDARD) add("aspect ratio ${s.aspectRatio.recordName}")
     }.joinToString(", ")
 
     /**

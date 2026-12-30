@@ -204,6 +204,8 @@ extension CameraModel {
         var setup = recordSetupInPhotos ? setupRecord(mode: .longStack, trigger: trigger) : nil
         // The press's position; a fresh fix the press asked for ("When I move") is bound when the result is saved.
         let geoShot = captureGeo.shotGeo()
+        // Photos' aspect ratio as at the press: the combined photo is cropped when it is saved (AspectRatioCapture.swift).
+        let crop = aspectCropAtPress("long stack")
         isLongStacking = true
         longStackStopReason = nil
         // Self-check: a shutter press now stops the stack, and must not be held up by the "start anyway?"
@@ -315,15 +317,15 @@ extension CameraModel {
         }
         setup?.framesTaken = taken
         setup?.framesUsed = outcome.combined
-        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "long stack")
-        let saved = stamped.photo.processed ?? data
+        let stamped = await stampCombined(data, record: setup, geo: captureGeo.resolve(geoShot), label: "long stack", crop: crop)
         let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved (long, \(outcome.combined) frames)" : "stack save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
-            collectTimelapseFrame(saved)
+            // The whole picture for a timelapse (only the photo is cropped to the aspect ratio).
+            collectTimelapseFrame(data)
             let text: LocalizedStringResource = reason == "all frames taken" ? "Saved stack of \(outcome.combined)"
                 : "Saved stack of \(outcome.combined) – stopped: \(shownReason)"
             if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }

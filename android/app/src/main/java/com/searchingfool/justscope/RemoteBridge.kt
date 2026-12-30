@@ -20,6 +20,8 @@
 //              setups state carries the ready-made configurations' ids (readyMade) for the page's localized names
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): setups.presets for the page's shutter hold; its hold "presets" is logged by the phone
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): command aspectRatio; state aspectRatio (raw) and aspectCrop ([x, y, w, h] or null)
 
 package com.searchingfool.justscope
 
@@ -123,6 +125,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetTheme -> mapOf("theme" to (ThemeCatalog.readyMade(cmd.id)?.id ?: "custom"))
         is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
+        is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
         else -> emptyMap()
     }
 
@@ -156,6 +159,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetMounting -> c.setMounting(cmd.on, source)
             // Scope / No scope (E23): the phone refuses while something is being taken (logged there; its message reaches the page).
             is RemoteCommand.SetCameraMode -> if (!c.setCameraMode(cmd.mode, source)) throw CommandError("BUSY", "the mode changes when the camera is free")
+            // Photos' aspect ratio: Eyepiece square in No scope is used as 1:1 (logged by the controller).
+            is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -422,6 +427,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // The drift arrow (same JSON names as the iPhone's RemoteState: degrees, leavesIn); the page has its own switch.
         o.put("driftArrow", ui.driftArrow?.toJson() ?: JSONObject.NULL)
         o.put("driftArrowSupported", true)
+        // Photos' aspect ratio (AspectRatio.kt): the value in use (raw), and the part a photo keeps as [x, y, width,
+        // height] of the upright picture (4 decimals), null for the whole picture (4:3) and in Video mode.
+        o.put(AspectRatio.KEY, AspectRatio.usable(s.aspectRatio, s.cameraMode.key).raw)
+        o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
         // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
         // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
         o.put("flip", controller.flip.value.key)

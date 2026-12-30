@@ -23,6 +23,8 @@
 //               batch fixes): MountingRules.remoteViewCommands (the touch test accepts them from the remote)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): setScopeMode refused while mounting (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
 //
 
 import Foundation
@@ -170,6 +172,8 @@ enum MountingRules {
         // Scope / No scope (E23): mounting is the same in both modes and never switches mode (standing decision
         // 2026-12-27); a switch changes the camera, so it waits until Done.
         "setScopeMode",
+        // Photos' aspect ratio (Design/Aspect-Ratio.md): a capture setting, set after Done like the others.
+        "setAspectRatio",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").

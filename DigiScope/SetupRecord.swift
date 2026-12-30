@@ -15,6 +15,8 @@
 //               Lucky caption "Lucky best N of M" (no target); target field "Whole picture" / "Small bright object"
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): scopeMode and lens fields; "No scope" in the caption (E23; fields added only, schema 1)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): aspectRatio, cropRect and cropSource fields (added only, schema 1)
 //
 
 import AVFoundation
@@ -113,6 +115,13 @@ struct SetupRecord: Equatable {
     /// 2026-12-17: both in the caption, so Photos search finds them.
     var sessionName: String?
     var photoName: String?
+    /// Photos' aspect ratio (Design/Aspect-Ratio.md), only when the photo was cropped: "3:2", "16:9", "1:1",
+    /// "Eyepiece square"; the crop in the camera's whole upright picture ("x,y,w,h" pixels, so a RAW saved with it,
+    /// which stays whole, can be cropped the same); and where an Eyepiece square came from ("ring", "centre"; "frame"
+    /// for the centred ratios).
+    var aspectRatio: String?
+    var cropRect: String?
+    var cropSource: String?
 
     // MARK: - Caption
 
@@ -243,6 +252,9 @@ struct SetupRecord: Equatable {
         add("charging", charging)
         add("sessionName", sessionName)
         add("photoName", photoName)
+        add("aspectRatio", aspectRatio)
+        add("cropRect", cropRect)
+        add("cropSource", cropSource)
         return f
     }
 
