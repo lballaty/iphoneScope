@@ -8,13 +8,16 @@
 #              lastPhotoMode, stabilizeVideo), checks the app's "videosettings test:" lines, and lists the two clips' Photos
 #              ids for clean-up (only the ids this run added to the test record; run-all.sh --delete-test-photos removes
 #              exactly those, with iOS's confirmation). Leaves justScope open in front.
-#              Usage: Tools/DeviceTests/videosettings.sh   (needs lib.sh and config.local.sh, see README)
+#              Usage: [VS_INSTALL=1] Tools/DeviceTests/videosettings.sh   (needs lib.sh and config.local.sh, see README;
+#              VS_INSTALL=1 installs the Release build from DERIVED_DATA first)
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 # Created: 2026-12-30
 # Camera phone only: lib.sh then locks and checks only it.
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
+# VS_INSTALL=1: install the build under test first (run alone; run-all.sh installs it itself).
+[[ ${VS_INSTALL:-0} == 1 ]] && install_app "$C" "$APP" camera
 
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 prefs "$C" "$OUT/videosettings-prefs-before.plist"
