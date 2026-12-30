@@ -6,8 +6,9 @@
 //              - Up/down: exposure compensation (up = brighter), 60 dp per EV in the camera's own EV steps, within ±3 EV
 //                and the camera's range. In manual exposure the compensation does nothing, so the drag moves ISO by
 //                the same stops instead.
-//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 1/15 s, only those the camera can do; slower
-//                only if the exposure already was; in Video no slower than 1/30), 12 dp a 1/3 stop, right = faster, ISO following to keep the brightness the camera had
+//              - Sideways: shutter speed in standard 1/3 stops (1/8000 … 30 s from the camera's fastest; above 1/15 s
+//                the live view stays at 1/15 s, beyond the camera's longest a Long exposure; in Video no slower than
+//                1/30), 12 dp a 1/3 stop, right = faster, ISO following to keep the brightness the camera had
 //                when the drag began (shutter priority). Only on a camera with manual exposure (MANUAL_SENSOR): the
 //                "Slowest" shutter choice needs it too, so there is no fallback, and the readout says the shutter
 //                can't be set.
@@ -31,6 +32,13 @@
 //               at ISO's limit; drags stop at 1/15 s (DRAG_SLOWEST_S) with a note under the readout; 12 dp a shutter
 //               step (was 18); "touch.fs_drag_ended" carries the finger's travel at the lift, the moves and the longest
 //               gap between pointer events.
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a), slow shutter J3 (Design/Slow-Shutter.md): the sideways drag's 1/15 s cap
+//               is lifted (DRAG_SLOWEST_S gone): it goes to the longest offered, 30 s (SlowShutterRules.photoStops, a Long
+//               exposure beyond the camera's longest); the note under the readout says "photo 1 s · live view 1/15 s" above
+//               1/15 s and "Long exposure 8 × 1 s" beyond the camera's longest; Video still stops at 1/30 s; manual up/down
+//               stops at the camera's own longest (never a Long exposure by itself); with ISO Auto (J14) up/down sets the
+//               exposure compensation, which the Auto ISO loop honours.
 
 package com.searchingfool.justscope
 
@@ -77,8 +85,6 @@ object FullScreenGestureRules {
     const val BIAS_LIMIT_EV = 3.0
     /** 12 dp a 1/3 stop: 1/8000 … 1/15 s (27 steps, 324 dp) in about one phone width (the iPhone's value). */
     const val DP_PER_SHUTTER_STEP = 12.0
-    /** The slowest shutter a drag sets unless the exposure already was slower (longer frames: a slide-show live picture). */
-    const val DRAG_SLOWEST_S = 1.0 / 15
     const val MAX_SENDS_PER_SECOND = 15.0
     const val READOUT_MS = 1200L
     const val VIDEO_SLOWEST_S = 1.0 / 30
@@ -123,10 +129,13 @@ object FullScreenGestureRules {
     /** Manual up/down result: shutter (s), ISO, and "brightest"/"darkest" at the end of what the drag can set. */
     data class ManualExposure(val seconds: Double, val iso: Int, val limit: String?)
 
-    /** ISO moves first; at its limit the shutter carries on (no slower than DRAG_SLOWEST_S unless already slower). */
+    /**
+     * ISO moves first; at its limit the shutter carries on, up to the camera's own longest [maxSeconds] (slow shutter J3:
+     * the live view stays at 1/15 s), never into a Long exposure by itself unless the exposure already was one.
+     */
     fun manualBrightness(startIso: Double, startSeconds: Double, evDelta: Double, minIso: Int, maxIso: Int,
                          minSeconds: Double, maxSeconds: Double): ManualExposure {
-        val slowest = minOf(maxSeconds, maxOf(DRAG_SLOWEST_S, startSeconds))
+        val slowest = maxOf(maxSeconds, startSeconds)
         val target = startIso * startSeconds * 2.0.pow(evDelta)
         val iso = (target / startSeconds).coerceIn(minIso.toDouble(), maxIso.toDouble())
         val seconds = (target / iso).coerceIn(minSeconds, slowest)
@@ -135,19 +144,22 @@ object FullScreenGestureRules {
         return ManualExposure(seconds, iso.roundToInt(), limit)
     }
 
-    /** The stops a sideways drag offers: no slower than DRAG_SLOWEST_S unless the exposure already was. */
-    fun dragStops(minNs: Long, maxNs: Long, video: Boolean, currentSeconds: Double): List<Double> {
-        val all = allowedStops(minNs, maxNs, video)
-        val slowest = if (currentSeconds > DRAG_SLOWEST_S * 1.001) all[nearestIndex(currentSeconds, all)] else DRAG_SLOWEST_S
-        return all.filter { it <= slowest * 1.001 }.ifEmpty { listOf(all.first()) }
+    /**
+     * The stops a sideways drag offers (slow shutter J3): up to the longest offered, 30 s, a Long exposure beyond the
+     * camera's longest [maxNs]; in Video no slower than 1/30 s (a frame).
+     */
+    fun dragStops(minNs: Long, maxNs: Long, video: Boolean): List<Double> {
+        if (video) return allowedStops(minNs, maxNs, true)
+        return SlowShutterRules.photoStops(STOPS, minNs / 1e9, maxNs / 1e9, longExposure = true).ifEmpty { allowedStops(minNs, maxNs, false) }
     }
 
-    /** True when [seconds] is the drag's own cap (the camera could go slower). */
-    fun atDragCap(seconds: Double, maxNs: Long): Boolean =
-        abs(ln(seconds / DRAG_SLOWEST_S) / ln(2.0)) < 0.05 && maxNs / 1e9 > DRAG_SLOWEST_S * 1.01
+    /** The longest shutter a drag may set (ns): Video the camera's own (and 1/30 via the stops), photos the longest offered. */
+    fun longestNs(maxNs: Long, video: Boolean): Long = if (video) maxNs else maxOf(maxNs, ns(SlowShutterRules.LONGEST_OFFERED))
 
     enum class VerticalPath { BIAS, ISO }
-    fun verticalPath(manualExposure: Boolean) = if (manualExposure) VerticalPath.ISO else VerticalPath.BIAS
+    /** Manual exposure moves ISO; manual with ISO Auto (J14) and auto exposure move the compensation. */
+    fun verticalPath(manualExposure: Boolean, isoAuto: Boolean = false) =
+        if (manualExposure && !isoAuto) VerticalPath.ISO else VerticalPath.BIAS
 
     /** Standard 1/3-stop shutter speeds, fastest first (seconds). */
     val STOPS: List<Double> = listOf(8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320,
@@ -325,23 +337,42 @@ class FullScreenDragReadout {
 
 /** The readout's translated texts (resolved in composition, used from the pointer handler). */
 class FullScreenDragTexts(val ev: (String) -> String, val shutterIso: (String, Int) -> String, val noShutter: String, val auto: String,
-                          val capNote: String = "", val brightest: String = "", val darkest: String = "")
+                          val brightest: String = "", val darkest: String = "",
+                          /** "photo 1 s · live view 1/15 s" (photo shutter, live shutter). */
+                          val split: (String, String) -> String = { p, l -> "photo $p · live view $l" },
+                          /** "Long exposure 8 × 1 s" (frames, each frame's shutter). */
+                          val longExposure: (Int, String) -> String = { n, f -> "Long exposure $n × $f" })
 
 @Composable
 fun rememberFullScreenDragTexts(): FullScreenDragTexts {
     val context = LocalContext.current
     val no = stringResource(R.string.fs_drag_no_shutter)
     val auto = stringResource(R.string.hold_reset_exposure)
-    val cap = stringResource(R.string.fs_drag_cap_note)
     val brightest = stringResource(R.string.fs_drag_brightest)
     val darkest = stringResource(R.string.fs_drag_darkest)
-    return remember(context, no, auto, cap, brightest, darkest) {
+    return remember(context, no, auto, brightest, darkest) {
         FullScreenDragTexts(
             ev = { v -> context.getString(R.string.fs_drag_ev, v) },
             shutterIso = { sh, iso -> context.getString(R.string.fs_drag_shutter_iso, sh, iso) },
-            noShutter = no, auto = auto, capNote = cap, brightest = brightest, darkest = darkest)
+            noShutter = no, auto = auto, brightest = brightest, darkest = darkest,
+            split = { p, l -> context.getString(R.string.slow_shutter_split_note, p, l) },
+            longExposure = { n, f -> context.getString(R.string.slow_shutter_long_note, n, f) })
     }
 }
+
+/** The note under the readout for a shutter of [seconds] (slow shutter J3), with its English for the log; null: none. */
+private fun slowShutterNote(seconds: Double, deviceMaxNs: Long, t: FullScreenDragTexts): Pair<String, String>? =
+    when (val n = SlowShutterRules.dragNote(seconds, deviceMaxNs / 1e9)) {
+        is SlowShutterRules.DragNote.None -> null
+        is SlowShutterRules.DragNote.Split -> {
+            val p = CameraMath.shutterText(FullScreenGestureRules.ns(n.photo)); val l = CameraMath.shutterText(FullScreenGestureRules.ns(n.live))
+            t.split(p, l) to "photo $p · live view $l"
+        }
+        is SlowShutterRules.DragNote.LongExposure -> {
+            val f = CameraMath.shutterText(FullScreenGestureRules.ns(n.frameDuration))
+            t.longExposure(n.frames, f) to "Long exposure ${n.frames} × $f"
+        }
+    }
 
 /** One drag's plan and start values, as on the iPhone's coordinator. */
 private sealed class DragPlan {
@@ -394,14 +425,13 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                     val m = FullScreenGestureRules.manualBrightness(p.start, p.seconds,
                         FullScreenGestureRules.manualEvDelta(tracker.dyDp.toDouble()), caps.isoMin, caps.isoMax,
                         caps.exposureMinNs / 1e9, caps.exposureMaxNs / 1e9)
-                    val ns = FullScreenGestureRules.ns(m.seconds).coerceIn(caps.exposureMinNs, caps.exposureMaxNs)
+                    val ns = FullScreenGestureRules.ns(m.seconds).coerceIn(caps.exposureMinNs, maxOf(caps.exposureMaxNs, FullScreenGestureRules.ns(p.seconds)))
                     lastText = "${CameraMath.shutterText(ns)} ISO ${m.iso}"
                     readout.text = t.shutterIso(CameraMath.shutterText(ns), m.iso)
                     when (m.limit) {
-                        "brightest" -> if (FullScreenGestureRules.atDragCap(m.seconds, caps.exposureMaxNs)) {
-                            note = t.capNote; lastNote = "at the drag's slowest 1/15 s and the highest ISO"
-                        } else { note = t.brightest; lastNote = "brightest" }
+                        "brightest" -> { note = t.brightest; lastNote = "brightest (the camera's longest shutter and highest ISO)" }
                         "darkest" -> { note = t.darkest; lastNote = "darkest" }
+                        else -> slowShutterNote(ns / 1e9, caps.exposureMaxNs, t)?.let { (shown, english) -> note = shown; lastNote = english }
                     }
                     s.copy(exposureNs = ns, iso = m.iso)
                 }
@@ -409,12 +439,11 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                     val i = FullScreenGestureRules.shutterIndex(p.startIndex, tracker.dxDp.toDouble(), p.stops.size)
                     val d = p.stops[i]
                     val iso = FullScreenGestureRules.isoFollowing(d, p.product, caps.isoMin, caps.isoMax)
-                    val ns = FullScreenGestureRules.ns(d).coerceIn(caps.exposureMinNs, caps.exposureMaxNs)
+                    val ns = FullScreenGestureRules.ns(d).coerceIn(caps.exposureMinNs,
+                        FullScreenGestureRules.longestNs(caps.exposureMaxNs, s.shootMode == ShootMode.VIDEO))
                     lastText = "${CameraMath.shutterText(ns)} ISO $iso"
                     readout.text = t.shutterIso(CameraMath.shutterText(ns), iso)
-                    if (i == p.stops.size - 1 && FullScreenGestureRules.atDragCap(d, caps.exposureMaxNs)) {
-                        note = t.capNote; lastNote = "capped at the drag's slowest 1/15 s"
-                    }
+                    slowShutterNote(ns / 1e9, caps.exposureMaxNs, t)?.let { (shown, english) -> note = shown; lastNote = english }
                     s.copy(exposureMode = ExposureMode.MANUAL, exposureNs = ns, iso = iso)
                 }
             }
@@ -440,7 +469,7 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
             plan = when {
                 caps == null -> DragPlan.None("no camera yet")
                 u.mounting -> DragPlan.None("mounting mode")
-                axis == FullScreenGestureRules.Axis.VERTICAL -> when (FullScreenGestureRules.verticalPath(manual)) {
+                axis == FullScreenGestureRules.Axis.VERTICAL -> when (FullScreenGestureRules.verticalPath(manual, s.isoAuto)) {
                     FullScreenGestureRules.VerticalPath.BIAS ->
                         if (caps.evMax > caps.evMin) DragPlan.Bias(s.evIndex) else DragPlan.None("this camera has no exposure compensation")
                     FullScreenGestureRules.VerticalPath.ISO -> DragPlan.Iso(s.iso.toDouble(), s.exposureNs / 1e9)
@@ -448,7 +477,7 @@ fun Modifier.fullScreenDrags(c: CameraController, enabled: () -> Boolean, ui: ()
                 else -> when (FullScreenGestureRules.shutterPath(caps.manualExposure, shutterLimitAvailable = false)) {
                     FullScreenGestureRules.ShutterPath.MANUAL -> {
                         val stops = FullScreenGestureRules.dragStops(caps.exposureMinNs, caps.exposureMaxNs,
-                            s.shootMode == ShootMode.VIDEO, liveNs / 1e9)
+                            s.shootMode == ShootMode.VIDEO)
                         DragPlan.Shutter(stops, FullScreenGestureRules.nearestIndex(liveNs / 1e9, stops), liveNs / 1e9 * liveIso)
                     }
                     else -> DragPlan.None("this camera has no manual exposure")

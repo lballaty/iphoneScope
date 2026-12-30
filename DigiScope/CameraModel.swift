@@ -86,6 +86,10 @@
 //               how fast the exposure settles, one [EXPOSURE_RESPONSE] line per burst
 //               feat/aspectratio): photos' aspect ratio (aspectRatio, saved settings, state, command; the crop taken at
 //               each press and applied when the photos are saved; the timelapse keeps the whole picture)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3/J14): slow shutter with a smooth live view (the device runs the
+//               live plan, the press takes a bracketed manual still, Long exposure beyond the camera's longest; shutters
+//               offered to 30 s, deviceMaxDuration) and ISO Auto (state, saved settings, commands); SlowShutter.swift
 //
 
 import AVFoundation
@@ -127,15 +131,38 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var lensPosition: Float = 1.0
     @Published var isFocusLocked = false
     // Exposure
-    @Published var isManualExposure = false
+    @Published var isManualExposure = false {
+        // Auto again (by any path, also the camera's own mode change): the press takes the camera's exposure again and
+        // the Auto ISO loop stops (SlowShutter.swift).
+        didSet { if oldValue != isManualExposure { manualExposureModeChanged() } }
+    }
     @Published var isExposureLocked = false
     @Published var exposureBias: Float = 0
+    /// In manual exposure the user's shutter, which is the photo's; the live view may run faster (liveExposure, J3).
     @Published var exposureDuration: Double = 1.0 / 60
     @Published var iso: Float = 100
     @Published var minDuration: Double = 1.0 / 8000
+    /// The longest manual shutter offered: SlowShutterRules.longestOffered (Long exposure beyond deviceMaxDuration).
     @Published var maxDuration: Double = 1.0
+    /// The camera's own longest shutter (activeFormat.maxExposureDuration).
+    @Published var deviceMaxDuration: Double = 1.0
     @Published var minISO: Float = 25
     @Published var maxISO: Float = 3000
+    // Slow shutter and Auto ISO (J3/J14, SlowShutter.swift)
+    /// The live view's exposure when it differs from the photo's (manual shutter slower than 1/15 s); nil otherwise.
+    @Published var liveExposure: SlowShutterRules.Live?
+    @Published var isoAuto = false
+    /// ISO Auto's ceiling; nil = Max.
+    @Published var isoCeiling: Double? = SlowShutterRules.defaultCeiling
+    /// ISO Auto stopped by the ceiling or the lowest ISO: stops short (nil: not stopped).
+    @Published var autoISOShort: Double?
+    /// Seconds left while a slow still is exposing; frames of a running Long exposure.
+    @Published var exposingSeconds: Int?
+    @Published var longExposureFrames: Int?
+    var exposingTask: Task<Void, Never>?
+    var autoISOTimer: Timer?
+    /// The press's slow still (main writes, session queue reads).
+    let slowStill = OSAllocatedUnfairLock(initialState: SlowStillRequest(duration: 1.0 / 60, iso: 100, active: false))
     /// The camera in use takes a custom exposure (isExposureModeSupported(.custom)); read with the exposure ranges. The
     /// full-screen sideways drag sets the shutter limit instead where it does not (FullScreenGestureRules.shutterPath).
     @Published var customExposureSupported = true
@@ -665,8 +692,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// Context for photo processing off the main thread.
     private let processingContext = CIContext()
 
-    /// Longest manual shutter offered; longer makes the preview unusable.
-    private static let longestShutter = 1.0
+    /// Longest manual shutter offered (was 1 s: longer made the preview unusable). The live view now stays at 1/15 s or
+    /// faster and a slower shutter is taken at the press (J3), beyond the camera's own longest as a Long exposure; a
+    /// camera without custom exposure offers only its own range.
+    static func longestOffered(deviceMax: Double, custom: Bool) -> Double {
+        custom ? max(deviceMax, SlowShutterRules.longestOffered) : deviceMax
+    }
 
     // Frame processing (remote stream + exposure analysis). Used only on frameQueue.
     private let videoOutput = AVCaptureVideoDataOutput()
@@ -1230,6 +1261,9 @@ final class CameraModel: NSObject, ObservableObject {
         s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
         s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
         s.aspectRatio = aspectRatio.storedValue
+        // ISO Auto (J14): stored only when not the default, so older saves compare equal. Ceiling 0 = Max.
+        s.isoAuto = isoAuto ? true : nil
+        s.isoCeiling = isoCeiling == SlowShutterRules.defaultCeiling ? nil : (isoCeiling ?? 0)
         return s
     }
 
@@ -1273,6 +1307,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("mode \(mode.rawValue) (diagnostics; the user's mode \(user.rawValue) is what gets saved)")
             }
             settingsTestAfterRestore()
+            slowShutterTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
             geoCheckAfterStart()
@@ -1394,6 +1429,9 @@ final class CameraModel: NSObject, ObservableObject {
             setWhiteBalance(temperature: s.temperature, tint: s.tint)
             whiteBalance = s.whiteBalance
         }
+        // ISO Auto and its ceiling before the manual exposure, so the loop starts with it (J14).
+        isoCeiling = s.isoCeiling.map { $0 > 0 ? $0 : nil } ?? SlowShutterRules.defaultCeiling
+        isoAuto = s.isoAuto == true
         if let d = s.manualDuration, let i = s.manualISO {
             setManualExposure(duration: d, iso: i)
         } else if s.exposureLocked == true {
@@ -1781,11 +1819,13 @@ final class CameraModel: NSObject, ObservableObject {
                 ? device.activePrimaryConstituent.map { Self.lensKind($0.deviceType) } ?? .wide : .wide
             let lens = device.lensPosition
             let minD = format.minExposureDuration.seconds
-            let maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
+            let maxD = format.maxExposureDuration.seconds
             let minI = format.minISO
             let maxI = format.maxISO
             let custom = device.isExposureModeSupported(.custom)
             CaptureDiagnostics.mark("camera: custom exposure \(custom ? "supported" : "not supported (the full-screen shutter drag sets the shutter limit)") (\(device.localizedName))")
+            CaptureDiagnostics.mark(String(format: "[SLOW_SHUTTER] camera's longest shutter %.3f s, manual shutters offered to %.0f s (Long exposure beyond), bracketed stills up to %d",
+                                           maxD, Self.longestOffered(deviceMax: maxD, custom: custom), self.photoOutput.maxBracketedCapturePhotoCount))
             let raw = rawFormat != nil || proRAWFormat != nil
             let rawFacts = (bayer: rawFormat != nil, pro: proRAWFormat != nil, sizes: photoSizesQ, lenses: device.isVirtualDevice)
             DispatchQueue.main.async {
@@ -1796,7 +1836,8 @@ final class CameraModel: NSObject, ObservableObject {
                 self.activeLens = startActive
                 self.lensPosition = lens
                 self.minDuration = minD
-                self.maxDuration = maxD
+                self.maxDuration = Self.longestOffered(deviceMax: maxD, custom: custom)
+                self.deviceMaxDuration = maxD
                 self.minISO = minI
                 self.maxISO = maxI
                 self.rawSupported = raw
@@ -2594,25 +2635,32 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    /// Manual exposure. Pass nil to keep the current value of that parameter.
-    func setManualExposure(duration: Double?, iso newISO: Float?) {
+    /// Manual exposure. Pass nil to keep the current value of that parameter. `duration` and ISO are the photo's; the
+    /// camera runs the live view's plan (SlowShutterRules.live: never slower than 1/15 s in photo modes, ISO raised to
+    /// match), and the press takes the slower shutter (SlowShutter.swift, J3). `fromAutoISO`: the ISO Auto loop's own
+    /// change (a person's ISO is otherwise taken as asked; with ISO Auto on the loop moves it again from the light).
+    func setManualExposure(duration: Double?, iso newISO: Float?, fromAutoISO: Bool = false) {
         let dur = max(minDuration, min(maxDuration, duration ?? exposureDuration))
-        let isoValue = max(minISO, min(maxISO, newISO ?? iso))
+        var isoValue = max(minISO, min(maxISO, newISO ?? iso))
+        if isoAuto, !fromAutoISO, let top = isoCeiling, Double(isoValue) > top { isoValue = max(minISO, Float(top)) }
         isManualExposure = true
         endAEAFLock("manual exposure")
         exposureDuration = dur
         iso = isoValue
+        let live = slowShutterLive(duration: dur, iso: isoValue)
+        updateAutoISOLoop()
         let sent = traceExposureCommand("manual")
         withDevice { d in
             guard d.isExposureModeSupported(.custom) else { return }
             // Clamped again to the camera in use now (E23 review: after a Scope / No scope swap the main-side ranges can
             // lag the new camera, and a value outside activeFormat raises an exception that cannot be caught).
             let f = d.activeFormat
-            let safeDur = max(f.minExposureDuration.seconds, min(f.maxExposureDuration.seconds, dur))
-            let safeISO = max(f.minISO, min(f.maxISO, isoValue))
-            if abs(safeDur - dur) > 1e-9 || safeISO != isoValue {
-                CaptureDiagnostics.mark(String(format: "manual exposure clamped to this camera: 1/%.0f s ISO %.0f -> 1/%.0f s ISO %.0f",
-                                               1 / max(dur, 1e-9), isoValue, 1 / max(safeDur, 1e-9), safeISO), level: .warning)
+            let safeDur = max(f.minExposureDuration.seconds, min(f.maxExposureDuration.seconds, live.duration))
+            let safeISO = max(f.minISO, min(f.maxISO, Float(live.iso)))
+            if abs(safeDur - live.duration) > 1e-9 || abs(safeISO - Float(live.iso)) > 0.5 {
+                CaptureDiagnostics.mark(String(format: "manual exposure clamped to this camera: %@ s ISO %.0f -> %@ s ISO %.0f",
+                                               SlowShutterRules.secondsText(live.duration), live.iso,
+                                               SlowShutterRules.secondsText(safeDur), safeISO), level: .warning)
             }
             d.setExposureModeCustom(duration: CMTime(seconds: safeDur, preferredTimescale: 1_000_000),
                                     iso: safeISO) { [exposureResponse = self.exposureResponse] _ in exposureResponse.applied(sentAt: sent) }
@@ -2749,9 +2797,12 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setCaptureMode(_ mode: CaptureMode) {
         guard !isRecording, !isRepeating else { return }
+        let videoChanged = (captureMode == .video) != (mode == .video)
         captureMode = mode
         diagModeUnder = nil
         applyVideoStabilization()
+        // Video records the live frames, so it has no slow-shutter split: the live plan is worked out again (J3).
+        if videoChanged, isManualExposure { setManualExposure(duration: nil, iso: nil) }
     }
 
     /// The flip a photo gets at this capture angle (nil: portrait, as the coordinator's default), logged when it differs
@@ -3797,6 +3848,10 @@ final class CameraModel: NSObject, ObservableObject {
                     await self.finishAndSave(kept, adjustments: adjustments, setup: setup,
                                              success: "Saved sharpest \(kept.count) of \(plan.shots)", crop: crop)
                 }
+            case .single where longExposurePlan() != nil:
+                // Beyond the camera's longest shutter (J3): frames at that longest, averaged by the long stack.
+                let plan = longExposurePlan()!
+                try await heavyRun("Long exposure") { await runLongStack(trigger: trigger, longExposure: plan) }
             case .single:
                 let rawWanted = rawEnabled
                 // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
@@ -4607,7 +4662,24 @@ final class CameraModel: NSObject, ObservableObject {
                 // speed priority: overlapped quality captures were once never delivered (device
                 // suite 2026-12-11 21:57), while speed captures never failed (22:08-22:18 runs).
                 let overlapped = !self.processors.isEmpty
-                let settings = self.photoSettings(raw: raw, fast: fast || overlapped, rawKind: rawKind, full: full)
+                var settings = self.photoSettings(raw: raw, fast: fast || overlapped, rawKind: rawKind, full: full)
+                // A manual shutter slower than the live view's 1/15 s (J3): one bracketed manual still at the photo's
+                // shutter and ISO, so the session's own exposure (the live view) is not touched.
+                var slowAsk: SlowStillAsk?
+                if let d = self.device,
+                   let slow = Self.slowStillSettings(request: self.slowStill.withLock { $0 }, output: self.photoOutput, device: d,
+                                                     codec: (settings.format?[AVVideoCodecKey] as? AVVideoCodecType) ?? .hevc,
+                                                     rawFormat: settings.rawPhotoPixelFormatType != 0 ? settings.rawPhotoPixelFormatType : nil) {
+                    settings = slow.settings
+                    slowAsk = slow.ask
+                    let live = d.exposureDuration.seconds
+                    CaptureDiagnostics.mark(String(format: "[SLOW_SHUTTER] capture %lld asks %@ s ISO %.0f (%@, bracketed manual still), live view stays %@ s ISO %.0f, processing asked %@ (output max %@)",
+                                                   settings.uniqueID, SlowShutterRules.secondsText(slow.ask.duration), slow.ask.iso, slow.ask.plan,
+                                                   SlowShutterRules.secondsText(live), d.iso, slow.ask.prioritization,
+                                                   Self.prioritizationName(self.photoOutput.maxPhotoQualityPrioritization)))
+                    let seconds = slow.ask.duration
+                    DispatchQueue.main.async { self.beginExposing(seconds) }
+                }
                 let id = settings.uniqueID
                 // Which processing was asked for: RAW captures get none (iOS refuses quality prioritisation
                 // with Bayer RAW), so their processed photo loses Apple's multi-frame low-light processing
@@ -4643,7 +4715,7 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
-                let exposure = self.device?.exposureDuration.seconds ?? 0
+                let exposure = slowAsk?.duration ?? self.device?.exposureDuration.seconds ?? 0
                 // Where and which way when the camera is asked (written by the camera's own file writer,
                 // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
                 // "When I move" without a fix good for a photo at the press: the position is bound when the photo
@@ -4668,6 +4740,16 @@ final class CameraModel: NSObject, ObservableObject {
                                                    duringCapture != nil ? "peak during capture" : fresh != nil ? "latest check" : "no recent usable check",
                                                    fresh.map { String(format: "%.2f px, %d tiles", $0.shimmer, $0.tiles) } ?? "n/a",
                                                    1 / max(exposure, 1e-6)))
+                    if let slowAsk {
+                        DispatchQueue.main.async { self.endExposing() }
+                        switch result {
+                        case .success(let shot):
+                            Self.logSlowDelivery(shot.processed, ask: slowAsk,
+                                                 maxQuality: Self.prioritizationName(self.photoOutput.maxPhotoQualityPrioritization), id: id)
+                        case .failure(let error):
+                            CaptureDiagnostics.mark("[SLOW_SHUTTER] capture \(id) failed: \(error.localizedDescription)", level: .error)
+                        }
+                    }
                     continuation.resume(with: result.map { shot in
                         var shot = shot
                         shot.motionPeak = peak
@@ -4808,7 +4890,8 @@ final class CameraModel: NSObject, ObservableObject {
             proRAWSupported: proRAWSupported,
             rawKind: rawKind.rawValue,
             fullResolutionPixels: ResolutionRule.full(photoSizes),
-            photoResolution: photoResolution.rawValue
+            photoResolution: photoResolution.rawValue,
+            slowShutter: slowShutterState
         )
     }
 
@@ -4895,6 +4978,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .toggleExposureLock: toggleExposureLock()
         case .setExposureBias(let value): setExposureBias(value)
         case .setManualExposure(let duration, let iso): setManualExposure(duration: duration, iso: iso)
+        case .setISOAuto(let on): setISOAuto(on)
+        case .setISOCeiling(let ceiling): setISOCeiling(ceiling)
         case .autoExposure: setAutoExposure()
         case .autoWhiteBalance: setAutoWhiteBalance()
         case .lockWhiteBalance: lockWhiteBalance()
@@ -5971,7 +6056,7 @@ extension CameraModel {
             // This camera's exposure ranges (review 2026-12-29: read only at start, so manual exposure clamped to the
             // old camera's).
             let format = next.activeFormat
-            let minD = format.minExposureDuration.seconds, maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
+            let minD = format.minExposureDuration.seconds, maxD = format.maxExposureDuration.seconds
             let minI = format.minISO, maxI = format.maxISO
             let custom = next.isExposureModeSupported(.custom)
             CaptureDiagnostics.mark("camera: custom exposure \(custom ? "supported" : "not supported (the full-screen shutter drag sets the shutter limit)") (\(next.localizedName))")
@@ -5987,7 +6072,8 @@ extension CameraModel {
                 self.maxZoom = maxUser
                 self.activeLens = active
                 self.minDuration = minD
-                self.maxDuration = maxD
+                self.maxDuration = Self.longestOffered(deviceMax: maxD, custom: custom)
+                self.deviceMaxDuration = maxD
                 self.minISO = minI
                 self.maxISO = maxI
                 self.customExposureSupported = custom
