@@ -136,13 +136,29 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         // MARK: Which touches
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard parent.enabled, let anchor, let window = anchor.window else { return false }
+            guard gestureRecognizer is OneFingerDragRecognizer else { return receives(touch) == nil }
+            let why = receives(touch)
+            // Operator 2026-12-30 "the gestures you added don't seem to work": every drag on the picture that is not
+            // taken says why (at most one line per 10 s), so the log tells "not in full screen" from "broken".
+            if let why, why != "outside the picture area", Date().timeIntervalSince(lastRefusalLog) >= 10 {
+                lastRefusalLog = Date()
+                log("full-screen drag not taken (\(parent.phone)): \(why) [FS_DRAG_REFUSED]")
+            }
+            return why == nil
+        }
+
+        private var lastRefusalLog = Date.distantPast
+
+        /// Nil when a touch may start a drag, else why not (for the log).
+        private func receives(_ touch: UITouch) -> String? {
+            guard let anchor, let window = anchor.window else { return "not on screen" }
             let p = touch.location(in: anchor)
-            guard anchor.bounds.contains(p) else { return false }
+            guard anchor.bounds.contains(p) else { return "outside the picture area" }
+            guard parent.enabled else { return "not in full screen (or mounting, or the screen dark)" }
             guard let root = window.rootViewController, root.presentedViewController == nil,
-                  let view = touch.view, view.isDescendant(of: root.view) else { return false }
+                  let view = touch.view, view.isDescendant(of: root.view) else { return "a sheet or menu is open" }
             return Rules.startRefusal(point: p, area: anchor.bounds.size, screenPoint: touch.location(in: window),
-                                      screen: window.bounds.size, pictureRect: parent.pictureRect, loupeOn: parent.loupeOn) == nil
+                                      screen: window.bounds.size, pictureRect: parent.pictureRect, loupeOn: parent.loupeOn)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
