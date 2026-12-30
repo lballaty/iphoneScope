@@ -6,6 +6,8 @@
                values-cs/strings_scope_mode.xml (the operator's Q6 names: Dalekohled / Bez dalekohledu, short Dalek. / Bez).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
   Created: 2026-12-29
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui):
+               the level's front/back tilt (operator 2026-12-30): its ⋯ switch, the readout and its TalkBack text
 -->
 <resources>
     <string name="mode_scope">Scope</string>
@@ -47,4 +49,12 @@
     <string name="ready_made_macro">Close-up</string>
     <string name="menu_level">Level</string>
     <string name="ready_made_backlit">Backlit</string>
+    <!-- The level's front/back tilt (operator 2026-12-30): its own ⋯ switch, the readout under the line, TalkBack. -->
+    <string name="menu_level_pitch">Front/back tilt</string>
+    <string name="level_pitch_up">%1$s° up</string>
+    <string name="level_pitch_down">%1$s° down</string>
+    <string name="level_pitch_level">Level</string>
+    <string name="level_pitch_a11y_level">Camera pointing level</string>
+    <string name="level_pitch_a11y_up">Camera pointing %1$s° up</string>
+    <string name="level_pitch_a11y_down">Camera pointing %1$s° down</string>
 </resources>

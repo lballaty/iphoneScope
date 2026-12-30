@@ -49,6 +49,8 @@
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               b12 check): step "scroll_to" (swipe the sheet until a control shows); AND-SETUPS-NEW-CONFIG scrolls to
 #               Save as new first (with Meteors and Aurora, seven configurations push it below the fold at 320 dp)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/scopeui): AND-NOSCOPE-MENU-SCREEN also expects the Front/back tilt row (menu-level-pitch)
 
 import argparse
 import datetime
@@ -162,8 +164,8 @@ entry("AND-NOSCOPE-PRESETS", "No scope: shutter held, the No scope presets", NOS
 entry("AND-NOSCOPE-QUICK", "No scope: Settings button's quick choice", NOSCOPE + [("tap", "setups-open")])
 entry("AND-NOSCOPE-SETUPS", "No scope: Settings screen (two headings, framings with their mode, no scope aim)",
       NOSCOPE + [("setups",), ("expect", "configs-heading-noScope")])
-entry("AND-NOSCOPE-MENU-SCREEN", "No scope: ⋯ → Screen and power with the Level switch",
-      NOSCOPE + SCREEN_POWER + [("expect", "menu-level")])
+entry("AND-NOSCOPE-MENU-SCREEN", "No scope: ⋯ → Screen and power with the Level and Front/back tilt switches",
+      NOSCOPE + SCREEN_POWER + [("expect", "menu-level"), ("expect", "menu-level-pitch")])
 entry("AND-NOSCOPE-MOUNTING-PRESETS", "No scope: mounting finished, the preset list opens (Q9)",
       NOSCOPE + [("tap", "mounting-on"), ("sleep", 1.0), ("hold_long", "mounting-done"), ("expect", "presets-menu")])
 entry("AND-SCOPE-MOUNTING-PRESETS", "Scope: mounting finished, the preset list opens (Q9)",

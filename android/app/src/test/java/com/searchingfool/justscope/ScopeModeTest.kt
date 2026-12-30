@@ -7,6 +7,10 @@
 //              mounting refusing a mode switch, the level tip and the camera profile's lens buttons.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
 // Created: 2026-12-29
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the level's front/back tilt (LevelMath.pitchDegrees upright, flat, sideways; its steps,
+//               isPitchLevel), its ⋯ row only while the level is on, its strings in both languages, and the mode switch's
+//               green outline and "selected"
 
 package com.searchingfool.justscope
 
@@ -364,6 +368,58 @@ class ScopeModeTest {
         assertEquals(3.0, LevelMath.updated(null, 3.1), 1e-9)
         // Across ±180 the difference is the short way round.
         assertEquals(180.0, LevelMath.updated(180.0, -179.8), 1e-9)
+    }
+
+    /**
+     * Front/back tilt (operator 2026-12-30): the back camera's elevation from gravity, positive pointing up, the same
+     * held upright or sideways. Android's accelerometer reads the reaction to gravity (flat screen up: z = +9.81).
+     */
+    @Test fun pitchFromGravity() {
+        val g = 9.81f
+        assertEquals(0.0, LevelMath.pitchDegrees(0f, g, 0f)!!, 1e-6)        // upright, camera facing forward
+        assertEquals(-90.0, LevelMath.pitchDegrees(0f, 0f, g)!!, 1e-6)      // flat, screen up: camera points down
+        assertEquals(90.0, LevelMath.pitchDegrees(0f, 0f, -g)!!, 1e-6)      // flat, screen down: camera points up
+        val c10 = (g * Math.cos(Math.toRadians(10.0))).toFloat(); val s10 = (g * Math.sin(Math.toRadians(10.0))).toFloat()
+        assertEquals(10.0, LevelMath.pitchDegrees(0f, c10, -s10)!!, 1e-4)   // upright, camera tilted 10° up
+        assertEquals(10.0, LevelMath.pitchDegrees(c10, 0f, -s10)!!, 1e-4)   // held sideways, the same 10° up
+        assertNull(LevelMath.pitchDegrees(0f, 0f, 0f))
+        assertTrue(LevelMath.isPitchLevel(0.9)); assertFalse(LevelMath.isPitchLevel(1.0)); assertTrue(LevelMath.isPitchLevel(-0.5))
+    }
+
+    /** The same 0.5° steps and 0.2° band as the roll (LevelMath.updated: a new step once 0.45° from the one shown). */
+    @Test fun pitchStepsWithHysteresis() {
+        assertEquals(0.0, LevelMath.updatedPitch(0.0, 0.4), 1e-9)     // within the step's half plus the band: unchanged
+        assertEquals(0.5, LevelMath.updatedPitch(0.0, 0.5), 1e-9)
+        assertEquals(1.0, LevelMath.updatedPitch(0.0, 0.8), 1e-9)
+        assertEquals(2.0, LevelMath.updatedPitch(2.0, 1.6), 1e-9)
+        assertEquals(1.5, LevelMath.updatedPitch(2.0, 1.5), 1e-9)
+        assertEquals(-4.5, LevelMath.updatedPitch(null, -4.4), 1e-9)
+        assertEquals(90.0, LevelMath.updatedPitch(89.5, 95.0), 1e-9)  // clamped, no wrap-around
+        assertEquals(0.0, LevelMath.updatedPitch(null, Double.NaN), 1e-9)
+    }
+
+    @Test fun pitchSwitchFollowsTheLevelAndHasBothLanguages() {
+        val langs = listOf("en", "cs")
+        val on = MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, noScope = true)
+        assertEquals("right after Level", on.indexOf("menu-level") + 1, on.indexOf("menu-level-pitch"))
+        assertTrue(on.size + 1 <= MenuGroups.MAX_ROWS)   // with its back row, still no scrolling at 320 dp
+        assertTrue("menu-level-pitch" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, noScope = true, levelOn = false))
+        assertTrue("menu-level-pitch" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
+        val names = listOf("menu_level_pitch", "level_pitch_up", "level_pitch_down", "level_pitch_level", "level_pitch_a11y_level",
+            "level_pitch_a11y_up", "level_pitch_a11y_down")
+        val en = java.io.File("src/main/res/values/strings_scope_mode.xml").readText()
+        val cs = java.io.File("src/main/res/values-cs/strings_scope_mode.xml").readText()
+        names.forEach { n -> assertTrue("$n in English", "name=\"$n\"" in en); assertTrue("$n in Czech", "name=\"$n\"" in cs) }
+        assertTrue(">Náklon vpřed a vzad<" in cs && ">Front/back tilt<" in en)
+        val screen = java.io.File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
+        assertTrue("the screen draws the row", "tag == \"menu-level-pitch\"" in screen && "c.setLevelPitch(!levelPitchOn, \"menu\")" in screen)
+        // The level line and the tilt readout agree: both "good" when level.
+        assertTrue("if (level) th.good else th.text" in screen && "if (pitchLevel) th.good else th.text" in screen)
+        // The mode switch: the part that is on has the green outline (operator 2026-12-30), and TalkBack says selected.
+        assertTrue("Modifier.border(2.dp, th.good, RoundedCornerShape(8.dp))" in screen)
+        assertEquals("the wide part that is on and both one-button forms: green outline", 3,
+            screen.split("border(2.dp, th.good, RoundedCornerShape(8.dp))").size - 1)
+        assertEquals("both one-button forms say selected", 2, screen.split("contentDescription = a11y; selected = true").size - 1)
     }
 
     @Test fun levelTipOnlyInNoScope() {

@@ -64,6 +64,10 @@
                 or the focus assistant shown) and slow (More… → "Save battery: slower live picture when idle", on by
                 default, kept in this browser); the phone decides the rate (StreamDemandRule), adding whether the picture
                 is changing, so focusing the scope by hand keeps the full rate
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui):
+                the Scope / No scope part that is on has a 2 px green outline (operator 2026-12-30: "highlight the outline
+                of the button that is on with a green line so it is clear that one is active"; --good from the phone's
+                theme, ThemeGood: the On colour in Night) and aria-pressed true, the other false
 -->
 <html lang="en">
 <head>
@@ -74,9 +78,11 @@
   /* The theme's roles (Design/Themes.md). These are the Standard theme's; applyTheme() replaces them with the phone's
      theme from its state: --bg background, --panel panel, --text text, --dim dim text, --blue action, --yellow "on",
      --orange warning, --red error, --onblue / --onyellow / --onred / --onorange text on those (black or white), --bgrgb
-     the background for dimming layers, --panelrgb the panel for chips over the picture (Panel at 90 %). */
+     the background for dimming layers, --panelrgb the panel for chips over the picture (Panel at 90 %), --good the
+     outline of the Scope / No scope part that is on (ThemeGood on the phone: green, darker on Daylight, On in Night). */
   :root { --bg:#000; --panel:#1c1c1e; --panel2:#2c2c2e; --text:#fff; --dim:#b8b8c0; --yellow:#ffcc00; --red:#ff6961; --orange:#ff9f0a;
-          --blue:#7cb4ff; --onblue:#000; --onyellow:#000; --onred:#000; --onorange:#000; --bgrgb:0,0,0; --panelrgb:28,28,30; --tscale:1; }
+          --blue:#7cb4ff; --onblue:#000; --onyellow:#000; --onred:#000; --onorange:#000; --bgrgb:0,0,0; --panelrgb:28,28,30; --tscale:1;
+          --good:#30d158; }
   /* Readable on dark (operator 2026-12-25; layout matrix f-contrast): links and the buttons inside download links use the
      app's action colour, never the browser's default link blue; text on the blue is black. */
   a, a:visited { color:var(--blue); }
@@ -92,7 +98,10 @@
   select { background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .seg { display:inline-flex; border:1px solid var(--dim); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
   .seg button { border:0; border-radius:0; padding:6px 10px; }
-  .seg button.on { background:var(--yellow); color:var(--onyellow); }  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
+  .seg button.on { background:var(--yellow); color:var(--onyellow); }
+  /* The Scope / No scope part that is on: its fill and a 2 px green outline inside it (an outline outside would be cut by
+     the switch's rounded, clipped edge), so it is clear which one is active (operator 2026-12-30). */
+  #cameraModeSeg button.on { box-shadow:inset 0 0 0 2px var(--good); border-radius:8px; }  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
   header .title { font-weight:700; font-size:16px; }
   header .spacer { flex:1; }
   .ind { font-weight:700; color:var(--dim); }
@@ -1385,7 +1394,8 @@ function badge(text, color) { const b = document.createElement("span"); b.classN
 // The phone's theme (Design/Themes.md): its role colours become the page's CSS variables, with its text size and weight.
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 const THEME_VARS = { background: "--bg", panel: "--panel", panel2: "--panel2", text: "--text", dimText: "--dim", action: "--blue",
-  on: "--yellow", warning: "--orange", error: "--red", onAction: "--onblue", onOn: "--onyellow", onError: "--onred", onWarning: "--onorange" };
+  on: "--yellow", warning: "--orange", error: "--red", onAction: "--onblue", onOn: "--onyellow", onError: "--onred", onWarning: "--onorange",
+  good: "--good" };
 let themeApplied = "";
 function applyTheme(th) {
   if (!th || !th.roles) return;
@@ -1428,6 +1438,8 @@ function renderCameraMode(s) {
       $("cameraModeSeg").setAttribute("aria-label", t().modeA11y(modeName(mode), modeName(mode === "scope" ? "noScope" : "scope")));
     }
     mark("cameraModeSeg", mode);
+    // The group's buttons are toggles: the one that is on is pressed (screen readers say which mode is active).
+    $("cameraModeSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === mode)));
     $("cameraModeSeg").querySelectorAll("button").forEach(b => b.disabled = !!s.mounting);
   }
   // Lens buttons (No scope, phones with more than one lens); Fit to eyepiece and its hint are Scope only.

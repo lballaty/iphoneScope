@@ -8,6 +8,8 @@
 //              device (SharedPreferences, never in photos).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): `th.good` (ThemeGood: the outline of the Scope / No scope part that is on, a level reading)
 
 package com.searchingfool.justscope
 
@@ -46,6 +48,8 @@ data class ScopePalette(val theme: ThemeDefinition) {
     val onOn = r.contentOn(r.on).compose
     val warning = r.warning.compose
     val error = r.error.compose
+    /** Green (ThemeGood): the outline of the part of a two-way choice that is on, and a level reading (within 1°). */
+    val good = ThemeGood.color(theme).compose
     /** Text on a filled error-coloured badge. */
     val onError = r.contentOn(r.error).compose
     /** Text on a filled warning-coloured badge. */

@@ -18,10 +18,15 @@
 //              Pure Kotlin (no Android types), unit-tested in ScopeModeTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
 // Created: 2026-12-29
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): LevelMath front/back tilt (operator 2026-12-30: "is there any way to put also a front and
+//               back level helper so tilt front and back not just side to side?"): pitchDegrees, isPitchLevel,
+//               updatedPitch, from the same gravity reading (no extra sensor)
 
 package com.searchingfool.justscope
 
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -284,4 +289,32 @@ object LevelMath {
 
     /** How far the line is drawn turned (degrees, clockwise positive as Compose's rotationZ): minus the roll. */
     fun lineRotation(rollDeg: Double): Double = -rollDeg
+
+    // ---- Front/back tilt (operator 2026-12-30): where the camera points, up or down, from the same gravity reading. ----
+
+    /** Within this many degrees of horizontal the camera shows as pointing level. */
+    const val PITCH_LEVEL_WITHIN_DEG = 1.0
+
+    /**
+     * The back camera's elevation in degrees, positive pointing up, from the accelerometer's x/y/z (m/s², device axes).
+     * Android's accelerometer reads the reaction to gravity (lying flat, screen up: z = +9.81), and the back camera looks
+     * along the device's −z axis, so elevation = asin(−z / |a|). The same held upright or sideways (it does not use x or
+     * y). Null when there is no reading.
+     */
+    fun pitchDegrees(ax: Float, ay: Float, az: Float): Double? {
+        val g = sqrt((ax * ax + ay * ay + az * az).toDouble())
+        if (g < 1e-3) return null
+        return Math.toDegrees(asin((-az / g).coerceIn(-1.0, 1.0)))
+    }
+
+    fun isPitchLevel(pitchDeg: Double) = abs(pitchDeg) < PITCH_LEVEL_WITHIN_DEG
+
+    /** The next published pitch from the one shown and a new reading: [STEP_DEG] steps with the same [BAND_DEG] as [updated]
+     *  (no wrap-around: −90..90). */
+    fun updatedPitch(shownPitch: Double?, pitchDeg: Double): Double {
+        val p = if (pitchDeg.isFinite()) pitchDeg.coerceIn(-90.0, 90.0) else 0.0
+        val stepped = (p / STEP_DEG).roundToInt() * STEP_DEG
+        if (shownPitch == null) return stepped
+        return if (abs(p - shownPitch) >= STEP_DEG / 2 + BAND_DEG) stepped else shownPitch
+    }
 }

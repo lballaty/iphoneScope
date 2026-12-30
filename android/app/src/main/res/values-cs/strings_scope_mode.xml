@@ -5,6 +5,8 @@
                lead answered Q6 on 2026-12-29: Dalekohled / Bez dalekohledu, short Dalek. / Bez.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid)
   Created: 2026-12-29
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui):
+               the level's front/back tilt (operator 2026-12-30): its ⋯ switch, the readout and its TalkBack text
 -->
 <resources>
     <string name="mode_scope">Dalekohled</string>
@@ -45,4 +47,12 @@
     <string name="ready_made_macro">Zblízka</string>
     <string name="menu_level">Vodováha</string>
     <string name="ready_made_backlit">Protisvětlo</string>
+    <!-- Náklon vpřed a vzad u vodováhy (operator 2026-12-30): vlastní přepínač v ⋯, údaj pod čarou, TalkBack. -->
+    <string name="menu_level_pitch">Náklon vpřed a vzad</string>
+    <string name="level_pitch_up">%1$s° nahoru</string>
+    <string name="level_pitch_down">%1$s° dolů</string>
+    <string name="level_pitch_level">Vodorovně</string>
+    <string name="level_pitch_a11y_level">Kamera míří vodorovně</string>
+    <string name="level_pitch_a11y_up">Kamera míří %1$s° nahoru</string>
+    <string name="level_pitch_a11y_down">Kamera míří %1$s° dolů</string>
 </resources>
