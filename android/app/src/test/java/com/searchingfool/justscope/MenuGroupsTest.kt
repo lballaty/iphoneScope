@@ -43,10 +43,14 @@ class MenuGroupsTest {
     }
 
     @Test fun firstPageIsTheIphoneGrouping() {
-        assertEquals(listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
+        // Build 13: "Zebra level ›" after Exposure warnings.
+        assertEquals(listOf("menu-grid", "menu-warnings", "menu-zebra", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
             "menu-language", "menu-about-diagnostics"), MenuGroups.rows(MenuPage.MAIN, false, true, langs))
         // Without the per-app language (Android 12 and older) the Language row is not there.
-        assertEquals(7, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
+        assertEquals(8, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
+        assertEquals(listOf("zebra-100", "zebra-98", "zebra-95", "zebra-90"), MenuGroups.rows(MenuPage.ZEBRA, false, true, langs))
+        // Scope with the calibration row: ten rows, the budget.
+        assertTrue(MenuGroups.rows(MenuPage.MAIN, false, true, langs, showsCalibrateLevel = true).size <= MenuGroups.MAX_ROWS)
         assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-flip", "menu-bright"),
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),

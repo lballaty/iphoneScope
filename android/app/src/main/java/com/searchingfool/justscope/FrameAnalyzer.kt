@@ -11,6 +11,8 @@
 //              Pure Kotlin on IntArray/ByteArray so it is unit-tested without a camera.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): the blown mask at the chosen zebra level (ZebraLevel.kt); blown share unchanged
 
 package com.searchingfool.justscope
 
@@ -56,7 +58,12 @@ object FrameAnalyzer {
         }
     }
 
-    fun stats(f: LumaFrame, orientation: Int, maskCols: Int = 48, maskRows: Int = 64, circle: Circle? = null): FrameStats {
+    /**
+     * [zebraLevel] (ZebraLevel.kt): the mask marks cells at or over the level, solid where blown and striped between;
+     * the blown share stays ≥ [BLOWN_LEVEL] at every level.
+     */
+    fun stats(f: LumaFrame, orientation: Int, maskCols: Int = 48, maskRows: Int = 64, circle: Circle? = null,
+              zebraLevel: Int = ZebraLevel.STANDARD): FrameStats {
         val hist = IntArray(64)
         var blown = 0; var total = 0
         val step = maxOf(1, minOf(f.w, f.h) / 240)
@@ -80,7 +87,7 @@ object FrameAnalyzer {
             val nx = (c + 0.5f) / maskCols; val ny = (r + 0.5f) / maskRows
             val v = up.sample(f, nx, ny)
             val inside = circle == null || circle.contains(up.sensorX(nx, ny), up.sensorY(nx, ny), f.w, f.h)
-            cells[r * maskCols + c] = inside && v >= BLOWN_LEVEL
+            cells[r * maskCols + c] = inside && ZebraLevel.mark(v, zebraLevel, c, r) > 0
             thumb[r * maskCols + c] = v
         }
         return FrameStats(hist, if (total == 0) 0f else blown.toFloat() / total, GridMask(maskCols, maskRows, cells), thumb, maskCols, maskRows)

@@ -62,6 +62,9 @@
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
 //               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): Exposure tab metering button (beside the camera's values), Shoot → More…
+//               Bracketing and Step (Single), ⋯ → Zebra level › (100 / 98 / 95 / 90 %)
 
 package com.searchingfool.justscope
 
@@ -605,6 +608,14 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                 pick { c.setBrightView(n, "menu") }
                             }
                         }
+                        // Zebra level (ZebraLevel.kt): how bright a part must be to be marked; choosing one turns the
+                        // exposure warnings on (the level only shows with them).
+                        tag.startsWith("zebra-") -> {
+                            val level = tag.removePrefix("zebra-").toInt()
+                            MenuToggle(stringResource(R.string.zebra_percent, level), s.zebraLevel == level, tag) {
+                                pick { c.setZebraLevel(level, "menu") }
+                            }
+                        }
                         // Language: one choice for everything shown (app, remote page, manual); Android 13 and later.
                         tag.startsWith("language-") -> {
                             val code = tag.removePrefix("language-").takeIf { it != "phone" }
@@ -632,6 +643,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                     // Short form beside the › (Zrcadlo, Převráceně, Půl otáčky), so neither the row's name
                                     // nor the value is cut at 320 dp in Czech (review E13 2026-12-27).
                                     MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipShortName(it) }
+                                    MenuPage.ZEBRA -> "${s.zebraLevel} %"
                                     else -> null
                                 }
                                 MenuSubmenu(menuPageTitle(page), tag, on = page == MenuPage.BRIGHT && s.brightView > 0, value = value) {
@@ -743,6 +755,7 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.FLIP -> stringResource(R.string.flip_picture)
+    MenuPage.ZEBRA -> stringResource(R.string.zebra_level)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
 }
@@ -1766,6 +1779,29 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
         }
+        // Exposure bracketing (Bracketing.kt), a Single drive option: Off / 3 / 5 photos, then the step. Each row scrolls
+        // sideways if it does not fit beside its label (Czech at 320 dp).
+        if (s.shootMode == ShootMode.SINGLE) {
+            val b = s.bracket
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.bracketing), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                val off = stringResource(R.string.off)
+                Choice(BracketSettings.SHOT_CHOICES.map { if (it == 0) off else pluralStringResource(R.plurals.photos_count, it, it) },
+                    BracketSettings.SHOT_CHOICES.indexOf(b.shots).coerceAtLeast(0), "bracket-shots", compact = true) { i ->
+                    c.setBracket(b.copy(shots = BracketSettings.SHOT_CHOICES[i]), "screen")
+                }
+            }
+            if (b.isOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.bracket_step), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                Choice(BracketSettings.STEP_CHOICES.map { BracketSettings.stepText(it) },
+                    BracketSettings.STEP_CHOICES.indexOf(b.stepThirds).coerceAtLeast(0), "bracket-step", compact = true) { i ->
+                    c.setBracket(b.copy(stepThirds = BracketSettings.STEP_CHOICES[i]), "screen")
+                }
+            }
+            if (b.isOn) Note(stringResource(R.string.bracket_note))
+        }
         // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
         // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.
         Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
@@ -2037,8 +2073,42 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
                 }
             }
         }
+        // The metering choice (Metering.kt) shares the row with the values the camera chose, so the panel keeps its
+        // height: a small button showing the choice, opening the four.
         val r = ui.readout
-        if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MeteringMenu(s.metering) { c.setMetering(it, "screen") }
+            Spacer(Modifier.width(8.dp))
+            if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso), lines = 1)
+        }
+    }
+}
+
+@Composable
+private fun meteringName(m: MeteringMode): String = stringResource(when (m) {
+    MeteringMode.WHOLE -> R.string.metering_whole
+    MeteringMode.CENTRE -> R.string.metering_centre
+    MeteringMode.SPOT -> R.string.metering_spot
+    MeteringMode.HIGHLIGHTS -> R.string.metering_highlights
+})
+
+/** "Metering: Whole picture ▾": the choice, opening Whole picture / Centre-weighted / Spot / Protect highlights. */
+@Composable
+private fun MeteringMenu(current: MeteringMode, onPick: (MeteringMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val desc = stringResource(R.string.metering) + ": " + meteringName(current)
+    Box {
+        Text(meteringName(current) + " ▾", color = th.text, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                .semantics { contentDescription = desc }.clickable { open = true }
+                .padding(horizontal = 10.dp, vertical = 4.dp).testTag("metering"))
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.metering), fontWeight = FontWeight.Bold) }, onClick = {}, enabled = false)
+            MeteringMode.entries.forEach { m ->
+                DropdownMenuItem(text = { Text((if (m == current) "✓  " else "     ") + meteringName(m)) },
+                    modifier = Modifier.testTag("metering-${m.raw}"), onClick = { open = false; onPick(m) })
+            }
+        }
     }
 }
 

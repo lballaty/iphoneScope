@@ -30,6 +30,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): a configuration stores photos' aspect ratio only when not 4:3; none loads 4:3; the
 //               changes list gets "aspectRatio" when the current ratio differs
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): the zebra level is per phone (never in a configuration); metering and bracketing are
+//               camera settings, so they are in configurations
 
 package com.searchingfool.justscope
 
@@ -215,7 +218,7 @@ data class SetupsModel(
         /** Settings kept per phone, never in a configuration. */
         val PER_PHONE = setOf("grid", "exposureWarnings", "loupe", "loupeX", "loupeY", "fullScreen", "tab", "colourView",
             // As on the iPhone: peaking and screen off belong to the phone, not to a configuration.
-            "peaking", "screenOff", "brightView")
+            "peaking", "screenOff", "brightView", ZebraLevel.KEY)
 
         /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }

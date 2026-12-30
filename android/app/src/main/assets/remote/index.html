@@ -72,6 +72,9 @@
                 feat/aspectratio): More… → Aspect ratio (4:3, 3:2, 16:9, 1:1, Eyepiece square in Scope only; command
                 aspectRatio, state aspectRatio) with the "photos only" note; the picture dims what a photo will not keep
                 (state aspectCrop, the phone's own rectangle; not with this page's loupe, none in Video)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                build13 meterbracket): Exposure → Metering (command metering, state metering) and More… → Bracketing and
+                its Step (command bracket {shots, stepThirds}, state bracket); rows hidden for a phone without them
 -->
 <html lang="en">
 <head>
@@ -359,6 +362,7 @@
             <div class="row"><label>EV</label><input type="range" id="ev" min="0" max="0" step="1"><span class="val" id="evVal"></span></div>
             <div class="row"><button id="aeLock" data-t="lockAe"></button><button id="evZero">EV 0</button></div>
             <div class="row" id="slowestRow"><label data-t="slowest"></label><span class="seg" id="slowestSeg"></span></div>
+            <div class="row" id="meterRow"><label data-t="metering"></label><span class="seg" id="meterSeg"></span></div>
           </div>
           <div id="expManual">
             <div class="row"><label>ISO</label><input type="range" id="iso" min="0" max="1000" step="1"><span class="val" id="isoVal"></span></div>
@@ -461,6 +465,8 @@
           <div class="row"><button id="oRaw" data-t="raw"></button><span class="note" id="rawNote"></span></div>
           <div class="row"><button id="oStab" data-t="stabilize"></button><button id="oFast" data-t="fastShutter"></button><button id="oHigh" data-t="highSpeed"></button></div>
           <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
+          <div class="row" id="bracketRow"><label data-t="bracketing"></label><span class="seg" id="bracketSeg"></span></div>
+          <div class="row" id="bracketStepRow"><label data-t="bracketStep"></label><span class="seg" id="bracketStepSeg"></span></div>
           <div class="row" id="aspectRow"><label data-t="aspectRatio"></label><span class="seg" id="aspectSeg"></span></div>
           <div class="note" id="aspectNote" data-t="aspectNote"></div>
         </div>
@@ -601,6 +607,8 @@ const T = {
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
     aspectRatio: "Aspect ratio", aspectEyepiece: "Eyepiece square", aspectNote: "Photos only: video and timelapse keep the whole picture.",
+    metering: "Metering", meter_whole: "Whole picture", meter_centre: "Centre-weighted", meter_spot: "Spot", meter_highlights: "Protect highlights",
+    bracketing: "Bracketing", bracketStep: "Step",
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
@@ -681,6 +689,8 @@ const T = {
     burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
     aspectRatio: "Poměr stran", aspectEyepiece: "Čtverec okuláru", aspectNote: "Jen fotky: video a časosběr zůstávají celé.",
+    metering: "Měření", meter_whole: "Celý obraz", meter_centre: "Zdůrazněný střed", meter_spot: "Bodové", meter_highlights: "Chránit světla",
+    bracketing: "Expoziční řada", bracketStep: "Krok",
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
     powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
@@ -1061,6 +1071,11 @@ const EVERY = [1, 2, 5, 10, 30, 60, 300, 900], SHOTS = [0, 10, 30, 100, 300], MI
 // Photos' aspect ratios, the phone's raw values (AspectRatio.kt); the choice row is rebuilt when the mode or language changes.
 const ASPECTS = ["4:3", "3:2", "16:9", "1:1", "eyepiece"];
 let aspectKey = "";
+// Build 13: the metering choice and Single's bracketing (the phone's Metering.kt / Bracketing.kt raw values).
+const METERS = ["whole", "centre", "spot", "highlights"];
+const BRACKET_SHOTS = [0, 3, 5], BRACKET_STEPS = [1, 2, 3, 6];
+let meterKey = "", bracketKey = "";
+function stepText(n) { return n === 1 ? "⅓ EV" : n === 2 ? "⅔ EV" : (n / 3) + " EV"; }
 function seg(id, values, label, onPick) {
   const e = $(id); e.textContent = "";
   values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
@@ -1626,6 +1641,13 @@ function renderRound2(s) {
   $("expManual").style.display = manual ? "block" : "none";
   $("slowestRow").style.display = ex.manualAvailable ? "flex" : "none";
   mark("slowestSeg", ex.slowestNs);
+  // Metering choice (a phone without it sends no "metering": the row stays hidden).
+  const hasMeter = typeof s.metering === "string";
+  $("meterRow").style.display = hasMeter ? "flex" : "none";
+  if (hasMeter) {
+    if (meterKey !== lang) { meterKey = lang; seg("meterSeg", METERS, m => t()["meter_" + m], m => cmd({ cmd: "metering", value: m })); }
+    mark("meterSeg", s.metering);
+  }
   if (ex.manualAvailable && ex.isoMax > ex.isoMin) {
     setSlider("iso", 0, 1000, Math.round(logPos(ex.iso, ex.isoMin, ex.isoMax)));
     if (!dragging.has("iso")) $("isoVal").textContent = ex.iso;
@@ -1664,6 +1686,19 @@ function renderRound2(s) {
   on("oStab", sh.videoStabilization); on("oFast", sh.fastShutter); on("oHigh", sh.highSpeedBurst);
   // Photos' aspect ratio (the phone's AspectRatio.kt): Eyepiece square in Scope only; a phone without it sends no
   // aspectRatio and the row stays hidden.
+  // Single's bracketing (a phone without it sends no "bracket"): the step row only while on.
+  const br = s.bracket;
+  $("bracketRow").style.display = br ? "" : "none";
+  $("bracketStepRow").style.display = br && br.shots >= 3 ? "" : "none";
+  if (br) {
+    if (bracketKey !== lang) {
+      bracketKey = lang;
+      // The other half from the latest state (these buttons are built once per language).
+      seg("bracketSeg", BRACKET_SHOTS, n => n === 0 ? t().off : t().photos(n), n => cmd({ cmd: "bracket", shots: n, stepThirds: ((state && state.bracket) || br).stepThirds }));
+      seg("bracketStepSeg", BRACKET_STEPS, stepText, n => cmd({ cmd: "bracket", shots: ((state && state.bracket) || br).shots, stepThirds: n }));
+    }
+    mark("bracketSeg", br.shots); mark("bracketStepSeg", br.stepThirds);
+  }
   const hasAspect = typeof s.aspectRatio === "string";
   $("aspectRow").style.display = hasAspect ? "" : "none"; $("aspectNote").style.display = hasAspect ? "" : "none";
   if (hasAspect) {

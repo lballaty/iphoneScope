@@ -20,6 +20,8 @@
 //               level is on (it is part of the level; hidden otherwise, as Bright view while the power saver is on)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): "Calibrate scope level" (menu-calibrate-level) first on the first page, Scope only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): "Zebra level ›" (menu-zebra) after Exposure warnings: 100 / 98 / 95 / 90 %
 
 package com.searchingfool.justscope
 
@@ -30,6 +32,7 @@ enum class MenuPage(val tag: String, val parent: MenuPage?, val logName: String)
     POWER_AUTO("menu-power-auto", SCREEN_POWER, "power_auto"),
     BRIGHT("menu-bright", SCREEN_POWER, "bright"),
     FLIP("menu-flip", SCREEN_POWER, "flip"),
+    ZEBRA("menu-zebra", MAIN, "zebra"),
     LANGUAGE("menu-language", MAIN, "language"),
     ABOUT_DIAGNOSTICS("menu-about-diagnostics", MAIN, "about_diagnostics"),
 }
@@ -59,6 +62,9 @@ object MenuGroups {
     /** Flip picture rows (FlipMode.kt, plan E13). */
     fun flipTag(mode: FlipMode) = "flip-${mode.key}"
 
+    /** Zebra level rows (ZebraLevel.CHOICES: 100, 98, 95, 90 %). */
+    fun zebraTag(level: Int) = "zebra-$level"
+
     /** Language rows: null = the phone's language. */
     fun languageTag(code: String?) = "language-${code ?: "phone"}"
 
@@ -72,7 +78,8 @@ object MenuGroups {
         // quickly available from main menu"): nine rows, within MAX_ROWS.
         MenuPage.MAIN -> listOfNotNull(
             ScopeLevelCalibration.MENU_TAG.takeIf { showsCalibrateLevel },
-            "menu-grid", "menu-warnings", "menu-night", "menu-appearance",
+            // Zebra level › (build 13, ZebraLevel.kt) right after the exposure warnings it sets: ten rows at most.
+            "menu-grid", "menu-warnings", MenuPage.ZEBRA.tag, "menu-night", "menu-appearance",
             MenuPage.SCREEN_POWER.tag,
             "menu-names",
             MenuPage.LANGUAGE.tag.takeIf { canChooseLanguage },
@@ -86,6 +93,7 @@ object MenuGroups {
         MenuPage.POWER_AUTO -> FieldPowerMode.entries.map(::powerModeTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
         MenuPage.FLIP -> FlipMode.entries.map(::flipTag)
+        MenuPage.ZEBRA -> ZebraLevel.CHOICES.map(::zebraTag)
         MenuPage.LANGUAGE -> listOf(languageTag(null)) + languages.map { languageTag(it) }
         MenuPage.ABOUT_DIAGNOSTICS -> listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")
     }

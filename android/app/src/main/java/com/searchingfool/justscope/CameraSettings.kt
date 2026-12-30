@@ -14,6 +14,9 @@
 //               (ScopeModeSettings.kt; operator 2026-12-30: Scope's Action carried into No scope)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): aspectRatio, key "aspectRatio" (photos only, AspectRatio.kt; missing or unknown = 4:3)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering (per mode, configurations), bracketShots / bracketStepThirds (Single's
+//               bracketing), zebraLevel (per phone)
 
 package com.searchingfool.justscope
 
@@ -109,7 +112,15 @@ data class CameraSettings(
     val brightView: Int = 0,
     /** Photos' aspect ratio (AspectRatio.kt): photos are cropped when saved; video and timelapse keep the whole picture. */
     val aspectRatio: AspectRatio = AspectRatio.STANDARD,
+    /** Metering choice (Metering.kt): a camera setting of each mode and in configurations; Whole picture by default. */
+    val metering: MeteringMode = MeteringMode.WHOLE,
+    /** Exposure bracketing, a Single drive option (Bracketing.kt): photos per press (0 = off, 3, 5) and step in 1/3 EV. */
+    val bracketShots: Int = 0,
+    val bracketStepThirds: Int = 3,
+    /** Zebra level of the exposure warnings (ZebraLevel.kt), per phone: 100 / 98 / 95 / 90 %. */
+    val zebraLevel: Int = ZebraLevel.STANDARD,
 ) {
+    val bracket get() = BracketSettings(bracketShots, bracketStepThirds).clamped()
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights, edgeProtection)
@@ -132,6 +143,7 @@ data class CameraSettings(
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
                 if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
+                if (bracket.isOn) add("bracketing ${bracket.summary}")
             }
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
@@ -200,6 +212,10 @@ data class CameraSettings(
         // Always in the live settings and a mode's kept ones (so the Photo default puts 4:3 back); a configuration
         // stores it only when not 4:3 (SetupsModel.configOf).
         AspectRatio.KEY to aspectRatio.raw,
+        MeteringMode.KEY to metering.raw,
+        BracketSettings.SHOTS_KEY to bracketShots,
+        BracketSettings.STEP_KEY to bracketStepThirds,
+        ZebraLevel.KEY to zebraLevel,
     )
 
     companion object {
@@ -286,6 +302,12 @@ data class CameraSettings(
                 edgeProtection = get("edgeProtection", d.edgeProtection) { (it as Number).toInt() }.coerceIn(0, 10),
                 brightView = get("brightView", d.brightView) { (it as Number).toInt() }.coerceIn(0, BRIGHT_MAX),
                 aspectRatio = AspectRatio.from(m[AspectRatio.KEY]),
+                metering = MeteringMode.from(m[MeteringMode.KEY]),
+                bracketShots = get(BracketSettings.SHOTS_KEY, d.bracketShots) { (it as Number).toInt() }
+                    .let { BracketSettings(it, 3).clamped().shots },
+                bracketStepThirds = get(BracketSettings.STEP_KEY, d.bracketStepThirds) { (it as Number).toInt() }
+                    .let { BracketSettings(3, it).clamped().stepThirds },
+                zebraLevel = ZebraLevel.from(m[ZebraLevel.KEY]),
             )
         }
     }

@@ -53,6 +53,11 @@
 //               Burst, Stack, Lucky, long stack, pre-capture, high-speed burst, the remote's seen frame), never to RAW,
 //               video or a timelapse (a Repeat timelapse gets whole-picture copies); aspectRatio / cropRect / cropSource
 //               in the setup record; the live mask (aspectMask)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering choice (meterStep twice a second; meterBiasEv in the AE compensation, Spot
+//               as a full-weight AE region at the tap point), exposure bracketing in Single (takeBracket: one burst of
+//               manual exposures, or stepped compensation without manual sensor control; each photo saved with its
+//               bracket fields), the zebra level in the statistics' mask; [METERING] / [BRACKET] / [ZEBRA_LEVEL] lines
 
 package com.searchingfool.justscope
 
@@ -132,6 +137,8 @@ data class CameraCaps(
     val fpsRanges: List<Pair<Int, Int>> = emptyList(),
     /** Larger live-frame size used during Lucky runs (CameraMath.luckyStreamSize); null: Lucky uses [analysisSize]. */
     val luckySize: Size? = null,
+    /** CONTROL_MAX_REGIONS_AE: how many AE metering regions the camera takes (0 = none; Spot is then metered by the app). */
+    val aeRegions: Int = 0,
     /** E23 No scope: the logical camera's whole zoom ratio range ([zoomMin] below 1 = its ultra wide) and its lens
      *  buttons (LensChoice; empty when the phone shows apps one back lens). [zoomMax] stays the main-lens limit (Scope). */
     val zoomMin: Float = 1f,
@@ -715,6 +722,7 @@ class CameraController(private val context: Context) {
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
             luckySize = lucky,
+            aeRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
             // Below 1× only with an ultra wide button (E23 review): otherwise there is no lens below 1× to reach.
             zoomMin = if (zoomKind == ZoomKind.RATIO && lensInfo?.second?.any { it.kind == LensKind.ULTRA_WIDE } == true) zoomRange!!.lower else 1f,
             zoomMaxAll = if (zoomKind == ZoomKind.RATIO) zoomRange!!.upper else zoomMax,
@@ -862,6 +870,23 @@ class CameraController(private val context: Context) {
                 "to" to next.aspectRatio.recordName, "mode" to next.cameraMode.key, "source" to aspectAskedBy,
                 "line" to AspectRatioLog.changed(before.aspectRatio, next.aspectRatio, aspectAskedBy,
                     if (next.shootMode == ShootMode.VIDEO) "Video mode: applies to photos only" else "")))
+        }
+        // Metering choice and bracketing (build 13): one always-on line each when they change, with what applies.
+        if (next.metering != before.metering) {
+            val c = caps
+            val note = when {
+                next.exposureMode == ExposureMode.MANUAL -> "manual exposure: applies when exposure is auto"
+                next.metering == MeteringMode.SPOT && c != null && c.aeRegions < 1 -> "no AE region on this camera: the app meters the spot"
+                next.metering == MeteringMode.SPOT -> "camera meters the tap point (AE region, weight 1000)"
+                else -> ""
+            }
+            DiagnosticsLog.info("metering.change", mapOf("code" to "METERING", "from" to before.metering.raw, "to" to next.metering.raw,
+                "line" to MeteringLog.changed(before.metering, next.metering, next.cameraMode.key, aspectAskedBy, note)))
+        }
+        if (next.bracket != before.bracket) {
+            DiagnosticsLog.info("bracket.change", mapOf("code" to "BRACKET", "line" to
+                "bracket: ${before.bracket.summary} → ${next.bracket.summary} (asked by $aspectAskedBy)" +
+                    (if (next.bracket.isOn && next.shootMode != ShootMode.SINGLE) "; applies in Single" else "") + " [BRACKET]"))
         }
         // The live mask follows the ratio, the mode (Video hides it) and the zoom (Eyepiece square's circle).
         if (next.aspectRatio != before.aspectRatio || next.shootMode != before.shootMode || next.zoom != before.zoom ||
@@ -1607,10 +1632,13 @@ class CameraController(private val context: Context) {
             b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(s.exposureNs, 33_333_333L))
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-            // The person's EV plus the eyepiece ring's metering correction (0 without a ring; EyepieceRing.kt).
-            val ringSteps = if (caps.evStep > 0f) kotlin.math.round(ringBiasEv / caps.evStep).toInt() else 0
-            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (s.evIndex + ringSteps).coerceIn(caps.evMin, caps.evMax))
-            aeRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
+            // The person's EV plus the metering choice's correction (Metering.kt: the eyepiece ring's for Whole picture,
+            // the area's for Centre-weighted, ring + guard for Protect highlights; 0 for Spot and without a ring).
+            val meterSteps = if (caps.evStep > 0f) kotlin.math.round(meterBiasEv / caps.evStep).toInt() else 0
+            // A bracket on a camera without manual sensor control steps the compensation itself (takeBracket).
+            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (s.evIndex + meterSteps + bracketCompSteps).coerceIn(caps.evMin, caps.evMax))
+            // Spot: the camera meters the tap/focus point (centre until a tap) with a full-weight AE region.
+            (aeRegion ?: spotRegion(s, caps))?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
             if (caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, st.aeLocked)
         }
         // White balance: Manual sets the gains from Temp/Tint and keeps the camera's own colour matrix (the last
@@ -2138,6 +2166,12 @@ class CameraController(private val context: Context) {
             else { if (!series.cropTaken) { series.crop = aspectCropAtPress("repeat series"); series.cropTaken = true }; series.crop }
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
+        // Exposure bracketing (Bracketing.kt): a Single drive option; its photos are taken and saved by takeBracket.
+        if (mode == ShootMode.SINGLE && st.bracket.isOn) {
+            if (st.preCaptureS > 0f) savePreCapture(caps)
+            takeBracket(s, reader, caps, st)
+            return
+        }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
@@ -2255,6 +2289,151 @@ class CameraController(private val context: Context) {
             shotClock = null
             _state.update { it.copy(capturing = false, progress = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    // ---- exposure bracketing (Bracketing.kt, Design/Bracketing.md) --------------------------------
+
+    /** A bracket being taken: its id and plan, the photos received (in the order taken) and each one's capture result. */
+    private class BracketRun(val id: String, val shots: List<Bracketing.Shot>, val manual: Boolean) {
+        val photos = ArrayList<ByteArray>()
+        val results = arrayOfNulls<Pair<Long?, Int?>>(shots.size)
+    }
+    @Volatile private var bracketRun: BracketRun? = null
+    /** Compensation steps added while a bracket without manual sensor control steps the auto exposure (0 otherwise). */
+    @Volatile private var bracketCompSteps = 0
+    /** Camera without manual sensor control: wait this long after each compensation step for auto exposure to settle. */
+    private val bracketSettleMs = 700L
+
+    /**
+     * Camera thread. With manual sensor control: one burst of still requests at manual exposures around the exposure the
+     * camera has now (auto: the live readout, which already includes the person's EV and the metering correction;
+     * manual: the set shutter and ISO), shutter × 2^offset at the same ISO (Bracketing.manualPlan). Without it: one photo
+     * per step with the AE compensation stepped and [bracketSettleMs] to settle (Bracketing.autoPlan in compensation
+     * steps). RAW is not taken in a bracket. Each photo is logged with its asked and actual exposure.
+     */
+    private fun takeBracket(s: CameraCaptureSession, reader: android.media.ImageReader, caps: CameraCaps, st: CameraSettings) {
+        val set = st.bracket
+        val id = Bracketing.newId()
+        val r = _state.value.readout
+        val manualMode = st.exposureMode == ExposureMode.MANUAL && caps.manualExposure
+        val baseNs = if (manualMode) st.exposureNs else r.exposureNs
+        val baseIso = if (manualMode) st.iso else r.iso
+        val manual = caps.manualExposure && baseNs != null && baseIso != null
+        val shots = if (manual) Bracketing.manualPlan(set, baseNs!! / 1e9, baseIso!!.toDouble(), caps.exposureMinNs / 1e9,
+                caps.exposureMaxNs / 1e9, caps.isoMin.toDouble(), caps.isoMax.toDouble())
+            else {
+                val step = caps.evStep.toDouble().takeIf { it > 0 } ?: 1.0
+                val now = (st.evIndex * step) + meterBiasEv
+                Bracketing.autoPlan(set, now, caps.evMin * step, caps.evMax * step)
+            }
+        DiagnosticsLog.info("bracket.start", mapOf("code" to "BRACKET", "line" to "bracket $id: ${set.summary}, " +
+            (if (manual) "manual exposures around ${if (manualMode) "the set" else "the auto"} exposure 1/${(1e9 / (baseNs ?: 1L)).toInt()} s ISO $baseIso (one burst)"
+             else "AE compensation steps, ${bracketSettleMs} ms to settle each (no manual sensor control)") +
+            (if (st.raw) "; RAW not taken in a bracket" else "") + " [BRACKET]"))
+        shots.forEach { DiagnosticsLog.info("bracket.shot", mapOf("code" to "BRACKET", "line" to Bracketing.shotLine(id, it, shots.size))) }
+        val run = BracketRun(id, shots, manual)
+        bracketRun = run
+        _state.update { it.copy(capturing = true, progress = "0/${shots.size}") }
+        fun request(shot: Bracketing.Shot): CaptureRequest? {
+            val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return null
+            b.addTarget(reader.surface)
+            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, false)
+            if (caps.awbLock && !st.wbManual) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+            if (manual) {
+                val ns = (shot.duration!! * 1e9).toLong()
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, ns)
+                b.set(CaptureRequest.SENSOR_SENSITIVITY, kotlin.math.round(shot.iso!!).toInt())
+                b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(ns, 33_333_333L))
+            }
+            b.setTag(shot.index - 1)
+            return b.build()
+        }
+        val callback = object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                val i = request.tag as? Int ?: return
+                if (i in run.results.indices) run.results[i] = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) to result.get(CaptureResult.SENSOR_SENSITIVITY)
+            }
+            override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                bracketRun = null; bracketCompSteps = 0
+                _state.update { it.copy(capturing = false, progress = null) }
+                handler?.post { updateRepeating() }
+                fail("CAPTURE_FAILED", str(R.string.err_capture_reason, failure.reason), fatal = false)
+            }
+        }
+        try {
+            if (manual) {
+                s.captureBurst(shots.mapNotNull { request(it) }, callback, handler)
+            } else {
+                val h = handler ?: return
+                val step = caps.evStep.toDouble().takeIf { it > 0 } ?: 1.0
+                val baseSteps = st.evIndex + kotlin.math.round(meterBiasEv / step).toInt()
+                shots.forEachIndexed { k, shot ->
+                    h.postDelayed({
+                        if (bracketRun !== run) return@postDelayed
+                        try {
+                            bracketCompSteps = (kotlin.math.round(shot.targetBias!! / step).toInt() - baseSteps)
+                            updateRepeating()
+                            h.postDelayed({
+                                if (bracketRun !== run) return@postDelayed
+                                try { request(shot)?.let { s.capture(it, callback, h) } } catch (e: Exception) {
+                                    fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+                                }
+                            }, bracketSettleMs)
+                        } catch (e: Exception) { fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false) }
+                    }, k * (bracketSettleMs + 300))
+                }
+            }
+            DiagnosticsLog.info("shot.start", mapOf("mode" to "BRACKET", "frames" to shots.size, "bracketId" to id))
+        } catch (e: Exception) {
+            bracketRun = null; bracketCompSteps = 0
+            _state.update { it.copy(capturing = false, progress = null) }
+            fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    /** A bracket photo arrived; when all are in, each is saved as its own photo with its place and EV in its record. */
+    private fun bracketFrame(run: BracketRun, bytes: ByteArray) {
+        run.photos += bytes
+        _state.update { it.copy(progress = "${run.photos.size}/${run.shots.size}") }
+        if (run.photos.size < run.shots.size) return
+        bracketRun = null
+        if (bracketCompSteps != 0) { bracketCompSteps = 0; handler?.post { updateRepeating() } }
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val flip = shotFlip
+        val sc = shotScope
+        val crop = shotCrop
+        _state.update { it.copy(capturing = false, progress = null, pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                var first: android.net.Uri? = null
+                run.photos.forEachIndexed { i, jpeg ->
+                    val shot = run.shots[i]
+                    val (ns, iso) = run.results[i] ?: (null to null)
+                    val out = PhotoSaver.process(context.cacheDir, jpeg, swZoom, adjust, dark, crop)
+                    val uri = PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+                    if (first == null) first = uri
+                    recordSetup(uri, ShootMode.SINGLE, g, record = "justScope " + Bracketing.caption(shot, run.shots.size),
+                        extra = Bracketing.recordFields(run.id, shot, run.shots.size) + mapOf("mode" to "Bracket",
+                            "exposureSeconds" to ns?.let { it / 1e9 }, "iso" to iso), scope = sc)
+                    DiagnosticsLog.info("bracket.saved", mapOf("code" to "BRACKET", "line" to String.format(java.util.Locale.US,
+                        "bracket %s: photo %d of %d saved at %s EV, actual 1/%.0f s ISO %s (%s) [BRACKET]", run.id, shot.index, run.shots.size,
+                        Bracketing.evText(shot.offsetEV), if (ns != null && ns > 0) 1e9 / ns else 0.0, iso?.toString() ?: "?",
+                        PhotoNaming.logName(context, PhotoNaming.nameOf(context, uri) ?: "?"))))
+                }
+                _state.update { it.copy(message = str(R.string.bracket_saved, run.shots.size), photosSaved = it.photosSaved + 1,
+                    lastPhoto = first ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("BRACKET_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
         }
     }
 
@@ -2432,6 +2611,7 @@ class CameraController(private val context: Context) {
         if (darkCollect != null) { darkFrame(bytes); return }
         longRun?.let { if (it.awaiting) { longFrame(it, bytes); return } }
         if (collector != null) { collect(bytes); return }
+        bracketRun?.let { bracketFrame(it, bytes); return }
         synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
@@ -2538,6 +2718,13 @@ class CameraController(private val context: Context) {
             // Scope only (E23): No scope has no eyepiece, so the ring is not looked for at all (less work, not more).
             if (ScopeModeRules.readsEyepieceRing(_state.value.settings.cameraMode) && now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS &&
                 checkRing(bytes, image.width, image.height, plane.rowStride, image.timestamp, now, caps)) lastRingCheckMs = now
+            // The metering choice (Metering.kt), twice a second in both modes.
+            if (now - lastMeterMs >= EyepieceRing.CHECK_EVERY_MS) {
+                lastMeterMs = now
+                try { meterStep(bytes, image.width, image.height, plane.rowStride, now, caps) } catch (e: Exception) {
+                    DiagnosticsLog.warn("metering.failed", mapOf("code" to "METERING_FAILED", "exception" to e.javaClass.simpleName, "message" to e.message))
+                }
+            }
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             // With the remote's "frame seen" switch on and a browser watching, the ring keeps exactly the frames sent
@@ -2576,7 +2763,7 @@ class CameraController(private val context: Context) {
                 // Always measured: Haze needs the picture's dark level, for the live view and the photo.
                 // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
                 val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation, circle = frameRing?.let {
-                    FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) })
+                    FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) }, zebraLevel = ui.settings.zebraLevel)
                 // Peaking at its own rate (halved when the phone is hot); between passes the last mask stays shown.
                 if (!ui.settings.peaking) {
                     _state.update { it.copy(frameStats = stats, peakMask = null, peakArea = null) }
@@ -2615,8 +2802,52 @@ class CameraController(private val context: Context) {
     @Volatile private var frameRing: EyepieceRing.Ring? = null
     /** The ring as published (screen, remote), in zoom-1 terms: what Fit to eyepiece uses, from any zoom. */
     @Volatile private var publishedRing: EyepieceRing.Ring? = null
-    /** Metering correction (EV) added to the person's EV in baseRequest; the person's EV setting is never changed. */
+    /** The eyepiece ring's metering correction (EV): one part of the metering choice's (meterBiasEv). */
     @Volatile private var ringBiasEv = 0.0
+    /** Metering choice's correction (EV) added to the person's EV in baseRequest (Metering.kt); the EV setting is never changed. */
+    @Volatile private var meterBiasEv = 0.0
+    /** Analysis thread: the metering choice's parts and log lines (Metering.kt MeteringWatch), twice a second. */
+    private val meteringWatch = MeteringWatch()
+    private var lastMeterMs = 0L
+
+    /**
+     * Analysis thread, twice a second: the metering choice's correction from the ring's, the area measured in a 120 px
+     * grey copy (Centre-weighted; Spot only on a camera without AE regions, else for the log) and the blown share of the
+     * last statistics (Protect highlights). Applied to the repeating request only when it changes (≥ 0.15 EV).
+     */
+    private fun meterStep(y: ByteArray, w: Int, h: Int, stride: Int, now: Long, caps: CameraCaps) {
+        val ui = _state.value
+        val s = ui.settings
+        val mode = s.metering
+        meteringWatch.setMode(mode)
+        meteringWatch.appSpot = caps.aeRegions < 1
+        val area = if (mode.needsAreaMeasure) {
+            val (small, smallH) = EyepieceRing.downsample(y, w, h, stride)
+            val circle = frameRing?.let { Metering.Circle(it.centreX, it.centreY, it.radius) }
+            val (sx, sy) = spotPoint(s, caps)
+            Metering.measure(mode, small, EyepieceRing.SEARCH_WIDTH, smallH, circle, sx.toDouble(), sy.toDouble())
+        } else null
+        val blown = if (mode.needsBlownShare) ui.frameStats?.blownFraction?.toDouble() else null
+        val out = meteringWatch.update(ringBiasEv, area, blown, s.exposureMode == ExposureMode.AUTO && !ui.aeLocked, now / 1000.0)
+        out.lines.forEach { DiagnosticsLog.info("metering", mapOf("code" to "METERING", "line" to it, "mode" to mode.raw)) }
+        if (out.biasChanged || meterBiasEv != meteringWatch.bias) {
+            meterBiasEv = meteringWatch.bias
+            handler?.post { updateRepeating() }
+        }
+    }
+
+    /** The spot's centre in the analysis frame's sensor layout (0..1): the tap point, else the picture's centre. */
+    private fun spotPoint(s: CameraSettings, caps: CameraCaps): Pair<Float, Float> {
+        val (nx, ny) = _state.value.tapPoint ?: (0.5f to 0.5f)
+        return CameraMath.viewToSensor(nx, ny, caps.sensorOrientation)
+    }
+
+    /** Spot on a camera with AE regions: a full-weight region at the spot (null otherwise: the camera meters as usual). */
+    private fun spotRegion(s: CameraSettings, caps: CameraCaps): Array<MeteringRectangle>? {
+        if (s.metering != MeteringMode.SPOT || caps.aeRegions < 1) return null
+        val (sx, sy) = spotPoint(s, caps)
+        return arrayOf(MeteringRectangle(sensorRect(sx, sy, caps), MeteringRectangle.METERING_WEIGHT_MAX))
+    }
 
     /** Camera thread: the zoom a capture result says its frame was taken at (frames are never zoomed in the app). */
     private fun appliedZoom(request: CaptureRequest, result: CaptureResult): Double {
@@ -2673,10 +2904,8 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.info("eyepiece.ring", mapOf("line" to line, "frameZoom" to frameZoom, "screenOffset" to screen?.let {
                 String.format(java.util.Locale.US, "%+.2f,%+.2f", it.first, it.second) }))
         }
-        if (out.biasChanged) {
-            ringBiasEv = ringWatch.bias
-            handler?.post { updateRepeating() }
-        }
+        // The ring's correction is one part of the metering choice's (meterStep applies it within half a second).
+        if (out.biasChanged) ringBiasEv = ringWatch.bias
         if (out.publishedChanged || out.biasChanged) {
             publishedRing = ring
             val info = if (ring == null || screen == null) null else EyepieceRing.Info(
@@ -2737,6 +2966,29 @@ class CameraController(private val context: Context) {
     fun setAspectRatio(ratio: AspectRatio, source: String) {
         aspectSource = source
         try { updateSettings { it.copy(aspectRatio = ratio) } } finally { aspectSource = null }
+    }
+
+    /** The metering choice (Metering.kt) from the Exposure tab ("screen") or a remote: per mode; updateSettings logs it. */
+    fun setMetering(mode: MeteringMode, source: String) {
+        aspectSource = source
+        try { updateSettings { it.copy(metering = mode) } } finally { aspectSource = null }
+    }
+
+    /** Single's exposure bracketing (Bracketing.kt) from the Shoot tab's More… card or a remote; updateSettings logs it. */
+    fun setBracket(b: BracketSettings, source: String) {
+        val c = b.clamped()
+        aspectSource = source
+        try { updateSettings { it.copy(bracketShots = c.shots, bracketStepThirds = c.stepThirds) } } finally { aspectSource = null }
+    }
+
+    /** The zebra level (ZebraLevel.kt), per phone; choosing one turns the exposure warnings on, so it shows. */
+    fun setZebraLevel(level: Int, source: String) {
+        val l = ZebraLevel.from(level)
+        val before = _state.value.settings
+        DiagnosticsLog.info("zebra.level", mapOf("code" to "ZEBRA_LEVEL", "line" to
+            "zebras: level ${before.zebraLevel} % → $l % (marked from ${ZebraLevel.threshold(l)} of 255, solid from ${ZebraLevel.solid(l)}; asked by $source)" +
+                (if (!before.exposureWarnings) "; exposure warnings turned on" else "") + " [ZEBRA_LEVEL]"))
+        updateSettings { it.copy(zebraLevel = l, exposureWarnings = true) }
     }
 
     /**
