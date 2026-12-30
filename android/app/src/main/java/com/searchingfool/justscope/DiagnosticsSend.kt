@@ -14,7 +14,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): the log goes as one zip (justscope-logs.zip: the three parts oldest first and the kept
 //               problem logs under kept/), about 20 to 1 for this text; logs.kept_sent; on the return from the share
-//               sheet the camera screen asks whether to delete the kept problem logs (pendingKeptPrompt)
+//               sheet the camera screen asks whether to delete the kept problem logs (pendingKeptPrompt); the zip is
+//               made on its own thread, not the screen's
 
 package com.searchingfool.justscope
 
@@ -191,11 +192,19 @@ fun DiagnosticsNoteDialog(from: String, onClose: () -> Unit) {
                 NoteButton(stringResource(R.string.diag_note_send), "diagnostics-send", th.action) {
                     DiagnosticsLog.info("diagnostics.note_screen", mapOf("action" to "send", "noteCharacters" to DiagnosticsNote.clean(note).length))
                     onClose()
-                    DiagnosticsSend.intent(context, note)?.let { i ->
-                        runCatching { context.startActivity(i) }.onFailure {
-                            DiagnosticsLog.error("diagnostics.share_failed", mapOf("code" to "DIAGNOSTICS_SHARE_FAILED"), it)
+                    // The zip (three log parts and up to 30 MB of kept problem logs) is made off the screen's thread,
+                    // so a large one never freezes it; the share sheet opens on the main thread when it is ready.
+                    val text = note
+                    Thread({
+                        val i = DiagnosticsSend.intent(context, text)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            i?.let { share ->
+                                runCatching { context.startActivity(share) }.onFailure {
+                                    DiagnosticsLog.error("diagnostics.share_failed", mapOf("code" to "DIAGNOSTICS_SHARE_FAILED"), it)
+                                }
+                            }
                         }
-                    }
+                    }, "justScope-diagnostics-zip").start()
                 }
             }
         }
