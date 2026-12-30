@@ -49,6 +49,7 @@
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger): LibPull (lib.sh's pull joins the always-on log's three parts; test-lib-pull.sh)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6): VolumeHoldCheck (volume-up hold to lock)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -106,6 +107,7 @@ CHECKS=(
   "ScopeMode/ScopePitchCheck|$D/ScopePitch.swift $D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$D"
   "PhotoTransfer/TransferReminderRuleCheck|$D/TransferReminderRule.swift|$D"
   "CameraControl/CameraControlCheck|$D/CameraControlMapping.swift|"
+  "VolumeHold/VolumeHoldCheck|$D/VolumeHold.swift|$D"
   "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"

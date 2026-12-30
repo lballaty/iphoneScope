@@ -7206,6 +7206,29 @@
         }
       }
     },
+    "Exposure unlocked" : {
+      "comment" : "Message after a volume-up hold ended the AE lock (focus stays manual)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expozice odemčena"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung entsperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição desbloqueada"
+          }
+        }
+      }
+    },
     "Exposure warnings" : {
       "localizations" : {
         "cs" : {
@@ -8151,6 +8174,29 @@
         }
       }
     },
+    "Focus and exposure unlocked" : {
+      "comment" : "Message after a volume-up hold ended the AE/AF lock",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření a expozice odemčeny"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus und Belichtung entsperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco e exposição desbloqueados"
+          }
+        }
+      }
+    },
     "Focus auto" : {
       "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
       "localizations" : {
@@ -8292,6 +8338,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Focagem em automático"
+          }
+        }
+      }
+    },
+    "Focus unlocked" : {
+      "comment" : "Message after a volume-up hold ended the AF lock (exposure stays manual)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření odemčeno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus entsperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco desbloqueado"
           }
         }
       }
@@ -9080,6 +9149,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Mantenha premido para voltar a ligar o disparador"
+          }
+        }
+      }
+    },
+    "Hold volume up to lock focus and exposure" : {
+      "comment" : "Shoot → More… switch: holding the volume-up button 0.5 s toggles the AE/AF lock; a short press still takes the photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podržením tlačítka zesílení zamknout ostření a expozici"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lauter-Taste halten: Fokus und Belichtung sperren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manter volume + para bloquear foco e exposição"
           }
         }
       }

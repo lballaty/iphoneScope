@@ -53,6 +53,9 @@
 //               Burst, Stack, Lucky, long stack, pre-capture, high-speed burst, the remote's seen frame), never to RAW,
 //               video or a timelapse (a Repeat timelapse gets whole-picture copies); aspectRatio / cropRect / cropSource
 //               in the setup record; the live mask (aspectMask)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): volume-up hold to lock (volumeHold setting, volumeHoldToggleLock, volumeUpReleased; event
+//               side_button.volume_hold with heldMs)
 
 package com.searchingfool.justscope
 
@@ -246,6 +249,9 @@ class CameraController(private val context: Context) {
     private val _sideButtons = MutableStateFlow(mountingPrefs.getBoolean(SIDE_BUTTONS_KEY, true))
     /** "Side buttons take a photo" (Shoot → More…; this phone's setting, on by default as before). */
     val sideButtons: StateFlow<Boolean> = _sideButtons
+    private val _volumeHold = MutableStateFlow(mountingPrefs.getBoolean(VolumeHold.PREF_KEY, true))
+    /** "Hold volume up to lock focus and exposure" (J6, VolumeHold.kt; on by default). */
+    val volumeHold: StateFlow<Boolean> = _volumeHold
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -4008,6 +4014,42 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("side_button.event", mapOf("code" to "SIDE_BUTTON_EVENT",
             "line" to MountingLog.sideButton(if (mountingFlag) "mounting mode: ignored" else "shutter sent")))
         shutter("volume")
+    }
+
+    /** J6: whether a volume-up press waits for a hold (the setting on and mounting mode off). */
+    fun volumeUpWaitsForHold(): Boolean = VolumeHold.armsHold(_volumeHold.value, mountingFlag)
+
+    /** J6: a volume-up hold (or a release found past the hold): toggles the picture hold's lock at the centre. */
+    fun volumeHoldToggleLock(what: String, heldMs: Long) {
+        val before = _state.value.holdLock
+        val step = VolumeHold.toggle(before)
+        when (step) {
+            VolumeHold.Step.LOCK -> holdLockAt(0.5f, 0.5f, "volume up hold")
+            VolumeHold.Step.UNLOCK -> { unlockTap(); _state.update { it.copy(message = str(R.string.volume_hold_unlocked)) } }
+        }
+        DiagnosticsLog.info("side_button.volume_hold", mapOf("code" to "VOLUME_HOLD", "heldMs" to heldMs, "step" to step.name.lowercase(),
+            "lockBefore" to before, "lockAfter" to _state.value.holdLock,
+            "line" to VolumeHold.logLine(what, heldMs, "${step.log}; lock was ${if (before) "on" else "off"}")))
+    }
+
+    /** J6: the end of a volume-up press that waited for a hold. */
+    fun volumeUpReleased(release: VolumeHold.Release, heldMs: Long) {
+        when (release) {
+            VolumeHold.Release.SHUTTER -> {
+                DiagnosticsLog.info("side_button.volume_hold", mapOf("code" to "VOLUME_HOLD", "heldMs" to heldMs, "step" to "shutter",
+                    "line" to VolumeHold.logLine("released", heldMs, release.log)))
+                sideButtonPressed()
+            }
+            VolumeHold.Release.TOGGLE_LOCK_LATE -> volumeHoldToggleLock("released", heldMs)
+            VolumeHold.Release.NOTHING_HOLD_DONE -> DiagnosticsLog.info("side_button.volume_hold", mapOf("code" to "VOLUME_HOLD",
+                "heldMs" to heldMs, "step" to "nothing", "line" to VolumeHold.logLine("released", heldMs, release.log)))
+        }
+    }
+
+    fun setVolumeHold(on: Boolean, source: String) {
+        _volumeHold.value = on
+        mountingPrefs.edit().putBoolean(VolumeHold.PREF_KEY, on).apply()
+        DiagnosticsLog.info("volume_hold.setting", mapOf("on" to on, "source" to source))
     }
 
     fun setSideButtons(on: Boolean, source: String) {

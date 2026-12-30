@@ -8,6 +8,9 @@
 //              (predictive back, on by default when targeting Android 16): KEYCODE_BACK is never used here.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): volume up waits for a 500 ms hold (VolumeHold.kt): the hold toggles the focus and exposure lock,
+//               a shorter press takes the photo at the key up; volume down unchanged
 
 package com.searchingfool.justscope
 
@@ -171,16 +174,42 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
+    // J6 (VolumeHold.kt): volume up waits for a hold when the setting is on and mounting mode is off. Its 500 ms timer
+    // toggles the lock while the key is still down; a shorter press takes the photo at the key up.
+    private val keyHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var volumeUpDownAt = -1L
+    private var volumeHoldFired = false
+    private val volumeHoldRunnable = Runnable {
+        if (volumeUpDownAt < 0) return@Runnable
+        volumeHoldFired = true
+        controller.volumeHoldToggleLock("held", android.os.SystemClock.uptimeMillis() - volumeUpDownAt)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // "Side buttons take a photo" off (Shoot → More…): the keys are left to Android, for a clamp that presses them.
         if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) && controller.volumeKeyTakesPhoto()) {
-            if (event.repeatCount == 0) controller.sideButtonPressed()
+            if (event.repeatCount == 0) {
+                if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && controller.volumeUpWaitsForHold()) {
+                    volumeUpDownAt = event.downTime
+                    volumeHoldFired = false
+                    keyHandler.removeCallbacks(volumeHoldRunnable)
+                    keyHandler.postAtTime(volumeHoldRunnable, event.downTime + VolumeHold.HOLD_MS)
+                } else controller.sideButtonPressed()
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && volumeUpDownAt >= 0) {
+            keyHandler.removeCallbacks(volumeHoldRunnable)
+            val held = event.eventTime - volumeUpDownAt
+            volumeUpDownAt = -1L
+            // A cancelled key (e.g. the screen turned off meanwhile) does nothing, as a cancelled press on the iPhone.
+            if (!event.isCanceled) controller.volumeUpReleased(VolumeHold.release(held, volumeHoldFired), held)
+            return true
+        }
         if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) && controller.volumeKeyTakesPhoto()) return true
         return super.onKeyUp(keyCode, event)
     }

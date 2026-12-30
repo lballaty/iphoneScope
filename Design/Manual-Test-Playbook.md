@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-30
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fsdragfix): F3b step 7, the 1/15 s cap, manual up/down going on with the shutter, sensitivity and response. Before that, Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures): F3b full-screen drags for brightness and shutter speed. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): G15 Lucky targets Whole picture / Small bright object. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6): G3b volume-up hold to lock. Before that, Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fsdragfix): F3b step 7, the 1/15 s cap, manual up/down going on with the shutter, sensitivity and response. Before that, Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures): F3b full-screen drags for brightness and shutter speed. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): G15 Lucky targets Whole picture / Small bright object. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -509,6 +509,15 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
 - [ ] **G3. Volume button as shutter** (camera phone)
   1. Press a volume button on the camera phone.
   - Expect: a photo is taken exactly as with the on-screen shutter (with the timer chosen).
+
+- [ ] **G3b. Volume-up hold to lock** (camera phone, iPhone and Android; Design/Volume-Hold-Lock.md)
+  1. Press volume up briefly. Expect: a photo.
+  2. Press the Bluetooth clicker once (if you have one). Expect: a photo.
+  3. Hold volume up for about a second. Expect: no photo; the yellow **AE/AF LOCK** label appears after half a second.
+  4. Hold volume up again. Expect: no photo; the label goes and "Focus and exposure unlocked" shows.
+  5. Press volume down briefly. Expect: a photo, as before.
+  6. In Shoot → More…, turn off **Hold volume up to lock focus and exposure**, then hold volume up. Expect: one photo, no lock. Turn it back on.
+  7. Send diagnostics. Expect: each press logged with its length in ms ([VOLUME_HOLD]).
 
 - [ ] **G4. Timer** (camera phone, remote)
   1. Next to the shutter, tap **2s**.

@@ -65,6 +65,8 @@
 //               feat/loglonger): ⋯ → About and diagnostics → "Problem logs kept (N) – send or delete" while problem logs
 //               are kept (Send diagnostics / Delete / Keep), and "Delete the kept problem logs now?" back from a share
 //               that included them
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): Shoot → More… → "Hold volume up to lock focus and exposure" under "Side buttons take a photo"
 
 package com.searchingfool.justscope
 
@@ -1769,6 +1771,11 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             // Off: the volume keys change the volume again (for a clamp that presses them; Design/Mounting-Mode.md).
             val sideButtons by c.sideButtons.collectAsStateWithLifecycle()
             Toggle(stringResource(R.string.side_buttons_shutter), sideButtons, "side-buttons") { c.setSideButtons(!sideButtons, "screen") }
+            // J6: a short press of volume up stays the shutter; a 500 ms hold locks or unlocks focus and exposure.
+            if (sideButtons) {
+                val volumeHold by c.volumeHold.collectAsStateWithLifecycle()
+                Toggle(stringResource(R.string.volume_hold_lock), volumeHold, "volume-hold") { c.setVolumeHold(!volumeHold, "screen") }
+            }
         }
         // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)

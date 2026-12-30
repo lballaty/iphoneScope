@@ -9,6 +9,7 @@
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): settings per mode, Photo default, No scope photo quality, section 0d; before that (iphonescope lead-f11abb workers, scopefocusinfinity: Scope focus at infinity, section 0c; focusstreamrate: the browser's live-picture rate keeps the full rate while focusing, slowdown switch; before that scopemodeandroid E23, luckynames E30 and morecardoverlay)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): photos' aspect ratio, section 2
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb workers, fullscreengestures: full-screen drags for exposure and shutter speed, section 0e; scopeui: Scope / No scope green outline, front/back tilt, section 0c; scopefocusinfinity: Scope focus at infinity, section 0c; focusstreamrate: the browser's live-picture rate keeps the full rate while focusing, slowdown switch; before that scopemodeandroid E23, luckynames E30 and morecardoverlay)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6: volume-up hold to lock, section 0g)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger: longer log, kept problem logs, battery in the log, section 0f; before that scopemodeandroid E23, luckynames E30 and morecardoverlay)
 
 Operator rule (2026-12-24): *as much parity as we can with the current iPhone build; if a feature is missing it must be added, and if it cannot be, the reason must be understood and documented.*
@@ -128,6 +129,19 @@ Branch `feat/loglonger`. After the 29 Dec field session the iPhone 13's log held
 
 Not yet checked on a real phone: a snapshot after a real anomaly (e.g. a failed save), the menu row at 320 dp in Czech, the question after returning from Gmail / WhatsApp, the zip opened by the recipient, and `device.battery` steps on the Pixel and the Galaxy S21 FE.
 
+## 0g. Volume-up hold to lock (J6, both phones, build 13)
+
+`Design/Volume-Hold-Lock.md`. Rules: `DigiScope/VolumeHold.swift` (Mac `VolumeHoldCheck`) and `VolumeHold.kt` (JVM `VolumeHoldTest`).
+
+| iPhone | Android | Status |
+|---|---|---|
+| Volume up is the capture event's secondary action; a press shorter than 0.5 s takes the photo at `ended` (as before J6); a 0.5 s hold toggles the picture hold's AE/AF lock at the centre with the AE/AF LOCK label; the release after a hold does nothing; volume down and Camera Control unchanged | `onKeyDown` / `onKeyUp`: volume up waits (timer at `downTime + 500 ms`); shorter: the photo at the key up; the hold: `holdLockAt(0.5, 0.5)` or `unlockTap`; volume down still on the key down | **Differs** (timing): Android's volume-up photo moved from the key down to the key up, later by the press's length (logged as `heldMs`); the iPhone already fired at the end of the press |
+| Unlock by what was locked (both → auto; AF only → focus auto, manual exposure kept; AE only → exposure auto) | `unlockTap` (clears the lock; manual focus or exposure settings are not changed by it) | **Same** in effect |
+| Shoot → More… "Hold volume up to lock focus and exposure" under "Side buttons take a photo" (only while that is on), default on; off: as before; no hold in mounting mode | Same row (`volume-hold`), preference `volumeUpHoldLock` in `mounting` | **Same** |
+| Log `side button: volume up … after N ms [VOLUME_HOLD] – …` | `side_button.volume_hold` (`heldMs`, `step`, `lockBefore`, `lockAfter`, the same line), `volume_hold.setting` | **Same** content |
+
+Not yet checked on a real phone: the hold by hand and with a clicker on both phones (Design/Manual-Test-Playbook.md G3b).
+
 ## 1. Settings and ready-made configurations
 
 | Item | iPhone | Android | Status |
@@ -225,6 +239,7 @@ Not yet checked on a real phone: a snapshot after a real anomaly (e.g. a failed 
 
 ## 7. Change log
 
+- 2026-12-30 (J6, volume-up hold to lock): a short press of volume up stays the shutter (now at the key up), a 500 ms hold toggles the focus and exposure lock with the AE/AF LOCK label; Shoot → More… switch; `side_button.volume_hold` with `heldMs` (section 0g). Tests: VolumeHoldTest (7).
 - 2026-12-30 (scopelevelcal, operator "the calibration function doesn't make sense to me" / "calibration should be quickly available from main menu"): ⋯ → **Calibrate scope level** (Kalibrovat náklon dalekohledu), first on the first page in Scope only, with a 3 – 2 – 1 hold-still countdown and Cancel; the level method from the level sensor's accelerometer (`ScopeAim.calibrateLevelFromGravity`, the same axis as the iPhone's level method; Android's orientation sensor runs only with location on); after it, in Scope, the front/back tilt is the scope's own elevation with a "kal." mark and TalkBack "Scope pointing …" (No scope ignores it); Settings' Calibrate aim… text in plain words. Logs `level.calibrate_start`, `level.calibrate_cancel`, `aim.calibrated` / `aim.calibrate_failed` (source, spreadDeg), `level.pitch_source`. **Differs**: the browser remote has no row yet (the iPhone remote has). `Design/Scope-Modes.md` section 14. Tests: ScopeAimTest, MenuGroupsTest.
 - 2026-12-30 (aspectratio, operator "we need to be able to change the aspect ratio too"): photos' aspect ratio 4:3 / 3:2 / 16:9 / 1:1 / Eyepiece square (Scope), Shoot → More…, cropped when saved, RAW, video and timelapse whole, per mode and in configurations, live mask on the phone and the browser remote, setup record fields and `[ASPECT_RATIO]` / `[ASPECT_CROP]` log lines (section 2). Tests: `AspectRatioTest` (23).
 - 2026-12-30 (level in Scope, operator "I dont see the tilt and horizon helper in the scope mode"): the level and its front/back tilt show in both modes (`ScopeModeRules.showsLevel` true; ⋯ → Screen and power → Level and Front/back tilt listed in Scope too), as the iPhone (`Design/Scope-Modes.md` section 13). Tests: ScopeModeTest.

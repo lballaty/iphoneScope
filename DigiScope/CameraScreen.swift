@@ -59,6 +59,9 @@
 //               tilt reading marked as the scope's when calibrated
 //               feat/aspectratio): the photos' aspect-ratio mask over the live picture (AspectMaskView.swift)
 //               feat/loglonger): "Problem logs kept (N) – send or delete" next to Send diagnostics while any are kept
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): volume up is the capture event's secondary action: a short press the shutter, a 0.5 s hold the
+//               AE/AF lock (VolumeHoldCapture.swift); its setting below "Side buttons take a photo"
 //
 
 import AVKit
@@ -129,6 +132,9 @@ struct CameraScreen: View {
     /// "Side buttons take a photo" (Shoot → More…; on by default, as before 2026-12-26). Off, the volume buttons and Camera
     /// Control are left to iOS: for a mount whose clamp presses them (the iPhone 13's unwanted photos, 2026-12-26).
     @AppStorage(MountingDefaults.sideButtonsKey) private var sideButtons = true
+    /// "Hold volume up to lock focus and exposure" (J6; on by default). Off, volume up is the shutter as before.
+    @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
+    @State private var volumeHoldTracker = VolumeHoldTracker()
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -302,18 +308,13 @@ struct CameraScreen: View {
             }
             // Every event is logged with its phase and outcome, and its shutter command names the side button as source
             // (the iPhone 13's unwanted photos read only "asked by camera phone", 2026-12-26).
-            .onCameraCaptureEvent(isEnabled: sideButtons) { event in
-                let phase: String
-                switch event.phase {
-                case .began: phase = "began"
-                case .ended: phase = "ended"
-                case .cancelled: phase = "cancelled"
-                @unknown default: phase = "phase \(event.phase.rawValue)"
-                }
-                if let ask = camera.sideButtonEvent(phase: phase, ended: event.phase == .ended, timerSeconds: timerSeconds) {
-                    volumePreflight = (ask.question, ask.command)
-                }
-            }
+            // Volume down and Camera Control are the primary action, volume up (and a clicker) the secondary one: a
+            // short press of volume up stays the shutter, a 0.5 s hold toggles the AE/AF lock (J6, VolumeHoldCapture).
+            .onCameraCaptureEvent(isEnabled: sideButtons, primaryAction: { event in
+                sideButtonCaptureEvent(event)
+            }, secondaryAction: { event in
+                volumeUpCaptureEvent(event)
+            })
             .onChange(of: sideButtons) { _, on in
                 CaptureDiagnostics.mark("side buttons take a photo: \(on ? "on" : "off (volume buttons and Camera Control left to iOS)") (camera phone)")
             }
@@ -478,6 +479,52 @@ struct CameraScreen: View {
         }
         tapPoint = point
         camera.tapToFocus(atDevicePoint: devicePoint)
+    }
+
+    /// A side-button capture event that takes a photo when it ends (volume down, Camera Control; volume up when its hold
+    /// is off), logged with its phase and outcome; its shutter command names the side button as source.
+    private func sideButtonCaptureEvent(_ event: AVCaptureEvent) {
+        let phase: String
+        switch event.phase {
+        case .began: phase = "began"
+        case .ended: phase = "ended"
+        case .cancelled: phase = "cancelled"
+        @unknown default: phase = "phase \(event.phase.rawValue)"
+        }
+        if let ask = camera.sideButtonEvent(phase: phase, ended: event.phase == .ended, timerSeconds: timerSeconds) {
+            volumePreflight = (ask.question, ask.command)
+        }
+    }
+
+    /// Volume up (J6, Design/Volume-Hold-Lock.md): with the hold on and mounting off, the press waits; a 0.5 s hold
+    /// toggles the AE/AF lock, a shorter press takes the photo at its end, as before.
+    private func volumeUpCaptureEvent(_ event: AVCaptureEvent) {
+        switch event.phase {
+        case .began:
+            let armed = volumeHoldTracker.began(enabled: volumeHold, mounting: camera.mounting.isOn) { held in
+                camera.volumeHoldToggleLock("held", heldSeconds: held)
+            }
+            if !armed { sideButtonCaptureEvent(event) }
+        case .ended, .cancelled:
+            guard let end = volumeHoldTracker.ended(cancelled: event.phase == .cancelled) else {
+                sideButtonCaptureEvent(event)   // a press that did not wait for a hold: as before
+                return
+            }
+            switch end.release {
+            case .shutter:
+                CaptureDiagnostics.mark(VolumeHold.logLine("released", heldSeconds: end.heldSeconds, outcome: "shutter"))
+                sideButtonCaptureEvent(event)
+            case .toggleLockLate:
+                camera.volumeHoldToggleLock("released", heldSeconds: end.heldSeconds)
+            case .nothingHoldDone:
+                CaptureDiagnostics.mark(VolumeHold.logLine("released", heldSeconds: end.heldSeconds,
+                                                           outcome: VolumeHold.Release.nothingHoldDone.rawValue))
+            case nil:
+                CaptureDiagnostics.mark(VolumeHold.logLine("cancelled", heldSeconds: end.heldSeconds, outcome: "nothing"))
+            }
+        @unknown default:
+            sideButtonCaptureEvent(event)
+        }
     }
 
     /// Press and hold on the live preview: AE/AF lock there (Design/Press-And-Hold.md). Only on the photo itself, and

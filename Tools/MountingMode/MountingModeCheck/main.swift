@@ -20,6 +20,8 @@
 //               batch fixes): remoteViewCommands are allowed ones and change nothing on the camera
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): setScopeMode refused while mounting (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J6): the side-button scan follows sideButtonCaptureEvent / volumeUpCaptureEvent (volume-up hold to lock)
 //
 
 import Foundation
@@ -265,7 +267,16 @@ let save = functions(in: model).first { $0.signature.hasPrefix("saveSettingsIfCh
 check("no settings saved while mounting", save.contains("mounting.isOn"))
 if let r = screen.range(of: ".onCameraCaptureEvent(") {
     let after = String(screen[r.lowerBound...].prefix(900))
-    check("side buttons go through CameraModel.sideButtonEvent", after.contains("camera.sideButtonEvent("))
+    // J6: the handler calls sideButtonCaptureEvent (volume down, Camera Control) and volumeUpCaptureEvent (volume up),
+    // and both end in camera.sideButtonEvent; volume up waits for a hold only outside mounting mode.
+    let screenFunctions = functions(in: screen)
+    let generic = screenFunctions.first { $0.signature.hasPrefix("sideButtonCaptureEvent(") }?.body ?? ""
+    let volumeUp = screenFunctions.first { $0.signature.hasPrefix("volumeUpCaptureEvent(") }?.body ?? ""
+    let direct = after.contains("camera.sideButtonEvent(")
+    let viaFunctions = after.contains("sideButtonCaptureEvent(event)") && generic.contains("camera.sideButtonEvent(")
+        && (!after.contains("volumeUpCaptureEvent(") || (volumeUp.contains("sideButtonCaptureEvent(event)")
+                                                         && volumeUp.contains("mounting: camera.mounting.isOn")))
+    check("side buttons go through CameraModel.sideButtonEvent", direct || viaFunctions)
     check("side buttons follow “Side buttons take a photo”", after.contains("isEnabled: sideButtons"))
 } else { check("side-button handler found in CameraScreen.swift", false) }
 let side = functions(in: capture).first { $0.signature.hasPrefix("sideButtonEvent(") }?.body ?? ""
