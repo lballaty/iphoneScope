@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_whitebalance.xml
+  Description: Czech strings for the white-balance presets (Colour tab "Světlo" menu, plan J7,
+               Design/White-Balance-Presets.md). Same words as the iPhone.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="wb_light">Světlo</string>
+    <string name="wb_daylight">Denní světlo</string>
+    <string name="wb_cloudy">Zataženo</string>
+    <string name="wb_shade">Stín</string>
+    <string name="wb_tungsten">Žárovka</string>
+    <string name="wb_fluorescent">Zářivka</string>
+</resources>

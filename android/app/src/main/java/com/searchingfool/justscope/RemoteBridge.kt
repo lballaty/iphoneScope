@@ -111,6 +111,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.WbMode -> mapOf("value" to cmd.mode.name)
         is RemoteCommand.WbTemp -> mapOf("value" to cmd.kelvin)
         is RemoteCommand.WbTint -> mapOf("value" to cmd.tint)
+        is RemoteCommand.WbPresetChoice -> mapOf("value" to cmd.preset.key)
         is RemoteCommand.Picture -> mapOf("haze" to cmd.haze, "detail" to cmd.detail, "edge" to cmd.edge, "contrast" to cmd.contrast,
             "shadows" to cmd.shadows, "highlights" to cmd.highlights, "enhanced" to cmd.enhanced).filterValues { it != null }
         is RemoteCommand.ShootOptions -> mapOf("burstShots" to cmd.burstShots, "burstKeep" to cmd.burstKeep, "stackFrames" to cmd.stackFrames,
@@ -310,6 +311,12 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 needManualWb(needCamera())
                 c.updateSettings { manualWbFrom(it, ui).copy(wbKelvin = cmd.kelvin) }
             }
+            is RemoteCommand.WbPresetChoice -> {
+                val k = needCamera()
+                if (cmd.preset !in WbPreset.offered(k.awbModes, k.manualWb))
+                    throw CommandError("NOT_AVAILABLE", "this camera cannot use the ${cmd.preset.key} white balance")
+                c.setWbPreset(cmd.preset, "browser remote")
+            }
             is RemoteCommand.WbTint -> {
                 needManualWb(needCamera())
                 c.updateSettings { manualWbFrom(it, ui).copy(wbTint = cmd.tint) }
@@ -493,6 +500,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             ui.readout.kelvin?.let { put("kelvin", it) }
             put("temp", s.wbKelvin)
             put("tint", s.wbTint)
+            // White-balance presets (J7): the one in use ("" = Custom or Lock) and the ones this camera can take.
+            put("preset", WbPreset.matching(s)?.key ?: "")
+            put("presets", JSONArray(caps?.let { WbPreset.offered(it.awbModes, it.manualWb).map { p -> p.key } } ?: listOf("auto")))
         })
         o.put("picture", JSONObject().apply {
             put("haze", s.haze); put("detail", s.detail); put("edge", s.edgeProtection); put("contrast", s.contrast)

@@ -27,6 +27,8 @@
                for that photo only. The browser's own menu is suppressed on those elements only.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
   Created: 2026-12-24
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7):
+                Colour → "Light" white-balance preset menu (wbPreset command; state wb.preset / wb.presets)
   Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-hold): press-and-hold equivalents
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
                 opens in its own full-height side panel with Close (#moreSide), never squeezed below the controls
@@ -372,6 +374,7 @@
         <div class="card">
           <h3 data-t="whiteBalance"></h3>
           <div class="row"><span class="seg" id="wbSeg"></span><span class="note" id="kelvin"></span></div>
+          <div class="row" id="wbPresetRow"><label data-t="light"></label><select id="wbPreset"></select></div>
           <div id="wbManualRows">
             <div class="row"><label data-t="temp"></label><input type="range" id="wbTemp" min="2500" max="10000" step="50"><span class="val" id="wbTempVal"></span></div>
             <div class="row"><label data-t="tint"></label><input type="range" id="wbTint" min="-50" max="50" step="1"><span class="val" id="wbTintVal"></span></div>
@@ -591,6 +594,7 @@ const T = {
     manual: "Manual", slowest: "Slowest", any: "Any", shutterTime: "Shutter",
     expNow: (sh, iso) => `Now ${sh} · ISO ${iso}`, noManualExposure: "This camera can't set exposure by hand.",
     temp: "Temp", tint: "Tint", measured: k => `Measured ${k} K`, noManualWb: "This camera can't set white balance by hand.",
+    light: "Light", custom: "Custom", wbPresets: { auto: "Auto", daylight: "Daylight", cloudy: "Cloudy", shade: "Shade", tungsten: "Tungsten", fluorescent: "Fluorescent" },
     picture: "Picture", haze: "Haze", low: "Low", high: "High", view: "Live view", enhanced: "Enhanced", original: "Original",
     detail: "Detail", edge: "Edge protection", contrast: "Contrast", shadows: "Shadows", highlights: "Highlights",
     pictureNote: "Photos always get these adjustments. Enhanced shows them in the live picture too (here as well).",
@@ -671,6 +675,7 @@ const T = {
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
     temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
+    light: "Světlo", custom: "Vlastní", wbPresets: { auto: "Auto", daylight: "Denní světlo", cloudy: "Zataženo", shade: "Stín", tungsten: "Žárovka", fluorescent: "Zářivka" },
     picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Živý obraz", enhanced: "Vylepšený", original: "Původní",
     detail: "Detaily", edge: "Ochrana hran", contrast: "Kontrast", shadows: "Stíny", highlights: "Světla",
     pictureNote: "Fotky tyto úpravy dostanou vždy. Vylepšený je ukazuje i v živém obraze (i zde).",
@@ -1179,6 +1184,8 @@ function showEv(i) { const st = state ? state.exposure.evStep : 0; const v = i *
 $("aeLock").addEventListener("click", () => { if (state) cmd({ cmd: "aeLock", value: !state.exposure.aeLocked }); });
 $("evZero").addEventListener("click", () => cmd({ cmd: "ev", value: 0 }));
 
+// White-balance presets (J7): one command, the phone sets mode, Temp and Tint together.
+$("wbPreset").addEventListener("change", e => { if (e.target.value) cmd({ cmd: "wbPreset", value: e.target.value }); });
 $("rEvery").addEventListener("change", e => cmd({ cmd: "repeatSettings", every: Number(e.target.value) }));
 $("rShots").addEventListener("change", e => cmd({ cmd: "repeatSettings", shots: Number(e.target.value) }));
 $("rMinutes").addEventListener("change", e => cmd({ cmd: "repeatSettings", minutes: Number(e.target.value) }));
@@ -1644,6 +1651,19 @@ function renderRound2(s) {
   setSlider("wbTint", $("wbTint").min, $("wbTint").max, wb.tint);
   if (!dragging.has("wbTint")) $("wbTintVal").textContent = signed(wb.tint);
   $("kelvin").textContent = wb.mode === "MANUAL" ? "" : !wb.manualAvailable ? t().noManualWb : wb.kelvin ? t().measured(wb.kelvin) : "";
+  // Presets: the ones this camera takes; "" shows Custom (or Lock) without sending anything. Older phones send none.
+  const presets = wb.presets || [], ps = $("wbPreset");
+  $("wbPresetRow").style.display = presets.length > 1 ? "" : "none";
+  const want = presets.join(",") + "|" + (wb.preset || "") + "|" + wb.mode + "|" + lang;
+  if (ps.dataset.key !== want) {
+    ps.dataset.key = want;
+    ps.innerHTML = "";
+    const none = wb.preset ? [] : [["", wb.mode === "LOCK" ? t().lock : t().custom]];
+    none.concat(presets.map(k => [k, t().wbPresets[k] || k])).forEach(([v, text]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = text; ps.appendChild(o);
+    });
+    ps.value = wb.preset || "";
+  }
   // Picture.
   const p = s.picture;
   mark("hazeSeg", p.haze); mark("viewSeg", p.enhanced);

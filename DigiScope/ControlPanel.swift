@@ -65,6 +65,8 @@
 //               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): Shoot → More… → "Hold volume up to lock focus and exposure" under "Side buttons take a photo"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J7): Colour → More… → "Light" menu: Auto, Daylight, Cloudy, Shade, Tungsten, Fluorescent (WhiteBalancePreset)
 //
 
 import SwiftUI
@@ -985,6 +987,53 @@ struct ControlPanel: View {
         }
     }
 
+    /// White-balance presets beside the Temp slider (plan J7, WhiteBalancePreset.swift): one menu, so six names fit
+    /// 320 pt in any language. Auto sends auto white balance; the others Manual at the preset's kelvin, tint 0, which the
+    /// camera phone and every remote already send and save. The label reads the preset back from mode, kelvin and tint.
+    private var whiteBalancePresetRow: some View {
+        let current = WhiteBalancePreset.matching(auto: state.whiteBalance == .auto, manual: state.whiteBalance == .manual,
+                                                  temperature: state.temperature, tint: state.tint)
+        let label: String = current.map { String(localized: $0.shownName) }
+            ?? (state.whiteBalance == .locked ? String(localized: WhiteBalanceMode.locked.shownName)
+                : String(localized: "Custom", comment: "White balance preset menu: Temp or Tint set by hand, no preset"))
+        return HStack(spacing: 8) {
+            // "Light", not "Preset": the app's Presets are the shutter hold's configurations (Czech-Glossary.md).
+            Text("Light", comment: "White balance: the preset menu's name (Daylight, Cloudy …): the kind of light")
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(width: 60, alignment: .leading)
+            // Not rebuilt while open on the panel's per-picture redraws (StableMenu; stackRow's comment).
+            StableMenu(key: "white balance preset \(label)") {
+            Menu {
+                ForEach(WhiteBalancePreset.allCases, id: \.self) { p in
+                    Button {
+                        if let k = p.kelvin {
+                            send(.setWhiteBalance(temperature: k, tint: WhiteBalancePreset.tint))
+                        } else {
+                            send(.autoWhiteBalance)
+                        }
+                    } label: {
+                        if let k = p.kelvin {
+                            Text(verbatim: "\(String(localized: p.shownName)) · \(Int(k)) K")
+                        } else {
+                            Text(p.shownName)
+                        }
+                    }
+                    .accessibilityIdentifier("whiteBalancePreset.\(p.rawValue)")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(verbatim: label).lineLimit(1).minimumScaleFactor(0.7)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("whiteBalancePreset")
+            }
+            .stable()
+        }
+    }
+
     /// The Colour tab's sliders, in the More… card: Temp and Tint (Manual white balance), then the
     /// picture adjustments other than Haze.
     private var colourMore: some View {
@@ -996,6 +1045,7 @@ struct ControlPanel: View {
         }
         let manual = state.whiteBalance == .manual
         return VStack(alignment: .leading, spacing: 8) {
+            whiteBalancePresetRow
             Text(manual ? "White balance (Manual)" : "White balance: choose Manual to set these")
                 .font(.caption).foregroundStyle(.themeDim)
             ValueSlider(title: "Temp", value: Double(state.temperature), range: 2500...10000,

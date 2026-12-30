@@ -124,6 +124,8 @@ data class CameraCaps(
     val focalPx: Float,
     /** White balance can be set by hand (Camera2 MANUAL_POST_PROCESSING). */
     val manualWb: Boolean = false,
+    /** CONTROL_AWB_AVAILABLE_MODES: the white-balance presets the camera has its own mode for (WbPreset, plan J7). */
+    val awbModes: Set<Int> = emptySet(),
     /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
     val raw: Boolean = false,
     val rawSize: Size? = null,
@@ -332,6 +334,8 @@ class CameraController(private val context: Context) {
     // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
     @Volatile private var lastCcm: android.hardware.camera2.params.ColorSpaceTransform? = null
+    /** The white balance last logged (wb.preset), so slider moves and rebuilt requests do not repeat it (J7). */
+    @Volatile private var lastWbLogKey = ""
     private var rawReader: ImageReader? = null
     /** This camera's real limits (requests never exceed them, even when a profile shows more). */
     @Volatile private var hwCaps: CameraCaps? = null
@@ -700,6 +704,7 @@ class CameraController(private val context: Context) {
             rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
+            awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toSet() ?: emptySet(),
             cameraId = id,
             sensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90,
             activeWidth = active.width(),
@@ -785,8 +790,15 @@ class CameraController(private val context: Context) {
         iso = s.iso.coerceIn(c.isoMin, c.isoMax),
         exposureNs = s.exposureNs.coerceIn(c.exposureMinNs, c.exposureMaxNs),
         wbLocked = s.wbLocked && c.awbLock,
-        wbManual = s.wbManual && c.manualWb,
+        // Without manual white balance a preset the camera has its own mode for stays (WbPreset, J7).
+        wbManual = s.wbManual && (c.manualWb || WbPreset.path(s, c.awbModes, false).first == WbPreset.Path.PRESET_MODE),
     )
+
+    /** Choose a white-balance preset (Colour tab "Light" menu, browser remote wbPreset; plan J7). */
+    fun setWbPreset(p: WbPreset, source: String) {
+        DiagnosticsLog.info("wb.preset_chosen", mapOf("preset" to p.key, "kelvin" to p.kelvin, "source" to source))
+        updateSettings { WbPreset.apply(it, p) }
+    }
 
     private fun capsDetails(c: CameraCaps): Map<String, Any?> = mapOf(
         "id" to c.cameraId, "orientation" to c.sensorOrientation, "zoomMax" to c.zoomMax,
@@ -1625,15 +1637,30 @@ class CameraController(private val context: Context) {
         }
         // White balance: Manual sets the gains from Temp/Tint and keeps the camera's own colour matrix (the last
         // one auto white balance used), so only the balance changes, not the colour rendering.
-        if (s.wbManual && caps.manualWb) {
-            val g = WhiteBalance.gains(s.wbKelvin.toFloat(), s.wbTint.toFloat())
-            b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
-            b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
-            b.set(CaptureRequest.COLOR_CORRECTION_GAINS, android.hardware.camera2.params.RggbChannelVector(g[0], g[1], g[1], g[2]))
-            lastCcm?.let { b.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, it) }
-        } else {
-            b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-            if (caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, s.wbLocked)
+        // A preset (WbPreset, plan J7) the camera has its own mode for uses that mode (its tuning for that light).
+        val (wbPath, wbPreset) = WbPreset.path(s, caps.awbModes, caps.manualWb)
+        var wbGains: FloatArray? = null
+        when (wbPath) {
+            WbPreset.Path.PRESET_MODE -> b.set(CaptureRequest.CONTROL_AWB_MODE, wbPreset!!.awbMode)
+            WbPreset.Path.GAINS -> {
+                val g = WhiteBalance.gains(s.wbKelvin.toFloat(), s.wbTint.toFloat())
+                wbGains = g
+                b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
+                b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+                b.set(CaptureRequest.COLOR_CORRECTION_GAINS, android.hardware.camera2.params.RggbChannelVector(g[0], g[1], g[1], g[2]))
+                lastCcm?.let { b.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, it) }
+            }
+            WbPreset.Path.AUTO -> {
+                b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                if (caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, s.wbLocked)
+            }
+        }
+        // Logged when the white balance asked for changes (requests are built on settings changes, not per frame;
+        // Temp slider moves log once, on leaving a preset for Custom).
+        val wbKey = "${wbPreset?.key ?: "custom"}|${wbPath}|${if (wbPreset == null) "" else s.wbKelvin}|${s.wbLocked}"
+        if (wbKey != lastWbLogKey) {
+            lastWbLogKey = wbKey
+            DiagnosticsLog.info("wb.preset", WbPreset.logFields(s, wbPath, wbPreset, wbGains))
         }
         // Lucky / long stack: focus, exposure and white balance held for the run (as the iPhone's
         // holdCameraSettings): only what was automatic is held; manual settings stay as they are.

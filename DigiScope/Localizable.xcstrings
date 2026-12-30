@@ -4461,6 +4461,29 @@
         }
       }
     },
+    "Cloudy" : {
+      "comment" : "White balance preset: overcast sky, 6500 K",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zataženo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewölkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nublado"
+          }
+        }
+      }
+    },
     "Code %@" : {
       "localizations" : {
         "cs" : {
@@ -7936,6 +7959,29 @@
         }
       }
     },
+    "Fluorescent" : {
+      "comment" : "White balance preset: fluorescent tubes, 3800 K",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zářivka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leuchtstoff"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fluorescente"
+          }
+        }
+      }
+    },
     "Focus" : {
       "comment" : "Camera Control button: the focus slider\nControl panel tab",
       "localizations" : {
@@ -9977,6 +10023,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vodováha"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "comment" : "White balance: the preset menu's name (Daylight, Cloudy …): the kind of light",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Světlo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Licht"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Luz"
           }
         }
       }
@@ -19583,6 +19652,29 @@
         }
       }
     },
+    "Shade" : {
+      "comment" : "White balance preset: in the shade, 7500 K",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stín"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schatten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sombra"
+          }
+        }
+      }
+    },
     "Shadows" : {
       "localizations" : {
         "cs" : {
@@ -22990,6 +23082,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Disparo"
+          }
+        }
+      }
+    },
+    "Tungsten" : {
+      "comment" : "White balance preset: light bulbs, 2850 K",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Žárovka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Glühlampe"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tungsténio"
           }
         }
       }

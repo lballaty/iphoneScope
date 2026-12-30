@@ -124,6 +124,8 @@ sealed class RemoteCommand {
     /** Manual white balance temperature, rounded to the phone's 50 K steps (switches to manual white balance). */
     data class WbTemp(val kelvin: Int) : RemoteCommand()
     data class WbTint(val tint: Int) : RemoteCommand()
+    /** A white-balance preset by key ("auto", "daylight" …; WbPreset, plan J7): one command, so it lands atomically. */
+    data class WbPresetChoice(val preset: WbPreset) : RemoteCommand()
     /** Picture adjustments (Colour tab, Picture and its More… card); null fields stay as they are. */
     data class Picture(val haze: Int? = null, val detail: Int? = null, val edge: Int? = null, val contrast: Int? = null,
                        val shadows: Int? = null, val highlights: Int? = null, val enhanced: Boolean? = null) : RemoteCommand()
@@ -157,7 +159,7 @@ sealed class RemoteCommand {
         is AeLock -> "aeLock"; is WbLock -> "wbLock"; is RepeatRun -> "repeat"; is RepeatSettings -> "repeatSettings"
         is Trigger -> "trigger"; is Armed -> "armed"; is Loupe -> "loupe"
         is Exposure -> "exposureMode"; is Iso -> "iso"; is ExposureTime -> "exposureTime"; is Slowest -> "slowest"
-        is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
+        is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is WbPresetChoice -> "wbPreset"; is Picture -> "picture"
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
@@ -263,6 +265,7 @@ sealed class RemoteCommand {
                     // The phone's 50 K steps, kept inside the range.
                     (Math.round(k / 50.0) * 50).toInt().coerceIn(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX) })
                 "wbTint" -> WbTint(range(o, "value", -WhiteBalance.TINT_RANGE..WhiteBalance.TINT_RANGE))
+                "wbPreset" -> WbPresetChoice(WbPreset.byKey(o.optString("value")) ?: bad("value", "not a white-balance preset"))
                 "picture" -> Picture(
                     haze = optRange(o, "haze", 0..2),
                     detail = optRange(o, "detail", 0..10),
