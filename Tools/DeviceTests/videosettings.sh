@@ -60,9 +60,16 @@ def load(p):
         with open(p, "rb") as f: return plistlib.load(f)
     except Exception: return {}
 a, b = load(sys.argv[1]), load(sys.argv[2])
+import json
+def value(v):
+    # Stored JSON (videoSettings) is compared by content: its key order differs between writes.
+    if isinstance(v, bytes):
+        try: return json.loads(v)
+        except ValueError: return v
+    return v
 out = []
 for k in keys:
-    if a.get(k) != b.get(k):
+    if value(a.get(k)) != value(b.get(k)):
         # CHANGED: a value the phone had is different now (a FAIL); created: absent before (reported only).
         kind = "created" if k not in a else "CHANGED"
         out.append(f"{kind} {k}: {'absent' if k not in a else a[k]!r} -> {'absent' if k not in b else b[k]!r}")
