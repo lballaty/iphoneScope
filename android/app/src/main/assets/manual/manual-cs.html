@@ -24,6 +24,9 @@
                 cíle Lucky Celý obraz / Malý jasný objekt (dříve Měsíc / Planeta), k čemu který je
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                 feat/aspectratio): Snímání → Více… → Poměr stran (jen fotky; Čtverec okuláru v režimu Dalekohled)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/videosettings): přepínač Foto / Video, nastavení videa, pruh hlasitosti, nastavení držené během
+                nahrávání; videa v Kontrole s prohlížečem snímků a Uložit tento snímek jako fotku
 -->
 <html lang="cs">
 <head>
@@ -668,6 +671,11 @@ na bodu chybu z velké části odstraní. Bez povolení polohy se dál zaznamen�
       špatné tlačítkem <span class="ui">Odmítnout</span> a nakonec klepněte na <span class="ui">Smazat odmítnuté</span>. K porovnání vyberte 2 až 4
       fotky (viz níže) a klepněte na <span class="ui">Porovnat</span>. <span class="ui">Upravit</span>: oříznout, narovnat, zesvětlit, barvy, opar,
       doostřit… Úpravu lze kdykoli vrátit.</li>
+  <li><b>Videa</b> natočená v justScope jsou v Kontrole také, označená <span class="ui">▶ Video</span>.
+      <span class="ui">Přehrát</span> / <span class="ui">Pozastavit</span>, ◀ a ▶ posunou o jeden snímek zpět nebo vpřed,
+      posuvník prochází videem a řádek nad ním říká, který snímek to je („Snímek 12 z 150 · 0:00.40“).
+      <span class="ui">Uložit tento snímek jako fotku</span> uloží právě tento snímek v plné velikosti videa jako novou
+      fotku, se záznamem nastavení videa a poznámkou, který snímek kterého videa to je.</li>
 </ol>
 
 <h4 id="p-kontrola-vyber">Vybrat více fotek a smazat je</h4>
@@ -1037,7 +1045,7 @@ tlačítko je i na kartě Zoom v ovládání z počítače.</p>
   <tr><td><span class="ui">Více…</span></td><td>Počet fotek série a kolik ponechat; počet snímků skládání (12, 50, 100,
       200, 300) a temné snímky; cíl Lucky (<span class="ui">Celý obraz</span> nebo <span class="ui">Malý jasný
       objekt</span>); <span class="ui">I RAW (DNG)</span> (navíc nezpracovaný soubor pro úpravy na
-      počítači; jen režim Jeden a zoom 1×); <span class="ui">Stabilizovat video</span>; <span class="ui">Rychlá
+      počítači; jen režim Jeden a zoom 1×); <span class="ui">Rychlá
       závěrka</span>; <span class="ui">Rychlá série</span> (z živého obrazu, asi 30 za sekundu); <span class="ui">Předzáznam</span>
       (uloží až 2 s před stiskem); <span class="ui">Poměr stran</span>: <span class="ui">4:3</span> (celý obraz, jako
       dosud), <span class="ui">3:2</span>, <span class="ui">16:9</span>, <span class="ui">1:1</span> a v režimu Dalekohled
@@ -1045,6 +1053,20 @@ tlačítko je i na kartě Zoom v ovládání z počítače.</p>
       nenajde, střed obrazu). Živý obraz ztmaví, co fotka nezachová; fotka se ořízne při uložení, RAW zůstává celý.
       Jen fotky: video a časosběr zůstávají celé. Dalekohled i Bez dalekohledu si pamatují vlastní volbu a uložené
       nastavení ji zachová také. Žlutá tečka u Více… = něco uvnitř není na obvyklé hodnotě.</td></tr>
+  <tr><td><span class="ui">Foto</span> / <span class="ui">Video</span></td><td>Přepínač vlevo dole na živém obrazu.
+      <span class="ui">Video</span> zvolí režim Video; <span class="ui">Foto</span> vrátí naposledy použitý režim pro fotky.
+      Během nahrávání nic nedělá. Podržením otevřete nastavení videa.</td></tr>
+  <tr><td>Nastavení videa</td><td>V režimu Video nahoře ve Více…: <span class="ui">Rozlišení</span> (720p, 1080p, 4K),
+      <span class="ui">Snímky za sekundu</span> (24, 25, 30, 60), <span class="ui">Stabilizace</span>
+      (<span class="ui">Vyp.</span>, <span class="ui">Standardní</span>, <span class="ui">Filmová</span>; jen co kamera
+      nabízí), <span class="ui">Zvuk</span> (zpočátku vypnutý; telefon se zeptá na mikrofon, když ho poprvé zapnete),
+      <span class="ui">Mikrofon</span> (jen s připojeným externím mikrofonem). Řádek pod tím ukazuje, kolik MB zabere
+      asi minuta a kolik se vejde do volného místa. Stabilizace je v režimu Dalekohled vypnutá (dalekohled stojí na
+      stativu) a Bez dalekohledu Standardní. Video je prostřední část obrazu 16:9. Během nahrávání se nastavení nemění;
+      pruh vedle <b>REC</b> ukazuje hlasitost zvuku (zelená, oranžová při hlasitém zvuku, červená při příliš hlasitém).
+      Expozici, vyvážení bílé nebo ostření nastavené ručně video zachová: závěrka delší než jeden snímek se zkrátí
+      (například 1/30 s při 30 fps) a přepnutí zpět na automatiku počká, až video skončí. Když se telefon zahřeje při
+      4K, 60 fps nebo Filmové stabilizaci, zpráva doporučí 1080p 30.</td></tr>
   <tr><td><span class="ui">Časovač</span></td><td>Vyp., 2 s, 5 s, <span class="ui">Klid</span> (počká na klid; když klid
       nenastane do 15 s, vyfotí i tak).</td></tr>
   <tr><td><span class="ui">Opakovat …</span></td><td>Série v čase a časosběr (<a href="#p-serie">3.6</a>).</td></tr>

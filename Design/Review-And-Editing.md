@@ -4,8 +4,8 @@
 **Description:** What the Build 6 review and editing module does and how it is built, the Mac Catalyst trial, and the open-source licence check (research only, nothing adopted).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 **Created:** 2026-12-14
-**Last Updated:** 2026-12-15
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 Review video frames): section "Videos in Review (build 13, E11)"
 
 The plan and the operator's decisions are in `Design/Development-Plan.md`, section "Build 6: Review and editing in the app". This note records what the branch `feat/build6review` built and what was found along the way.
 
@@ -145,3 +145,57 @@ Checked 2026-12-14 against each project's own repository (licence file and GitHu
 - Keep Core Image and PhotoKit as the foundation. They are on iPhone, iPad and Mac, the edits stay non-destructive, and every adjustment is Mac-tested.
 - If a direct-manipulation crop is wanted, **Mantis (MIT, declares Mac Catalyst)** is the candidate to trial. Its MIT notice would go into the app's acknowledgements.
 - Brightroom is worth a look only if the operator wants a full ready-made editor UI. It would still need our scope corrections added.
+
+## Videos in Review (build 13, E11)
+
+Release plan E11; the shared rules are in `Design/Video-Settings.md` ("Review", decision 6). iPhone, iPad and Mac.
+
+**What the person sees.**
+- The grid lists videos with the photos: justScope's videos in the justScope source, and every video in Recent and All photos. A video's thumbnail is its poster frame with a camera mark and its length ("0:05") bottom-left. VoiceOver reads "Video 3, …, 0:05".
+- The filter's **Kind: Video** now finds every video, also one justScope did not take (no record, no justScope name).
+- Tapping a video opens the **frame viewer** where a photo would open. Previous, next, flag, reject, info and delete stay in the bar below; 100 % and Edit are greyed out for a video.
+  - The video opens paused on its first frame.
+  - Controls: a scrubber that lands on exact frames, "Frame 12 of 150 · 0:00.37", one frame back ◀, play/pause, one frame forward ▶, and **Save this frame as a photo**.
+  - Keys: Space plays or pauses; comma and full stop step one frame.
+  - One surface with no inner scrolling. At 320 × 693 pt the picture takes the space left after the controls (about 170 pt) and the photo bar.
+- Info on a video shows "Video", its size, its length and the setup record from the video's own metadata.
+
+**How it works.**
+- The pure part is `DigiScope/Review/VideoFrameRecord.swift` (Foundation, ImageIO and AVFoundation only). The screen and the player are in `ReviewVideoView.swift`. The PhotoKit part is in `ReviewPhotoLibrary.swift`.
+- **Stepping.** Frame maths come from `VideoFrameStep`: frame n starts at n/fps, and a seek goes to (n + 0.5)/fps with zero tolerance.
+  - A fast scrub keeps only the latest target, so seeks never queue up.
+  - Pausing settles on the exact frame under the picture, so the picture, the text and a save always agree.
+  - While playing, the frame text follows the picture at most 30 times a second.
+- **Save this frame.** `AVAssetImageGenerator` reads the frame with zero tolerance before and after, the track's turn applied, at full size (`maximumSize = .zero`).
+  - Measured on the Mac (VideoFrameCheck): with the default tolerance, frame 8 of an H.264 clip came back as frame 1, its keyframe. With zero tolerance every frame tried came back as itself.
+  - The file is HEIC, or JPEG when HEIC can't be written. It is encoded with orientation 1, the caption and EXIF GPS, then the DigiScope XMP record is merged in without re-encoding (CaptureStamp's way).
+  - The photo is saved through PhotoKit under a new justScope name (mode part `VideoFrame`) and filed in justScope's album the same way as every saved photo (`PhotoAlbums`).
+- **The frame photo's record.** The video's QuickTime keys (`SetupRecord.quickTimeMetadata`) are read back and become the photo's caption, XMP fields and framing list.
+  - The caption's last part, the video's name, is replaced by "Frame 12 of 150 at 0:00.37 from <video name>", followed by the photo's own name.
+  - Fields added: `mode` = `VideoFrame` (Kind: Single in the filter), `photoName` (the new one), `sourceVideoName`, `sourceFrame`, `sourceFrameCount`, `sourceFrameSeconds` and `sourceVideoFPS`.
+  - With "Record setup in photos" off, only the frame line and the source fields are written.
+- **Location and date.** The photo gets the video's location (Photos item and EXIF GPS). Its date is the moment the frame shows (the video's start plus the frame's time), so it sorts beside its video.
+- **Photo index.** justScope's videos are indexed from their QuickTime record (`ReviewPhotoIndex.readVideo`). Other videos are indexed from their name only, as other photos are.
+- **Share.** The select bar's Share writes a video's own file.
+- **Who sees videos.** Only the review screen lists them (`ReviewPhotoLibrary(includesVideos: true)`). The assistant connector and the shutter's last-photo hold still list photos only, because they act on photos.
+
+**Logs (always on).**
+- `review: open <source>: N photo(s), V video(s), …`
+- `review: video open <ref>: 1080x1920, 30.00 fps, 5.03 s, 151 frames, setup record N field(s), location present|none, T ms`
+- `review: video frame 12 of 150 · 0:00.37 (step +1 | step -1 | scrubber | paused)`, plus `… play from …` and `… played to the end: …`
+- `review: frame saved <new ref>: 1080x1920 from video <ref> (frame 12 of 150 · 0:00.37, asked 0.3833 s, read 0.3667 s), heic N bytes, setup record N fields, location present|none, T ms`
+- Self-check at error level when the saved frame's size differs from the video's upright size.
+- Failures: `video <ref> file for <purpose> FAILED: <error>, in iCloud only: …`, `video open <ref> FAILED: …`, `frame save <ref>: HEIC not written (…); JPEG instead`, and `frame save <ref> FAILED, ref <code>: <error>; …`. The ref also appears on screen in "The frame couldn't be saved (log ref …)".
+
+**Checks.**
+- Mac: `Tools/ReviewMeasurements/VideoFrameCheck`, 73 gates. It writes a real 15-frame H.264 clip, turned 90° and carrying the setup record, in which each frame shows its number as black and white bands. It checks:
+  - the texts;
+  - the record read back from the metadata and from the file;
+  - the frame photo's caption and fields, with Record setup on and off;
+  - Kind: Video and Single in the filter;
+  - the clip's facts;
+  - that each frame tried is exactly itself, read inside its own time, upright and at full size;
+  - that the saved HEIC and JPEG keep the caption, the record, GPS, the upright size and frame 8's pixels.
+- Device (pending): open a justScope video and a library video. Step, scrub and play to the end. Save a frame and check the new photo in Photos: its size, its caption, the Info record, its place in the album, its location and its date. Check the layout at 320 × 693 pt in English and Czech, and the Mac window.
+
+**Not done.** Android's Review has the same feature in the plan (`Design/Video-Settings.md`). Its difference belongs in `android/PARITY.md`, which this lane does not own. The open grid does not reload after a save: the new photo shows after Reload or the next opening.

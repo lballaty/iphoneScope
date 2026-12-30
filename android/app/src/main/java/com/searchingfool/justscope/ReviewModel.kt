@@ -76,6 +76,8 @@ data class ReviewPhoto(
     val mime: String? = null,
 ) {
     /** Size as shown (after the EXIF rotation). */
+    /** A justScope video (Movies/justScope; added 2026-12-30, feat/videosettings): Review's frame viewer (ReviewVideo.kt, E11). */
+    val isVideo get() = mime?.startsWith("video/") == true
     val shownWidth get() = if (orientation % 180 == 90) height else width
     val shownHeight get() = if (orientation % 180 == 90) width else height
 }

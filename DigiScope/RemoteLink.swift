@@ -185,6 +185,12 @@ enum RemoteCommand: Codable, Equatable {
     /// Exposure bracketing in Single (Design/Bracketing.md): photos per press (0 off, 3, 5) and the step in thirds of an
     /// EV. Sent only to a camera phone whose state has bracket.
     case setBracket(BracketSettings)
+    /// Video settings (Design/Video-Settings.md): resolution, frame rate, sound, microphone, stabilisation. Sent only to a
+    /// camera phone whose state has videoSettings (an older one cannot read it); refused while recording and mounting.
+    case setVideoSettings(VideoSettings)
+    /// The Photo / Video switch: true = Video mode, false = the photo mode used last. Sent only to a camera phone whose
+    /// state has videoSettings.
+    case setPhotoVideo(Bool)
     /// Manual exposure with ISO chosen by the camera from the metered brightness (shutter priority, J14). Sent only to a
     /// camera phone whose state has slowShutter (an older one cannot read it).
     case setISOAuto(Bool)
@@ -427,6 +433,14 @@ struct RemoteState: Codable, Equatable {
     var meteringCorrection: Double? = nil
     /// Exposure bracketing in Single; nil from an older build (no bracket rows on the remote).
     var bracket: BracketSettings? = nil
+    /// Video settings (Design/Video-Settings.md) and the camera phone's choices for them; the sound level while recording
+    /// with sound (dBFS, 2 dB steps). Nil from an older build: no Photo / Video switch and no Video settings row there.
+    var videoSettings: VideoSettings? = nil
+    var videoOffered: VideoOffered? = nil
+    var audioLevel: Double? = nil
+    /// The 16:9 video's part of the upright live picture in Video mode ([x, y, width, height], 0...1), dimmed outside
+    /// like the photos' aspect mask. Nil outside Video mode and from an older build.
+    var videoCrop: [Double]? = nil
     /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
     /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
     var slowShutter: SlowShutterState? = nil

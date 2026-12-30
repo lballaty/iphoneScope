@@ -654,7 +654,8 @@ struct RemoteScreen: View {
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext,
-                      aspectCrop: link.connectedPeer != nil && !loupe ? state.aspectCrop : nil)
+                      // Photos' aspect ratio, or in Video mode the 16:9 video's part (Design/Video-Settings.md).
+                      aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
                 if levelLine && !loupe {
@@ -675,6 +676,18 @@ struct RemoteScreen: View {
                                              },
                                              cancel: { calibratingScopeLevel = false })
                     .padding(.top, 60)
+            }
+        }
+        // Photo / Video switch (Design/Video-Settings.md): bottom left of the picture, as on the camera phone; outside the
+        // live-picture reader, so it is not redrawn with every picture.
+        .overlay {
+            GeometryReader { geo in
+                let rect = LoupeView.pictureRect(in: geo.size)
+                if link.connectedPeer != nil,
+                   PhotoVideoSwitch.shown(state, pictureRect: rect, hidden: fullScreen || loupe || state.mounting == true || state.scopeFocus != nil) {
+                    PhotoVideoSwitch(state: state, phone: "remote") { link.send($0) }
+                        .position(PhotoVideoSwitch.centre(in: rect))
+                }
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.

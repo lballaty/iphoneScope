@@ -138,6 +138,8 @@ struct ControlPanel: View {
     @AppStorage("colourView") private var colourView: ColourView = .whiteBalance
     /// Diagnostics launch argument -diagShowRepeatPanel YES opens it at start (layout checks).
     @State private var showRepeat = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowRepeatPanel")
+    /// The Video settings sheet (Shoot → More… in Video mode; Design/Video-Settings.md).
+    @State private var showVideoSettings = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowVideoSettings")
     /// The More… card of the Colour or Shoot tab, and how it was last closed (for the log).
     /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
     @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
@@ -271,6 +273,15 @@ struct ControlPanel: View {
         .background(QuietSheet(isPresented: $showRepeat, key: SheetKey(state.repeatSettings, state.isRepeating),
                                name: "Repeat sheet presentation", code: "REPEAT_SHEET_UPDATES") {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
+                .equatable()
+                .roomySheet()
+        }.quiet())
+        // Video settings (Design/Video-Settings.md), quiet for the same reason as the Repeat sheet.
+        .background(QuietSheet(isPresented: $showVideoSettings,
+                               key: SheetKey(SheetKey(state.videoSettings, state.videoOffered), SheetKey(state.isRecording, state.scopeMode)),
+                               name: "Video settings sheet presentation", code: "VIDEO_SETTINGS_SHEET_UPDATES") {
+            VideoSettingsPanel(settings: state.videoSettings ?? VideoSettings(), offered: state.videoOffered,
+                               locked: state.isRecording, scopeMode: state.scopeMode, send: send)
                 .equatable()
                 .roomySheet()
         }.quiet())
@@ -1409,11 +1420,18 @@ struct ControlPanel: View {
             if let raw = state.aspectRatio {
                 aspectRatioRow(AspectRatio.from(raw))
             }
-            Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
-                                              Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
-                Text("Stabilize video")
+            // Video settings (Design/Video-Settings.md) from a camera phone that has them; the old switch otherwise.
+            if let video = state.videoSettings {
+                if state.captureMode == .video {
+                    VideoSettingsRow(settings: video, locked: state.isRecording) { showVideoSettings = true }
+                }
+            } else {
+                Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
+                                                  Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
+                    Text("Stabilize video")
+                }
+                .disabled(state.isRecording)
             }
-            .disabled(state.isRecording)
             // Camera phone only: off for a mount whose clamp presses the volume buttons (2026-12-26).
             // One "Side buttons" row: Off / Photo / Photo + hold lock (J6: a short press of volume up stays the shutter;
             // a 0.5 s hold locks or unlocks focus and exposure). One row instead of two switches, as on Android, where the

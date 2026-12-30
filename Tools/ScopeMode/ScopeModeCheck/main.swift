@@ -630,8 +630,12 @@ do {
     check("source: PHOTO_QUALITY logged per shot and for the output", model.contains("CaptureDiagnostics.mark(PhotoQuality.line(")
           && model.contains("photo output [PHOTO_QUALITY]"))
     check("source: constituent photos never forced", !model.contains("isVirtualDeviceConstituentPhotoDeliveryEnabled = true"))
-    check("source: session preset .photo, no forced active format", model.contains("session.sessionPreset = .photo")
-          && !model.contains("activeFormat = "))
+    // Video settings (Design/Video-Settings.md, feat/videosettings): the one forced format is Video mode's, set in
+    // applyVideoFormat; leaving Video mode puts the .photo preset back, so photos always come from the photo format.
+    check("source: session preset .photo, a forced active format only in Video mode", model.contains("session.sessionPreset = .photo")
+          && model.components(separatedBy: "activeFormat = ").count == 2
+          && model.contains("if d.activeFormat != format { d.activeFormat = format }")
+          && model.contains("if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }"))
 }
 
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")

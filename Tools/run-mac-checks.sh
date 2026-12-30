@@ -53,6 +53,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J4): MountPresetsCheck (mount in the presets: values, migration, current mount, hold list order, source scan)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7): WhiteBalancePresetCheck (white-balance presets: kelvin table, read-back, old settings, gain clamping)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket): MeteringCheck (metering choice, Protect highlights' loop, bracket plans, zebra levels, Review's blinking mask, bracket record; source scan)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings): VideoSettingsCheck (video format choice, fallbacks, bitrate, heat advice, frame stepping)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): SlowShutterCheck (slow shutter with a smooth live view, Long exposure, Auto ISO, J3/J14)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
@@ -118,6 +119,8 @@ CHECKS=(
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
+  "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
+  "ReviewMeasurements/VideoFrameCheck|$D/Review/VideoFrameRecord.swift $D/VideoSettings.swift $D/Review/ReviewFilter.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "Metering/MeteringCheck|$D/Metering.swift $D/Bracketing.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/LiveLuma.swift $D/Review/BlownBlink.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift|"

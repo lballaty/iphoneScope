@@ -179,6 +179,8 @@ enum MountingRules {
         "setAspectRatio",
         // Metering and exposure bracketing (Design/Metering.md, Design/Bracketing.md): capture settings too.
         "setMetering", "setBracket",
+        // Video settings and the Photo / Video switch (Design/Video-Settings.md): capture settings, after Done.
+        "setVideoSettings", "setPhotoVideo",
         // ISO Auto and its ceiling (J14, Design/Shutter-Priority.md): exposure settings, set after Done like manual exposure.
         "setISOAuto", "setISOCeiling",
     ])

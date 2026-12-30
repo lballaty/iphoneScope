@@ -24,6 +24,9 @@
 //               ticked) and the grid's one-time tip (Hold.REVIEW_SELECT)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): photo ⋯ → Blink blown areas (BlownBlinkOverlay, the zebra level's pixels, 0.5 s)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): justScope videos (E11): "▶ Video" on their grid cells, the frame viewer
+//               (ReviewVideoView) in the photo view, no 100 % / Edit / hold details for a video, shared and opened as video
 
 package com.searchingfool.justscope
 
@@ -797,6 +800,10 @@ private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: 
         bmp?.let {
             Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (rejected) 0.55f else 1f))
         }
+        // A video: "▶ Video" bottom left.
+        if (p.isVideo) Text("▶ " + stringResource(R.string.review_video_badge), color = th.text, fontSize = 10.sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(th.scrim(0.5f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp).testTag("review-cell-video-$index"))
         // In select mode the tick sits top-right, so the flag and reject marks move to the bottom.
         Row(Modifier.align(if (selecting) Alignment.BottomEnd else Alignment.TopEnd).padding(3.dp)) {
             if (p.favorite) Icon(Icons.Filled.Star, null, tint = ReviewAccent, modifier = Modifier.size(16.dp))
@@ -867,11 +874,12 @@ private fun PhotoScreen(
         ReviewTopBar(stringResource(R.string.review_position_of, index + 1, photos.size), left = {
             BarIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.review_back), "review-back", onClick = onBack)
         }, right = {
-            BarTextButton(stringResource(if (fullSize) R.string.fit else R.string.review_zoom_100), "review-zoom", maxWidth = 84.dp) {
+            // A video has no 100 % view and no Edit (its frames are saved as photos, which can be edited).
+            BarTextButton(stringResource(if (fullSize) R.string.fit else R.string.review_zoom_100), "review-zoom", enabled = !photo.isVideo, maxWidth = 84.dp) {
                 fullSize = !fullSize
                 DiagnosticsLog.info("review.zoom", mapOf("photo" to ReviewRules.ref(photo.id), "full_size" to fullSize))
             }
-            BarTextButton(stringResource(R.string.review_edit), "review-edit", maxWidth = 84.dp) { onEdit(photo) }
+            BarTextButton(stringResource(R.string.review_edit), "review-edit", enabled = !photo.isVideo, maxWidth = 84.dp) { onEdit(photo) }
             Box {
                 BarIconButton(Icons.Default.MoreVert, stringResource(R.string.review_more), "review-photo-more") { menu = true }
                 // A popup is its own window: the test names must be switched on again inside it.
@@ -888,12 +896,12 @@ private fun PhotoScreen(
                         })
                     DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, modifier = Modifier.testTag("review-share"), onClick = {
                         menu = false
-                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(if (photo.isVideo) "video/mp4" else "image/jpeg")
                             .putExtra(Intent.EXTRA_STREAM, Uri.parse(photo.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null), "share")
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.open_gallery)) }, modifier = Modifier.testTag("review-gallery"), onClick = {
                         menu = false
-                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(photo.uri), "image/*")
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(photo.uri), if (photo.isVideo) "video/*" else "image/*")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "gallery")
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_compare_next)) }, enabled = index < photos.size - 1,
@@ -960,10 +968,12 @@ private fun PhotoScreen(
             }
         }) {
             HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationX = swipeOffset }
-                .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
+                .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize && !photo.isVideo,
                 onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
                 userScrollEnabled = false, key = { photos[it].id }) { page ->
-                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize(),
+                // A justScope video: the frame viewer (ReviewVideo.kt, E11).
+                if (photos[page].isVideo) ReviewVideoView(photos[page], active = page == index, modifier = Modifier.fillMaxSize())
+                else ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize(),
                     blink = blinkBlown && page == index)
             }
             if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))

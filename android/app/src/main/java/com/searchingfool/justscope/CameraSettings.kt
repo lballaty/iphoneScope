@@ -17,6 +17,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): metering (per mode, configurations), bracketShots / bracketStepThirds (Single's
 //               bracketing), zebraLevel (per phone)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): videoStabilization is no longer a Shoot More… change of its own (the video settings,
+//               VideoControls.kt, read it once and own the stabilisation now)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): ISO Auto in manual exposure (isoAuto, key "isoAuto") and its ceiling
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
@@ -142,7 +146,7 @@ data class CameraSettings(
         when (tab) {
             "Shoot" -> {
                 if (raw) add("RAW on")
-                if (!videoStabilization) add("video stabilizing off")
+                // (Video stabilisation is in the video settings now, VideoSettings.kt; the old switch only feeds them.)
                 if (fastShutter) add("fast shutter on")
                 if (burstShots != d.burstShots || burstKeep != d.burstKeep) add("burst size or keep count changed")
                 if (highSpeedBurst) add("high-speed burst on")
