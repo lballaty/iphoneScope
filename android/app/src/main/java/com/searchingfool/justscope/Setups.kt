@@ -30,6 +30,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): a configuration stores photos' aspect ratio only when not 4:3; none loads 4:3; the
 //               changes list gets "aspectRatio" when the current ratio differs
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): a configuration stores macro and focusRange only when on / not full
+//               (J16/J17); none loads Macro off and Full; the changes list gets them when the current value differs
 
 package com.searchingfool.justscope
 
@@ -220,13 +223,20 @@ data class SetupsModel(
         /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
             .let { c -> if (s.aspectRatio.storedValue == null) c - AspectRatio.KEY else c }
+            // Macro and the autofocus range (J16/J17) only when on / not Full, so older saves compare equal.
+            .let { c -> if (!s.macro) c - CameraSettings.MACRO_KEY else c }
+            .let { c -> if (s.focusRange == FocusRange.FULL) c - FocusRange.KEY else c }
+
+        /** What a configuration without these keys means (saved before they existed, or at their usual value). */
+        private val ABSENT_MEANS: Map<String, Any> = mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw,
+            CameraSettings.MACRO_KEY to false, FocusRange.KEY to FocusRange.FULL.raw)
 
         /**
          * Loads a configuration onto the current settings (per-phone choices stay as they are). A configuration without
-         * an aspect ratio (saved at 4:3, or before it existed) loads 4:3.
+         * an aspect ratio (saved at 4:3, or before it existed) loads 4:3; without macro / focusRange, Macro off and Full.
          */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) + config.filterKeys { it !in PER_PHONE })
+            CameraSettings.fromMap(current.toMap() + ABSENT_MEANS + config.filterKeys { it !in PER_PHONE })
 
         /**
          * Keys whose values differ between the current settings and a configuration. Photos' aspect ratio is compared
@@ -239,9 +249,13 @@ data class SetupsModel(
                 else a?.toString() == b?.toString()
             // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
             // Nor is focusChosen (how it was saved, ScopeFocusRule).
-            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && !same(now[k], config[k]) }
+            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k !in ABSENT_MEANS && !same(now[k], config[k]) }
             val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
-            return (if (aspectDiffers) keys + AspectRatio.KEY else keys).sorted()
+            // Macro and the range likewise: compared even when the configuration has none (none = off / Full).
+            val macroDiffers = (config[CameraSettings.MACRO_KEY] as? Boolean ?: false) != current.macro
+            val rangeDiffers = FocusRange.from(config[FocusRange.KEY]) != current.focusRange
+            return (keys + listOfNotNull(AspectRatio.KEY.takeIf { aspectDiffers }, CameraSettings.MACRO_KEY.takeIf { macroDiffers },
+                FocusRange.KEY.takeIf { rangeDiffers })).sorted()
         }
 
         /**

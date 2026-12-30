@@ -26,6 +26,9 @@
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): commands setMacro / setFocusRange; state macro {on, plan, focusRange,
+//               focusRangeSupported} (J16/J17, the iPhone's MacroState)
 
 package com.searchingfool.justscope
 
@@ -130,6 +133,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
+        is RemoteCommand.SetMacro -> mapOf("value" to cmd.on)
+        is RemoteCommand.SetFocusRange -> mapOf("value" to cmd.range.raw)
         else -> emptyMap()
     }
 
@@ -165,6 +170,11 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetCameraMode -> if (!c.setCameraMode(cmd.mode, source)) throw CommandError("BUSY", "the mode changes when the camera is free")
             // Photos' aspect ratio: Eyepiece square in No scope is used as 1:1 (logged by the controller).
             is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
+            // Macro and the autofocus range (J16/J17): No scope only; the phone logs the refusal and says why.
+            is RemoteCommand.SetMacro -> if (!c.setMacro(cmd.on, source)) throw CommandError(
+                if (ui.settings.cameraMode == CameraMode.SCOPE) "NOT_AVAILABLE" else "BUSY",
+                if (ui.settings.cameraMode == CameraMode.SCOPE) "Macro is for No scope only" else "Macro changes when the camera is free")
+            is RemoteCommand.SetFocusRange -> if (!c.setFocusRange(cmd.range, source)) throw CommandError("NOT_AVAILABLE", "the autofocus range is for No scope only")
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -437,6 +447,14 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // height] of the upright picture (4 decimals), null for the whole picture (4:3) and in Video mode.
         o.put(AspectRatio.KEY, AspectRatio.usable(s.aspectRatio, s.cameraMode.key).raw)
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
+        // Macro and the autofocus range (J16/J17; the iPhone's RemoteState.macro, MacroState): on (No scope's setting in
+        // No scope), the plan, the chosen range and whether this camera takes one. The page shows them in No scope only.
+        o.put("macro", JSONObject().apply {
+            put("on", s.macro && s.cameraMode == CameraMode.NO_SCOPE)
+            put("plan", ui.macroPlan.raw)
+            put("focusRange", s.focusRange.raw)
+            put("focusRangeSupported", ui.focusRangeSupported)
+        })
         // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
         // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
         o.put("flip", controller.flip.value.key)

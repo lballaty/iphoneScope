@@ -18,6 +18,9 @@
 //               presethold): the shutter hold's preset list from the page (hold "presets" with result and row)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): {"cmd":"aspectRatio","value":"16:9"} (photos' aspect ratio, AspectRatio.kt raw values)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
+//               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
 
 package com.searchingfool.justscope
 
@@ -149,6 +152,11 @@ sealed class RemoteCommand {
     /** Photos' aspect ratio (AspectRatio.kt): "4:3", "3:2", "16:9", "1:1", "eyepiece" (Scope; 1:1 in No scope). */
     data class SetAspectRatio(val ratio: AspectRatio) : RemoteCommand()
 
+    /** Macro on or off (J16, MacroRules.kt; No scope only): {"cmd":"setMacro","value":true}. */
+    data class SetMacro(val on: Boolean) : RemoteCommand()
+    /** The autofocus range limit (J17): {"cmd":"setFocusRange","value":"full"|"near"|"far"}. */
+    data class SetFocusRange(val range: FocusRange) : RemoteCommand()
+
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
         is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
@@ -162,6 +170,7 @@ sealed class RemoteCommand {
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
         is SetAspectRatio -> "aspectRatio"
+        is SetMacro -> "setMacro"; is SetFocusRange -> "setFocusRange"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -208,6 +217,9 @@ sealed class RemoteCommand {
                 })
                 "aspectRatio" -> SetAspectRatio(AspectRatio.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "not one of the aspect ratios"))
+                "setMacro" -> SetMacro(bool(o, "value"))
+                "setFocusRange" -> SetFocusRange(FocusRange.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "\"full\", \"near\" or \"far\" needed"))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())

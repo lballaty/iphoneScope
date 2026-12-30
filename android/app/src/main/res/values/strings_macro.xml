@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_macro.xml
+  Description: English strings for Macro (J16, Design/Macro.md) and the autofocus range limit (J17,
+               Design/Focus-Range-Limit.md): the Focus tab's Macro switch (No scope), its messages and refusals, and the
+               Focus tab's More… card with the range. Czech in values-cs/strings_macro.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb)
+  Created: 2026-12-30
+-->
+<resources>
+    <!-- The Focus tab's switch in No scope (where Scope shows the scope focus assistant). -->
+    <string name="macro">Macro</string>
+    <!-- Message when Macro turns on and the phone has no macro lens (the same words as the iPhone). -->
+    <string name="macro_main_closest">Macro: closest focus of the main lens (this phone has no macro lens)</string>
+    <!-- Message when Macro turns on with the phone's close-focus lens. -->
+    <string name="macro_on_lens">Macro: close-focus lens</string>
+    <string name="macro_refused_scope">Macro is for No scope only</string>
+    <string name="macro_refused_busy">Macro changes when the camera is free</string>
+    <!-- A zoom that would change lens while Macro holds it. -->
+    <string name="macro_zoom_locked">Macro holds the lens</string>
+    <!-- Focus tab More… card: the autofocus range limit and its three choices. -->
+    <string name="focus_range">Autofocus range</string>
+    <string name="focus_range_full">Full</string>
+    <string name="focus_range_near">Near</string>
+    <string name="focus_range_far">Far</string>
+    <string name="focus_range_note">Far ignores anything nearer than 3 m; Near keeps within 1 m. Autofocus only.</string>
+    <string name="focus_range_macro_note">Near while Macro is on</string>
+    <string name="focus_range_unsupported">Not offered by this camera</string>
+    <!-- The fallback: autofocus kept leaving the range, so focus is held at the range's edge ("3.0 m"). -->
+    <string name="focus_range_holding">Focus held at %1$s (autofocus kept leaving the range)</string>
+    <string name="focus_range_refused_scope">The autofocus range is for No scope only</string>
+</resources>

@@ -67,6 +67,9 @@
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
 //               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): No scope Focus tab: Macro (J16) in the scope focus assistant's place,
+//               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
 
 package com.searchingfool.justscope
 
@@ -351,7 +354,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
         // when the card opens or closes, so the picture keeps its size; systemBarsPadding on the outer box keeps the
         // card clear of the system bars too.
         val moreTab = CameraSettings.TABS[s.tab]
-        val cardShown = moreCard && caps != null && !s.fullScreen && !ui.mounting && (moreTab == "Colour" || moreTab == "Shoot")
+        val cardShown = moreCard && caps != null && !s.fullScreen && !ui.mounting && (moreTab == "Colour" || moreTab == "Shoot" ||
+            (moreTab == "Focus" && FocusRange.offered(s.cameraMode)))
         val density = androidx.compose.ui.platform.LocalDensity.current
         // Always-on lines (DiagnosticsLog): layout.more_card_open {tab, previewDp, cardDp, coverDp, coveredDp} once the
         // card has settled, layout.more_card_closed {tab, previewDp, closedBy}, and the self-check layout.self_check
@@ -437,6 +441,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 val dismiss = { by: String -> closeCard(by); moreCard = false }
                 when (moreTab) {
                     "Colour" -> AdjustCard(s, controller, done, onHelp, limit, coveredDp, dismiss)
+                    "Focus" -> FocusCard(ui, controller, done, onHelp, limit, coveredDp, dismiss)
                     else -> ShootCard(s, caps, ui.darkInfo, controller, done, onHelp, limit, coveredDp, dismiss)
                 }
             }
@@ -1426,7 +1431,7 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                     ring?.side?.let { side -> Note(stringResource(ringHintRes(flipMode.hint(side)))) }
                 }
             }
-            "Focus" -> FocusPanel(ui, caps, c)
+            "Focus" -> FocusPanel(ui, caps, c, onMore)
             "Exposure" -> ExposurePanel(ui, caps, c)
             "Colour" -> ColourPanel(ui, caps, c, onMore)
             "Shoot" -> {
@@ -1860,6 +1865,39 @@ private fun MoreCardFrame(tab: String, tag: String, limitDp: Float, coveredDp: F
     }
 }
 
+/**
+ * The Focus tab's More… card in No scope (J17, Design/Focus-Range-Limit.md): the autofocus range Full / Near / Far, the
+ * label above the choice (Czech at 320 dp), with a note saying what is in effect: not offered by this camera, Near while
+ * Macro is on, focus held at the edge (the fallback), or what the choices do.
+ */
+@Composable
+private fun FocusCard(ui: CameraUiState, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, limitDp: Float,
+                      coveredDp: Float, onDismiss: (String) -> Unit) {
+    val s = ui.settings
+    MoreCardFrame("Focus", "focus-card", limitDp, coveredDp, onDismiss, footer = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            HelpButton(Manual.FOCUS, "help-focus", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "focus-done", onClose)
+        }
+    }) {
+        Text(stringResource(R.string.focus_range), color = Dim, fontSize = 12.sp, maxLines = 1)
+        val ranges = FocusRange.entries
+        val shown = if (s.macro) FocusRange.NEAR else s.focusRange
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Choice(listOf(stringResource(R.string.focus_range_full), stringResource(R.string.focus_range_near), stringResource(R.string.focus_range_far)),
+                ranges.indexOf(shown), "focus-range", compact = true) { i -> c.setFocusRange(ranges[i], "screen") }
+        }
+        val hold = ui.focusRangeHold
+        Note(when {
+            !ui.focusRangeSupported -> stringResource(R.string.focus_range_unsupported)
+            s.macro -> stringResource(R.string.focus_range_macro_note)
+            hold != null -> stringResource(R.string.focus_range_holding, CameraMath.focusText(hold))
+            else -> stringResource(R.string.focus_range_note)
+        }, lines = 3)
+    }
+}
+
 /** The More… card for the picture adjustments, over the bottom of the screen (MoreCardFrame). */
 @Composable
 private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, limitDp: Float,
@@ -1950,7 +1988,7 @@ private fun PictureNotesView(n: PictureNoteState) {
 }
 
 @Composable
-private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
+private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
     val s = ui.settings
     // Scope focus assistant running: the phone's own focus controls give way to Done, Sound and Vibrate, each a button
     // carrying its own name and symbol, lit when on (iPhone ddcb3ca: the switches' labels sat apart from them).
@@ -1996,11 +2034,26 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     } else {
         Note(stringResource(if (ui.afLocked) R.string.focus_locked_note else R.string.focus_tap_note))
     }
-    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row.
+    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row. No scope (J16/J17): Macro in the
+    // assistant's place, peaking, and More… for the autofocus range ("⋯" on a narrow phone, as the Shoot tab).
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val narrow = maxWidth < 360.dp
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
         // Scope only (E23): No scope has no scope focus knob to guide.
         if (ScopeModeRules.showsScopeFocus(s.cameraMode)) SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
+        if (MacroRules.allowed(s.cameraMode)) {
+            Toggle(stringResource(R.string.macro), s.macro, "macro") {
+                DiagnosticsLog.info("macro.switch", mapOf("on" to !s.macro, "from" to "focus tab"))
+                c.setMacro(!s.macro, "screen")
+            }
+            Spacer(Modifier.width(6.dp))
+        }
         Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
+        if (FocusRange.offered(s.cameraMode)) {
+            Spacer(Modifier.width(6.dp))
+            MoreButton(if (narrow) "⋯" else stringResource(R.string.more_card), "focus-more", "Focus", s.hiddenChanges("Focus", false), onMore)
+        }
+    }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.tap), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))

@@ -72,6 +72,10 @@
                 feat/aspectratio): More… → Aspect ratio (4:3, 3:2, 16:9, 1:1, Eyepiece square in Scope only; command
                 aspectRatio, state aspectRatio) with the "photos only" note; the picture dims what a photo will not keep
                 (state aspectCrop, the phone's own rectangle; not with this page's loupe, none in Video)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a81a86168092629cb): Focus → Macro and the autofocus range Full / Near / Far (J16/J17;
+                commands setMacro / setFocusRange, state macro), shown only in No scope and only when the phone's state
+                has macro; "Not offered by this camera" when focusRangeSupported is false
 -->
 <html lang="en">
 <head>
@@ -345,7 +349,9 @@
             <button id="afCentre" data-t="afCentre"></button><button id="allAuto" data-t="allAuto"></button>
           </div>
           <div class="row" id="focusRow"><label data-t="distance"></label><input type="range" id="focusPos" min="0" max="1" step="0.001"><span class="val" id="focusVal"></span></div>
-          <div class="row"><button id="peaking" data-t="peaking"></button></div>
+          <div class="row"><button id="peaking" data-t="peaking"></button><button id="macroBtn" data-t="macro" style="display:none"></button></div>
+          <div class="row" id="rangeRow" style="display:none"><label data-t="focusRange"></label><span class="seg" id="rangeSeg"></span></div>
+          <div class="note" id="rangeNote" style="display:none"></div>
           <div class="row"><label data-t="tap"></label><span class="seg" id="tapSeg"></span></div>
           <div class="note" data-t="tapNote"></div>
         </div>
@@ -588,6 +594,10 @@ const T = {
     connected: "Connected to the phone", notConnected: "No connection to the phone",
     tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Settings" },
     peaking: "Peaking", tap: "Tap", taps: { FOCUS_EXPOSURE: "Focus + expo", FOCUS: "Focus", EXPOSURE: "Expo" },
+    macro: "Macro", focusRange: "AF range", ranges: { full: "Full", near: "Near", far: "Far" },
+    rangeNote: "Far ignores anything nearer than 3 m; Near keeps within 1 m. Autofocus only.",
+    rangeMacro: "Near while Macro is on", rangeUnsupported: "Not offered by this camera",
+    macroMain: "Macro: closest focus of the main lens (this phone has no macro lens)",
     manual: "Manual", slowest: "Slowest", any: "Any", shutterTime: "Shutter",
     expNow: (sh, iso) => `Now ${sh} · ISO ${iso}`, noManualExposure: "This camera can't set exposure by hand.",
     temp: "Temp", tint: "Tint", measured: k => `Measured ${k} K`, noManualWb: "This camera can't set white balance by hand.",
@@ -668,6 +678,10 @@ const T = {
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
     tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Focení", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
+    macro: "Makro", focusRange: "Rozsah AF", ranges: { full: "Celý", near: "Blízko", far: "Daleko" },
+    rangeNote: "Daleko přehlíží vše blíž než 3 m; Blízko drží do 1 m. Jen automatické ostření.",
+    rangeMacro: "Při zapnutém Makru platí Blízko", rangeUnsupported: "Tato kamera rozsah nenabízí",
+    macroMain: "Makro: nejbližší ostření hlavního objektivu (tento telefon nemá makro objektiv)",
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
     temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
@@ -1061,6 +1075,8 @@ const EVERY = [1, 2, 5, 10, 30, 60, 300, 900], SHOTS = [0, 10, 30, 100, 300], MI
 // Photos' aspect ratios, the phone's raw values (AspectRatio.kt); the choice row is rebuilt when the mode or language changes.
 const ASPECTS = ["4:3", "3:2", "16:9", "1:1", "eyepiece"];
 let aspectKey = "";
+const RANGES = ["full", "near", "far"];
+let rangeKey = "";
 function seg(id, values, label, onPick) {
   const e = $(id); e.textContent = "";
   values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
@@ -1204,6 +1220,8 @@ $("rFps").addEventListener("change", e => cmd({ cmd: "repeatSettings", fps: Numb
 // ---- Focus extras, Exposure (manual), Colour, More… ----
 const toggle = (id, f) => $(id).addEventListener("click", () => { if (state) f(state); });
 toggle("peaking", s => cmd({ cmd: "options", peaking: !s.options.peaking }));
+// Macro (J16): only sent to a phone whose state has macro (the button is hidden otherwise).
+toggle("macroBtn", s => { if (s.macro) cmd({ cmd: "setMacro", value: !s.macro.on }); });
 toggle("oWarn", s => cmd({ cmd: "options", exposureWarnings: !s.options.exposureWarnings }));
 toggle("oNight", s => cmd({ cmd: "options", nightMode: !s.options.nightMode }));
 // The phone's theme: the choice goes to the phone; the page follows with the next state.
@@ -1618,6 +1636,18 @@ function renderRound2(s) {
   tb.forEach(b => b.classList.toggle("dot", (b.dataset.v === "more" && s.shoot.moreChanged) || (b.dataset.v === "colour" && s.picture.moreChanged)));
   // Focus extras.
   on("peaking", s.options.peaking); mark("tapSeg", s.options.tapMode);
+  // Macro and the autofocus range (J16/J17): No scope only, and only from a phone whose state has macro.
+  const mc = s.macro, showMacro = !!mc && s.scopeMode === "noScope";
+  $("macroBtn").style.display = showMacro ? "" : "none";
+  $("rangeRow").style.display = showMacro ? "" : "none"; $("rangeNote").style.display = showMacro ? "" : "none";
+  if (showMacro) {
+    on("macroBtn", mc.on);
+    const key = lang + "ranges";
+    if (rangeKey !== key) { rangeKey = key; seg("rangeSeg", RANGES, r => t().ranges[r], r => cmd({ cmd: "setFocusRange", value: r })); }
+    mark("rangeSeg", mc.on ? "near" : mc.focusRange);
+    $("rangeNote").textContent = !mc.focusRangeSupported ? t().rangeUnsupported
+      : mc.on ? (mc.plan === "mainClosest" ? t().macroMain + " · " : "") + t().rangeMacro : t().rangeNote;
+  }
   // Exposure.
   const ex = s.exposure, manual = ex.mode === "MANUAL";
   mark("expSeg", ex.mode);

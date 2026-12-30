@@ -20,6 +20,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): photos' aspect ratio kept per mode (kept settings without it read as 4:3), in the
 //               Photo-default differences and the summary line
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): Macro and the autofocus range kept per mode (kept settings without
+//               them read as off / Full), in the Photo-default differences and the summary line (J16/J17)
 
 package com.searchingfool.justscope
 
@@ -63,8 +66,12 @@ object ScopeModeSettings {
      * Photos' aspect ratio is a camera setting of each mode (feat/aspectratio): settings kept before it existed have no
      * value, which is 4:3 (never the other mode's ratio carried in).
      */
-    private fun keptAspect(kept: Map<String, *>): Map<String, Any> =
-        if (kept.containsKey(AspectRatio.KEY)) emptyMap() else mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw)
+    private fun keptAspect(kept: Map<String, *>): Map<String, Any> = buildMap {
+        if (!kept.containsKey(AspectRatio.KEY)) put(AspectRatio.KEY, AspectRatio.STANDARD.raw)
+        // Macro and the autofocus range (J16/J17) likewise: settings kept before them are Macro off, Full.
+        if (!kept.containsKey(CameraSettings.MACRO_KEY)) put(CameraSettings.MACRO_KEY, false)
+        if (!kept.containsKey(FocusRange.KEY)) put(FocusRange.KEY, FocusRange.FULL.raw)
+    }
 
     /**
      * The plain Photo default for No scope, as the phone's own camera takes a photo (identical on both platforms): 1x
@@ -144,6 +151,8 @@ object ScopeModeSettings {
         if (s.armed != d.armed) add("armed")
         if (!s.adjustments.isNeutral || s.edgeProtection != 0) add("picture adjusted")
         if (s.aspectRatio != d.aspectRatio) add("aspect ratio ${s.aspectRatio.recordName}")
+        if (s.macro != d.macro) add("macro on")
+        if (s.focusRange != d.focusRange) add("focus range ${s.focusRange.raw}")
     }
 
     /** One line of the camera settings for the log (no names the person typed). */
@@ -163,6 +172,9 @@ object ScopeModeSettings {
         if (s.trigger != TriggerSensitivity.OFF) add("trigger ${word(s.trigger)}" + if (s.armed) " armed" else "")
         add(if (s.adjustments.isNeutral && s.edgeProtection == 0) "picture neutral" else "picture ${s.adjustments}")
         if (s.aspectRatio != AspectRatio.STANDARD) add("aspect ratio ${s.aspectRatio.recordName}")
+        // As iOS's SavedCameraSettings summary.
+        if (s.macro) add("macro on")
+        if (s.focusRange != FocusRange.FULL) add("focus range ${s.focusRange.raw}")
     }.joinToString(", ")
 
     /**

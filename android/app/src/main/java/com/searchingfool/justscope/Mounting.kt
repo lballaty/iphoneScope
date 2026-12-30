@@ -17,6 +17,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the remote's aspectRatio command is refused while mounting, as the Shoot options are
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): setMacro and setFocusRange refused while mounting (J16/J17, as iOS)
 
 package com.searchingfool.justscope
 
@@ -214,6 +216,8 @@ object MountingRules {
         is RemoteCommand.LoadConfig, is RemoteCommand.ShootOptions, is RemoteCommand.SetAspectRatio -> MountingDecision.REFUSE
         // Mounting never switches mode (E23 standing decision): Scope / No scope waits until Done.
         is RemoteCommand.SetCameraMode -> MountingDecision.REFUSE
+        // Macro and the autofocus range (J16/J17): lens and focus settings, set after Done (as iOS).
+        is RemoteCommand.SetMacro, is RemoteCommand.SetFocusRange -> MountingDecision.REFUSE
     }
 }
 
