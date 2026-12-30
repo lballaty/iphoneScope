@@ -43,6 +43,8 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): -diagSendFeedback documented
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): "picture second" and per-jump "picture steadiness" lines are test-mode only
 //
 
 import AVFoundation
@@ -240,6 +242,10 @@ enum CaptureDiagnostics {
     /// so the always-on log costs nothing noticeable (the events around them are always logged).
     static let testOnlyPrefixes = ["armed tick", "detect tick", "motion score", "loupe moving",
                                    "stream loupe crop", "load:",
+                                   // feat/loglonger: 43 % of a windy field day's log (2026-12-29). The always-on log
+                                   // gets "picture 10 s: …" instead, with the jumps counted; steadiness.sh and the
+                                   // drift arrow test read the once-a-second line from the test-mode log.
+                                   "picture second:", "picture steadiness: picture jumped",
                                    // The setups device test names its own fixtures in plain text: test mode only.
                                    "setups test:",
                                    // The controls tests (test mode) compare setups names in their lines.

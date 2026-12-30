@@ -21,6 +21,9 @@
 #              restored at the end; the found-state diff and the screens' own keys are run-all.sh's job.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 # Created: 2026-12-11
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/loglonger): each always-on part pulled on its own (PULL_RAW) incl. app-log.2.jsonl; package parts
+#               read oldest first (.2, .1, live), kept problem logs left out of the live-log check
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -31,9 +34,17 @@ plain() {
     -isRemoteMode $([[ $2 == camera ]] && echo NO || echo YES) >/dev/null 2>&1 || { say "STOP: $2 launch failed"; exit 2; }
 }
 
-pull_logs() {  # pull_logs <device> <prefix>
-  pull "$1" Documents/Diagnostics/app-log.jsonl "$OUT/$2-app-log.jsonl"
+pull_logs() {  # pull_logs <device> <prefix>: each part on its own (PULL_RAW: the rotation check measures each)
+  PULL_RAW=1 pull "$1" Documents/Diagnostics/app-log.jsonl "$OUT/$2-app-log.jsonl"
   pull_optional "$1" Documents/Diagnostics/app-log.1.jsonl "$OUT/$2-app-log.1.jsonl"
+  pull_optional "$1" Documents/Diagnostics/app-log.2.jsonl "$OUT/$2-app-log.2.jsonl"
+}
+
+# app_logs_oldest_first <folder>: the package's always-on log parts, oldest first (app-log.2, app-log.1, app-log;
+# a plain sort would put .1 before .2).
+app_logs_oldest_first() {
+  local f
+  for f in app-log.2.jsonl app-log.1.jsonl app-log.jsonl; do find "$1" -maxdepth 2 -name "$f" -not -path '*/kept/*'; done
 }
 
 # Start from the user's settings: put back a pending backup (an earlier test's changes, e.g. the setups test
@@ -146,9 +157,9 @@ for side in camera remote; do
   if ! unzip -q -o "$OUT/sent-$side.zip" -d "$d" 2>/dev/null; then result "send-$side" FAIL "no package pulled"; continue; fi
   (cd "$d" && find . -type f | sort) > "$d-files.txt"
   summary=$(find "$d" -maxdepth 2 -name summary.txt | head -1)
-  # Sorted, so app-log.1.jsonl (older) comes before app-log.jsonl. Only this run's lines are checked: the
-  # package holds the whole log, including lines from earlier builds.
-  logs=("${(@f)$(find "$d" -maxdepth 2 -name 'app-log*.jsonl' | sort)}")
+  # Oldest first (app-log.2, app-log.1, app-log); kept problem logs (kept/) are not the live log. Only this run's
+  # lines are checked: the package holds the whole log, including lines from earlier builds.
+  logs=("${(@f)$(app_logs_oldest_first "$d")}")
   python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" $forbid_args > "$OUT/send-$side-check.txt"
   ok=$?
   note=$(find "$d" -maxdepth 2 -name note.txt | head -1)
@@ -161,7 +172,7 @@ for side in camera remote; do
     inner=$(find "$d" -name 'camera-diagnostics-*.zip' | head -1)
     if [[ -n $inner ]]; then
       mkdir -p "$d/camera"; unzip -q -o "$inner" -d "$d/camera"
-      clogs=("${(@f)$(find "$d/camera" -name 'app-log*.jsonl' | sort)}")
+      clogs=("${(@f)$(app_logs_oldest_first "$d/camera")}")
       csum=$(find "$d/camera" -name summary.txt | head -1)
       python3 -I "$HERE/check-applog.py" $clogs --summary "$csum" --since "$since" $forbid_args > "$OUT/send-remote-camera-check.txt" || ok=1
       grep -q "Camera phone's log: camera phone's log included" "$summary" || ok=1

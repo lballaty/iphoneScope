@@ -13,6 +13,7 @@
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): cheaper correlator (two tiles per FFT), CPU time per check, 5 a second while hot, PictureDrift for the drift arrow
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): PictureDrift.Reading.spread (how much the checks scatter about the mean), for the drift arrow's noise floor
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): PictureDrift velocity from a least-squares fit of the position track, with its standard error
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger): PictureSummary per period ("picture 10 s" for the always-on log, with min and p90)
 //
 
 import Accelerate
@@ -712,10 +713,14 @@ final class PicturePeakRecorder {
     }
 }
 
-/// Once-a-second summary of the picture checks for the diagnostics log (frameQueue): an unbiased
-/// record of the picture's movement. The dot's change lines alone showed only the moments it changed
-/// (2026-12-11), which made the tremor look worse than it was.
+/// Summary of the picture checks for the diagnostics log (frameQueue): an unbiased record of the picture's movement.
+/// The dot's change lines alone showed only the moments it changed (2026-12-11), which made the tremor look worse
+/// than it was. Two of them run: once a second ("picture second: …", test-mode log only since feat/loglonger, where
+/// steadiness.sh and the drift arrow test read it) and once every 10 s ("picture 10 s: …", with the speed's minimum
+/// and 90th percentile too, for the always-on log: the once-a-second line was 28 % of a windy field day's log).
 struct PictureSummary {
+    /// Seconds per line.
+    let period: Double
     private var speeds: [Float] = []
     private var shimmers: [Float] = []
     private var minTiles = Int.max
@@ -726,6 +731,8 @@ struct PictureSummary {
     private var jumps = 0
     private var slow = 0
     private var since: Double?
+
+    init(period: Double = 1) { self.period = period }
 
     mutating func add(_ s: PictureSteadiness.Sample) {
         count += 1
@@ -739,16 +746,22 @@ struct PictureSummary {
         }
     }
 
-    /// The line for the last second, once a second (nil otherwise); starts a new second.
+    /// The line for the last period, once a period (nil otherwise); starts a new period. The once-a-second line keeps
+    /// its exact text (Tools/DeviceTests/steadiness.sh and check-driftarrow-logs.py read it).
     mutating func lineIfDue(now: Double) -> String? {
         guard let start = since else { since = now; return nil }
-        guard now - start >= 1, count > 0 else { return nil }
-        defer { self = PictureSummary(); since = now }
+        guard now - start >= period, count > 0 else { return nil }
+        defer { self = PictureSummary(period: period); since = now }
         let sorted = speeds.sorted()
         func at(_ q: Double) -> Float { sorted.isEmpty ? -1 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * q))] }
-        return String(format: "picture second: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed median %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check (CPU %.2f ms)",
-                      count, speeds.count, notMeasurable, jumps, slow, at(0.5), at(1), TileCorrelator.median(shimmers),
-                      minTiles == Int.max ? 0 : minTiles, cost / Double(count) * 1000,
-                      cpu / Double(count) * 1000)
+        let tiles = minTiles == Int.max ? 0 : minTiles
+        if period <= 1 {
+            return String(format: "picture second: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed median %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check (CPU %.2f ms)",
+                          count, speeds.count, notMeasurable, jumps, slow, at(0.5), at(1), TileCorrelator.median(shimmers),
+                          tiles, cost / Double(count) * 1000, cpu / Double(count) * 1000)
+        }
+        return String(format: "picture %.0f s: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed min %.1f median %.1f p90 %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check (CPU %.2f ms)",
+                      now - start, count, speeds.count, notMeasurable, jumps, slow, at(0), at(0.5), at(0.9), at(1),
+                      TileCorrelator.median(shimmers), tiles, cost / Double(count) * 1000, cpu / Double(count) * 1000)
     }
 }

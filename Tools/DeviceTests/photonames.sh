@@ -12,6 +12,8 @@
 #              Usage: Tools/DeviceTests/run-all.sh --only "script:$PWD/Tools/DeviceTests/photonames.sh"
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 # Created: 2026-12-17
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/loglonger): the always-on log's rotated parts come joined from lib.sh's pull
 
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -23,10 +25,9 @@ since_off=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cam photonames_record_off 30 -diagAutoShoot 1 -diagCaptureMode Burst -diagPhotoSession "$SESSION" -recordSetupInPhotos "<false/>"
 since_review=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cam photonames_review_album 15 -diagReviewModule YES -diagReviewSource "justScope album"
+# pull puts the rotated parts (app-log.2, app-log.1) in front of the live one, oldest first (lib.sh).
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/photonames-camera-app-log.jsonl"
-pull_optional "$C" Documents/Diagnostics/app-log.1.jsonl "$OUT/photonames-camera-app-log.1.jsonl"
 logs=("$OUT/photonames-camera-app-log.jsonl")
-[[ -f "$OUT/photonames-camera-app-log.1.jsonl" ]] && logs=("$OUT/photonames-camera-app-log.1.jsonl" $logs)
 
 python3 -I "$HERE/check-applog.py" $logs --since "$since" \
   --expect "photo name: TEST_justScope_" --expect "_‹session›_Single_" --expect "photos saved" \

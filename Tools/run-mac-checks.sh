@@ -40,6 +40,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb flippreview fork, E13): FlipModeCheck
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): ScopeModeCheck (E23 Scope / No scope rules, migration, presets per mode, lens choice; source scan)
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, publisherlink): PublisherLinksCheck (the publisher page address, About's link, and every copy of the address the same)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger): LibPull (lib.sh's pull joins the always-on log's three parts; test-lib-pull.sh)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -118,6 +119,7 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
              "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
              "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
              "DeviceLocks|Tools/DeviceTests/test-device-locks.sh" \
+             "LibPull|Tools/DeviceTests/test-lib-pull.sh" \
              "OneSession|Tools/DeviceTests/test-onesession.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi

@@ -49,6 +49,8 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the Scope / No scope switch in the top bar (E23); No scope's drift arrow switch and level
 //               line; the preset list after mounting (Q9)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): "Problem logs kept (N) – send or delete" next to Send diagnostics while any are kept
 //
 
 import AVKit
@@ -988,6 +990,7 @@ struct CameraScreen: View {
                            hold: .more, holdName: String(localized: "Night on or off"), menuOnTap: true,
                            onHold: { toggleNightByHold() },
                            rows: { done in
+                               let keptLogs = DiagnosticsLog.shared.keptCount
                                // Seven rows, two of them submenus, so the whole menu fits a 320 x 693 pt phone in
                                // Czech (thirteen rows ran past the bottom, build 9 device run; MenuGroups).
                                var screen: [HoldMenuItem] = [
@@ -1019,9 +1022,15 @@ struct CameraScreen: View {
                                        CaptureDiagnostics.mark("role: camera → remote (⋯ menu, camera phone)")
                                        switchToRemote()
                                    },
-                                   .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
+                                   // Kept problem logs (KeptLogs.swift): a row next to Send diagnostics, and the group's
+                                   // icon turns to a warning sign, while any are kept (no extra top-level row).
+                                   .submenu(MenuGroups.aboutAndDiagnostics, image: keptLogs > 0 ? "exclamationmark.triangle" : "info.circle", [
                                        .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
                                        .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
+                                   ] + (keptLogs > 0 ? [
+                                       .action(String(localized: "Problem logs kept (\(keptLogs)) – send or delete"), image: "exclamationmark.triangle",
+                                               id: "menu.keptLogs") { showKeptLogs() },
+                                   ] : []) + [
                                        .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "camera phone") },
                                        .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
                                        .action(String(localized: "Paired phones…"), image: "lock.shield", id: "menu.pairedPhones") { showPairedPhones = true },
@@ -1060,6 +1069,14 @@ struct CameraScreen: View {
         let model = camera
         let remoteLink = link
         DiagnosticsSender.shared.send(summary: { model.diagnosticsSummary(connectedRemote: remoteLink.connectedPeer) })
+    }
+
+    /// "Problem logs kept (N) – send or delete": Send diagnostics, Delete or Keep (KeptLogs.swift).
+    private func showKeptLogs() {
+        let model = camera
+        let remoteLink = link
+        DiagnosticsSender.shared.showKeptChoices(from: "camera phone",
+                                                 summary: { model.diagnosticsSummary(connectedRemote: remoteLink.connectedPeer) })
     }
 
     /// Loupe drag: the magnified picture follows the finger. On screen the picture is 4× its

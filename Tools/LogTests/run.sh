@@ -12,6 +12,8 @@
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): remote's Photos location
 #               from the file (FileLocation.swift with the camera's writer CaptureGeo.swift)
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, -05/-06): shutter rules; timelapse writer
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/loglonger): always-on log volume (LogCoalescer, LogRotation, PictureSummary; LogVolumeTests.swift)
 HERE="${0:A:h}"
 APP="$HERE/../../DigiScope"
 DIR="$(mktemp -d)"
@@ -20,6 +22,8 @@ for name source test mode in \
   "log text rules" DiagnosticsText.swift main.swift script \
   "live-picture checks" PictureChecks.swift PictureChecksTests.swift library \
   "test-log rotation" TestLogFiles.swift TestLogFilesTests.swift library \
+  "always-on log volume (coalescer, 3-part rotation, picture summaries)" LogCoalescer.swift+LogRotation.swift+ImageMotionMeter.swift LogVolumeTests.swift library \
+  "kept problem logs (anomaly table, snapshots, cap, delete only with a yes)" LogAnomaly.swift+KeptLogs.swift+LogRotation.swift LogKeepTests.swift library \
   "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library \
   "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library \
   "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+SetupRecord.swift+PhotoNamePattern.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \

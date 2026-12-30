@@ -5647,6 +5647,29 @@
         }
       }
     },
+    "Delete the kept problem logs now?" : {
+      "comment" : "Asked after Send diagnostics completed when the package held kept problem logs",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smazat uložené protokoly problémů teď?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufbewahrte Problemprotokolle jetzt löschen?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar agora os registos de problemas guardados?"
+          }
+        }
+      }
+    },
     "Delete the last photo on the camera phone?" : {
       "localizations" : {
         "cs" : {
@@ -15179,6 +15202,52 @@
         }
       }
     },
+    "Problem logs kept (%lld)" : {
+      "comment" : "Title of the dialog opened from the kept problem logs row",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložené protokoly problémů (%lld)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Problemprotokolle aufbewahrt (%lld)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Registos de problemas guardados (%lld)"
+          }
+        }
+      }
+    },
+    "Problem logs kept (%lld) – send or delete" : {
+      "comment" : "⋯ menu, About and diagnostics: shown while logs around problems are kept (not overwritten) until sent or deleted",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložené protokoly problémů (%lld) – odeslat, nebo smazat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Problemprotokolle aufbewahrt (%lld) – senden oder löschen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Registos de problemas guardados (%lld) – enviar ou apagar"
+          }
+        }
+      }
+    },
     "Put photos in albums" : {
       "localizations" : {
         "cs" : {
@@ -21332,6 +21401,29 @@
         }
       }
     },
+    "They were in what you just sent. Keep them if you are not sure it arrived." : {
+      "comment" : "Message under 'Delete the kept problem logs now?'",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Byly v tom, co jste právě odeslali. Ponechte je, pokud si nejste jisti, že to dorazilo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sie waren in dem, was Sie gerade gesendet haben. Behalten Sie sie, wenn Sie nicht sicher sind, dass es angekommen ist."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estavam no que acabou de enviar. Guarde-os se não tiver a certeza de que chegou."
+          }
+        }
+      }
+    },
     "This Mac's battery" : {
       "comment" : "Battery warning on the Mac remote: its own battery",
       "localizations" : {
@@ -24969,6 +25061,71 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Álbum justScope"
+          }
+        }
+      }
+    },
+    "justScope kept the log around %lld problems so it is not overwritten. Send it with Send diagnostics, or delete it." : {
+      "comment" : "Kept problem logs dialog: why the log is kept and what the user can do",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope kept the log around %lld problem so it is not overwritten. Send it with Send diagnostics, or delete it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope kept the log around %lld problems so it is not overwritten. Send it with Send diagnostics, or delete it."
+                }
+              }
+            }
+          }
+        },
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problému, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "justScope uložil protokol kolem %lld problémů, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte."
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope hat das Protokoll rund um %lld Probleme aufbewahrt, damit es nicht überschrieben wird. Senden Sie es mit „Diagnose senden“ oder löschen Sie es."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope guardou o registo em torno de %lld problemas para não ser substituído. Envie-o com Enviar diagnóstico ou apague-o."
           }
         }
       }

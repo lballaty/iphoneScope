@@ -14,6 +14,10 @@
 //               themes-everywhere): the progress capsule on the theme's chip (Design/Themes.md)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               Mac: battery from macOS in the summary
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): the package holds all three log parts and the kept problem logs (kept/); after Mail
+//               reports Sent or the share sheet completes, "Delete the kept problem logs now?" (Delete / Keep); the
+//               ⋯ menu's kept-logs choices (Send diagnostics / Delete / Keep). Nothing is deleted without Delete.
 //
 
 import MessageUI
@@ -57,6 +61,51 @@ final class DiagnosticsSender: NSObject, ObservableObject {
 
     /// The note screen is on screen; a second tap is ignored.
     private var askingForNote = false
+
+    // MARK: - Kept problem logs (KeptLogs.swift)
+
+    /// Kept snapshots in the package being sent (0: none); after it is sent the user is asked whether to delete them.
+    private var keptInPackage = 0
+
+    /// After Mail reports Sent or the share sheet reports completed: "Delete the kept problem logs now?" (Delete / Keep).
+    /// Nothing is deleted without the user's Delete.
+    private func askToDeleteKeptAfterSending(via: String) {
+        let count = keptInPackage
+        keptInPackage = 0
+        guard count > 0, let top = Self.topViewController() else { return }
+        CaptureDiagnostics.mark("problem logs: asking whether to delete the \(count) kept, sent via \(via)")
+        let alert = UIAlertController(title: String(localized: "Delete the kept problem logs now?"),
+                                      message: String(localized: "They were in what you just sent. Keep them if you are not sure it arrived."),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { _ in
+            DiagnosticsLog.shared.deleteKept(.userSaidDelete(), from: "after sending, via \(via)")
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Keep"), style: .cancel) { _ in
+            CaptureDiagnostics.mark("problem logs: kept after sending (the user said Keep)")
+        })
+        top.present(alert, animated: true)
+    }
+
+    /// The ⋯ menu's "Problem logs kept (N) – send or delete": Send diagnostics, Delete (the user's yes) or Keep.
+    func showKeptChoices(from: String, summary: @escaping @MainActor () -> String,
+                         cameraLog: (@MainActor () async -> (url: URL?, note: String))? = nil) {
+        let count = DiagnosticsLog.shared.keptCount
+        guard count > 0, let top = Self.topViewController() else { return }
+        CaptureDiagnostics.mark("problem logs: choices shown (\(count) kept, \(from))")
+        let alert = UIAlertController(title: String(localized: "Problem logs kept (\(count))"),
+                                      message: String(localized: "justScope kept the log around \(count) problems so it is not overwritten. Send it with Send diagnostics, or delete it."),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Send diagnostics"), style: .default) { _ in
+            self.send(summary: summary, cameraLog: cameraLog)
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { _ in
+            DiagnosticsLog.shared.deleteKept(.userSaidDelete(), from: "⋯ menu, \(from)")
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Keep"), style: .cancel) { _ in
+            CaptureDiagnostics.mark("problem logs: kept (the user said Keep, \(from))")
+        })
+        top.present(alert, animated: true)
+    }
 
     /// Step 1 (2026-12-17): the optional note, before anything is packed. The log keeps its length only.
     private func askForNote(then proceed: @escaping @MainActor (String) -> Void) {
@@ -109,14 +158,19 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             if let cameraNote { text += "\nCamera phone's log: \(cameraNote)\n" }
             text += note.isEmpty ? "\nUser's note: none\n" : "\nUser's note: in note.txt (\(note.count) characters)\n"
             let name = Self.packageName()
-            let package = await Task.detached(priority: .userInitiated) {
-                Self.makePackage(name: name, summary: text, extra: extra, note: note)
+            let (package, kept) = await Task.detached(priority: .userInitiated) {
+                let kept = DiagnosticsLog.shared.keptSummary()
+                return (Self.makePackage(name: name, summary: text, extra: extra, note: note), kept)
             }.value
             extra.forEach { try? FileManager.default.removeItem(at: $0) }
             progress = nil
             guard let package else {
                 CaptureDiagnostics.mark("diagnostics: package could not be made", level: .error)
                 return
+            }
+            keptInPackage = kept.count
+            if kept.count > 0 {
+                CaptureDiagnostics.mark(String(format: "problem logs in the package: %d kept (%.1f MB before zipping)", kept.count, Double(kept.bytes) / 1_000_000))
             }
             Self.keepTestCopy(package)
             present(package, note: note)
@@ -142,8 +196,12 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                     out += "\n===== \(url.lastPathComponent) =====\n"
                     out += (try? String(contentsOf: url, encoding: .utf8)) ?? "(could not be read)\n"
                 }
-                let mk = DiagnosticsLog.shared.filesForSending().filter { $0.pathExtension != "jsonl" }
-                if !mk.isEmpty { out += "\n===== MetricKit reports: sent as files in the MetricKit folder =====\n" }
+                let folders = DiagnosticsLog.shared.filesForSending().filter { $0.pathExtension != "jsonl" }.map(\.lastPathComponent)
+                if folders.contains(DiagnosticsLog.metricKitFolderName) { out += "\n===== MetricKit reports: sent as files in the MetricKit folder =====\n" }
+                if folders.contains(KeptLogs.folderName) {
+                    let kept = DiagnosticsLog.shared.keptSummary()
+                    out += "\n===== Kept problem logs: \(kept.count), sent as files in the kept folder =====\n"
+                }
                 let target = FileManager.default.temporaryDirectory.appendingPathComponent("\(DiagnosticsSupport.appName) log.txt")
                 do {
                     try out.write(to: target, atomically: true, encoding: .utf8)
@@ -367,6 +425,10 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                                         level: error == nil ? .info : .error)
                 // Kept until the sheet closes: AirDrop and Files read the file after the tap.
                 try? FileManager.default.removeItem(at: package)
+                if completed {
+                    let via = activity?.rawValue ?? "?"
+                    DispatchQueue.main.async { self.askToDeleteKeptAfterSending(via: via) }
+                }
             }
             if let popover = share.popoverPresentationController {
                 // iPad: the sheet points at the top right, where the ⋯ menu is.
@@ -416,7 +478,12 @@ extension DiagnosticsSender: MFMailComposeViewControllerDelegate {
         }
         CaptureDiagnostics.mark("diagnostics: Mail \(name)\(error.map { ": \($0.localizedDescription)" } ?? "")",
                                 level: result == .failed ? .error : .info)
-        DispatchQueue.main.async { controller.dismiss(animated: true) }
+        let sent = result == .sent
+        DispatchQueue.main.async {
+            controller.dismiss(animated: true) {
+                if sent { self.askToDeleteKeptAfterSending(via: "Mail") }
+            }
+        }
     }
 }
 

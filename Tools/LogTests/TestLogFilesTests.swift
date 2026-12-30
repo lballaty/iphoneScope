@@ -8,6 +8,8 @@
 //              never passes the 4 MB alarm. PASS/FAIL per case; exit status 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/loglonger): the capture-copy cap and hand-back keep the third always-on log part (app-log.2.jsonl)
 //
 
 import Foundation
@@ -84,7 +86,7 @@ struct TestLogFilesTests {
             try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000 + Double(i) * 60)],
                                                    ofItemAtPath: f.path)
         }
-        for name in ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "last-sent.zip", "MetricKit/diag.json"] {
+        for name in ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "app-log.2.jsonl", "last-sent.zip", "MetricKit/diag.json"] {
             try! twoMB.write(to: caps.appendingPathComponent(name))
         }
         let capped = TestLogFiles.capCaptureCopies(in: caps)
@@ -94,7 +96,7 @@ struct TestLogFilesTests {
               left.first?.url.lastPathComponent ?? "none")
         check("captures: log line says so", capped?.hasPrefix("test captures over 50 MB: 5 oldest removed (10.0 MB)") == true, capped ?? "nil")
         check("captures: under the cap, nothing removed", TestLogFiles.capCaptureCopies(in: caps) == nil)
-        let logsKept = ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "last-sent.zip", "MetricKit/diag.json"]
+        let logsKept = ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "app-log.2.jsonl", "last-sent.zip", "MetricKit/diag.json"]
             .allSatisfy { FileManager.default.fileExists(atPath: caps.appendingPathComponent($0).path) }
         check("captures: logs, MetricKit and last-sent.zip never removed by the cap", logsKept)
         let cleared = TestLogFiles.clearCaptureCopies(in: caps)

@@ -29,6 +29,9 @@
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/onesession): sources uisession.sh (one XCTest session per device, automation warm-up, ONE-SESSION.md);
 #               xcui_test waits for the passcode through it instead of one blind retry; ONESESSION_DRY_RUN=1 touches no device
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/loglonger): a copy of app-log.jsonl puts app-log.2.jsonl and app-log.1.jsonl in front (oldest
+#               first); PULL_RAW=1 copies the live part alone
 
 HERE="${0:A:h}"
 JS_LIB_DIR="${${(%):-%x}:A:h}"
@@ -223,6 +226,18 @@ pull() {
           cat "$older" "$dest" > "$dest.joined.$$" && mv "$dest.joined.$$" "$dest"
           rm -f "$older"
         fi
+      elif [[ ( $src == */app-log.jsonl || $src == app-log.jsonl ) && -z $PULL_RAW ]]; then
+        # The always-on log's rotated parts (feat/loglonger: app-log.jsonl → .1 → .2), each may be absent: put in
+        # front oldest first (.2, .1), so a run that rotated keeps all its lines in time order. PULL_RAW=1 copies the
+        # live part alone (logging.sh's rotation check measures each part).
+        local part older2="$dest.older2.$$" older1="$dest.older1.$$"
+        pull_optional "$dev" "${src%app-log.jsonl}app-log.2.jsonl" "$older2"
+        pull_optional "$dev" "${src%app-log.jsonl}app-log.1.jsonl" "$older1"
+        if [[ -f $older2 || -f $older1 ]]; then
+          for part in "$older2" "$older1"; do [[ -f $part ]] && cat "$part"; done > "$dest.joined.$$"
+          cat "$dest" >> "$dest.joined.$$" && mv "$dest.joined.$$" "$dest"
+        fi
+        rm -f "$older2" "$older1"
       fi
       if [[ $src == *.jsonl && $src != *.1.jsonl ]]; then
         local newest
