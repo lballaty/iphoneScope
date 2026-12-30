@@ -6,7 +6,7 @@
 **Created:** 2026-12-29
 **Last Updated:** 2026-12-30
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): section 11, each mode its own settings and No scope photos like the Camera app's (Photo default, per-shot quality, logs)
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): section 12, the switch's green outline and the front/back tilt under the level line. Before that (feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb): section 13, the level line and tilt in Scope too. Before that (feat/scopeui): section 12, the switch's green outline and the front/back tilt under the level line. Before that (feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
 
 ## Why
 
@@ -29,7 +29,7 @@ An unknown value (a newer phone's) reads as `scope` and is logged.
 |---|---|---|
 | `scopeMode` | string, absent = `scope` | The current mode. Existing users have no value and so stay in Scope (today's behaviour). |
 | `driftArrow.noScope` | bool, `false` (each phone its own) | The drift arrow switch while in No scope (Q3). The Scope switch stays `driftArrow`, default `true`. |
-| `levelIndicator` | bool, `true` (each phone its own) | The level (horizon) line, shown in No scope only (Q4). |
+| `levelIndicator` | bool, `true` (each phone its own) | The level (horizon) line and its front/back tilt, in both modes (Q4 put it in No scope; both since section 13). |
 | `scopeModeScenesOffered` | bool | The new ready-made scenes (section 3) were offered once. |
 
 ### Saved lists (`setupLibrary`)
@@ -65,7 +65,7 @@ An unknown value (a newer phone's) reads as `scope` and is logged.
 | Scope focus assistant | On | Hidden; a running one is stopped when switching |
 | Scope aim calibration (Settings) | On | Hidden; the camera's own direction is recorded |
 | Drift arrow | Switch `driftArrow`, on by default | Switch `driftArrow.noScope`, off by default |
-| Level indicator | Hidden | A thin line along the real horizon (turned by minus the phone's roll, upright or sideways), from the motion readings the app already takes; worked out only while this screen shows it or a remote shows the picture |
+| Level indicator | Shown, the same (section 13): on a scope it reads the eyepiece's tilt | A thin line along the real horizon (turned by minus the phone's roll, upright or sideways), from the motion readings the app already takes; worked out only while this screen shows it or a remote shows the picture |
 | Shake dot | As before | Looser thresholds (x3 on the rotation limits): a hand or tripod at 1× is not a 40× scope |
 | Lens switching | None | Automatic between photos; locked while a photo, Burst, Stack, Lucky, Video, Repeat or a long stack runs (never set on a camera that reports switching unsupported, such as older wide + tele phones) |
 | RAW | Single at 1× | Wherever the phone offers Bayer RAW on the virtual camera (often not: then RAW is off and says so). The person's RAW choice is kept per mode (`scopeMode.raw.scope`, `scopeMode.raw.noScope`), so returning to Scope brings it back |
@@ -136,7 +136,7 @@ The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ul
 ## 7. Research and battery (method, cost)
 
 - **Lens handling:** one capture session, one input. Scope keeps the physical wide camera (no switching, no extra cost). No scope uses the phone's virtual camera, which streams one lens at a time and switches as zoom crosses each lens's range (Apple, `AVCaptureDevice.virtualDeviceSwitchOverVideoZoomFactors`, `primaryConstituentDeviceSwitchingBehavior`; WWDC21 "What's new in camera capture"). The app sets automatic switching between photos and locked during runs (`setPrimaryConstituentDeviceSwitchingBehavior(.locked …)`), so a run never jumps lens. Multi-cam (two cameras streaming) is never used: Apple reports it as a clear hardware and system-pressure cost (`AVCaptureMultiCamSession`, WWDC19 249).
-- **Per-frame cost: none added.** The mode switch swaps the input once (about 0.2–0.5 s, logged and to be measured on the iPhone 12/13). No scope *removes* the eyepiece ring search (a 120 px grey copy twice a second). The level line uses the motion readings the shake dot already takes (30 or 15 a second), is not worked out while nobody sees it (Scope, the line off, the screen dark, no remote showing the picture), moves in 0.5° steps with a 0.2° hysteresis band, and goes to the remote at most twice a second rather than in every state packet. The active lens is read by key-value observation, not polled.
+- **Per-frame cost: none added.** The mode switch swaps the input once (about 0.2–0.5 s, logged and to be measured on the iPhone 12/13). No scope *removes* the eyepiece ring search (a 120 px grey copy twice a second). The level line uses the motion readings the shake dot already takes (30 or 15 a second), is not worked out while nobody sees it (the line off, the screen dark, no remote showing the picture), moves in 0.5° steps with a 0.2° hysteresis band, and goes to the remote at most twice a second rather than in every state packet. The active lens is read by key-value observation, not polled.
 - **Uncertain until measured:** the switch and lens-change times; whether Bayer RAW is offered on the virtual camera on each phone; macro switching on phones without an autofocus ultra wide.
 
 ## 8. Checks
@@ -233,3 +233,11 @@ Operator, 2026-12-30 (iPhone 13, build 12): "when choosing scope and no scope hi
 - **Checks**: `ScopePitchCheck` (upright, sideways, flat, rolled, units, steps, hysteresis, the source scan that the screens pass the pitch wherever they draw the line); `ThemesCheck` (good colour per theme, 3:1); Android `ScopeModeTest`, `ThemesTest`.
 - **Device checks still needed**: on the iPhone 13 held upright and sideways, the reading says level when a spirit level on the phone's back edge does; the green outline is clear in sunlight and in Daylight and Night; VoiceOver reads "selected" on the part that is on.
 
+## 13. The level line and the front/back tilt in Scope too
+
+Operator, 2026-12-30 (iPhone 13, build 12): "I dont see the tilt and horizon helper in the scope mode - only in non scope".
+
+- Q4 had put the level line in No scope only; it is now shown in both modes (`ScopeAids.levelIndicator` true for Scope; Android `ScopeModeRules.showsLevel` true for both). The same switch, key and default (`levelIndicator`, on), the same tilt switch (`levelPitch`); the camera phone and the remote both list them in Scope.
+- On a scope the phone sits on the eyepiece, so the side-to-side line shows whether the picture is level, and the front/back reading is the eyepiece's elevation: the scope's own on a straight scope, the scope's plus the eyepiece's angle (typically 45°) on an angled one. No correction is applied, because the app does not know the eyepiece angle.
+- Cost unchanged: the same motion readings, worked out only while the line can be seen. A camera phone from before this change sends no tilt in Scope, so the remote shows no switch for it then.
+- **Checks**: `ScopeModeCheck` (Scope has the aid; the model gates on `ScopeAids.levelIndicator`; a scan that neither screen offers the switch in No scope only); Android `ScopeModeTest`.

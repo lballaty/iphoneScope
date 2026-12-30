@@ -928,7 +928,8 @@ struct RemoteScreen: View {
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
                                }
-                               if connected, link.remoteState?.shownScopeMode == .noScope {
+                               // Both modes (operator 2026-12-30); a camera phone before that sends no tilt in Scope, so no switch for nothing.
+                               if connected, link.remoteState?.shownScopeMode == .noScope || link.remoteState?.levelTilt != nil {
                                    screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                    if link.remoteState?.levelPitch != nil || !levelPitchOn {
                                        screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))

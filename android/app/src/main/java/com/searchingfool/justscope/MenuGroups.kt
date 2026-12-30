@@ -64,7 +64,7 @@ object MenuGroups {
      * The rows of [page] in order, by test tag (the back row not included). [saverOn]: the field power saver is on
      * (Bright view is hidden then). [canChooseLanguage]: Android 13 and later. [languages]: AppLanguage.SUPPORTED.
      */
-    fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>, noScope: Boolean = false,
+    fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>, showsLevel: Boolean = false,
              levelOn: Boolean = true): List<String> = when (page) {
         MenuPage.MAIN -> listOfNotNull(
             "menu-grid", "menu-warnings", "menu-night", "menu-appearance",
@@ -74,10 +74,10 @@ object MenuGroups {
             MenuPage.ABOUT_DIAGNOSTICS.tag,
         )
         // The drift arrow switch (Design/Night-and-Astro.md section 8) after the power rows, as the iPhone's.
-        // E23: in No scope the level line's switch follows the drift arrow's (that mode's own switch), then the level's
+        // E23: the level line's switch (both modes since 2026-12-30, [showsLevel]) follows the drift arrow's (that mode's own switch), then the level's
         // front/back tilt readout (operator 2026-12-30), only while the level is on ([levelOn]).
         MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift",
-            "menu-level".takeIf { noScope }, "menu-level-pitch".takeIf { noScope && levelOn }, "menu-tips", MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
+            "menu-level".takeIf { showsLevel }, "menu-level-pitch".takeIf { showsLevel && levelOn }, "menu-tips", MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
         MenuPage.POWER_AUTO -> FieldPowerMode.entries.map(::powerModeTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
         MenuPage.FLIP -> FlipMode.entries.map(::flipTag)

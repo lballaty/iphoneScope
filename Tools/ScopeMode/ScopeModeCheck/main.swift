@@ -17,6 +17,8 @@
 //              Run:   /tmp/ScopeModeCheck DigiScope      (run by Tools/run-mac-checks.sh). Exit 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb): the
+//               level line in Scope too, and a scan that no screen offers it in No scope only.
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus at infinity rule, presets, migration, log lines and source scan
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
@@ -48,7 +50,7 @@ check("record names (photos, session log)", ScopeMode.scope.recordName == "Scope
 
 let scopeAids = ScopeAids.of(.scope), noAids = ScopeAids.of(.noScope)
 check("Scope keeps today's aids", scopeAids.fitToEyepiece && scopeAids.scopeFocusAssistant && scopeAids.eyepieceRing
-      && scopeAids.scopeAimCalibration && scopeAids.driftArrowDefault && !scopeAids.levelIndicator && !scopeAids.lensButtons
+      && scopeAids.scopeAimCalibration && scopeAids.driftArrowDefault && scopeAids.levelIndicator && !scopeAids.lensButtons
       && scopeAids.shakeScale == 1)
 check("No scope hides the scope's aids", !noAids.fitToEyepiece && !noAids.scopeFocusAssistant && !noAids.eyepieceRing
       && !noAids.scopeAimCalibration)
@@ -328,7 +330,11 @@ check("RAW choice remembered per mode", model.contains("ScopeModeRules.rawKey(fr
 check("a failed swap rolls back and saves nothing", model.contains("rollBackScopeMode(rollback, failed: mode")
       && !model.contains("scopeMode = mode\n        UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)"))
 check("level line: hysteresis, nothing when unseen, remote at a low rate", model.contains("ScopeLevel.updated(levelRoll, rollDeg: roll)")
-      && model.contains("levelTilt: remoteLevelTilt,") && model.contains("let local = scopeMode == .noScope && levelLineOn && !screenDark"))
+      && model.contains("levelTilt: remoteLevelTilt,") && model.contains("let local = shows && levelLineOn && !screenDark")
+      && model.contains("let shows = ScopeAids.of(scopeMode).levelIndicator"))
+// The level line and tilt in Scope too (operator 2026-12-30): no screen may gate its switch on No scope again.
+check("level line offered in Scope on the camera phone and the remote", cameraScreen.contains("if ScopeAids.of(camera.scopeMode).levelIndicator {")
+      && remoteScreen.contains("link.remoteState?.shownScopeMode == .noScope || link.remoteState?.levelTilt != nil"))
 check("level line drawn along the horizon (minus the roll)", switchView.contains(".rotationEffect(.degrees(-roll))"))
 check("No scope's refusals matched directly (no log text per command)", model.contains("case .fitZoomToEyepiece: kind = \"fitZoomToEyepiece\""))
 check("Camera Control reinstalled after a swap, in user zoom", model.contains("self.cameraControls.install(on: self.session, device: next, model: self,")

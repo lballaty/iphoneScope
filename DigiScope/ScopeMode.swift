@@ -18,7 +18,9 @@
 //              Same names, rules and log lines as Android (ScopeMode.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
-// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb):
+//               the level line and front/back tilt in Scope too (operator 2026-12-30).
+// Earlier: 2026-12-29, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode review fixes): refusals for photos in flight and an armed trigger; RAW per mode; the level
 //               line's roll (drawn along the horizon sideways too) with hysteresis and a remote interval
 //
@@ -65,7 +67,7 @@ struct ScopeAids: Equatable {
         switch mode {
         case .scope:
             return ScopeAids(fitToEyepiece: true, scopeFocusAssistant: true, eyepieceRing: true, scopeAimCalibration: true,
-                             driftArrowDefault: true, levelIndicator: false, lensButtons: false, shakeScale: 1)
+                             driftArrowDefault: true, levelIndicator: true, lensButtons: false, shakeScale: 1)
         case .noScope:
             return ScopeAids(fitToEyepiece: false, scopeFocusAssistant: false, eyepieceRing: false, scopeAimCalibration: false,
                              driftArrowDefault: false, levelIndicator: true, lensButtons: true, shakeScale: 3)
@@ -74,7 +76,8 @@ struct ScopeAids: Equatable {
 
     /// The drift arrow's switch key for the mode (each phone its own): Scope keeps the existing key.
     static func driftArrowKey(_ mode: ScopeMode) -> String { mode == .scope ? "driftArrow" : "driftArrow.noScope" }
-    /// The level line's switch (each phone its own; shown in No scope only).
+    /// The level line's switch (each phone its own; both modes since operator 2026-12-30: "I dont see the tilt and horizon
+    /// helper in the scope mode" — on a scope it reads the eyepiece's tilt, the scope's own on a straight scope).
     static let levelIndicatorKey = "levelIndicator"
 }
 

@@ -64,7 +64,8 @@ class ScopeModeTest {
         assertTrue(ScopeModeRules.showsScopeFocus(CameraMode.SCOPE)); assertFalse(ScopeModeRules.showsScopeFocus(CameraMode.NO_SCOPE))
         assertTrue(ScopeModeRules.readsEyepieceRing(CameraMode.SCOPE)); assertFalse(ScopeModeRules.readsEyepieceRing(CameraMode.NO_SCOPE))
         assertTrue(ScopeModeRules.showsAimCalibration(CameraMode.SCOPE)); assertFalse(ScopeModeRules.showsAimCalibration(CameraMode.NO_SCOPE))
-        assertTrue(ScopeModeRules.showsLevel(CameraMode.NO_SCOPE)); assertFalse(ScopeModeRules.showsLevel(CameraMode.SCOPE))
+        // The level and its tilt in both modes (operator 2026-12-30).
+        assertTrue(ScopeModeRules.showsLevel(CameraMode.NO_SCOPE)); assertTrue(ScopeModeRules.showsLevel(CameraMode.SCOPE))
         // Q3: the drift arrow is off by default in No scope.
         assertTrue(ScopeModeRules.driftArrowDefault(CameraMode.SCOPE)); assertFalse(ScopeModeRules.driftArrowDefault(CameraMode.NO_SCOPE))
         assertEquals(1f, ScopeModeRules.shakeScale(CameraMode.SCOPE), 0f)
@@ -400,10 +401,10 @@ class ScopeModeTest {
 
     @Test fun pitchSwitchFollowsTheLevelAndHasBothLanguages() {
         val langs = listOf("en", "cs")
-        val on = MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, noScope = true)
+        val on = MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, showsLevel = true)
         assertEquals("right after Level", on.indexOf("menu-level") + 1, on.indexOf("menu-level-pitch"))
         assertTrue(on.size + 1 <= MenuGroups.MAX_ROWS)   // with its back row, still no scrolling at 320 dp
-        assertTrue("menu-level-pitch" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, noScope = true, levelOn = false))
+        assertTrue("menu-level-pitch" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, showsLevel = true, levelOn = false))
         assertTrue("menu-level-pitch" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         val names = listOf("menu_level_pitch", "level_pitch_up", "level_pitch_down", "level_pitch_level", "level_pitch_a11y_level",
             "level_pitch_a11y_up", "level_pitch_a11y_down")
@@ -458,7 +459,7 @@ class ScopeModeTest {
 
     @Test fun levelSwitchInScreenAndPowerInNoScopeOnly() {
         val langs = listOf("en", "cs")
-        val no = MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, noScope = true)
+        val no = MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs, showsLevel = true)
         assertTrue("menu-level" in no)
         assertTrue(no.size + 1 <= MenuGroups.MAX_ROWS)   // with its back row, still no scrolling at 320 dp
         assertTrue("menu-level" !in MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))

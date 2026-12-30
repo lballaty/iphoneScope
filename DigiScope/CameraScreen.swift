@@ -1023,7 +1023,7 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
-                               if camera.scopeMode == .noScope {
+                               if ScopeAids.of(camera.scopeMode).levelIndicator {
                                    screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                    screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
                                }

@@ -148,8 +148,10 @@ object ScopeModeRules {
     /** Eyepiece-circle metering, histogram and blown areas inside the circle: Scope only (No scope: whole frame). */
     fun readsEyepieceRing(mode: CameraMode) = mode == CameraMode.SCOPE
     fun showsAimCalibration(mode: CameraMode) = mode == CameraMode.SCOPE
-    /** The level (horizon) indicator, operator Q4: No scope only. */
-    fun showsLevel(mode: CameraMode) = mode == CameraMode.NO_SCOPE
+    /** The level (horizon) indicator and its front/back tilt: Q4 put it in No scope; both modes since operator 2026-12-30 ("I dont
+     *  see the tilt and horizon helper in the scope mode"). On a scope it reads the eyepiece, the scope's own on a straight one. */
+    @Suppress("UNUSED_PARAMETER")
+    fun showsLevel(mode: CameraMode) = true
     /** The drift arrow is on by default in Scope and off in No scope (Q3); each mode keeps its own switch. */
     fun driftArrowDefault(mode: CameraMode) = mode == CameraMode.SCOPE
     fun shakeScale(mode: CameraMode) = if (mode == CameraMode.NO_SCOPE) NO_SCOPE_SHAKE_SCALE else 1f

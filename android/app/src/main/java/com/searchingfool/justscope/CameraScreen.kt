@@ -479,8 +479,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     }
     val levelOn by c.levelOn.collectAsStateWithLifecycle()
     val levelPitchOn by c.levelPitchOn.collectAsStateWithLifecycle()
-    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED, noScope = s.cameraMode == CameraMode.NO_SCOPE,
-        levelOn = levelOn)
+    val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED,
+        showsLevel = ScopeModeRules.showsLevel(s.cameraMode), levelOn = levelOn)
     LaunchedEffect(menu, menuPage) {
         if (!menu) return@LaunchedEffect
         menuScroll.scrollTo(0)
@@ -1030,7 +1030,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
-            if (s.cameraMode == CameraMode.NO_SCOPE && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
+            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
             // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()

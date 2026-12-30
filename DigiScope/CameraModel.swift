@@ -5349,8 +5349,9 @@ extension CameraModel {
     /// nobody can see it (Scope, this screen's line off or dark, and no remote showing the picture); a new step only
     /// past the hysteresis band; the remote's copy at most twice a second (review 2026-12-29).
     private func updateLevelLine(_ now: Date) {
-        let local = scopeMode == .noScope && levelLineOn && !screenDark
-        let remote = scopeMode == .noScope && hasRemotePreview && remoteWatching
+        let shows = ScopeAids.of(scopeMode).levelIndicator
+        let local = shows && levelLineOn && !screenDark
+        let remote = shows && hasRemotePreview && remoteWatching
         guard local || remote, let roll = motionMonitor.rollDeg else {
             levelRoll = nil
             levelPitchShown = nil
