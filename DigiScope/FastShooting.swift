@@ -14,6 +14,8 @@
 //               feat/scopemode): "Action" added in Scope mode (E23)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): "Action"
 //               added with its ready-made id (name shown in the phone's language)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): the Scope "Action" offered with focus ∞ and tap = exposure only
 //
 
 import AVFoundation
@@ -175,7 +177,9 @@ extension CameraModel {
             CaptureDiagnostics.mark("setups: ready-made [\(name)] not added – a configuration of that name already exists (kept as it is)")
             return
         }
-        let config = Self.actionConfiguration(from: currentConfiguration())
+        var config = Self.actionConfiguration(from: currentConfiguration())
+        // Scope's Action (birds in flight): focus at infinity, a tap sets exposure only (operator 2026-12-30, ScopeFocusRule).
+        config.camera.setScopeFocusDefaults()
         setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, readyMade: "action", mode: ScopeMode.scope.rawValue)], \.name)
         CaptureDiagnostics.mark("setups: ready-made [\(name)] added (offered once): \(config.summary)")
     }

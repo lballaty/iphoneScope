@@ -26,6 +26,10 @@
 //               feat/scopemode): Scope / No scope (E23): configurations and framings carry their mode (one-time
 //               migration to scope), the quick choice and the shutter hold list the current mode's, All settings… both
 //               under headings; loading one of the other mode or choosing a framing switches mode and says so
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus at infinity by default: NamedConfiguration.focusChosen (a save in
+//               Scope away from infinity), the one-time focus migration, a Scope configuration loads at infinity unless
+//               its focus was chosen (ScopeFocusRule.swift)
 //
 
 import Foundation
@@ -117,6 +121,10 @@ struct NamedConfiguration: Codable, Equatable {
     /// The mode it was saved in, "scope" or "noScope" (E23, ScopeMode.swift). nil only before the one-time migration
     /// (SetupLibrary.migrateScopeModes), and read as scope.
     var mode: String? = nil
+    /// Scope only: the user saved this configuration's focus on purpose (a Save or Update in Scope while the focus was not
+    /// at infinity, or the user's own locked focus kept by the one-time migration). nil: loading it in Scope puts the focus
+    /// at infinity (ScopeFocusRule.swift). Never on the last settings.
+    var focusChosen: Bool? = nil
 }
 
 /// A physical setup: name, the 5 field values, and the configuration it loads (by name).
@@ -153,6 +161,33 @@ struct SetupLibrary: Codable, Equatable {
     var readyMadeIds: Int?
     /// Scope / No scope migration done (ScopeModeMigration.version); nil in lists saved before E23.
     var scopeModes: Int?
+    /// Scope focus migration done (ScopeFocusMigration.version); nil in lists saved before 2026-12-30.
+    var scopeFocus: Int?
+
+    /// Once per saved library (2026-12-30): Scope focus that only came from defaults becomes infinity; the user's own
+    /// locked focus stays and is marked chosen (ScopeFocusMigration). Ready-made Scope ones also get tap = exposure only.
+    /// `last`: the last settings (not a profile), moved to infinity in Scope. Returns the log line, or nil when done.
+    mutating func migrateScopeFocus(last: inout SavedCameraSettings?, lastMode: ScopeMode) -> String? {
+        guard (scopeFocus ?? 0) < ScopeFocusMigration.version else { return nil }
+        let entries = configurations.map {
+            ScopeFocusMigration.Entry(mode: $0.mode, readyMade: $0.readyMade, lockedLens: $0.configuration.camera.lockedLensPosition,
+                                      focusChosen: $0.focusChosen)
+        }
+        let out = ScopeFocusMigration.migrated(entries, lastSettingsLens: last.map(\.lockedLensPosition), lastSettingsMode: lastMode)
+        for i in configurations.indices {
+            switch out.outcomes[i] {
+            case .infinity:
+                configurations[i].configuration.camera.lockedLensPosition = 1
+                configurations[i].focusChosen = nil
+                if configurations[i].readyMade != nil { configurations[i].configuration.camera.tapAction = .exposureOnly }
+            case .kept: configurations[i].focusChosen = true
+            case .unchanged: break
+            }
+        }
+        if out.counts.lastSettingsWas != nil { last?.lockedLensPosition = 1 }
+        scopeFocus = ScopeFocusMigration.version
+        return ScopeFocusLog.migration(out.counts)
+    }
 
     /// Once per saved library (E23): every configuration and framing without a mode is marked scope, today's behaviour.
     /// Nothing else changes. Returns the log line with the counts, or nil when already done.
@@ -470,7 +505,10 @@ extension CameraModel {
             guard validNewName(name, existing: setups.takenConfigurationNames(except: nil), kind: "configuration") else { return }
             let config = withTimer(currentConfiguration(), timer, from: from)
             // Saved in the current mode (E23): listed under it and loading it switches to it.
-            setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, mode: scopeMode.rawValue)], \.name)
+            // Scope: the focus counts as chosen only when it is not at infinity (ScopeFocusRule.focusChosenOnSave).
+            let chosen = scopeFocusChosenOnSave(name)
+            setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, mode: scopeMode.rawValue,
+                                                                                                          focusChosen: chosen)], \.name)
             // The selected configuration stays selected (operator: "saved under a new name not
             // affecting the current one"); with none selected, the new one becomes the selection.
             if setups.selectedConfiguration == nil { setups.selectedConfiguration = name }
@@ -487,6 +525,7 @@ extension CameraModel {
             // The current settings belong to the current mode (E23).
             let wasMode = ScopeMode.from(setups.configurations[i].mode)
             setups.configurations[i].mode = scopeMode.rawValue
+            setups.configurations[i].focusChosen = scopeFocusChosenOnSave(name)
             CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary); mode \(scopeMode.rawValue)\(wasMode != scopeMode ? " (was \(wasMode.rawValue))" : "")")
             show("Configuration “\(setups.shownName(ofConfiguration: name))” updated")
 
@@ -716,6 +755,8 @@ extension CameraModel {
             switchedMode = true
         }
         var c = named.configuration
+        // Scope: focus at infinity unless this configuration's focus was chosen on purpose (ScopeFocusRule.swift).
+        c.camera.lockedLensPosition = scopeFocusForLoad(named, mode: configMode)
         // A ready-made No scope scene names a lens, not a zoom: the zoom of that lens on this phone (1x without it).
         if let raw = c.camera.lensChoice, let lens = ScopeLens.Kind(rawValue: raw) {
             let info = lensInfoForMode(configMode)

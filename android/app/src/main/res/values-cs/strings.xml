@@ -404,4 +404,8 @@
     <string name="tip_shake">Obraz se třese. Použijte časovač Klid, který počká, až se uklidní, nebo foťte z ovladače, ať se telefonu nedotýkáte.</string>
     <string name="tip_highlights">Část obrazu je úplně bílá a nebude mít žádnou kresbu. Zapněte Upozornění na expozici, ať vidíte kde, a na kartě Expozice obraz trochu ztmavte.</string>
     <string name="tip_dark">Je tma, takže jedna fotka bude zrnitá. Zkuste Skládání: spojí několik fotek do jedné čistší.</string>
+    <string name="scope_focus_infinity">Ostření ∞</string>
+    <string name="scope_focus_manual">Ostření ruční %1$s</string>
+    <string name="scope_focus_auto">Ostření auto</string>
+    <string name="scope_focus_back">Zpět na ostření na nekonečno</string>
 </resources>

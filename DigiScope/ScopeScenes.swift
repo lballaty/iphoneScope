@@ -4,8 +4,9 @@
 //              their own flag (ScopeScenes.offeredKey), the same way as Action and the night ones (NightSetups.offer: a
 //              name the user already has is never replaced; each one logged; a read-back self-check). Each starts from
 //              the user's current configuration and sets:
-//                Scope:    Birds and wildlife: Single, Steady timer, Haze low, tap = focus + exposure, auto exposure
-//                          Landscape:          Single, Haze low, focus at the far end (∞), auto exposure
+//                Scope:    Birds and wildlife: Single, Steady timer, Haze low, focus ∞, tap = exposure only, auto exposure
+//                          Landscape:          Single, Haze low, focus at the far end (∞), tap = exposure only, auto exposure
+//                          (every Scope ready-made is focus ∞ + tap = exposure only: NightSetups.offer, 2026-12-30)
 //                No scope: Night:     Stack 12, auto exposure (stacking is the noise reduction), Haze off
 //                          Action:    Burst 15 keep 3, fast shutter, no slower than 1/1000 s, pre-capture, telephoto
 //                          Landscape: Single, ultra wide, focus ∞, Haze off
@@ -20,6 +21,9 @@
 //              Test mode: never offered on a test launch, unless -diagScopeScenesOffer YES (as -diagNightSetupsOffer).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Birds and wildlife focus ∞ + tap = exposure only (was tap = focus + exposure);
+//               Landscape tap = exposure only (operator 2026-12-30: Scope focus stays at infinity)
 //
 
 import Foundation
@@ -65,10 +69,11 @@ extension ScopeScenes {
             NamedConfiguration(name: "Birds and wildlife", configuration: plain {
                 $0.picture.haze = .low
                 $0.timer = CameraModel.steadyDelay
+                $0.camera.setScopeFocusDefaults()
             }, readyMade: "birds", mode: scope),
             NamedConfiguration(name: "Landscape", configuration: plain {
                 $0.picture.haze = .low
-                $0.camera.lockedLensPosition = 1
+                $0.camera.setScopeFocusDefaults()
             }, readyMade: "landscape", mode: scope),
             NamedConfiguration(name: "Night (no scope)", configuration: plain {
                 $0.camera.captureMode = .stack

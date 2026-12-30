@@ -66,6 +66,9 @@
 //               feat/b11battery, merged into build 12 by feat/b11into12): Field power saver setting Off / Automatic
 //               (default) / Always on, saved; every switch logged with why and the battery %, an automatic switch shown
 //               as a message (build 11's Core Image still-scene grid not taken: build 12 reads the shared LiveLuma copy)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus at infinity at start, on switching into Scope, on resume and after a
+//               session restart unless the profile chose it (ScopeFocusCamera.swift); a tap at infinity sets exposure only
 //
 
 import AVFoundation
@@ -1203,14 +1206,28 @@ final class CameraModel: NSObject, ObservableObject {
             mountingSelfTestIfRequested()
         }
         CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
-        if let s = SavedCameraSettings.load() {
+        // Scope focus (2026-12-30): focus that only came from defaults becomes infinity once, before the restore below,
+        // so a configuration whose focus the user chose already counts at this start.
+        var lastSaved = SavedCameraSettings.load()
+        var focusLibrary = setups
+        if let line = focusLibrary.migrateScopeFocus(last: &lastSaved, lastMode: scopeMode) {
+            CaptureDiagnostics.mark(line)
+            setups = focusLibrary   // saved by the property's didSet
+            lastSaved?.save()
+        }
+        if var s = lastSaved {
+            // Scope: the lens per ScopeFocusRule (infinity unless the selected configuration chose another focus).
+            let lensWas = lensPosition
+            let scopeFocusStart = scopeFocusAdjust(&s)
             applySavedSettings(s, resetOthers: false)
+            scopeFocusApplied(scopeFocusStart, .start, lensWas: lensWas)
             CaptureDiagnostics.mark("settings restored: \(s.summary)")
             if s.raw && !rawSupported {
                 CaptureDiagnostics.mark("settings restored: RAW was on but this camera has no RAW")
             }
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
+            applyScopeFocus(.start)
         }
         // Saved lists from before ready-made ids get them once (names shown in the phone's language; nothing else
         // changes), before the offers, which add theirs with ids.
@@ -1535,6 +1552,8 @@ final class CameraModel: NSObject, ObservableObject {
         if session.isRunning { return }
         if device != nil {
             session.startRunning()
+            // A restart keeps the device's state: Scope focus goes back to infinity (unless the profile chose it).
+            DispatchQueue.main.async { self.applyScopeFocus(.restart) }
             return
         }
         // Scope: a physical camera, not a virtual multi-camera device, so iOS can never swap to ultra-wide / macro
@@ -2058,6 +2077,11 @@ final class CameraModel: NSObject, ObservableObject {
         let wanted = lensLockedBeforePause
         // Saving resumes after the settle time, so the restore (or the camera's own settling) is what gets saved.
         holdSettingsSave()
+        // Scope: back to infinity (or the profile's chosen focus), not to a temporary manual lens (2026-12-30).
+        if scopeMode == .scope, !mounting.isOn, scopeFocus == nil {
+            applyScopeFocus(.resume)
+            return
+        }
         guard let wanted else { return }
         let positions: Float = 255
         let k = (wanted * positions).rounded()
@@ -2119,6 +2143,11 @@ final class CameraModel: NSObject, ObservableObject {
             let meterExposure = tapAction != .focusOnly && !isManualExposure
             CaptureDiagnostics.mark("focus helper: tap kept lens locked; exposure \(meterExposure ? "metered" : "unchanged") (asked by \(commandSource))")
             if meterExposure { exposeAt(point) }
+            return
+        }
+        // Scope at infinity: a tap sets the exposure only, never the focus (ScopeFocusRule.tapSetsFocus, 2026-12-30).
+        if scopeTapSetsExposureOnly() {
+            if !isManualExposure { exposeAt(point) }
             return
         }
         if tapAction == .exposureOnly {
@@ -4380,23 +4409,23 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("repeat stop ignored: not running")
             }
         case .setRepeat(let settings): setRepeat(settings)
-        case .setLensPosition(let value): setLensPosition(value)
+        case .setLensPosition(let value): noteScopeFocusByUser(value); setLensPosition(value)
         case .setScopeFocus(let on):
             if on {
                 startScopeFocus(owner: source == "camera phone" ? .camera : .remote, source: source)
             } else {
                 stopScopeFocus(source: source)
             }
-        case .focusAtInfinity: focusAtInfinity()
+        case .focusAtInfinity: noteScopeFocusByUser(1); focusAtInfinity()
         case .setTapAction(let action): setTapAction(action)
         case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
         case .setFastShutter(let on): setFastShutter(on)
         case .setShutterLimit(let limit): setShutterLimit(limit)
         case .setPreCapture(let seconds): setPreCapture(seconds)
         case .setHighSpeedBurst(let enabled): setHighSpeedBurst(enabled)
-        case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
-        case .unlock: unlock()
-        case .autoFocusOnly: autoFocusOnly()
+        case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5)); noteScopeFocusByUser(nil)
+        case .unlock: unlock(); noteScopeFocusByUser(nil)
+        case .autoFocusOnly: autoFocusOnly(); noteScopeFocusByUser(nil)
         case .fitZoomToEyepiece: fitZoomToEyepiece()
         case .toggleExposureLock: toggleExposureLock()
         case .setExposureBias(let value): setExposureBias(value)
@@ -5424,7 +5453,13 @@ extension CameraModel {
                 SharedPreview.inputChanged(session: self.session, reason: "camera switched to \(mode.rawValue)")
                 // The zoom (as a user zoom) and the user's focus, exposure and white balance on the new camera; a
                 // configuration loaded right after (carrySettings nil) sets its own.
-                if let carry = carrySettings { self.applySavedSettings(carry, resetOthers: false) }
+                if var carry = carrySettings {
+                    // Into Scope: the focus per ScopeFocusRule (infinity unless the profile chose it), in the same move.
+                    let lensWas = self.lensPosition
+                    let scopeFocusSwitch = mode == .scope ? self.scopeFocusAdjust(&carry) : nil
+                    self.applySavedSettings(carry, resetOthers: false)
+                    if let scopeFocusSwitch { self.scopeFocusApplied(scopeFocusSwitch, .modeSwitch, lensWas: lensWas) }
+                }
                 // RAW: the person's choice for this mode where the camera has RAW; said on screen when it has none.
                 let savedRaw = UserDefaults.standard.object(forKey: ScopeModeRules.rawKey(mode)) as? Bool
                 let r = ScopeModeRules.rawAfterSwitch(saved: savedRaw, current: carrySettings?.raw ?? self.rawEnabled, available: raw)

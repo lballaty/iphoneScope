@@ -258,6 +258,11 @@ class ScopeModeTest {
         fun s(name: String) = SetupsModel.apply(m.configs.getValue(name), base)
         assertEquals(CameraMode.SCOPE, s("Birds and wildlife").cameraMode)
         assertEquals(CameraSettings.STEADY, s("Birds and wildlife").timerSeconds)
+        // Scope focus at infinity (2026-12-30): Birds is focus ∞, tap = exposure (was a tap focusing and metering).
+        assertEquals(FocusMode.MANUAL, s("Birds and wildlife").focusMode); assertEquals(0f, s("Birds and wildlife").focusDiopters, 0f)
+        assertEquals(TapMode.EXPOSURE, s("Birds and wildlife").tapMode); assertEquals(TapMode.EXPOSURE, s("Landscape").tapMode)
+        // No scope scenes keep their own focus and tap.
+        assertEquals(FocusMode.AUTO, s("Portrait").focusMode); assertEquals(TapMode.FOCUS_EXPOSURE, s("Portrait").tapMode)
         assertEquals(CameraMode.SCOPE, s("Landscape").cameraMode)
         assertEquals(FocusMode.MANUAL, s("Landscape").focusMode); assertEquals(0f, s("Landscape").focusDiopters, 0f)
         for (n in listOf("Night (no scope)", "Action (no scope)", "Landscape (no scope)", "Portrait", "Close-up", "Backlit",

@@ -63,6 +63,9 @@
 //               slower live picture when idle" (IdleSlowdown, operator 2026-12-30)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/lightremotehint): the once-per-session Light remote focusing hint over the live picture
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus indicator: the focus badge reads "∞" at infinity, the strip's chip
+//               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 //
 
 import SwiftUI
@@ -580,6 +583,7 @@ struct RemoteScreen: View {
                                onDismissWarning: { link.send(.dismissWarning($0)) },
                                ownWarnings: battery.warning.map { [$0] } ?? [],
                                onBrightOff: { link.send(.setViewBoost(0)) },
+                               onFocusInfinity: { link.send(.focusAtInfinity) },
                                text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil),
                                transfer: link.connectedPeer != nil ? transfer.stripLine : nil,
                                onTransfer: { showPhotoDestination = true })
@@ -692,7 +696,8 @@ struct RemoteScreen: View {
                                  onDismissWarning: { link.send(.dismissWarning($0)) },
                                  ownWarnings: battery.warning.map { [$0] } ?? [],
                                  overPhoto: true,
-                                 onBrightOff: { link.send(.setViewBoost(0)) })
+                                 onBrightOff: { link.send(.setViewBoost(0)) },
+                                 onFocusInfinity: { link.send(.focusAtInfinity) })
                     .padding(6)
             }
         }
@@ -1259,8 +1264,11 @@ struct RemoteScreen: View {
 
     private func badges(_ s: RemoteState) -> some View {
         HStack(spacing: 8) {
-            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
-            badge(s.isFocusLocked ? "MF" : "AF", on: s.isFocusLocked)
+            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself; "∞" in
+            // Scope at infinity (ScopeFocusChip.topBarBadge).
+            let focusBadge = ScopeFocusChip.topBarBadge(ScopeFocusChip.chip(s), locked: s.isFocusLocked)
+            badge(focusBadge.text, on: focusBadge.on)
+                .accessibilityLabel(focusBadge.shownSpoken)
             badge(s.isManualExposure ? "M" : "AE", on: s.isManualExposure || s.isExposureLocked)
             badge("WB", on: s.whiteBalance != .auto)
             // Whole numbers without a thousands separator (5500K, ISO 1600), as before.

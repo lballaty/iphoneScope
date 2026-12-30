@@ -63,7 +63,9 @@ class SetupsTest {
         val action = SetupsModel.apply(m.configs["Action"]!!, CameraSettings())
         assertTrue(action.fastShutter); assertEquals(1_000_000L, action.slowestNs)
         assertTrue(action.highSpeedBurst); assertEquals(1f, action.preCaptureS, 0f)
-        assertEquals(TapMode.FOCUS, action.tapMode); assertEquals(0, action.timerSeconds); assertFalse(action.aeLocked)
+        // Scope focus at infinity (2026-12-30): every Scope ready-made is focus ∞ and a tap sets exposure only.
+        assertEquals(TapMode.EXPOSURE, action.tapMode); assertEquals(0, action.timerSeconds); assertFalse(action.aeLocked)
+        assertEquals(FocusMode.MANUAL, action.focusMode); assertEquals(0f, action.focusDiopters, 0f)
         // Built from the user's current settings: their zoom stays.
         assertEquals(2.5f, SetupsModel.apply(SetupsModel().withActionOnce(base.copy(zoom = 2.5f)).configs["Action"]!!, CameraSettings()).zoom, 0f)
         // Peaking and screen off belong to the phone, not to a configuration (as on the iPhone).
@@ -96,8 +98,9 @@ class SetupsTest {
             assertEquals(ExposureMode.MANUAL, c.exposureMode); assertFalse(c.raw); assertFalse(c.repeatOn)
             assertEquals(TriggerSensitivity.OFF, c.trigger); assertFalse(c.armed); assertEquals(0, c.evIndex)
             assertFalse(c.wbLocked); assertFalse(c.wbManual)
-            // Zoom and focus stay the user's.
-            assertEquals(3f, c.zoom, 0f); assertEquals(FocusMode.MANUAL, c.focusMode); assertEquals(0.1f, c.focusDiopters, 0f)
+            // Zoom stays the user's; focus is at infinity and a tap sets exposure only (Scope ready-made, 2026-12-30).
+            assertEquals(3f, c.zoom, 0f); assertEquals(FocusMode.MANUAL, c.focusMode); assertEquals(0f, c.focusDiopters, 0f)
+            assertEquals(TapMode.EXPOSURE, c.tapMode)
         }
         // A configuration of the user's under one of the names (any case) is kept as it is.
         val (mine, mineOutcome) = SetupsModel().saveNew("moon", base).withNightOnce(start)
