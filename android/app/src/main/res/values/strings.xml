@@ -399,4 +399,9 @@
     <string name="tip_shake">The picture is shaking. Use the Steady timer, which waits until it stops, or take the photo from a remote so you don\'t touch the phone.</string>
     <string name="tip_highlights">Part of the picture is pure white and will have no detail. Turn on Exposure warnings to see where, and make the picture a little darker on the Exposure tab.</string>
     <string name="tip_dark">It\'s dark, so a single photo will be grainy. Try Stack: it combines several photos into one cleaner photo.</string>
+    <!-- Scope focus at infinity (ScopeFocusRule.kt, operator 2026-12-30): the badge's spoken name, the chip off infinity and its tap. -->
+    <string name="scope_focus_infinity">Focus ∞</string>
+    <string name="scope_focus_manual">Focus manual %1$s</string>
+    <string name="scope_focus_auto">Focus auto</string>
+    <string name="scope_focus_back">Back to focus at infinity</string>
 </resources>

@@ -30,6 +30,10 @@
 //               "Saved Lucky: best N of M" names no target (the setup record's target is LuckyImaging.Target.label)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               geofix): location.written says what went into each photo; a press waiting for a fresh fix logs "atPress"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus at infinity (ScopeFocusRule) on camera start, resume, restart, a switch
+//               into Scope and a configuration load, unless the profile chose another focus; a tap at ∞ in Scope sets
+//               exposure only; read back after 1 s with a self-check; the one-time migration at start
 
 package com.searchingfool.justscope
 
@@ -411,7 +415,15 @@ class CameraController(private val context: Context) {
         warnings.start()
         geo.setCameraRunning(true)
         mainHandler.post { updateLevel("camera started") }
-        configureSession(camera, caps, null)
+        // Scope focus at infinity once the session runs: the first open is the camera start; later ones a resume (after
+        // the app was paused) or a session restart (ScopeFocusRule).
+        val event = when {
+            !scopeFocusStarted -> ScopeFocusRule.Event.START
+            lastCloseReason == "app paused" -> ScopeFocusRule.Event.RESUME
+            else -> ScopeFocusRule.Event.RESTART
+        }
+        scopeFocusStarted = true
+        configureSession(camera, caps, null) { mainHandler.post { applyScopeFocus(event) } }
     }
 
     /**
@@ -558,6 +570,7 @@ class CameraController(private val context: Context) {
     private fun closeCamera(reason: String) {
         if (device == null && thread == null) return
         DiagnosticsLog.info("camera.close", mapOf("reason" to reason))
+        lastCloseReason = reason
         // A tap focus lock is kept over the pause as a fixed distance (PauseFocusLock.kt); a second close keeps the first.
         if (pauseLockedFocus == null) {
             val ui = _state.value
@@ -792,6 +805,14 @@ class CameraController(private val context: Context) {
         }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
+        // Scope focus moved off infinity (slider, −/+, Auto, a remote): one line, by the user or by the rule's profile.
+        if (next.cameraMode == CameraMode.SCOPE && before.cameraMode == CameraMode.SCOPE && !mountingFlag &&
+            scopeAtInfinity(before) && !scopeAtInfinity(next)) {
+            val line = if (next.focusMode == FocusMode.MANUAL) ScopeFocusRule.manualLine(nowLens(next), scopeFocusProfile)
+                else ScopeFocusRule.autoLine(scopeFocusProfile)
+            DiagnosticsLog.info("scope_focus.manual", mapOf("code" to "SCOPE_FOCUS_MANUAL", "by" to (if (scopeFocusProfile == null) "user" else "profile"),
+                "line" to line))
+        }
         if (next.cameraMode != before.cameraMode) modeChanged(before, next, modeSource ?: "settings")
         // The level's sensor runs only while its line can be seen (the loupe covers it; Screen off darkens it).
         else if (next.loupe != before.loupe || next.screenOff != before.screenOff) mainHandler.post { updateLevel("loupe or screen") }
@@ -809,7 +830,10 @@ class CameraController(private val context: Context) {
         val caps = _state.value.caps ?: return
         val s = session ?: return
         val st0 = _state.value.settings
-        val mode = forceMode ?: st0.tapMode
+        // Scope at infinity: a tap sets exposure only, never refocuses (ScopeFocusRule.tapSetsFocus); a hold keeps its own rule.
+        val scopeTap = forceMode == null && !fromHold && !ScopeFocusRule.tapSetsFocus(st0.cameraMode, scopeAtInfinity(st0))
+        if (scopeTap) DiagnosticsLog.info("scope_focus.tap", mapOf("code" to "SCOPE_FOCUS_TAP", "line" to ScopeFocusRule.TAP_LINE))
+        val mode = if (scopeTap) TapMode.EXPOSURE else forceMode ?: st0.tapMode
         val wantsFocus = mode != TapMode.EXPOSURE && st0.focusMode == FocusMode.AUTO
         val wantsExposure = mode != TapMode.FOCUS && st0.exposureMode == ExposureMode.AUTO
         if (mode != TapMode.EXPOSURE && st0.focusMode == FocusMode.MANUAL) {
@@ -1586,6 +1610,97 @@ class CameraController(private val context: Context) {
     @Volatile private var pauseLockedFocus: Float? = null
     @Volatile private var pauseLockCheckDue = false
     @Volatile private var readyAtMs = 0L
+
+    // ---- Scope focus at infinity (ScopeFocusRule) ----
+
+    @Volatile private var scopeFocusStarted = false
+    @Volatile private var lastCloseReason: String? = null
+    /** The profile whose focus the rule is applying now (main), so the manual line says "by profile". */
+    private var scopeFocusProfile: String? = null
+
+    private fun nearestDiopters(): Float = hwCaps?.minFocusDiopters ?: 0f
+    private fun scopeAtInfinity(s: CameraSettings) = ScopeFocusRule.atInfinity(s, nearestDiopters())
+    private fun nowLens(s: CameraSettings): Double = ScopeFocusRule.lensOf(s.focusDiopters, nearestDiopters())
+    /** Where the lens really is now (the camera's report), on the lens scale; null when the camera does not say. */
+    private fun reportedLens(): Double? = _state.value.readout.focusDiopters?.let { ScopeFocusRule.lensOf(it, nearestDiopters()) }
+
+    /**
+     * Main. Applies the rule: in Scope, focus at infinity through the ∞ button's path (nudgeFocus), unless the profile
+     * ([profile], else the selected Scope configuration) chose another focus on purpose; not while mounting or while the
+     * scope focus assistant holds the lens. Read back after 1 s: a WARN if the lens is not at infinity, and a self-check.
+     */
+    private fun applyScopeFocus(event: ScopeFocusRule.Event, profile: ScopeFocusRule.Profile? = null, loadName: String? = null) {
+        val ui = _state.value
+        val s = ui.settings
+        val m = _setups.value
+        val chosen = profile ?: m.configInUse?.let { n -> m.configs[n]?.takeIf { ScopeFocusRule.modeOf(it) == CameraMode.SCOPE }
+            ?.let { ScopeFocusRule.profileOf(n, it, nearestDiopters()) } }
+        val decision = ScopeFocusRule.decide(s.cameraMode, mountingFlag, ui.scopeFocusOn, chosen)
+        val shown = loadName ?: chosen?.name?.let { shownConfigName(it) }
+        val want: String
+        when (decision) {
+            is ScopeFocusRule.Decision.Leave -> {
+                if (s.cameraMode == CameraMode.SCOPE) DiagnosticsLog.info("scope_focus.left", mapOf("event" to event.label, "why" to decision.why))
+                return
+            }
+            ScopeFocusRule.Decision.Infinity -> {
+                if (hwCaps?.manualFocus != true) {
+                    DiagnosticsLog.warn("scope_focus.unsupported", mapOf("code" to "SCOPE_FOCUS_CHECK", "event" to event.label,
+                        "line" to "scope focus: WARN this camera cannot hold a focus distance [SCOPE_FOCUS_CHECK] (${event.label})"))
+                    return
+                }
+                val was = if (s.focusMode == FocusMode.MANUAL) nowLens(s) else null
+                DiagnosticsLog.info("scope_focus.infinity", mapOf("code" to "SCOPE_FOCUS_INFINITY", "event" to event.label,
+                    "line" to ScopeFocusRule.infinityLine(event, was)))
+                if (!scopeAtInfinity(s) || ui.afLocked) nudgeFocus(null, infinity = true)
+                want = "infinity"
+            }
+            is ScopeFocusRule.Decision.Manual -> {
+                scopeFocusProfile = shown
+                try {
+                    updateSettings { it.copy(focusMode = FocusMode.MANUAL,
+                        focusDiopters = PinchMapping.dioptersFromLens(decision.lens, nearestDiopters())) }
+                } finally { scopeFocusProfile = null }
+                DiagnosticsLog.info("scope_focus.profile", mapOf("code" to "SCOPE_FOCUS_MANUAL", "event" to event.label,
+                    "line" to ScopeFocusRule.manualLine(decision.lens, shown)))
+                want = "manual"
+            }
+            is ScopeFocusRule.Decision.Auto -> {
+                if (s.focusMode != FocusMode.AUTO) {
+                    scopeFocusProfile = shown
+                    try { updateSettings { it.copy(focusMode = FocusMode.AUTO) } } finally { scopeFocusProfile = null }
+                }
+                DiagnosticsLog.info("scope_focus.profile", mapOf("code" to "SCOPE_FOCUS_MANUAL", "event" to event.label,
+                    "line" to ScopeFocusRule.autoLine(shown)))
+                want = "auto"
+            }
+        }
+        mainHandler.postDelayed({ checkScopeFocus(event, want) }, ScopeFocusRule.CHECK_AFTER_MS)
+    }
+
+    /** Main, 1 s after the rule: where the lens really is, and the self-check line (SCOPE_FOCUS_SELF_CHECK). */
+    private fun checkScopeFocus(event: ScopeFocusRule.Event, want: String) {
+        val s = _state.value.settings
+        if (s.cameraMode != CameraMode.SCOPE || mountingFlag) return
+        val lens = reportedLens()
+        val locked = s.focusMode == FocusMode.MANUAL || _state.value.afLocked
+        if (want == "infinity") {
+            val ok = ScopeFocusRule.reached(lens)
+            val details = mapOf("code" to "SCOPE_FOCUS_CHECK", "event" to event.label, "lens" to lens,
+                "line" to ScopeFocusRule.checkLine(event, lens, ok))
+            if (ok) DiagnosticsLog.info("scope_focus.check", details) else DiagnosticsLog.warn("scope_focus.check", details)
+        }
+        val tapExposure = !ScopeFocusRule.tapSetsFocus(s.cameraMode, scopeAtInfinity(s))
+        val (ok, line) = ScopeFocusRule.selfCheck(s.cameraMode, want, lens, locked, tapExposure)
+        val details = mapOf("code" to "SCOPE_FOCUS_SELF_CHECK", "event" to event.label, "result" to if (ok) "PASS" else "FAIL", "line" to line)
+        if (ok) DiagnosticsLog.info("scope_focus.self_check", details) else DiagnosticsLog.error("scope_focus.self_check", details)
+    }
+
+    /** The status chip's tap: back to focus at infinity (the ∞ button's path), logged. */
+    fun scopeFocusBackToInfinity(source: String) {
+        DiagnosticsLog.info("scope_focus.reset", mapOf("source" to source))
+        nudgeFocus(null, infinity = true)
+    }
 
     /** A new focus choice (tap, unlock, manual focus, mounting) replaces a lock kept over a pause. */
     private fun forgetPauseLock(why: String) {
@@ -3177,8 +3292,18 @@ class CameraController(private val context: Context) {
     // Lists saved before 2026-12-25 first get their ready-made ids (once, logged), so the offers below see them.
     // E23: everything saved before the modes is marked Scope first (once, logged with counts), so existing users see
     // nothing change until they choose No scope.
+    // Scope focus at infinity: configurations and last settings whose Scope focus came only from defaults go to infinity,
+    // once (logged with counts); a focus the user saved in their own configuration stays (ScopeFocusRule.migrate).
     private val _setups = MutableStateFlow(SetupsStore.migrateModes(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context)))
+        .let { migrateScopeFocusAtStart(it) }
         .withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
+
+    private fun migrateScopeFocusAtStart(m: SetupsModel): SetupsModel {
+        val before = _state.value.settings
+        val (next, last) = SetupsStore.migrateScopeFocus(m, before)
+        if (last != before) { _state.update { it.copy(settings = last) }; SettingsStore.save(context, last) }
+        return next
+    }
     val setups: StateFlow<SetupsModel> = _setups
 
     /** A configuration's name as shown now: a ready-made one in the app's language, a user's as typed. */
@@ -3326,6 +3451,9 @@ class CameraController(private val context: Context) {
         }) }
         // Tap locks belong to the old picture.
         unlockTap()
+        // A Scope configuration loads with focus at infinity unless it chose another focus on purpose (ScopeFocusRule).
+        if (presetMode == CameraMode.SCOPE) applyScopeFocus(ScopeFocusRule.Event.LOAD,
+            ScopeFocusRule.profileOf(name, c, hwCaps?.minFocusDiopters ?: 0f), loadName = shownConfigName(name))
         return true
     }
 
@@ -3358,9 +3486,18 @@ class CameraController(private val context: Context) {
 
     fun saveConfigNew(name: String) {
         if (readyMadeNameTaken(name, null, "setups.save_new_refused")) return
-        changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+        changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings, scopeFocusChosenNow()) }
     }
-    fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings) }
+    fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings, scopeFocusChosenNow()) }
+
+    /** A deliberate save in Scope records the focus only when it is not at infinity (ScopeFocusRule.focusChosenOnSave). */
+    private fun scopeFocusChosenNow(): Boolean {
+        val s = _state.value.settings
+        val chosen = ScopeFocusRule.focusChosenOnSave(s.cameraMode, scopeAtInfinity(s))
+        if (chosen) DiagnosticsLog.info("scope_focus.saved_chosen", mapOf("code" to "SCOPE_FOCUS_MANUAL",
+            "focus" to s.focusMode.name, "lens" to nowLens(s)))
+        return chosen
+    }
     fun renameConfig(old: String, new: String) {
         if (readyMadeNameTaken(new, old, "setups.rename_refused")) return
         val wasReadyMade = _setups.value.readyMade[old]
@@ -3851,6 +3988,8 @@ class CameraController(private val context: Context) {
             _state.update { it.copy(eyepieceRing = null) }
             handler?.post { updateRepeating() }
         }
+        // Into Scope: focus at infinity (a preset's own load applies its focus itself).
+        if (next.cameraMode == CameraMode.SCOPE && source != "preset") mainHandler.post { applyScopeFocus(ScopeFocusRule.Event.MODE_SWITCH) }
         geo.scopeAimApplies = ScopeModeRules.showsAimCalibration(next.cameraMode)
         // Each mode keeps its own drift arrow switch (on in Scope, off in No scope by default, Q3).
         _driftArrowOn.value = driftPrefs.getBoolean(driftKey(next.cameraMode), ScopeModeRules.driftArrowDefault(next.cameraMode))

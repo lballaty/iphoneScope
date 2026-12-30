@@ -47,6 +47,9 @@
 //               "useless"). Rounded top, Panel at 90 % (th.chip), drag handle; closes on Done, a tap outside, a swipe
 //               down (handle or outside) or Back. Logs layout.more_card_open / layout.more_card_closed and the self-check
 //               layout.self_check FAILED "More… card resized the picture"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): in Scope the focus badge reads ∞ at infinity; off infinity a chip "Focus manual
+//               0.83" / "Focus auto" shows, and a tap on it goes back to infinity (ScopeFocusRule)
 
 package com.searchingfool.justscope
 
@@ -491,7 +494,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
         // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
         // 470a70e). The test tag stays "ind-AF".
         val focusHeld = ui.afLocked || s.focusMode == FocusMode.MANUAL
-        Indicator(if (focusHeld) "MF" else "AF", focusHeld, tag = "AF")
+        // Scope at infinity (the default there, ScopeFocusRule): ∞ instead of MF, no wider than MF (320 dp).
+        val scopeInfinity = s.cameraMode == CameraMode.SCOPE && ScopeFocusRule.atInfinity(s, ui.caps?.minFocusDiopters ?: 0f)
+        Indicator(if (scopeInfinity) "∞" else if (focusHeld) "MF" else "AF", focusHeld, tag = "AF",
+            description = if (scopeInfinity) stringResource(R.string.scope_focus_infinity) else null)
         Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
         Indicator("WB", s.wbLocked)
         if (narrowBar) Spacer(Modifier.weight(1f)) else SettingsButton(c, s, onSetups, Modifier.weight(1f))
@@ -715,12 +721,29 @@ private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Indicator(label: String, on: Boolean, tag: String = label) {
+private fun Indicator(label: String, on: Boolean, tag: String = label, description: String? = null) {
     // Locked: filled with On and black-or-white text (Design/Themes.md: On is text only on panels; this sits on the
     // background, where Daylight's On is 4.1:1).
     Text(label, color = if (on) th.onOn else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(end = 8.dp).background(if (on) Yellow else Color.Transparent, RoundedCornerShape(4.dp))
-            .padding(horizontal = 3.dp).testTag("ind-$tag"))
+            .padding(horizontal = 3.dp).testTag("ind-$tag")
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier))
+}
+
+/**
+ * Scope focus not at infinity (ScopeFocusRule.showsChip): "Focus manual 0.83" or "Focus auto" with ∞, in the warning
+ * colour; a tap goes back to focus at infinity (the ∞ button's path).
+ */
+@Composable
+private fun ScopeFocusChip(s: CameraSettings, nearestDiopters: Float, onInfinity: () -> Unit) {
+    val text = if (s.focusMode == FocusMode.MANUAL)
+        stringResource(R.string.scope_focus_manual, String.format(java.util.Locale.getDefault(), "%.2f", ScopeFocusRule.lensOf(s.focusDiopters, nearestDiopters)))
+        else stringResource(R.string.scope_focus_auto)
+    val back = stringResource(R.string.scope_focus_back)
+    Text("$text  ∞", color = th.ink(th.warning), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.padding(top = 4.dp).background(th.warning, RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = back) { onInfinity() }.padding(horizontal = 8.dp, vertical = 3.dp)
+            .semantics { contentDescription = "$text – $back" }.testTag("scope-focus-chip"))
 }
 
 /**
@@ -909,6 +932,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     else -> {}
                 }
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow, filled = true)
+                // Scope focus off infinity: says so, and one tap goes back (ScopeFocusRule, operator 2026-12-30).
+                val nearest = ui.caps?.minFocusDiopters ?: 0f
+                if (ScopeFocusRule.showsChip(s.cameraMode, ui.mounting, ui.scopeFocusOn, ScopeFocusRule.atInfinity(s, nearest))) {
+                    ScopeFocusChip(s, nearest) { c.scopeFocusBackToInfinity("camera phone chip") }
+                }
                 // Bright view is on: say so, so nobody judges exposure from a brightened picture; a tap turns it off.
                 if (saverOn) PowerSaverChip(c)
                 else if (brightView > 0) {

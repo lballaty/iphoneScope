@@ -23,6 +23,10 @@
 //               counts); the quick choice and the shutter hold list only the current mode's; the scenes per mode
 //               (Scope: Birds and wildlife, Landscape, Action shown as Birds in flight; No scope: Night, Action,
 //               Landscape, Portrait, Close-up, Backlit, Meteors, Aurora; a scene's lens as "lensChoice"), offered once
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): every Scope ready-made is focus at infinity + tap = exposure (ScopeFocusRule);
+//               a Scope save records "focusChosen" only when the focus is not at infinity (never "changed"); the one-time
+//               migration "scopeFocus": 1 (logged with counts)
 
 package com.searchingfool.justscope
 
@@ -121,6 +125,8 @@ data class SetupsModel(
     val modesTagged: Boolean = false,
     /** E23: the scenes per mode (ReadyMade.SCOPE_SCENE_IDS, NO_SCOPE_SCENE_IDS) have been offered (once per install). */
     val scenesAdded: Boolean = false,
+    /** Scope focus at infinity: the one-time migration (ScopeFocusRule.migrate, file key "scopeFocus": 1) has run. */
+    val scopeFocusMigrated: Boolean = false,
 ) {
     /** The mode a configuration belongs to (its "cameraMode"; Scope when missing or unknown). */
     fun modeOf(name: String): CameraMode = CameraMode.of(configs[name]?.get(CameraMode.SETTINGS_KEY))
@@ -159,7 +165,8 @@ data class SetupsModel(
         if (scenesAdded) return Pair(this, emptyList())
         var next = configs
         var ids = readyMade
-        val outcome = sceneConfigs(base, lenses, evStep).map { (name, c) ->
+        val outcome = sceneConfigs(base, lenses, evStep).map { (name, c0) ->
+            val c = ScopeFocusRule.readyMadeAtInfinity(c0)
             val taken = next.keys.any { it.equals(name, ignoreCase = true) }
             if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
             name to !taken
@@ -220,7 +227,8 @@ data class SetupsModel(
             fun same(a: Any?, b: Any?) = if (a is Number && b is Number) kotlin.math.abs(a.toDouble() - b.toDouble()) < 1e-6
                 else a?.toString() == b?.toString()
             // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
-            return config.keys.filter { k -> k != LENS_CHOICE && !same(now[k], config[k]) }.sorted()
+            // Nor is focusChosen (how it was saved, ScopeFocusRule).
+            return config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && !same(now[k], config[k]) }.sorted()
         }
 
         /**
@@ -282,8 +290,9 @@ data class SetupsModel(
         /**
          * The E23 scenes (design section 3; starting points, to be tuned in testing), each built from the current
          * settings with RAW, Repeat and the motion trigger off and the mode it belongs to:
-         * - Scope: Birds and wildlife = Single, Steady timer, Haze Low, a tap sets focus and exposure; Landscape = Single,
-         *   Haze Low, focus at infinity.
+         * - Scope: Birds and wildlife = Single, Steady timer, Haze Low, focus at infinity, a tap sets exposure only;
+         *   Landscape = Single, Haze Low, focus at infinity, tap = exposure (every Scope ready-made is focus ∞ + tap =
+         *   exposure, ScopeFocusRule.readyMadeAtInfinity, operator 2026-12-30).
          * - No scope (auto focus and exposure unless said): Night = Stack (12), auto exposure; Action = the Action
          *   configuration on the telephoto where there is one; Landscape = Single, focus at infinity, ultra wide where
          *   there is one, Haze off; Portrait = Single, telephoto where there is one, tap = focus + exposure, Detail off
@@ -311,8 +320,9 @@ data class SetupsModel(
                 lens(LensKind.ULTRA_WIDE)
             return listOf(
                 "Birds and wildlife" to configOf(scope.copy(shootMode = single, timerSeconds = CameraSettings.STEADY, haze = 1,
-                    tapMode = TapMode.FOCUS_EXPOSURE)),
-                "Landscape" to configOf(scope.copy(shootMode = single, haze = 1, focusMode = FocusMode.MANUAL, focusDiopters = 0f)),
+                    focusMode = FocusMode.MANUAL, focusDiopters = 0f, tapMode = TapMode.EXPOSURE)),
+                "Landscape" to configOf(scope.copy(shootMode = single, haze = 1, focusMode = FocusMode.MANUAL, focusDiopters = 0f,
+                    tapMode = TapMode.EXPOSURE)),
                 "Night (no scope)" to configOf(no.copy(shootMode = ShootMode.STACK, stackFrames = Stacker.FRAMES, zoom = 1f)) + lens(LensKind.WIDE),
                 "Action (no scope)" to (actionConfig(base) + mapOf(CameraMode.SETTINGS_KEY to CameraMode.NO_SCOPE.key, "zoom" to tele, "haze" to 0) +
                     lens(LensKind.TELE)),
@@ -341,7 +351,8 @@ data class SetupsModel(
         if (nightAdded) return Pair(this, emptyList())
         var next = configs
         var ids = readyMade
-        val outcome = nightConfigs(base).map { (name, c) ->
+        val outcome = nightConfigs(base).map { (name, c0) ->
+            val c = ScopeFocusRule.readyMadeAtInfinity(c0)
             val taken = next.keys.any { it.equals(name, ignoreCase = true) }
             if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
             name to !taken
@@ -354,7 +365,8 @@ data class SetupsModel(
         if (skyAdded) return Pair(this, emptyList())
         var next = configs
         var ids = readyMade
-        val outcome = skyConfigs(base).map { (name, c) ->
+        val outcome = skyConfigs(base).map { (name, c0) ->
+            val c = ScopeFocusRule.readyMadeAtInfinity(c0)
             val taken = next.keys.any { it.equals(name, ignoreCase = true) }
             if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
             name to !taken
@@ -364,10 +376,22 @@ data class SetupsModel(
 
     fun withActionOnce(base: CameraSettings): SetupsModel =
         if (actionAdded || configs.containsKey(ACTION)) copy(actionAdded = true)
-        else copy(configs = configs + (ACTION to actionConfig(base)), actionAdded = true, readyMade = readyMade + (ACTION to "action"))
+        else copy(configs = configs + (ACTION to ScopeFocusRule.readyMadeAtInfinity(actionConfig(base))), actionAdded = true,
+            readyMade = readyMade + (ACTION to "action"))
 
-    fun saveNew(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
-    fun saveHere(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
+    /** [focusChosen]: saved in Scope with the focus not at infinity (ScopeFocusRule.focusChosenOnSave); it then wins at start. */
+    fun saveNew(name: String, s: CameraSettings, focusChosen: Boolean = false) =
+        copy(configs = configs + (name to withChosen(configOf(s), focusChosen)), configInUse = name)
+    fun saveHere(name: String, s: CameraSettings, focusChosen: Boolean = false) =
+        copy(configs = configs + (name to withChosen(configOf(s), focusChosen)), configInUse = name)
+    private fun withChosen(c: Map<String, Any>, chosen: Boolean) = if (chosen) c + (ScopeFocusRule.CHOSEN_KEY to true) else c
+
+    /** The one-time Scope focus migration (ScopeFocusRule.migrate); null when it has run. */
+    fun withScopeFocus(last: CameraSettings): Triple<SetupsModel, CameraSettings, ScopeFocusRule.Migration>? {
+        if (scopeFocusMigrated) return null
+        val (next, nextLast, counts) = ScopeFocusRule.migrate(configs, readyMade, last)
+        return Triple(copy(configs = next, scopeFocusMigrated = true), nextLast, counts)
+    }
 
     /**
      * Renamed; framings, in use, pins and recent follow. A ready-made entry renamed becomes the user's name (its id is
@@ -423,6 +447,7 @@ data class SetupsModel(
         // The shared names (Design/Scope-Modes.md): "scopeModes": 1 = the migration ran; the scenes offered.
         if (modesTagged) put("scopeModes", 1)
         put("scopeModeScenesOffered", scenesAdded)
+        if (scopeFocusMigrated) put(ScopeFocusRule.MIGRATION_KEY, ScopeFocusRule.MIGRATION_VERSION)
     }
 }
 
@@ -474,7 +499,9 @@ object SetupsStore {
             skyAdded = o.optBoolean("skyAdded", false),
             // Optional: files saved before E23 have neither; migrateModes marks them.
             modesTagged = o.optInt("scopeModes", 0) >= 1,
-            scenesAdded = o.optBoolean("scopeModeScenesOffered", false))
+            scenesAdded = o.optBoolean("scopeModeScenesOffered", false),
+            // Optional: files saved before Scope focus at infinity have none; migrateScopeFocus runs it.
+            scopeFocusMigrated = o.optInt(ScopeFocusRule.MIGRATION_KEY, 0) >= ScopeFocusRule.MIGRATION_VERSION)
     }
 
     /**
@@ -487,6 +514,18 @@ object SetupsStore {
             "line" to ScopeModeLog.migration(counts.getValue("configsMarked"), counts.getValue("configsWithMode"),
                 counts.getValue("framings"), 0)))
         return next
+    }
+
+    /**
+     * Scope focus at infinity, once (SetupsModel.withScopeFocus): logged with the counts. Returns the model and the last
+     * settings to use (changed only when they were Scope and not at infinity); the caller saves both.
+     */
+    fun migrateScopeFocus(m: SetupsModel, last: CameraSettings): Pair<SetupsModel, CameraSettings> {
+        val (next, nextLast, counts) = m.withScopeFocus(last) ?: return Pair(m, last)
+        DiagnosticsLog.info("scope_focus.migration", mapOf("code" to "SCOPE_FOCUS_MIGRATION", "readyMadeSet" to counts.readyMadeSet,
+            "ownSet" to counts.ownSet, "ownKept" to counts.ownKept, "noScope" to counts.noScope,
+            "lastChanged" to (counts.lastBefore != null), "line" to ScopeFocusRule.migrationLine(counts)))
+        return Pair(next, nextLast)
     }
 
     /**
