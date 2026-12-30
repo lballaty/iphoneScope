@@ -18,6 +18,7 @@
     <string name="hold_hint_quick">Tip: podržením položky ji připnete nebo odepnete</string>
     <string name="hold_hint_more">Tip: podržením ⋯ zapnete nebo vypnete noční režim</string>
     <string name="hold_hint_review">Tip: podržením fotky uvidíte, jak byla pořízena</string>
+    <string name="hold_hint_review_select">Tip: více fotek vyberete podržením fotky nebo v ⋯ → Vybrat fotky</string>
     <string name="hold_hint_presets">Tip: podržením spouště načtete předvolbu</string>
 
     <string name="hold_action_lock">Zamknout zde ostření a expozici</string>

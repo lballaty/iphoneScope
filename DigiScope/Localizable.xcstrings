@@ -4215,24 +4215,24 @@
         }
       }
     },
-    "Choose photos…" : {
+    "Select photos" : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vybrat fotky…"
+            "value" : "Vybrat fotky"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fotos auswählen…"
+            "value" : "Fotos auswählen"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Escolher fotografias…"
+            "value" : "Selecionar fotografias"
           }
         }
       }
@@ -22385,24 +22385,24 @@
         }
       }
     },
-    "Tip: hold a photo to choose several." : {
+    "Tip: hold a photo, or use ⋯ → Select photos, to choose several." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tip: podržením fotky můžete vybrat více fotek."
+            "value" : "Tip: více fotek vyberete podržením fotky nebo v ⋯ → Vybrat fotky."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tipp: Ein Foto halten, um mehrere auszuwählen."
+            "value" : "Tipp: Ein Foto halten oder ⋯ → Fotos auswählen, um mehrere auszuwählen."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Dica: mantenha uma fotografia premida para escolher várias."
+            "value" : "Dica: mantenha uma fotografia premida ou use ⋯ → Selecionar fotografias para escolher várias."
           }
         }
       }

@@ -11,6 +11,8 @@
 //              - RangeSnap: two-handle sliders snapped to the values present.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): ReviewSelection.startEmpty (⋯ → Select photos)
 
 package com.searchingfool.justscope
 
@@ -27,6 +29,8 @@ import java.util.TimeZone
 data class ReviewSelection(val active: Boolean = false, val ids: Set<Long> = emptySet()) {
     /** Long-press: select mode with that photo ticked. */
     fun start(id: Long) = ReviewSelection(true, setOf(id))
+    /** ⋯ → Select photos (J1, build 13): the same select mode, nothing ticked yet. */
+    fun startEmpty() = ReviewSelection(true, emptySet())
     fun toggle(id: Long) = copy(ids = if (id in ids) ids - id else ids + id)
     /** Ticks every photo shown (the filter's result); ones already ticked but hidden stay ticked. */
     fun selectAll(shown: Collection<Long>) = copy(ids = ids + shown)

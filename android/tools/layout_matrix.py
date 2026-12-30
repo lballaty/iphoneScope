@@ -51,6 +51,8 @@
 #               Save as new first (with Meteors and Aurora, seven configurations push it below the fold at 320 dp)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/scopeui): AND-NOSCOPE-MENU-SCREEN also expects the Front/back tilt row (menu-level-pitch)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 J1): AND-REVIEW-SELECT-MENU (select mode from ⋮ → Select photos)
 
 import argparse
 import datetime
@@ -211,6 +213,11 @@ entry("AND-REVIEW-MORE", "Review: grid, ⋮ menu", [("ensure_photos", 3), ("tap"
 entry("AND-REVIEW-SELECT", "Review: select mode, two chosen (bar with every action)",
       [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
        ("long", "review-cell-0"), ("tap", "review-cell-1")])
+# J1 (build 13): select mode entered from ⋮ → Select photos, then two ticked by taps.
+entry("AND-REVIEW-SELECT-MENU", "Review: select mode from ⋮ → Select photos, two chosen",
+      [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
+       ("tap", "review-more"), ("sleep", 0.6), ("tap", "review-select-photos"), ("sleep", 0.6),
+       ("tap", "review-cell-0"), ("tap", "review-cell-1")])
 entry("AND-REVIEW-FILTER", "Review: Search and filter panel",
       [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
        ("tap", "review-more"), ("tap", "review-search-filter"), ("sleep", 0.8)])

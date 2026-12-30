@@ -231,6 +231,15 @@ class ReviewFilterTest {
         assertFalse(ReviewSelection().toggle(1).canCompare)
     }
 
+    /** ⋯ → Select photos (J1, build 13): the long-press's select mode with nothing ticked; two taps tick two. */
+    @Test fun selectFromMenuStartsEmpty() {
+        var s = ReviewSelection().startEmpty()
+        assertTrue(s.active); assertEquals(0, s.count); assertFalse(s.canCompare)
+        s = s.toggle(3).toggle(4)
+        assertEquals(setOf(3L, 4L), s.ids); assertTrue(s.canCompare)
+        assertFalse(s.end().active)
+    }
+
     @Test fun markAllSetsUnlessAllHaveIt() {
         assertTrue(ReviewSelection.markAll(listOf(true, false)))
         assertFalse(ReviewSelection.markAll(listOf(true, true)))

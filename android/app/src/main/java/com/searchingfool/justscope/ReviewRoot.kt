@@ -19,6 +19,9 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter): choose several
 //               (long-press), search and filter (⋯ menu), Compare 2 to 4 from the selection
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): ⋯ → Select photos first in the menu (the same select mode, nothing
+//               ticked) and the grid's one-time tip (Hold.REVIEW_SELECT)
 
 package com.searchingfool.justscope
 
@@ -498,6 +501,13 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                         DiagnosticsLog.info("review.select_mode", mapOf("on" to true, "how" to "long-press"))
                     } else selection = selection.toggle(p.id)
                 },
+                // ⋯ → Select photos (J1, build 13): the same select mode as the long-press, nothing ticked yet.
+                onSelectFromMenu = {
+                    if (!selection.active) {
+                        selection = selection.startEmpty()
+                        DiagnosticsLog.info("review.select_mode", mapOf("on" to true, "how" to "menu", "shown" to shown.size))
+                    }
+                },
                 onSelectAll = { selection = selection.selectAll(shown.map { it.id }); DiagnosticsLog.info("review.select_all", mapOf("selected" to selection.count)) },
                 onSelectNone = { selection = selection.selectNone(); DiagnosticsLog.info("review.select_none", emptyMap()) },
                 onSelectDone = { endSelection("done") },
@@ -622,7 +632,7 @@ private fun BrowserScreen(
     /** The photos shown (after the filter, in its order); [total]: all of the source. */
     photos: List<ReviewPhoto>, total: Int, filterActive: Boolean, loaded: Boolean,
     access: ReviewAccess, problem: String?, rejectVersion: Int, selection: ReviewSelection,
-    onClose: () -> Unit, onTap: (Int, ReviewPhoto) -> Unit, onLongPress: (ReviewPhoto) -> Unit,
+    onClose: () -> Unit, onTap: (Int, ReviewPhoto) -> Unit, onLongPress: (ReviewPhoto) -> Unit, onSelectFromMenu: () -> Unit,
     onSelectAll: () -> Unit, onSelectNone: () -> Unit, onSelectDone: () -> Unit,
     onDeleteChosen: () -> Unit, onFlagChosen: () -> Unit, onRejectChosen: () -> Unit, onShareChosen: () -> Unit, onShareLogChosen: () -> Unit, onCompareChosen: () -> Unit,
     onOpenFilter: () -> Unit, onClearFilter: () -> Unit, onRebuildIndex: () -> Unit,
@@ -650,6 +660,9 @@ private fun BrowserScreen(
                 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
                     modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                    // First, so choosing several is easy to find without knowing the long-press (J1, build 13).
+                    DropdownMenuItem(text = { Text(stringResource(R.string.review_select_photos)) }, enabled = photos.isNotEmpty(),
+                        modifier = Modifier.testTag("review-select-photos"), onClick = { menu = false; onSelectFromMenu() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_search_filter)) }, modifier = Modifier.testTag("review-search-filter"),
                         onClick = { menu = false; onOpenFilter() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_delete_rejected, rejected.size)) },
@@ -727,6 +740,10 @@ private fun BrowserScreen(
                             onClick = { onTap(i, p) }, onLongClick = { onLongPress(p) })
                     }
                 }
+            }
+            // The one-time tip for choosing several (as the iPhone's): the hold or ⋯ → Select photos (J1, build 13).
+            if (loaded && photos.isNotEmpty() && !selection.active) {
+                HoldHintChip(setOf(Hold.REVIEW_SELECT), "review grid", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
             }
         }
         if (selection.active) {

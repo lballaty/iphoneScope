@@ -127,6 +127,22 @@ final class ReviewModuleTests: XCTestCase {
         XCTAssertFalse(button("review.filtered").exists, "no filter: no line")
     }
 
+    /// ⋯ → Select photos (J1, build 13): first in the menu, select mode with nothing ticked, taps tick, Done ends it.
+    func testSelectFromMenu() {
+        button("review.more").tap()
+        let item = button("review.selectPhotos")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "⋯ → Select photos")
+        item.tap()
+        let count = app.staticTexts["review.select.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode from the menu")
+        XCTAssertEqual(count.label, "0 selected", "nothing ticked yet")
+        cell(0).tap(); cell(1).tap()
+        XCTAssertEqual(count.label, "2 selected", "two taps tick two")
+        XCTAssertTrue(button("review.select.delete").isEnabled, "Delete offered for the two")
+        button("review.select.done").tap()
+        XCTAssertFalse(count.waitForExistence(timeout: 1.5), "Done leaves select mode")
+    }
+
     func testBrowseZoomFlagRejectAndInfo() {
         assertInside(app.segmentRow("review.source"), "source row")
         assertInside(cell(0), "first grid cell")

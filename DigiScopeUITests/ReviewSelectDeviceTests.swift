@@ -16,6 +16,9 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               review-swipe): testSwipeBetweenPhotos
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): testSelectFromMenuDeletesTwoJustTaken (select mode from ⋯ → Select photos, two taps,
+//               delete the two photos the test just took); the photo-taking and deleting shared by both delete tests
 //
 
 #if !targetEnvironment(simulator)
@@ -117,6 +120,33 @@ final class ReviewSelectDeviceTests: XCTestCase {
     func testDeleteSeveralTakesOnlyTheTwoJustTaken() throws {
         try openReview()
         let before = total()
+        try takeTwoAndReopen(before: before)
+        cell(0).press(forDuration: 0.8)
+        cell(1).tap()
+        XCTAssertEqual(app.staticTexts["review.select.count"].label, "2 selected", "the two newest ticked")
+        try deleteSelectedTwo(before: before)
+    }
+
+    /// J1 (build 13): the same deletion, select mode entered from ⋯ → Select photos instead of the hold.
+    func testSelectFromMenuDeletesTwoJustTaken() throws {
+        try openReview()
+        let before = total()
+        try takeTwoAndReopen(before: before)
+        button("review.more").tap()
+        let item = button("review.selectPhotos")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "⋯ → Select photos")
+        item.tap()
+        let count = app.staticTexts["review.select.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode from the menu")
+        XCTAssertEqual(count.label, "0 selected", "nothing ticked from the menu")
+        cell(0).tap()
+        cell(1).tap()
+        XCTAssertEqual(count.label, "2 selected", "the two newest ticked by taps")
+        try deleteSelectedTwo(before: before)
+    }
+
+    /// Takes two photos on the camera screen, reopens Review, and skips unless exactly those two arrived (newest first).
+    private func takeTwoAndReopen(before: Int) throws {
         app.terminate()
         // Two photos on the camera screen, each counted by the strip (local.capturesEnded).
         let u = UserSimulation(role: .camera)
@@ -144,9 +174,10 @@ final class ReviewSelectDeviceTests: XCTestCase {
         print("REVIEWSELECT justScope total \(before) before, \(grown) after two photos")
         // Safety: delete only when exactly the two new photos are in this phone's albums (newest first).
         try XCTSkipUnless(grown == before + 2, "the two photos did not both arrive in this phone's justScope albums (\(before) → \(grown)); nothing deleted")
-        cell(0).press(forDuration: 0.8)
-        cell(1).tap()
-        XCTAssertEqual(app.staticTexts["review.select.count"].label, "2 selected", "the two newest ticked")
+    }
+
+    /// Deletes the two ticked photos through the app's confirmation and the system's; the total is back to `before`.
+    private func deleteSelectedTwo(before: Int) throws {
         button("review.select.delete").tap()
         let confirm = button("review.select.deleteConfirm")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the app's own confirmation")

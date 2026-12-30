@@ -10,6 +10,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): Hold.PRESETS, the shutter's hold (the preset list; its press never takes a photo)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): Hold.REVIEW_SELECT, the grid's hold (its one-time hint, as the iPhone's reviewSelect)
 
 package com.searchingfool.justscope
 
@@ -24,6 +26,8 @@ enum class Hold(val logName: String) {
     QUICK_ITEM("quick_item"),
     MORE("more"),
     REVIEW_PHOTO("review_photo"),
+    /** Review's grid: a hold on a photo starts choosing several (its hint also names ⋯ → Select photos; J1, build 13). */
+    REVIEW_SELECT("review_select"),
     /** The shutter: the preset list (pinned, ready-made, recent configurations; operator 2026-12-26). Never a photo. */
     PRESETS("presets");
 

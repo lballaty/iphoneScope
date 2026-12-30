@@ -14,6 +14,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): the shutter hold's hint
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): the Review grid hold's hint text
 
 package com.searchingfool.justscope
 
@@ -139,6 +141,7 @@ fun holdHintText(h: Hold): Int = when (h) {
     Hold.QUICK_ITEM -> R.string.hold_hint_quick
     Hold.MORE -> R.string.hold_hint_more
     Hold.REVIEW_PHOTO -> R.string.hold_hint_review
+    Hold.REVIEW_SELECT -> R.string.hold_hint_review_select
     Hold.PRESETS -> R.string.hold_hint_presets
 }
 

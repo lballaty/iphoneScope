@@ -47,6 +47,7 @@
     <string name="review_compare_two_to_four">Select 2 to 4 photos to compare.</string>
 
     <!-- Search and filter -->
+    <string name="review_select_photos">Select photos</string>
     <string name="review_search_filter">Search and filter…</string>
     <string name="review_rebuild_index">Rebuild photo index</string>
     <string name="review_filtered">Filtered: %1$d of %2$d</string>

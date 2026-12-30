@@ -20,6 +20,7 @@
     <string name="hold_hint_quick">Tip: hold an item to pin or unpin it</string>
     <string name="hold_hint_more">Tip: hold ⋯ to switch night mode on or off</string>
     <string name="hold_hint_review">Tip: hold the photo to see how it was taken</string>
+    <string name="hold_hint_review_select">Tip: hold a photo, or use ⋯ → Select photos, to choose several</string>
     <string name="hold_hint_presets">Tip: hold the shutter to load a preset</string>
 
     <!-- TalkBack names of the holds (custom actions). -->

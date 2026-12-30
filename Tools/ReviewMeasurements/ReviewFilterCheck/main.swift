@@ -187,6 +187,15 @@ check(sel.active && sel.count == 0 && !sel.canCompare, "select none stays in sel
 sel.end()
 check(!sel.active && sel.count == 0, "Done ends select mode and clears")
 check(ReviewSelection.newValue(marked: 1, of: 3) && !ReviewSelection.newValue(marked: 3, of: 3), "flag a group: set unless all already")
+// ⋯ → Select photos (J1): the same select mode, nothing ticked; taps then tick as after a long-press.
+var menuSel = ReviewSelection()
+menuSel.beginEmpty()
+check(menuSel.active && menuSel.count == 0 && !menuSel.canCompare, "⋯ Select photos: select mode on, nothing ticked")
+menuSel.toggle("A"); menuSel.toggle("B")
+check(menuSel.count == 2 && menuSel.order == ["A", "B"] && menuSel.deletable(appIDs: ["A", "B"]).ids == ["A", "B"],
+      "⋯ Select photos: two taps tick two, both deletable")
+menuSel.end()
+check(!menuSel.active && menuSel.count == 0, "⋯ Select photos: Done ends it")
 
 print(failures == 0 ? "ReviewFilterCheck: all passed" : "ReviewFilterCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

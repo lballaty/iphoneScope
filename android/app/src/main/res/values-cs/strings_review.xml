@@ -47,6 +47,7 @@
     <string name="review_compare_two_to_four">K porovnání vyberte 2 až 4 fotky.</string>
 
     <!-- Hledání a filtr -->
+    <string name="review_select_photos">Vybrat fotky</string>
     <string name="review_search_filter">Hledat a filtrovat…</string>
     <string name="review_rebuild_index">Znovu načíst údaje fotek</string>
     <string name="review_filtered">Filtr: %1$d z %2$d</string>

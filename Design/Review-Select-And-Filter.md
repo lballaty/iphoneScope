@@ -4,8 +4,9 @@
 **Description:** One behaviour for the iPhone and Android Review modules: multi-select (delete, flag, reject, share, compare) and a slide-out search-and-filter panel over each photo's recorded setup. Source of truth for both implementations.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review-filter)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-27
+**Last Updated:** 2026-12-30
 **Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, E18): section 1b, the session log
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 13 J1): ⋯ → Select photos (section 1)
 
 Operator, 2026-12-25: "for the photo review when i look at the justscope tab which is photos taken with just scope I should be able to choose those I want to delete - also I should be able to search and filter based on the metadata perhaps using a slideout to configure that".
 
@@ -15,7 +16,8 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 
 ## 1. Choosing several photos
 
-- Grid (any tab): **long-press a thumbnail** starts select mode with that photo ticked (no Select button). In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
+- Grid (any tab): **long-press a thumbnail** starts select mode with that photo ticked (no Select button).
+- **⋯ → Select photos** (build 13, J1; operator 2026-12-30: "multi select in edit menu and multi delete is high priority"): the first row of the grid's ⋯ menu on both phones (iPhone, iPad, Mac and Android) enters the same select mode with **nothing ticked**; taps then tick. It is greyed out when the grid is empty. Decision (lead's worker, for the operator's review): it goes in the existing ⋯ menu, not as a new button on the grid, keeping the 2026-12-25 rule "nothing new on the grid's main screen"; it is first so it is the easiest row to find. The grid's one-time tip names both ways: "Tip: hold a photo, or use ⋯ → Select photos, to choose several." Logged: iPhone "select mode on (⋯ → Select photos), source …, N shown" and `hold.reviewSelect`; Android `review.select_mode` on=true how=menu shown=N. In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
 - **Compare** moves into selection (tick 2–4, tap Compare); the separate Compare button in the iPhone's top bar is removed (also frees width at 320 pt).
 - Bottom bar: "**N selected**" with **Delete**, **Flag**, **Reject**, **Share**, **Compare** (enabled for 2–4).
 - **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.

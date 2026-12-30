@@ -34,6 +34,9 @@
 //               assistants-off-by-default): ⋯ → "Assistants… (Off)" while off; the one-time Assistants tip on the Mac
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the session log's Scope mode column (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 J1): ⋯ → "Select photos" first in the menu (was "Choose photos…" further down), the same select
+//               mode as the hold with nothing ticked (ReviewSelection.beginEmpty)
 //
 
 import Photos
@@ -370,12 +373,13 @@ struct ReviewRootView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    // First in the menu, so choosing several is easy to find without knowing the hold (J1, build 13;
+                    // every hold has a menu way too, Design/Press-And-Hold.md). The same select mode as the hold.
+                    Button("Select photos", systemImage: "checkmark.circle") { beginSelectFromMenu() }
+                        .disabled(library.assets.isEmpty)
+                        .accessibilityIdentifier("review.selectPhotos")
                     Button("Search and filter…", systemImage: "line.3.horizontal.decrease.circle") { openFilter("the ⋯ menu") }
                         .accessibilityIdentifier("review.searchFilter")
-                    // The way to choose several without a hold (every hold has one; Design/Press-And-Hold.md).
-                    Button("Choose photos…", systemImage: "checkmark.circle") { beginSelectFromMenu() }
-                        .disabled(library.assets.isEmpty)
-                        .accessibilityIdentifier("review.choose")
                     Button("Delete rejected (\(rejectedHere.count))", systemImage: "trash", role: .destructive) {
                         Task { _ = await library.delete(rejectedHere) }
                     }
@@ -526,9 +530,9 @@ struct ReviewRootView: View {
     }
 
     private func beginSelectFromMenu() {
-        selection.begin(with: library.assets[0].localIdentifier)
-        selection.selectNone()
-        ReviewLog.mark("select mode on (⋯ → Choose photos), source \(source.rawValue)")
+        selection.beginEmpty()
+        HoldCenter.log(.reviewSelect, "select mode on from ⋯ → Select photos, 0 of \(library.assets.count) shown")
+        ReviewLog.mark("select mode on (⋯ → Select photos), source \(source.rawValue), \(library.assets.count) shown")
     }
 
     private func endSelect(_ why: String) {

@@ -495,6 +495,13 @@ struct ReviewSelection: Equatable {
         order = [id]
     }
 
+    /// ⋯ → Select photos (J1, build 13): select mode with nothing ticked yet, the same mode the long-press gives.
+    mutating func beginEmpty() {
+        active = true
+        ids = []
+        order = []
+    }
+
     mutating func toggle(_ id: String) {
         guard active else { return }
         if ids.remove(id) != nil { order.removeAll { $0 == id } } else { ids.insert(id); order.append(id) }
