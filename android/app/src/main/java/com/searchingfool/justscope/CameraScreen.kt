@@ -549,7 +549,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                             val mode = FlipMode.of(tag.removePrefix("flip-"))
                             MenuToggle(flipName(mode), c.flip.value == mode, tag) { pick { c.setFlip(mode, "menu") } }
                         }
-                        tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
+                        tag.startsWith("power-mode-") -> FieldPowerMode.fromKey(tag.removePrefix("power-mode-"))?.let { m ->
+                            PowerModeChoiceRow(c, m) { closeMenu("chosen", tag) }
+                        }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
                         tag.startsWith("bright-") -> {
                             val n = tag.removePrefix("bright-").toInt()
@@ -688,7 +690,7 @@ private fun MenuSubmenu(label: String, tag: String, on: Boolean = false, value: 
 private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.MAIN -> stringResource(R.string.more)
     MenuPage.SCREEN_POWER -> stringResource(R.string.menu_screen_power)
-    MenuPage.POWER_AUTO -> stringResource(R.string.power_auto)
+    MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.FLIP -> stringResource(R.string.flip_picture)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
@@ -965,12 +967,13 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
             // Drift arrow (DriftArrowBadge.kt): bottom middle, clear of the Repeat line; with the loupe, lifted above its
-            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box).
+            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box). Hidden while the More or Repeat
+            // card covers the picture (layout matrix 2026-12-27: it was drawn over the Repeat card's text on every form).
             val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
             val density = androidx.compose.ui.platform.LocalDensity.current
             val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
-            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
+            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn && !moreCard && !repeatCard) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.

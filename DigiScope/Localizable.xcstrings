@@ -2342,6 +2342,17 @@
         }
       }
     },
+    "Always on" : {
+      "comment" : "Field power saver setting",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vždy zapnuto"
+          }
+        }
+      }
+    },
     "Angle above the horizon (°)" : {
       "localizations" : {
         "cs" : {
@@ -2792,6 +2803,17 @@
         }
       }
     },
+    "Automatic (%@ or less)" : {
+      "comment" : "Field power saver setting: on by itself on battery at or below this charge, or in Low Power Mode",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automaticky (%@ a méně)"
+          }
+        }
+      }
+    },
     "Back to default" : {
       "localizations" : {
         "cs" : {
@@ -2888,6 +2910,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bateria 12%"
+          }
+        }
+      }
+    },
+    "Battery at %@, so Field power saver is on" : {
+      "comment" : "Message (2 s): the Automatic setting turned the Field power saver on; %@ is the battery charge, e.g. 50 %",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie na %@, proto je zapnutá úspora energie v terénu"
           }
         }
       }
@@ -3945,6 +3978,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Alterar…"
+          }
+        }
+      }
+    },
+    "Charging, so Field power saver is off" : {
+      "comment" : "Message (2 s): the camera phone was plugged in, so the Automatic setting turned the Field power saver off",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nabíjí se, proto je úspora energie v terénu vypnutá"
           }
         }
       }
@@ -7120,6 +7164,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Poupança de energia no terreno"
+          }
+        }
+      }
+    },
+    "Field power saver is off" : {
+      "comment" : "Message (2 s): the Automatic setting turned the Field power saver off",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úspora energie v terénu je vypnutá"
           }
         }
       }
@@ -14910,6 +14965,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Posição"
+          }
+        }
+      }
+    },
+    "Power saver setting" : {
+      "comment" : "⋯ menu: Field power saver Off / Automatic / Always on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení úspory energie"
           }
         }
       }

@@ -41,6 +41,27 @@ struct FieldPowerThresholdPicker: View {
     }
 }
 
+/// The Field power saver setting (build 11): Off / Automatic (the default) / Always on, one ⋯ menu row that opens the
+/// three choices. Automatic names its level ("Automatic (50 % or less)"); Low Power Mode on battery turns it on too.
+/// Replaces "Auto power saver at" for a camera phone on build 11 or later (FieldPowerThresholdPicker stays for an older one).
+enum FieldPowerModePicker {
+    static func title(_ mode: FieldPowerMode, threshold: Int) -> String {
+        switch mode {
+        case .off: String(localized: "Off")
+        case .automatic: String(localized: "Automatic (\((Double(threshold) / 100).formatted(.percent)) or less)",
+                                comment: "Field power saver setting: on by itself on battery at or below this charge, or in Low Power Mode")
+        case .alwaysOn: String(localized: "Always on", comment: "Field power saver setting")
+        }
+    }
+
+    static func menuRow(mode: Binding<Int>, threshold: Int) -> HoldMenuItem {
+        .choice(String(localized: "Power saver setting", comment: "⋯ menu: Field power saver Off / Automatic / Always on"),
+                image: "battery.25percent",
+                options: FieldPowerMode.allCases.map { (title($0, threshold: threshold), $0.tag) },
+                selected: mode)
+    }
+}
+
 /// The status row (warnings, shake dot, REC, ARMED, Enhanced/Original chip, Repeat progress), the same
 /// on the camera and the remote phone. Normally it sits in the strip **below** the photo, one line
 /// (`inline`), so nothing covers the photo (operator 2026-12-11 23:34–23:35). In full screen, where there

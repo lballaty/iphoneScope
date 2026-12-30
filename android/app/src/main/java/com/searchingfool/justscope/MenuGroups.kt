@@ -5,9 +5,9 @@
 //              the page's first row "‹ <name>" goes back.
 //                ⋯   Grid · Exposure warnings · Night theme (red) · Appearance… · Screen and power › ·
 //                    Names and albums… · Language › (Android 13 and later) · About and diagnostics ›
-//                Screen and power   Screen off · Field power saver · Auto power saver at › · Drift arrow · Tips ·
-//                                   Flip picture › (E13) · Bright view › (hidden
-//                                   while the power saver is on, as before)
+//                Screen and power   Screen off · Field power saver · Power saver setting › (Off / Automatic /
+//                                   Always on, build 11) · Drift arrow · Tips · Flip picture › (E13) · Bright view ›
+//                                   (hidden while the power saver is on, as before)
 //                About and diagnostics   About justScope · Manual · Send diagnostics · Send feedback · View the log ·
 //                                        Remote from a computer
 //              Rows are named by their test tags; CameraScreen.kt draws each tag. Pure Kotlin, JVM-tested by
@@ -45,8 +45,8 @@ object MenuGroups {
     /** Rows one page may show (the back row counted), keeping one row spare for a Czech label wrapping onto two lines. */
     val MAX_ROWS: Int = (PHONE_HEIGHT_DP - MENU_TOP_DP - EDGE_MARGIN_DP - PADDING_DP) / ROW_DP - 1
 
-    /** Power-saver threshold rows (FieldPowerRules.THRESHOLDS: 0 = Off). */
-    fun powerAutoTag(percent: Int) = "power-auto-$percent"
+    /** Power saver setting rows (FieldPowerMode: off, automatic, on). */
+    fun powerModeTag(mode: FieldPowerMode) = "power-mode-${mode.key}"
 
     /** Bright view rows (0 = Off … CameraSettings.BRIGHT_MAX). */
     fun brightTag(stops: Int) = "bright-$stops"
@@ -73,7 +73,7 @@ object MenuGroups {
         // E23: in No scope the level line's switch follows the drift arrow's (that mode's own switch).
         MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift",
             "menu-level".takeIf { noScope }, "menu-tips", MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
-        MenuPage.POWER_AUTO -> FieldPowerRules.THRESHOLDS.map(::powerAutoTag)
+        MenuPage.POWER_AUTO -> FieldPowerMode.entries.map(::powerModeTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
         MenuPage.FLIP -> FlipMode.entries.map(::flipTag)
         MenuPage.LANGUAGE -> listOf(languageTag(null)) + languages.map { languageTag(it) }

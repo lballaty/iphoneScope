@@ -134,7 +134,9 @@ class BatteryPolicyTest {
     }
 
     @Test fun androidBatterySaverSwitchesTheFieldSaverOn() {
-        assertTrue(FieldPowerRules.automatic(0, null, systemSaver = true))
+        // Build 11 (feat/b11battery): Automatic only while unplugged, so Battery saver on the charger does nothing.
+        assertFalse(FieldPowerRules.automatic(0, null, systemSaver = true))
+        assertTrue(FieldPowerRules.automatic(0, 80, systemSaver = true))
         assertTrue(FieldPowerRules.automatic(20, 80, systemSaver = true))
         assertFalse(FieldPowerRules.automatic(0, 15, systemSaver = false))
         assertTrue(FieldPowerRules.automatic(20, 15))

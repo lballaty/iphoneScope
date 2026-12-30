@@ -62,6 +62,10 @@
 //               rolls back and saves nothing; RAW per mode; no switch with photos in flight or the trigger armed; the
 //               lens lock skips unsupported cameras; the level line only while seen, with hysteresis, the remote at
 //               2 a second; the self-check reads what is drawn
+// Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/b11battery, merged into build 12 by feat/b11into12): Field power saver setting Off / Automatic
+//               (default) / Always on, saved; every switch logged with why and the battery %, an automatic switch shown
+//               as a message (build 11's Core Image still-scene grid not taken: build 12 reads the shared LiveLuma copy)
 //
 
 import AVFoundation
@@ -260,31 +264,67 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on"), from the \(commandSource)")
     }
 
-    /// Manual changes last for this session. The automatic threshold is saved on the camera phone.
+    /// The setting (Off / Automatic / Always on) and Automatic's level are saved on the camera phone (build 11,
+    /// PowerSaverPolicy.launchSetting); a switch by hand (the quick switch, the remote, a tap on the darkened screen) lasts
+    /// for this session.
     @Published private(set) var fieldPowerSaver = false
-    @Published private(set) var fieldPowerThreshold = UserDefaults.standard.integer(forKey: CameraModel.fieldPowerThresholdKey)
+    @Published private(set) var fieldPowerMode: FieldPowerMode = CameraModel.launchFieldPowerSetting().mode
+    @Published private(set) var fieldPowerThreshold: Int = CameraModel.launchFieldPowerSetting().threshold
+    /// The levels an older remote may still send ("Auto power saver at": 0 = Off).
     static let fieldPowerThresholds = [0, 10, 15, 20, 25, 30, 40, 50]
     private static let fieldPowerThresholdKey = "fieldPowerThreshold"
+    private static let fieldPowerModeKey = "fieldPowerMode"
+    private static func launchFieldPowerSetting() -> (mode: FieldPowerMode, threshold: Int) {
+        let d = UserDefaults.standard
+        return PowerSaverPolicy.launchSetting(storedMode: d.string(forKey: fieldPowerModeKey),
+                                              storedThreshold: d.object(forKey: fieldPowerThresholdKey) == nil ? nil : d.integer(forKey: fieldPowerThresholdKey))
+    }
     private var manualFieldPowerSaver: Bool?
     private var unpluggedBatteryLevel: Int?
 
     func setFieldPowerSaver(_ on: Bool) {
         manualFieldPowerSaver = on || automaticallySavesPower ? on : nil
-        refreshFieldPowerSaver()
+        refreshFieldPowerSaver(trigger: "switched \(on ? "on" : "off") from the \(commandSource)")
     }
 
-    func setFieldPowerThreshold(_ percent: Int) {
-        guard Self.fieldPowerThresholds.contains(percent), percent != fieldPowerThreshold else { return }
-        fieldPowerThreshold = percent
-        UserDefaults.standard.set(percent, forKey: Self.fieldPowerThresholdKey)
+    /// The setting, saved. Choosing Automatic sets its level to 50 % (the rule the app describes); a switch by hand this
+    /// session is dropped, so the chosen setting applies at once.
+    func setFieldPowerMode(_ mode: FieldPowerMode) {
         manualFieldPowerSaver = nil
-        refreshFieldPowerSaver()
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.fieldPowerModeKey)
+        if mode == .automatic, fieldPowerThreshold != PowerSaverPolicy.automaticThreshold {
+            fieldPowerThreshold = PowerSaverPolicy.automaticThreshold
+            UserDefaults.standard.set(fieldPowerThreshold, forKey: Self.fieldPowerThresholdKey)
+        }
+        let changed = mode != fieldPowerMode
+        fieldPowerMode = mode
+        CaptureDiagnostics.mark("field power saver setting: \(mode.rawValue)\(changed ? "" : " (again)"), from the \(commandSource)")
+        refreshFieldPowerSaver(trigger: "setting \(mode.rawValue)")
+    }
+
+    /// From a remote on an older build ("Auto power saver at"): Off is the setting Off, a level is Automatic at that level.
+    func setFieldPowerThreshold(_ percent: Int) {
+        guard Self.fieldPowerThresholds.contains(percent) else { return }
+        let mode: FieldPowerMode = percent == 0 ? .off : .automatic
+        guard percent != fieldPowerThreshold || mode != fieldPowerMode else { return }
+        if percent > 0 {
+            fieldPowerThreshold = percent
+            UserDefaults.standard.set(percent, forKey: Self.fieldPowerThresholdKey)
+        }
+        fieldPowerMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.fieldPowerModeKey)
+        manualFieldPowerSaver = nil
+        CaptureDiagnostics.mark("field power saver setting: \(mode.rawValue) at \(percent) % (older remote's Auto power saver at), from the \(commandSource)")
+        refreshFieldPowerSaver(trigger: "Auto power saver at \(percent) %")
     }
 
     private var automaticallySavesPower: Bool {
-        PowerSaverPolicy.automatic(lowPowerMode: lowPowerMode, battery: unpluggedBatteryLevel, threshold: fieldPowerThreshold)
+        PowerSaverPolicy.modeTurnsOn(fieldPowerMode, lowPowerMode: lowPowerMode, battery: unpluggedBatteryLevel,
+                                     threshold: fieldPowerThreshold)
     }
-    /// iOS Low Power Mode, followed (main): it turns the power saver on by itself (battery package 2026-12-27).
+    /// The threshold an older remote shows: 0 while the setting is Off.
+    var fieldPowerThresholdForOlderRemotes: Int { fieldPowerMode == .off ? 0 : fieldPowerThreshold }
+    /// iOS Low Power Mode, followed (main): under Automatic, on battery, it turns the power saver on (battery package).
     private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     private var lowPowerObserver: NSObjectProtocol?
 
@@ -295,24 +335,21 @@ final class CameraModel: NSObject, ObservableObject {
                                                                   queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.lowPowerModeChanged() }
         }
-        if lowPowerMode {
-            CaptureDiagnostics.mark("Low Power Mode is on: field power saver on by itself")
-            refreshFieldPowerSaver()
-        }
+        CaptureDiagnostics.mark("field power saver setting at launch: \(fieldPowerMode.rawValue), Automatic at \(fieldPowerThreshold) % or Low Power Mode (Low Power Mode \(lowPowerMode ? "on" : "off"))")
+        refreshFieldPowerSaver(trigger: "camera started")
     }
 
     private func lowPowerModeChanged() {
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         guard on != lowPowerMode else { return }
         lowPowerMode = on
-        CaptureDiagnostics.mark("Low Power Mode \(on ? "on: field power saver on by itself" : "off: field power saver follows the battery threshold again")")
-        if on, manualFieldPowerSaver == false { manualFieldPowerSaver = nil }
-        let before = fieldPowerSaver
-        refreshFieldPowerSaver()
-        if on, !before, fieldPowerSaver { show("Low Power Mode is on, so Field power saver is on too") }
+        CaptureDiagnostics.mark("Low Power Mode \(on ? "on" : "off") (field power saver setting \(fieldPowerMode.rawValue))")
+        if on, manualFieldPowerSaver == false, automaticallySavesPower { manualFieldPowerSaver = nil }
+        refreshFieldPowerSaver(trigger: "Low Power Mode \(on ? "on" : "off")")
     }
 
-    private func refreshFieldPowerSaver() {
+    /// Re-decides the saver; every switch is logged with why and the battery %, and an automatic switch says so on screen.
+    private func refreshFieldPowerSaver(trigger: String = "battery") {
         let enabled = manualFieldPowerSaver ?? automaticallySavesPower
         guard enabled != fieldPowerSaver else { return }
         fieldPowerSaver = enabled
@@ -323,7 +360,18 @@ final class CameraModel: NSObject, ObservableObject {
             self.stillGrid = nil
             self.stillReported = false
         }
-        CaptureDiagnostics.mark("field power saver \(PowerSaverPolicy.summary(enabled))")
+        let why = PowerSaverPolicy.reason(mode: fieldPowerMode, manual: manualFieldPowerSaver, lowPowerMode: lowPowerMode,
+                                          battery: unpluggedBatteryLevel, threshold: fieldPowerThreshold)
+        CaptureDiagnostics.mark("field power saver \(PowerSaverPolicy.summary(enabled)); why: \(why); after: \(trigger)")
+        if manualFieldPowerSaver == nil, fieldPowerMode == .automatic {
+            if enabled, lowPowerMode {
+                show("Low Power Mode is on, so Field power saver is on too")
+            } else if enabled, let level = unpluggedBatteryLevel {
+                show("Battery at \((Double(level) / 100).formatted(.percent)), so Field power saver is on")
+            } else if !enabled {
+                show(unpluggedBatteryLevel == nil ? "Charging, so Field power saver is off" : "Field power saver is off")
+            }
+        }
         motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: enabled))
         applyCameraFrameCap(reason: enabled ? "power saver on" : "power saver off")
     }
@@ -4222,7 +4270,8 @@ final class CameraModel: NSObject, ObservableObject {
             nightMode: nightMode,
             screenDark: screenDark,
             fieldPowerSaver: fieldPowerSaver,
-            fieldPowerThreshold: fieldPowerThreshold,
+            fieldPowerThreshold: fieldPowerThresholdForOlderRemotes,
+            fieldPowerMode: fieldPowerMode.rawValue,
             setups: setupsState,
             loupeAreaSupported: true,
             controlsReadback: controlsReadback,
@@ -4405,6 +4454,9 @@ final class CameraModel: NSObject, ObservableObject {
         case .setScreenDark(let on): setScreenDark(on)
         case .setFieldPowerSaver(let on): setFieldPowerSaver(on)
         case .setFieldPowerThreshold(let percent): setFieldPowerThreshold(percent)
+        case .setFieldPowerMode(let raw):
+            if let mode = FieldPowerMode(rawValue: raw) { setFieldPowerMode(mode) }
+            else { CaptureDiagnostics.mark("field power saver setting \"\(raw)\" not known; ignored", level: .warning) }
         case .setups(let action):
             switch action {
             case .loadConfiguration, .selectFraming:

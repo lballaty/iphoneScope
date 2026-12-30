@@ -30,6 +30,7 @@
         <item>First version on Google Play.</item>
         <item>Send feedback (⋯ menu and About): write to us with a suggestion or a problem, next to Send diagnostics.</item>
         <item>The ⋯ menu is in groups and fits small screens without scrolling.</item>
+        <item>Remembered computers: a computer that connected with this phone\'s pairing code reconnects without it, even after the remote was switched off. Other computers still need the code, so phones and computers near each other never mix. ⋯ → About and diagnostics → Remote from a computer lists them, each with Forget.</item>
         <item>Hold the shutter for presets: your pinned configurations, the ready-made ones and the ones used recently. One tap loads one; the hold never takes a photo. Works from the computer page too.</item>
         <item>Mounting mode (lock button beside the shutter): while you put the phone on the scope the shutter is off, the zoom is 1× and the focus is at infinity, and touches do nothing. Hold Done to finish; your zoom, focus and exposure come back. The computer page can turn it on and off too. Shoot → More… → Side buttons take a photo can be switched off for a clamp that presses them.</item>
         <item>Review: swipe left or right on a photo for the next or previous one; the photo follows your finger, the same as on the iPhone.</item>
@@ -37,6 +38,9 @@
         <item>Lifting your fingers after a pinch no longer focuses where the last finger was.</item>
         <item>Lucky and Stack tell you when fewer than half of their frames lined up, so you know to hold the scope still.</item>
         <item>Field power saver saves more: while nothing is being taken the camera runs slower, the motion sensor is read less often and the screen is dimmed to 60 % of your brightness. Everything comes back when you switch it off or leave the app.</item>
+        <item>Field power saver now turns on by itself. ⋯ → Screen and power → Power saver setting: Off, Automatic or Always on. Automatic is the default: while the phone is unplugged, the saver turns on at 50 % or less, or when Android\'s Battery saver is on, and turns off again when you plug the phone in. A short message says when it switches, and the Power saver chip shows while it is on. If you had chosen an Auto power saver at level, Automatic keeps that level; if you had chosen Off, it stays Off.</item>
+        <item>Less battery in the field: the phone stops drawing its picture while its screen is dark; the computer page asks only for the live pictures it needs (more while you use it, fewer when idle, none while its tab is hidden); the live picture pauses during Lucky and long stacks, and a warm phone rests up to 30 seconds before the next run, counting down on screen; with the power saver on and nothing moving for 10 seconds, the camera slows to 10 frames a second.</item>
+        <item>Location updates (Settings → Location, when Record location and direction is on): When I move (the default; it saves battery and gets a precise position when you take a photo), Once per session, or Always precise (as before).</item>
         <item>Drift arrow: at high magnification without a tracking mount, a small arrow at the bottom of the picture shows which way the subject is drifting and how soon it leaves the view. ⋯ → Screen and power → Drift arrow; the computer page shows it too.</item>
     </string-array>
 

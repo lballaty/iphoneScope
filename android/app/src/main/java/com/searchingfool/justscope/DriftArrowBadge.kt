@@ -10,6 +10,7 @@
 package com.searchingfool.justscope
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -29,7 +30,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -76,14 +80,25 @@ fun DriftArrowBadge(reading: DriftArrowReading?, short: Boolean, flip: FlipMode 
     // (review E13 2026-12-27).
     val shownDeg = flip.shownDegrees(reading.degrees)
     val spoken = driftDirection(shownDeg) + ", " + driftText(reading, short = false)
-    Row(modifier.background(th.chip, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
-        .semantics { contentDescription = name; stateDescription = spoken }.testTag("drift-arrow"),
-        verticalAlignment = Alignment.CenterVertically) {
-        // The arrow points right at 0° and turns clockwise (degrees clockwise from right on the upright picture).
-        @Suppress("DEPRECATION")
-        // Flip picture (FlipMode.kt): the heading is measured on the camera's picture and turned to the side shown.
-        Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(shownDeg.toFloat()))
-        Spacer(Modifier.size(6.dp))
-        Text(driftText(reading, short), color = th.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    val longText = driftText(reading, short = false)
+    val shortText = driftText(reading, short = true)
+    val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        // The long words only where they fit (layout matrix 2026-12-27: Czech "Opustí záběr za 110 s" ran 12 px past
+        // the badge while recording on a 411 dp phone); arrow 16 + gap 6 + padding 2 × 10 dp around the text.
+        val needPx = measurer.measure(longText, style).size.width + with(density) { 42.dp.roundToPx() }
+        val useShort = short || needPx > constraints.maxWidth
+        Row(Modifier.background(th.chip, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics { contentDescription = name; stateDescription = spoken }.testTag("drift-arrow"),
+            verticalAlignment = Alignment.CenterVertically) {
+            // The arrow points right at 0° and turns clockwise (degrees clockwise from right on the upright picture).
+            @Suppress("DEPRECATION")
+            // Flip picture (FlipMode.kt): the heading is measured on the camera's picture and turned to the side shown.
+            Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(shownDeg.toFloat()))
+            Spacer(Modifier.size(6.dp))
+            Text(if (useShort) shortText else longText, color = th.text, style = style, maxLines = 1)
+        }
     }
 }

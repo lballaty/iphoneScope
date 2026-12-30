@@ -856,6 +856,11 @@ struct RemoteScreen: View {
                                      Binding(get: { on }, set: { link.send(.setFieldPowerSaver($0)) }))
             }
             let savesPower = link.remoteState?.fieldPowerSaver == true
+            // A camera on build 11 or later sends its setting (Off / Automatic / Always on); an older one only its
+            // "Auto power saver at" level.
+            let powerMode = link.remoteState?.fieldPowerMode.flatMap(FieldPowerMode.init(rawValue:)).map { mode in
+                Binding(get: { mode.tag }, set: { FieldPowerMode(tag: $0).map { link.send(.setFieldPowerMode($0.rawValue)) } })
+            }
             let powerThreshold = link.remoteState?.fieldPowerThreshold.map { threshold in
                 Binding(get: { threshold }, set: { link.send(.setFieldPowerThreshold($0)) })
             }
@@ -879,7 +884,13 @@ struct RemoteScreen: View {
                                    screen.append(.toggle(String(localized: "Camera phone screen off"), isOn: screenOff, disabled: savesPower))
                                }
                                if let powerSaver, connected { screen.append(.toggle(String(localized: "Field power saver"), isOn: powerSaver)) }
-                               if let powerThreshold, connected { screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold)) }
+                               if let powerMode, connected {
+                                   screen.append(FieldPowerModePicker.menuRow(mode: powerMode,
+                                                                              threshold: link.remoteState?.fieldPowerThreshold.flatMap { $0 > 0 ? $0 : nil }
+                                                                                  ?? PowerSaverPolicy.automaticThreshold))
+                               } else if let powerThreshold, connected {
+                                   screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold))
+                               }
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))

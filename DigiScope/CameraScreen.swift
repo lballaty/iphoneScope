@@ -979,7 +979,8 @@ struct CameraScreen: View {
                                                                      set: { camera.handle(.setViewBoost($0)) }))
             let powerSaver = ControlProbe.binding("Field power saver", Binding(get: { camera.fieldPowerSaver },
                                                                               set: { camera.handle(.setFieldPowerSaver($0)) }))
-            let powerThreshold = Binding(get: { camera.fieldPowerThreshold }, set: { camera.handle(.setFieldPowerThreshold($0)) })
+            let powerMode = Binding(get: { camera.fieldPowerMode.tag },
+                                    set: { FieldPowerMode(tag: $0).map { camera.handle(.setFieldPowerMode($0.rawValue)) } })
             // ⋯: a tap opens the menu, a hold switches Night only (HoldMenuButton.swift; SwiftUI's Menu opened on
             // touch-down, so a hold opened it too). Its rows are built when it opens, so a redraw never rebuilds an open
             // menu (StableMenu.swift's reason).
@@ -992,7 +993,7 @@ struct CameraScreen: View {
                                var screen: [HoldMenuItem] = [
                                    .action(String(localized: "Screen off (tap to show)"), image: "moon.zzz", perform: screenOff),
                                    .toggle(String(localized: "Field power saver"), isOn: powerSaver),
-                                   FieldPowerThresholdPicker.menuRow(percent: powerThreshold),
+                                   FieldPowerModePicker.menuRow(mode: powerMode, threshold: camera.fieldPowerThreshold),
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))

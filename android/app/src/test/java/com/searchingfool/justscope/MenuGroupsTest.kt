@@ -23,7 +23,8 @@ class MenuGroupsTest {
     private val former = listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-power-saver", "menu-power-auto",
         "menu-bright", "menu-log", "menu-names", "menu-diagnostics", "menu-feedback", "menu-remote", "menu-manual",
         "menu-language", "menu-about", "menu-screen-off") +
-        FieldPowerRules.THRESHOLDS.map { "power-auto-$it" } + (0..CameraSettings.BRIGHT_MAX).map { "bright-$it" } +
+        // "Auto power saver at" (power-auto-0 … -50) became the setting Off / Automatic / Always on in build 11.
+        FieldPowerMode.entries.map { "power-mode-${it.key}" } + (0..CameraSettings.BRIGHT_MAX).map { "bright-$it" } +
         listOf("language-phone", "language-en", "language-cs")
 
     @Test fun budgetIsTheNarrowPhone() {
@@ -65,7 +66,7 @@ class MenuGroupsTest {
             for (i in 1 until p.size - 1) assertTrue("${p[i]} opens no page", MenuGroups.pageOpenedBy(p[i]) != null)
         }
         assertEquals(listOf("menu", "menu-about-diagnostics", "menu-feedback"), MenuGroups.path("menu-feedback"))
-        assertEquals(listOf("menu", "menu-screen-power", "menu-power-auto", "power-auto-20"), MenuGroups.path("power-auto-20"))
+        assertEquals(listOf("menu", "menu-screen-power", "menu-power-auto", "power-mode-automatic"), MenuGroups.path("power-mode-automatic"))
     }
 
     @Test fun noRowOnTwoPages() {
@@ -83,7 +84,7 @@ class MenuGroupsTest {
             "menu-power-saver", "menu-drift", "menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")) {
             assertTrue("CameraScreen.kt does not draw $tag", "\"$tag\"" in screen)
         }
-        for (prefix in listOf("power-auto-", "bright-", "language-", "flip-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
+        for (prefix in listOf("power-mode-", "bright-", "language-", "flip-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
         for (event in listOf("menu.shown", "menu.submenu", "menu.closed", "menu.page_fits", "menu.row_unknown")) {
             assertTrue("log $event", "\"$event\"" in screen)
         }
