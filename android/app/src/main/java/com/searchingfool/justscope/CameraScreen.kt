@@ -62,6 +62,9 @@
 //               the tilt marked "cal." and read as the scope's when calibrated
 //               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
 //               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): the last-photo slot shows the quick preview of a Single shot before it
+//               is saved (QuickPreview.kt), then the saved photo's thumbnail
 
 package com.searchingfool.justscope
 
@@ -2164,7 +2167,10 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     else -> stringResource(R.string.timer_seconds, s.timerSeconds)
                 }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
             }
-            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri, c) { onReview(uri) } }
+            // The quick preview (QuickPreview.kt) shows the newest shot before it is saved, then its saved thumbnail.
+            if (ui.lastPhoto != null || ui.quickPreview != null) {
+                LastPhotoThumb(ui.lastPhoto, ui, c) { ui.lastPhoto?.let(onReview) }
+            }
         }
     }
 }
@@ -2221,15 +2227,19 @@ private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen:
 }
 
 @Composable
-private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: () -> Unit) {
+private fun LastPhotoThumb(uri: android.net.Uri?, ui: CameraUiState, c: CameraController, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var saved by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var holdMenu by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
-        thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (uri == null) return@LaunchedEffect
+        saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
         }
     }
+    val quick = ui.quickPreview
+    val quickImage = remember(quick) { quick?.asImageBitmap() }
+    val thumb = if (QuickPreview.shows(quick != null, ui.quickPreviewSeq, ui.lastPhotoSeq, saved != null)) quickImage else saved
     Box {
         // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
         Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
@@ -2242,7 +2252,8 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
             thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
-        LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
+        // The hold menu acts on a saved photo only (none yet while only the quick preview shows).
+        if (uri != null) LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
     }
 }
 

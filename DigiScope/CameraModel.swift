@@ -86,6 +86,10 @@
 //               how fast the exposure settles, one [EXPOSURE_RESPONSE] line per burst
 //               feat/aspectratio): photos' aspect ratio (aspectRatio, saved settings, state, command; the crop taken at
 //               each press and applied when the photos are saved; the timelapse keeps the whole picture)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shutter delay (Design/Shutter-Delay.md): a Single press asks the camera
+//               in shutter(delay:) (beginPhoto/askCamera, no task hop), capturePhoto before the per-shot log lines, a
+//               SHUTTER_TIMING line per photo; deferred processing logged and kept off; "Shutter sound" off (iOS 18 suppression)
 //
 
 import AVFoundation
@@ -227,6 +231,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Photos (or bursts) taken and still being adjusted and saved, in order. At
     /// maxPendingSaves the shutter waits, so memory stays bounded. Full-size photos only (ShutterRules).
     @Published var pendingSaves = 0
+    /// iOS lets this phone take photos without the shutter sound (ShutterSound; false in regions that require it, and
+    /// until the camera has started). The "Shutter sound" switch shows only when true.
+    @Published var shutterSoundSwitchable = false
     /// Pre-capture's live frames waiting to be saved: logged, never holding the shutter (ShutterRules).
     private var pendingFrameSaves = 0
     /// Pre-capture windows handed out to presses (main): the next press takes only later frames, even when it
@@ -1255,6 +1262,7 @@ final class CameraModel: NSObject, ObservableObject {
             settingsTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
+            shutterDelayTestAfterRestore()
             geoCheckAfterStart()
             // Mounting mode on when the app was closed, or turned on before the camera ran: set the camera now.
             mountingAfterRestore()
@@ -1668,7 +1676,19 @@ final class CameraModel: NSObject, ObservableObject {
                     photoOutput.isFastCapturePrioritizationEnabled = true
                 }
             }
-            CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled)")
+            // Deferred photo processing (iOS 17) stays off on purpose (Design/Shutter-Delay.md): iOS would hand back a proxy
+            // to be finished in Photos later, while every justScope photo is adjusted, cropped and stamped with its setup
+            // record before it is saved, and Review and the remote show it at once. Logged so the choice is visible.
+            #if targetEnvironment(macCatalyst)
+            let deferredSupported = false   // not offered on the Mac
+            #else
+            let deferredSupported = photoOutput.isAutoDeferredPhotoDeliverySupported
+            if photoOutput.isAutoDeferredPhotoDeliveryEnabled { photoOutput.isAutoDeferredPhotoDeliveryEnabled = false }
+            #endif
+            // Shutter sound (iOS 18 suppression; not allowed in some regions): the switch shows only where it is.
+            let soundSupported = photoOutput.isShutterSoundSuppressionSupported
+            DispatchQueue.main.async { self.shutterSoundSwitchable = soundSupported }
+            CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled), deferred processing off (supported \(deferredSupported)), shutter sound off allowed \(soundSupported)")
             CaptureDiagnostics.mark(photoOutputLine(when: "at start (\(startMode.rawValue))", device: device))
             log.info("Photo output: zero shutter lag \(self.photoOutput.isZeroShutterLagEnabled, privacy: .public), responsive \(self.photoOutput.isResponsiveCaptureEnabled, privacy: .public), fast prioritization \(self.photoOutput.isFastCapturePrioritizationEnabled, privacy: .public)")
             if session.canAddOutput(videoOutput) {
@@ -3492,6 +3512,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        // Shutter delay is measured from here (ShutterDelay.swift, SHUTTER_TIMING lines).
+        let pressedAt = Self.hostNow()
         if recordLocation { captureGeo.wantFreshFix() }
         if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
             pendingTriggerOverride = nil
@@ -3549,6 +3571,18 @@ final class CameraModel: NSObject, ObservableObject {
             trigger.kind = .timer
             trigger.timerSeconds = Double(delay)
         }
+        // A Single press with the timer off asks the camera now, in this call, before the shot's bookkeeping
+        // (Design/Shutter-Delay.md): the task below can wait behind screen work on the main actor (~65 ms in two of five
+        // baseline presses, iPhone 12, 2026-12-25). Mounting mode was checked at the top of this call.
+        var early: StartedPhoto?
+        #if !targetEnvironment(simulator)
+        if ShutterDelay.asksAtPress(single: captureMode == .single, delay: delay, cameraPaused: cameraPausedReason != nil) {
+            let clock = ShutterDelay.Clock(reference: "press", exposure: exposureKindForTiming, start: pressedAt)
+            let raw = rawEnabled && rawFormat != nil, fast = fastShutter
+            early = MainActor.assumeIsolated { beginPhoto(raw: raw, fast: fast, timing: clock) }
+        }
+        #endif
+        let started = early
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 trigger.steadyWaitSeconds = await waitUntilSteady()
@@ -3562,10 +3596,17 @@ final class CameraModel: NSObject, ObservableObject {
             if captureMode == .video {
                 startRecording(trigger: trigger)
             } else {
-                await runCapture(trigger: trigger)
+                // Timer off: measured from the press; after a timer or Steady wait, from the shot's start.
+                await runCapture(trigger: trigger, pressedAt: delay == 0 ? pressedAt : nil, early: started)
             }
         }
     }
+
+    /// The host clock in seconds (the clock AVFoundation's frame times convert to), for SHUTTER_TIMING.
+    static func hostNow() -> Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
+
+    /// The exposure as the SHUTTER_TIMING line names it (manual exposure loses zero shutter lag).
+    var exposureKindForTiming: String { isManualExposure ? "manual" : (isExposureLocked ? "locked" : "auto") }
 
     /// Waits until the motion sensors report the phone has been still for 0.6 s (max 15 s).
     /// Uses the shared motion feed (handleMotion resumes the waiter).
@@ -3609,7 +3650,8 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     @MainActor
-    private func runCapture(trigger: SetupTrigger) async {
+    /// `early`: the Single photo the press already asked for (shutter(delay:), Design/Shutter-Delay.md); nil: asked here.
+    private func runCapture(trigger: SetupTrigger, pressedAt: Double? = nil, early: StartedPhoto? = nil) async {
         #if targetEnvironment(simulator)
         // No camera in the Simulator (used for layout checks, including a Repeat run's status).
         show("No camera in the Simulator")
@@ -3618,13 +3660,19 @@ final class CameraModel: NSObject, ObservableObject {
         // A timer or Steady wait started before mounting mode, a queued burst or a Repeat shot ends here.
         if mountingBlocks(.capture(captureMode.rawValue, trigger.kind.rawValue), source: Self.captureSource(of: trigger)) {
             burstQueued = nil
+            // Should never happen: the press checked mounting mode in the same call that asked the camera.
+            if early != nil { CaptureDiagnostics.mark("photo asked at the press dropped: mounting mode came on before its shot", level: .error) }
             return
         }
         if let paused = cameraPausedReason {
+            if early != nil { CaptureDiagnostics.mark("photo asked at the press dropped: camera paused before its shot", level: .error) }
             CaptureDiagnostics.mark("shot not taken: camera paused (\(paused))", level: .error)
             show("Camera paused – shot not taken")
             return
         }
+        // Shutter delay per photo (ShutterDelay.swift): from the press, or from here after a timer, Steady, Repeat or trigger.
+        let timing = ShutterDelay.Clock(reference: pressedAt != nil ? "press" : "shot start", exposure: exposureKindForTiming,
+                                         start: pressedAt ?? Self.hostNow())
         // Every capture path asks "When I move" for a fresh fix, Repeat and the motion trigger too, not only the shutter
         // (review 2026-12-27); a press without a fix good for a photo also waits for it when saved (shotGeo/resolve).
         if recordLocation { captureGeo.wantFreshFix() }
@@ -3719,7 +3767,7 @@ final class CameraModel: NSObject, ObservableObject {
                 var frames: [Task<CapturedPhoto, Error>] = []
                 for i in 1...plan.shots {
                     burstProgress = i
-                    frames.append(await startPhoto(raw: false, fast: true))
+                    frames.append(await startPhoto(raw: false, fast: true, timing: timing))
                 }
                 burstProgress = nil
                 CaptureDiagnostics.mark(String(format: "burst taken: %d frames in %.2f s (%.1f per second)", frames.count,
@@ -3772,7 +3820,14 @@ final class CameraModel: NSObject, ObservableObject {
                 // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
                 let fast = fastShutter
                 CaptureDiagnostics.mark("single: \(fast ? "fast shutter (speed)" : "quality")\(fast && rawWanted ? ", RAW on so iOS uses its RAW pipeline" : "")")
-                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)
+                let photo: Task<CapturedPhoto, Error>
+                if let early {
+                    // Asked at the press (shutter(delay:)); the shutter is free once the sensor has taken it, as below.
+                    await early.taken.wait()
+                    photo = early.task
+                } else {
+                    photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast, timing: timing)
+                }
                 await queueSave("single") {
                     let shot: CapturedPhoto
                     do {
@@ -4138,7 +4193,16 @@ final class CameraModel: NSObject, ObservableObject {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output, capture: capture), native, problems.first)
+            let saveOutcome = await PhotoLibrary.save(output, capture: capture)
+            // Shutter delay per photo, press to in Photos (ShutterDelay.swift): one SHUTTER_TIMING line each.
+            let savedAt = Self.hostNow()
+            for shot in output {
+                if let clock = shot.timing {
+                    CaptureDiagnostics.mark(ShutterDelay.line(capture: shot.captureID, clock: clock,
+                                                               saved: saveOutcome == nil ? savedAt : nil), capture: capture)
+                }
+            }
+            return (saveOutcome, native, problems.first)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
@@ -4205,6 +4269,11 @@ final class CameraModel: NSObject, ObservableObject {
         case .none: break
         }
         settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
+        // "Shutter sound" off (ShutterSound, release plan R4): only where iOS allows it (setting it elsewhere throws).
+        let soundOn = UserDefaults.standard.object(forKey: ShutterSound.key) as? Bool ?? true
+        if ShutterSound.suppress(soundOn: soundOn, supported: photoOutput.isShutterSoundSuppressionSupported) {
+            settings.isShutterSoundSuppressionEnabled = true
+        }
         return settings
     }
 
@@ -4269,37 +4338,76 @@ final class CameraModel: NSObject, ObservableObject {
     /// Starts a photo and returns once the sensor has taken it; the returned task finishes when
     /// the photo's data is ready. Lets the shutter be pressed again during processing.
     @MainActor
-    private func startPhoto(raw: Bool, fast: Bool) async -> Task<CapturedPhoto, Error> {
+    private func startPhoto(raw: Bool, fast: Bool, timing: ShutterDelay.Clock? = nil) async -> Task<CapturedPhoto, Error> {
+        let started = beginPhoto(raw: raw, fast: fast, timing: timing)
+        await started.taken.wait()
+        return started.task
+    }
+
+    /// A photo the camera has been asked for: `taken` is fulfilled once the sensor has taken it (or it failed), `task`
+    /// finishes with the photo's data.
+    struct StartedPhoto: Sendable {
+        let task: Task<CapturedPhoto, Error>
+        let taken: OneShot<Void>
+    }
+
+    /// Asks the camera for a photo now, without waiting (main actor, synchronous): with nothing to wait for, the request
+    /// reaches the session queue in this call, with no hop to another task first (Design/Shutter-Delay.md: the
+    /// baseline's press waited up to ~65 ms for the main actor before the camera heard of it, 2026-12-25).
+    @MainActor
+    private func beginPhoto(raw: Bool, fast: Bool, timing: ShutterDelay.Clock?) -> StartedPhoto {
         // A RAW request waits for every earlier photo. Other requests can overlap unless
         // an earlier RAW photo is queued or still in flight.
         let waiting = photosInFlight.values.filter { raw || $0.raw }.map(\.task)
         let id = UUID()
-        var photo: Task<CapturedPhoto, Error>!
-        await withCheckedContinuation { (taken: CheckedContinuation<Void, Never>) in
-            let request = Task { @MainActor in
+        let taken = OneShot<Void>()
+        let request: Task<CapturedPhoto, Error>
+        if waiting.isEmpty {
+            let result = OneShot<Result<CapturedPhoto, Error>>()
+            askCamera(raw: raw, fast: fast, timing: timing, onCaptured: { taken.fulfil(()) }) { result.fulfil($0) }
+            request = Task { @MainActor in
                 defer { self.photosInFlight[id] = nil }
-                if !waiting.isEmpty {
-                    CaptureDiagnostics.mark("\(raw ? "RAW photo" : "photo") waits for \(waiting.count) earlier photo request(s) (RAW never overlaps)")
-                }
-                for earlier in waiting { _ = await earlier.result }
-                return try await self.takePhoto(raw: raw, fast: fast, onCaptured: { taken.resume() })
+                return try await result.wait().get()
             }
-            // Register before suspending for the sensor so rapid presses see queued requests too.
-            photosInFlight[id] = (request, raw)
-            photo = request
+        } else {
+            request = Task { @MainActor in
+                defer { self.photosInFlight[id] = nil }
+                CaptureDiagnostics.mark("\(raw ? "RAW photo" : "photo") waits for \(waiting.count) earlier photo request(s) (RAW never overlaps)")
+                for earlier in waiting { _ = await earlier.result }
+                return try await self.takePhoto(raw: raw, fast: fast, timing: timing, onCaptured: { taken.fulfil(()) })
+            }
         }
-        return photo
+        // Registered before anything can suspend, so rapid presses see queued requests too (the task cannot run first:
+        // it is on the main actor, which this call holds).
+        photosInFlight[id] = (request, raw)
+        return StartedPhoto(task: request, taken: taken)
     }
 
     /// Queued and in-flight photo requests (main actor).
     private var photosInFlight: [UUID: (task: Task<CapturedPhoto, Error>, raw: Bool)] = [:]
 
     /// Internal (not private): dark frames and long stacks take their frames with it, as Stack does.
-    func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
+    func takePhoto(raw: Bool, fast: Bool, timing: ShutterDelay.Clock? = nil, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
         // The last guard before the camera is asked (any queue): every path above it should have stopped already.
-        try mountingRefusesPhoto()
-        return try await withCheckedThrowingContinuation { continuation in
-            sessionQueue.async {
+        // A refusal still frees whoever waits for the sensor (startPhoto would otherwise wait for ever).
+        do { try mountingRefusesPhoto() } catch { onCaptured?(); throw error }
+        let result = OneShot<Result<CapturedPhoto, Error>>()
+        askCamera(raw: raw, fast: fast, timing: timing, onCaptured: onCaptured) { result.fulfil($0) }
+        return try await result.wait().get()
+    }
+
+    /// Asks the camera for one photo (any queue; returns at once): the session queue sets up and calls capturePhoto
+    /// before anything else (the per-shot log lines come after it). `completion` gets the photo or the error, once.
+    func askCamera(raw: Bool, fast: Bool, timing: ShutterDelay.Clock?, onCaptured: (() -> Void)?,
+                   completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        do { try mountingRefusesPhoto() } catch { onCaptured?(); completion(.failure(error)); return }
+        var timing = timing
+        timing?.requested = Self.hostNow()
+        // (The block keeps its earlier indentation, from when it sat inside a continuation, so the change stays readable.)
+            sessionQueue.async { [timing] in
+                // Where a press's wait goes (SHUTTER_TIMING): the session queue may be busy with camera settings.
+                var timing = timing
+                timing?.onQueue = Self.hostNow()
                 let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
@@ -4322,10 +4430,53 @@ final class CameraModel: NSObject, ObservableObject {
                 let overlapped = !self.processors.isEmpty
                 let settings = self.photoSettings(raw: raw, fast: fast || overlapped)
                 let id = settings.uniqueID
+                let motionToken = self.motionMonitor.beginPeak()
+                let pictureToken = self.picturePeaks.begin()
+                let exposure = self.device?.exposureDuration.seconds ?? 0
+                // Where and which way when the camera is asked (written by the camera's own file writer,
+                // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
+                // "When I move" without a fix good for a photo at the press: the position is bound when the photo
+                // arrives (a fix within 60 s and 50 m, waiting at most 1.5 s after the press on iOS's photo queue).
+                let shotGeo = self.captureGeo.shotGeo()
+                let geo = shotGeo.geo
+                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, timing: timing,
+                                                      frameClock: self.session.synchronizationClock, onCaptured: onCaptured) { result in
+                    self.sessionQueue.async { self.processors[id] = nil }
+                    let peak = self.motionMonitor.endPeak(motionToken)
+                    // Picture speed: the peak during the capture; a quick capture can fall between two
+                    // picture checks (every ~67 ms), so then the latest check if under 0.3 s old.
+                    let latest = self.latestPicture.withLock { $0 }
+                    let fresh = latest.flatMap { CACurrentMediaTime() - $0.time < 0.3 && $0.measurable ? $0 : nil }
+                    let duringCapture = self.picturePeaks.end(pictureToken)
+                    let pictureSpeed = duringCapture ?? fresh?.confirmedSpeed
+                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@ (%@), shimmer %@, shutter 1/%.0f s",
+                                                   id, peak,
+                                                   pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px", $0, $0 * Float(exposure)) } ?? "not measured",
+                                                   duringCapture != nil ? "peak during capture" : fresh != nil ? "latest check" : "no recent usable check",
+                                                   fresh.map { String(format: "%.2f px, %d tiles", $0.shimmer, $0.tiles) } ?? "n/a",
+                                                   1 / max(exposure, 1e-6)))
+                    completion(result.map { shot in
+                        var shot = shot
+                        shot.motionPeak = peak
+                        shot.pictureSpeed = pictureSpeed
+                        shot.shimmer = fresh?.shimmer
+                        shot.exposureSeconds = exposure
+                        // The position bound to the press by the processor (resolveGeo), else the press snapshot.
+                        shot.geo = shot.geo ?? geo
+                        return shot
+                    })
+                }
+                self.processors[id] = processor
+                // The camera is asked before any per-shot log line is written (Design/Shutter-Delay.md; the Mac check
+                // ShutterDelayCheck keeps capturePhoto ahead of them).
+                self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                processor.asked(at: Self.hostNow())
+                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
                 // Which processing was asked for: RAW captures get none (iOS refuses quality prioritisation
                 // with Bayer RAW), so their processed photo loses Apple's multi-frame low-light processing
                 // (worker-steady ef9f8e4, low-light investigation 2026-12-11).
-                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")")
+                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")\(settings.isShutterSoundSuppressionEnabled ? ", shutter sound off" : "")")
                 if overlapped && !fast {
                     CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
                 }
@@ -4353,45 +4504,6 @@ final class CameraModel: NSObject, ObservableObject {
                         why: PhotoQuality.why(fast: fast, overlapped: overlapped, raw: isRaw,
                                               speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)))
                 }
-                let motionToken = self.motionMonitor.beginPeak()
-                let pictureToken = self.picturePeaks.begin()
-                let exposure = self.device?.exposureDuration.seconds ?? 0
-                // Where and which way when the camera is asked (written by the camera's own file writer,
-                // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
-                // "When I move" without a fix good for a photo at the press: the position is bound when the photo
-                // arrives (a fix within 60 s and 50 m, waiting at most 1.5 s after the press on iOS's photo queue).
-                let shotGeo = self.captureGeo.shotGeo()
-                let geo = shotGeo.geo
-                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
-                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
-                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: onCaptured) { result in
-                    self.sessionQueue.async { self.processors[id] = nil }
-                    let peak = self.motionMonitor.endPeak(motionToken)
-                    // Picture speed: the peak during the capture; a quick capture can fall between two
-                    // picture checks (every ~67 ms), so then the latest check if under 0.3 s old.
-                    let latest = self.latestPicture.withLock { $0 }
-                    let fresh = latest.flatMap { CACurrentMediaTime() - $0.time < 0.3 && $0.measurable ? $0 : nil }
-                    let duringCapture = self.picturePeaks.end(pictureToken)
-                    let pictureSpeed = duringCapture ?? fresh?.confirmedSpeed
-                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@ (%@), shimmer %@, shutter 1/%.0f s",
-                                                   id, peak,
-                                                   pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px", $0, $0 * Float(exposure)) } ?? "not measured",
-                                                   duringCapture != nil ? "peak during capture" : fresh != nil ? "latest check" : "no recent usable check",
-                                                   fresh.map { String(format: "%.2f px, %d tiles", $0.shimmer, $0.tiles) } ?? "n/a",
-                                                   1 / max(exposure, 1e-6)))
-                    continuation.resume(with: result.map { shot in
-                        var shot = shot
-                        shot.motionPeak = peak
-                        shot.pictureSpeed = pictureSpeed
-                        shot.shimmer = fresh?.shimmer
-                        shot.exposureSeconds = exposure
-                        // The position bound to the press by the processor (resolveGeo), else the press snapshot.
-                        shot.geo = shot.geo ?? geo
-                        return shot
-                    })
-                }
-                self.processors[id] = processor
-                self.photoOutput.capturePhoto(with: settings, delegate: processor)
                 // A capture iOS never finishes leaves its save, and every save queued after it,
                 // waiting for ever (fast shutter, device suite 2026-12-11 21:57: captures 8 and 9
                 // taken by the sensor, never delivered). Say so in the log.
@@ -4412,7 +4524,6 @@ final class CameraModel: NSObject, ObservableObject {
                     if stuck.abandon() { self.processors[id] = nil }
                 }
             }
-        }
     }
 
     // MARK: - Remote control

@@ -19684,6 +19684,29 @@
         }
       }
     },
+    "Shutter sound" : {
+      "comment" : "Shoot → More… switch (camera phone): on, photos make the shutter sound; off, silent where iOS allows it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zvuk spouště"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auslösegeräusch"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Som do obturador"
+          }
+        }
+      }
+    },
     "Side buttons take a photo" : {
       "localizations" : {
         "cs" : {

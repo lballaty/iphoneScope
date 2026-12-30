@@ -63,6 +63,8 @@
 //               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): Shoot → More… → Shutter sound (camera phone, where iOS allows it off)
 //
 
 import SwiftUI
@@ -106,6 +108,8 @@ struct ControlPanel: View {
     var scopeFocusHaptic: Binding<Bool> = .constant(false)
     /// Camera phone only: "Side buttons take a photo" in the Shoot tab's More… card (nil on the remote: it has none).
     var sideButtons: Binding<Bool>? = nil
+    /// Camera phone only, where iOS allows it: "Shutter sound" in the Shoot tab's More… card (ShutterSound; nil elsewhere).
+    var shutterSound: Binding<Bool>? = nil
     /// The shutter's hold (PresetHold.swift): "camera phone" or "remote" for its log; nil: no hold on the shutter.
     var presetPhone: String? = nil
     /// Opens the full Settings screen (the preset list's All settings…).
@@ -1259,6 +1263,13 @@ struct ControlPanel: View {
                     Text("Side buttons take a photo")
                 }
                 .accessibilityIdentifier("sideButtonsToggle")
+            }
+            // Camera phone only, where iOS allows silent photos (not in regions that require the sound, release plan R4).
+            if let shutterSound {
+                Toggle(isOn: shutterSound) {
+                    Text("Shutter sound")
+                }
+                .accessibilityIdentifier("shutterSoundToggle")
             }
             Text(shootNote)
                 .font(.caption)

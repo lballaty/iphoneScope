@@ -54,6 +54,25 @@ class ShutterTimingTest {
         assertEquals("REALTIME", e["timestampSource"]); assertEquals("AUTO", e["exposureMode"])
     }
 
+    @Test fun eventCarriesAskedAndPreviewTimes() {
+        val e = ShutterTiming.event("button", "SINGLE", "press", press, press - 30_000_000, ShutterTiming.SOURCE_REALTIME,
+            null, press + 700_000_000, zsl = true, zslOff = null, zslResult = true, exposureMode = "AUTO",
+            askedNs = press + 2_500_000, previewNs = press + 140_000_000)
+        assertEquals(2.5, e["pressToAskedMs"] as Double, 1e-9)
+        assertEquals(140.0, e["pressToPreviewMs"] as Double, 1e-9)
+        assertEquals(-30.0, e["pressToSensorMs"] as Double, 1e-9)
+        // Without them (older callers, Burst): present and null, so a report always has the same keys.
+        val old = ShutterTiming.event("button", "BURST", "press", press, null, null, null, null, false, "burst", null, "AUTO")
+        assertTrue(old.containsKey("pressToAskedMs") && old["pressToAskedMs"] == null)
+        assertTrue(old.containsKey("pressToPreviewMs") && old["pressToPreviewMs"] == null)
+    }
+
+    @Test fun shutterSoundOnlyWhereTheRegionRequiresIt() {
+        assertFalse(RegionShutterSound.plays(sdk = 34, mustPlay = false))   // silent, as the iPhone's "Shutter sound: Off"
+        assertTrue(RegionShutterSound.plays(sdk = 34, mustPlay = true))     // e.g. Japan, Korea
+        assertFalse(RegionShutterSound.plays(sdk = 30, mustPlay = true))    // before Android 13 the question cannot be asked
+    }
+
     @Test fun eventWithUnknownSourceAndNoSave() {
         val e = ShutterTiming.event("button", "BURST", "shot start", press, 77L, ShutterTiming.SOURCE_UNKNOWN, null, null,
             zsl = false, zslOff = "burst", zslResult = null, exposureMode = "MANUAL")

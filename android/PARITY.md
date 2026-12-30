@@ -5,6 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
 **Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a7ae900e54c0ea5b5): section 0f shutter delay, quick preview, shutter sound (Android silent, regional click)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal): change log, ⋯ Calibrate scope level and the scope's own up/down angle
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): settings per mode, Photo default, No scope photo quality, section 0d; before that (iphonescope lead-f11abb workers, scopefocusinfinity: Scope focus at infinity, section 0c; focusstreamrate: the browser's live-picture rate keeps the full rate while focusing, slowdown switch; before that scopemodeandroid E23, luckynames E30 and morecardoverlay)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): photos' aspect ratio, section 2
@@ -112,6 +113,19 @@ Operator 2026-12-30: "add some on screen functions when in full screen mode – 
 
 Not yet tried on a real phone: the feel of 60 pt per EV and 18 pt per stop, and that the drag never fights the pinch, the hold or the loupe by hand.
 
+## 0f. Shutter delay and shutter sound (build 13, release plan J2/J5 and R4)
+
+Design and decisions: `Design/Shutter-Delay.md`; numbers: `Design/Shutter-Delay-Measurements.md`.
+
+| iPhone | Android | Status |
+|---|---|---|
+| **A Single press asks the camera at once** (in the press itself, before the shot's records; the app's own wait went from 56-123 ms to 3-5 ms on the iPhone 12) | The press posts to the camera thread and sends the still request with no AE/AF precapture sequence (the CameraX `MINIMIZE_LATENCY` behaviour); zero shutter lag (`CONTROL_ENABLE_ZSL`) where offered, per `ZslDecision` (since 2026-12-25) | **Same** in intent; Android's wait now measured (`pressToAskedMs`), not yet on a real phone |
+| **Per-photo timing** `[SHUTTER_TIMING]`: press→asked (with where the wait went), press→taken, the frame's own time against the press, press→saved | `shot.timing`: `pressToAskedMs` (new), `pressToSensorMs` (sensor timestamp, or the callback time when the clock is not comparable), `pressToPreviewMs` (new), `pressToSavedMs`, ZSL asked and applied | **Same** numbers; Android also reports whether the camera applied ZSL (iOS does not say per photo) |
+| Deferred photo processing off on purpose (photos are adjusted and stamped before saving) | No equivalent asked | **Same** |
+| Manual exposure: no frames from before the press (Apple's zero shutter lag does not apply) | Manual exposure: ZSL off by `ZslDecision` (a buffered frame may carry the previous ISO/shutter) | **Same** |
+| **Shutter sound** switch (Shoot → More…, camera phone, on by default): off = iOS 18 suppression; hidden where iOS requires the sound (Japan, Korea) | Already silent: Camera2 plays no sound and justScope plays none, so there is no switch. Where the region requires the sound (Android 13+ `MediaActionSound.mustPlayShutterSound()`), the system shutter click plays on every Single, Burst and Stack capture (`RegionShutterSound`, logged `shutter.sound`) | **Differs**: no switch on Android (always silent where allowed); confirmed from the code 2026-12-30, not yet heard on a real phone. Long-stack frames do not play the regional click (they use their own capture path) |
+| Thumbnail updates when the photo is in Photos | **Quick preview** (`QuickPreview.kt`): a Single photo's thumbnail shows as soon as the camera hands over its JPEG (EXIF thumbnail or 1/16 decode, upright), then the saved photo's; `shot.preview` / `shot.preview_failed` | **Differs**: Android only for now (release plan J5 asked it for Android); the iPhone could do the same from the AVCapturePhoto's preview image |
+
 ## 1. Settings and ready-made configurations
 
 | Item | iPhone | Android | Status |
@@ -208,6 +222,8 @@ Not yet tried on a real phone: the feel of 60 pt per EV and 18 pt per stop, and 
 | German | Not needed now (operator) |
 
 ## 7. Change log
+
+- 2026-12-30 (build 13 J2/J5/R4, shutter delay): `shot.timing` gains `pressToAskedMs` and `pressToPreviewMs`; quick preview of a Single shot on the thumbnail before it is saved (`QuickPreview.kt`); the regional shutter click where Android 13+ says the region requires it (`RegionShutterSound`); Android confirmed silent otherwise (section 0f). Tests: `ShutterTimingTest` (+2), `QuickPreviewTest` (3); JVM total 796, 0 failures.
 
 - 2026-12-30 (scopelevelcal, operator "the calibration function doesn't make sense to me" / "calibration should be quickly available from main menu"): ⋯ → **Calibrate scope level** (Kalibrovat náklon dalekohledu), first on the first page in Scope only, with a 3 – 2 – 1 hold-still countdown and Cancel; the level method from the level sensor's accelerometer (`ScopeAim.calibrateLevelFromGravity`, the same axis as the iPhone's level method; Android's orientation sensor runs only with location on); after it, in Scope, the front/back tilt is the scope's own elevation with a "kal." mark and TalkBack "Scope pointing …" (No scope ignores it); Settings' Calibrate aim… text in plain words. Logs `level.calibrate_start`, `level.calibrate_cancel`, `aim.calibrated` / `aim.calibrate_failed` (source, spreadDeg), `level.pitch_source`. **Differs**: the browser remote has no row yet (the iPhone remote has). `Design/Scope-Modes.md` section 14. Tests: ScopeAimTest, MenuGroupsTest.
 - 2026-12-30 (aspectratio, operator "we need to be able to change the aspect ratio too"): photos' aspect ratio 4:3 / 3:2 / 16:9 / 1:1 / Eyepiece square (Scope), Shoot → More…, cropped when saved, RAW, video and timelapse whole, per mode and in configurations, live mask on the phone and the browser remote, setup record fields and `[ASPECT_RATIO]` / `[ASPECT_CROP]` log lines (section 2). Tests: `AspectRatioTest` (23).
