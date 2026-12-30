@@ -5207,7 +5207,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Lucky run: scoring straight from the camera's buffers must not starve its pool; independent review M2).
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        if recordingActive { frameStats.dropped += 1 }
+        if recordingActive || preRollActive { frameStats.dropped += 1 }
         if lucky.isActive { lucky.noteDropped() }
     }
 
