@@ -50,6 +50,9 @@
 //               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3/J14): RemoteCommand.setISOAuto / setISOCeiling, RemoteState.slowShutter
+//               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
 //
 
 import CryptoKit
@@ -182,6 +185,34 @@ enum RemoteCommand: Codable, Equatable {
     /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
     /// to a camera phone whose state has aspectRatio (an older one cannot read it).
     case setAspectRatio(String)
+    /// Manual exposure with ISO chosen by the camera from the metered brightness (shutter priority, J14). Sent only to a
+    /// camera phone whose state has slowShutter (an older one cannot read it).
+    case setISOAuto(Bool)
+    /// ISO Auto's ceiling: 400, 800, 1600, 3200, or nil for Max (the camera's highest). Same condition as setISOAuto.
+    case setISOCeiling(Double?)
+}
+
+/// The camera phone's slow shutter and ISO Auto, as the remote shows them (J3/J14).
+struct SlowShutterState: Codable, Equatable {
+    /// The camera's own longest shutter; a slower manual shutter is a Long exposure (stacked frames at this length).
+    var deviceMaxDuration: Double
+    /// What the live view runs at now (1/15 s or faster in photo modes).
+    var liveDuration: Double
+    var liveISO: Float
+    /// The live view is darker than the photo by this many stops (the ISO range stopped the match); nil when not split.
+    var liveDarkerStops: Double?
+    var isoAuto: Bool
+    /// ISO Auto's ceiling; 0 = Max (the camera's highest).
+    var isoCeiling: Double
+    /// ISO Auto is stopped by the ceiling or the lowest ISO: the photo is this many stops darker (> 0) or brighter (< 0).
+    var autoISOShortStops: Double?
+    /// Seconds left while a slow still is exposing (the live view may pause meanwhile); nil otherwise.
+    var exposingSeconds: Int?
+    /// Frames of a running Long exposure (its progress is burstProgress); nil otherwise.
+    var longExposureFrames: Int?
+
+    /// ISO Auto's ceiling as the commands carry it (nil = Max).
+    var ceiling: Double? { isoCeiling > 0 ? isoCeiling : nil }
 }
 
 extension RemoteState {
@@ -390,6 +421,9 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
+    /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
+    var slowShutter: SlowShutterState? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -447,6 +481,17 @@ struct RemoteState: Codable, Equatable {
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: LocalizedStringResource? {
         if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
+        // A slow still exposing (J3): the live view may pause meanwhile, so say why.
+        if let frames = slowShutter?.longExposureFrames, let n = burstProgress {
+            if let left = slowShutter?.exposingSeconds {
+                return LocalizedStringResource("Long exposure \(n) of \(frames) · \(left) s",
+                                               comment: "A long exposure (stacked frames) running: frame number, total frames, seconds left of this frame")
+            }
+            return LocalizedStringResource("Long exposure \(n) of \(frames)", comment: "A long exposure (stacked frames) running: frame number of total")
+        }
+        if let left = slowShutter?.exposingSeconds {
+            return LocalizedStringResource("Exposing \(left) s", comment: "A slow shutter photo is being exposed: seconds left")
+        }
         guard let n = burstProgress else { return nil }
         switch captureMode {
         case .stack: return "Stack \(n) of \(stackFrames ?? CameraModel.stackCount)"

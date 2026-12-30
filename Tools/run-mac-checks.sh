@@ -49,6 +49,7 @@
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ae4bf219993be8a40): PreRollCheck (video pre-roll ring, trim and a real segmented encode + export; sharpest frame before the press)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): SlowShutterCheck (slow shutter with a smooth live view, Long exposure, Auto ISO, J3/J14)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -80,6 +81,7 @@ CHECKS=(
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "FullScreenGestures/FullScreenGestureCheck|$D/FullScreenGestureRules.swift $D/ExposureResponseSummary.swift|$D"
+  "SlowShutter/SlowShutterCheck|$D/SlowShutterRules.swift $D/FullScreenGestureRules.swift|$D"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
   "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"

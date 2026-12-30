@@ -18,6 +18,8 @@
 //               feat/scopefocusinfinity): the Scope "Action" offered with focus ∞ and tap = exposure only
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J14): Slowest offers 1/15 … 1/2000 (ShutterLimit.choices, choiceIndex)
 //
 
 import AVFoundation
@@ -68,9 +70,17 @@ struct FastShootingState: Codable, Equatable {
 /// The longest shutter time auto exposure may use. Faster shutters freeze movement; auto
 /// exposure then raises ISO (more grain) instead of lengthening the shutter.
 enum ShutterLimit {
-    /// Offered choices in seconds (nil = no limit, the camera's own choice).
-    static let choices: [Double?] = [nil, 1.0 / 250, 1.0 / 500, 1.0 / 1000]
+    /// Offered choices in seconds (nil = no limit, the camera's own choice): 1/15 … 1/2000 since J14 (research R3; was
+    /// 1/250, 1/500, 1/1000). One list for both apps (SlowShutterRules.slowestChoices).
+    static let choices: [Double?] = SlowShutterRules.slowestChoices
     static let action = 1.0 / 1000
+
+    /// The choice shown for a limit: its own, else the nearest in stops (a limit an older build saved), Any for none.
+    static func choiceIndex(_ limit: Double?) -> Int {
+        guard let limit, limit > 0 else { return 0 }
+        if let i = choices.firstIndex(where: { $0.map { abs($0 - limit) <= $0 * 0.01 } ?? false }) { return i }
+        return choices.indices.dropFirst().min { abs(log2(choices[$0]! / limit)) < abs(log2(choices[$1]! / limit)) } ?? 0
+    }
 
     static func label(_ limit: Double?) -> String {
         guard let limit else { return "Any" }

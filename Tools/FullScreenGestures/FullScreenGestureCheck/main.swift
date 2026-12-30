@@ -17,6 +17,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fsdragfix): 12 pt shutter steps, the drag's 1/15 s cap, manual up/down going on with the shutter at
 //               ISO's limit, the [EXPOSURE_RESPONSE] line, and source checks for the track log and the camera's tracing
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J3): the 1/15 s cap only for the shutter limit and older camera phones;
+//               the uncapped drag to 30 s, the readout notes (liveNote), manual up/down to the camera's longest
 //
 
 import CoreGraphics
@@ -86,18 +89,27 @@ check("right is faster: 12 pt right = one step faster", near(iphone[R.shutterInd
 check("left is slower: 36 pt left = three steps (one full stop) slower", near(iphone[R.shutterIndex(startIndex: i500, dx: -36, count: iphone.count)], 1.0 / 250))
 check("sensitivity: 1/8000 … 1/15 s fits in one 390 pt width (27 steps ≤ 350 pt)", 27 * R.pointsPerShutterStep <= 350)
 
-// MARK: The drag's 1/15 s cap (fsdragfix: 1/2 s gave a 1 fps live picture)
+// MARK: The 1/15 s cap: kept for the shutter limit and older camera phones (fsdragfix: 1/2 s gave a 1 fps live picture),
+// lifted for custom exposure where the live view stays at 1/15 s (J3, Design/Slow-Shutter.md)
 
-let dragStops = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 1.0 / 120)
-check("drag stops end at 1/15 s on a camera that can do 1 s", near(dragStops.last!, 1.0 / 15), "\(dragStops.last!)")
+let dragStops = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 1.0 / 120, cap: R.autoSlowest)
+check("capped drag stops end at 1/15 s on a camera that can do 1 s", near(dragStops.last!, 1.0 / 15), "\(dragStops.last!)")
 check("drag stops start at the camera's fastest", near(dragStops.first!, 1.0 / 8000))
-let slowStart = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 0.5)
-check("already slower (0.5 s): the drag can come back to it, no further", near(slowStart.last!, 0.5), "\(slowStart.last!)")
-check("Video still no slower than 1/30", near(R.dragStops(minDuration: 1.0 / 8000, maxDuration: 1, video: true, current: 1.0 / 60).last!, 1.0 / 30))
-check("left 500 pt from 1/125 stops at 1/15 s",
+let slowStart = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 1, video: false, current: 0.5, cap: R.autoSlowest)
+check("capped, already slower (0.5 s): the drag can come back to it, no further", near(slowStart.last!, 0.5), "\(slowStart.last!)")
+check("Video still no slower than 1/30", near(R.dragStops(minDuration: 1.0 / 8000, maxDuration: 30, video: true, current: 1.0 / 60).last!, 1.0 / 30))
+check("capped: left 500 pt from 1/125 stops at 1/15 s",
       near(dragStops[R.shutterIndex(startIndex: R.nearestIndex(1.0 / 125, in: dragStops), dx: -500, count: dragStops.count)], 1.0 / 15))
-check("1/15 s is the drag's cap on a camera that goes slower", R.atDragCap(1.0 / 15, maxDuration: 1))
+check("1/15 s is the capped drag's end on a camera that goes slower", R.atDragCap(1.0 / 15, maxDuration: 1))
 check("not a cap where the camera itself stops at 1/15", !R.atDragCap(1.0 / 15, maxDuration: 1.0 / 15))
+let freeStops = R.dragStops(minDuration: 1.0 / 71_429, maxDuration: 30, video: false, current: 1.0 / 120)
+check("uncapped (J3): the drag goes on to 30 s", near(freeStops.last!, 30), "\(freeStops.last!)")
+check("uncapped: left 500 pt from 1/125 reaches past 1/15 s",
+      freeStops[R.shutterIndex(startIndex: R.nearestIndex(1.0 / 125, in: freeStops), dx: -500, count: freeStops.count)] > 1.0 / 15)
+check("readout note: none at 1/30", R.liveNote(duration: 1.0 / 30, deviceMax: 1, video: false) == .none)
+check("readout note: split at 1/2 s", R.liveNote(duration: 0.5, deviceMax: 1, video: false) == .split)
+check("readout note: Long exposure 8 × 1 s at 8 s", R.liveNote(duration: 8, deviceMax: 1, video: false) == .longExposure(frames: 8, frame: 1))
+check("readout note: none in Video", R.liveNote(duration: 0.5, deviceMax: 1, video: true) == .none)
 
 // MARK: Manual exposure up/down: ISO, then the shutter (fsdragfix: at ISO 34 the drag did nothing)
 
@@ -112,7 +124,11 @@ let m3 = R.manualBrightness(startISO: 34, startDuration: 1.0 / 15, evDelta: -2, 
 check("manual at ISO 34 going darker still changes (the operator's ISO 34 → 34)", m3.duration < 1.0 / 15 * 0.3, "\(m3)")
 let m4 = R.manualBrightness(startISO: 4000, startDuration: 1.0 / 60, evDelta: 3, minISO: 34, maxISO: 7616,
                             minDuration: 1.0 / 71_429, maxDuration: 1)
-check("manual +3 from ISO 4000: ISO to the top, then the shutter, no slower than 1/15", near(m4.iso, 7616) && near(m4.duration, 1.0 / 15) && m4.limit == "brightest", "\(m4)")
+check("manual +3 from ISO 4000: ISO to the top, then the shutter (past 1/15 s now, J3)",
+      near(m4.iso, 7616) && near(m4.duration, 4000.0 / 60 * 8 / 7616) && m4.limit == nil, "\(m4)")
+let m4b = R.manualBrightness(startISO: 4000, startDuration: 1.0 / 60, evDelta: 10, minISO: 34, maxISO: 7616,
+                             minDuration: 1.0 / 71_429, maxDuration: 1)
+check("manual +10: stops at the camera's longest (1 s) and the top ISO, brightest", near(m4b.duration, 1) && near(m4b.iso, 7616) && m4b.limit == "brightest", "\(m4b)")
 let m5 = R.manualBrightness(startISO: 400, startDuration: 0.5, evDelta: 1, minISO: 34, maxISO: 7616,
                             minDuration: 1.0 / 71_429, maxDuration: 1)
 check("already at 0.5 s: brighter by ISO, the shutter is not made longer", near(m5.duration, 0.5) && near(m5.iso, 800, 1e-6), "\(m5)")
@@ -197,8 +213,12 @@ check("remote screen: drags in full screen only, not in mounting mode",
 check("camera: reads custom exposure support with the ranges, in both places", model.components(separatedBy: "isExposureModeSupported(.custom)\n").count - 1 >= 2)
 check("camera: sends customExposureSupported", model.contains("customExposureSupported: customExposureSupported") && link.contains("var customExposureSupported: Bool? = nil"))
 check("gestures: the shutter path is chosen from the camera's support", gestures.contains("Rules.shutterPath(customExposureSupported: s.customExposureSupported"))
-check("gestures: a manual shutter command only on the manual path", gestures.components(separatedBy: "command = .setManualExposure(duration: d").count == 2
-      && gestures.contains("case .shutter(let stops, let startIndex, let product"))
+check("gestures: a manual shutter command only on the manual path (with ISO following, or ISO Auto's shutter only)",
+      gestures.components(separatedBy: "command = .setManualExposure(duration: d").count == 3
+      && gestures.contains("case .shutter(let stops, let startIndex, let product")
+      && gestures.contains("command = .setManualExposure(duration: d, iso: nil)"))
+check("gestures: the 1/15 s cap only for older camera phones on the manual path",
+      gestures.contains("cap: s.slowShutter == nil ? Rules.autoSlowest : nil") && gestures.contains("Rules.liveNote(duration: d"))
 check("gestures: throttled, last value at the end", gestures.contains("throttle.offer(command") && gestures.contains("throttle.finish("))
 check("gestures: start and end logged", gestures.contains("Rules.beganLine(") && gestures.contains("Rules.endedLine("))
 check("gestures: the end line carries the finger's track and the commands sent",
