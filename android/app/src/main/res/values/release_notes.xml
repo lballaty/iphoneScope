@@ -42,6 +42,7 @@
         <item>Tips: a small \"!\" at the top right of the picture offers a short tip when one applies, such as trying Stack when it is dark, making the picture darker when part of it is pure white, or using the Steady timer when the picture shakes. Tap it to read the tip, with Don\'t show this tip and OK. ⋯ → Screen and power → Tips turns them all off.</item>
         <item>Review: press and hold to choose photos, then Share → Session log for a table (CSV file) and a short summary of their times, places, directions and setups.</item>
         <item>In About, the line \"justScope · SearchingFool Publishing\" opens the publisher\'s page with its other apps.</item>
+        <item>The computer page keeps the full live picture while you focus the scope by hand (the phone sees the picture changing), and always while peaking, the loupe or the focus assistant is on. To always get the full rate, turn off More… → Save battery: slower live picture when idle on the page.</item>
     </string-array>
 
     <string-array name="release_1_0_0">

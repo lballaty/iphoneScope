@@ -59,6 +59,11 @@
   Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, b11battery):
                 More… → Field power saver setting Off / Automatic (the default) / Always on in place of "Auto power
                 saver at" (command options.powerMode; the phone sends options.powerMode and choices.powerLevel)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/focusstreamrate): each frame request reports touch (ms since the last touch), aid (peaking, the loupe
+                or the focus assistant shown) and slow (More… → "Save battery: slower live picture when idle", on by
+                default, kept in this browser); the phone decides the rate (StreamDemandRule), adding whether the picture
+                is changing, so focusing the scope by hand keeps the full rate
 -->
 <html lang="en">
 <head>
@@ -452,6 +457,8 @@
           <div class="note" data-t="brightNote"></div>
           <div class="row"><button id="oPower" data-t="powerSaver"></button><label data-t="powerAuto"></label><select id="pAuto"></select></div>
           <div class="note" data-t="powerNote"></div>
+          <div class="row"><button id="oIdleSlow" data-t="idleSlow"></button></div>
+          <div class="note" data-t="idleSlowNote"></div>
         </div>
       </div>
     </section>
@@ -581,6 +588,8 @@ const T = {
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
+    idleSlow: "Save battery: slower live picture when idle",
+    idleSlowNote: "On: fewer live pictures a second while nobody uses this page and the picture is still. Peaking, the loupe and the focus assistant always get the full rate, and so does focusing the scope by hand (the picture changing). Off: always the full rate.",
     streamPaused: "Taking photos – live picture paused", systemSaver: "On because the phone's Battery saver is on",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Automatic (the default): switches on by itself while the phone is unplugged and its battery is at that level or less, or the phone's Battery saver is on.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
@@ -658,6 +667,8 @@ const T = {
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
     powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
+    idleSlow: "Šetřit baterii: pomalejší živý obraz při nečinnosti",
+    idleSlowNote: "Zapnuto: méně snímků živého obrazu za sekundu, když tuto stránku nikdo nepoužívá a obraz se nemění. Peaking, lupa a asistent ostření mají vždy plnou rychlost, stejně jako ruční ostření dalekohledu (obraz se mění). Vypnuto: vždy plná rychlost.",
     streamPaused: "Fotí se – živý obraz je pozastaven", systemSaver: "Zapnuto, protože je v telefonu zapnutý Spořič baterie",
     powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky (výchozí): zapne se sama, když telefon není na nabíječce a baterie je na této úrovni nebo níž, nebo když je v telefonu zapnutý Spořič baterie.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
@@ -784,6 +795,15 @@ function streamRate() {
   const idle = Date.now() - lastInteract;
   return idle < 5000 ? "active" : idle < 120000 ? "idle" : "rest";
 }
+// feat/focusstreamrate: the page reports what it sees and the phone decides (BatteryPolicy.kt StreamDemandRule), adding
+// whether the picture is changing (the scope's knob turned). rate= stays for a phone that only reads that.
+let idleSlow = localStorage.getItem("js-idle-slow") !== "0";
+function aidShown() {
+  return !!(state && ((state.loupe && state.loupe.on) || (state.options && state.options.peaking) || (state.focus && state.focus.assistant)));
+}
+function streamQuery() {
+  return "&rate=" + streamRate() + "&touch=" + Math.max(0, Date.now() - lastInteract) + "&aid=" + (aidShown() ? 1 : 0) + "&slow=" + (idleSlow ? 1 : 0);
+}
 function whenVisible() {
   return document.hidden ? new Promise(res => {
     const go = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", go); lastInteract = Date.now(); res(); } };
@@ -794,7 +814,7 @@ async function frameLoop() {
   while (paired) {
     try {
       await whenVisible();
-      const r = await api("/api/frame?after=" + frameSeq + "&rate=" + streamRate());
+      const r = await api("/api/frame?after=" + frameSeq + streamQuery());
       if (r.status === 200) {
         const seq = Number(r.headers.get("X-Frame-Seq")) || 0;
         const region = (r.headers.get("X-Region") || "0,0,1,1").split(",").map(Number);
@@ -1003,6 +1023,9 @@ setInterval(() => { if (tapMark && Date.now() - tapMark.at < 3000) drawOverlay()
 let driftOn = localStorage.getItem("js-drift") !== "0";
 $("driftBtn").addEventListener("click", () => { driftOn = !driftOn; localStorage.setItem("js-drift", driftOn ? "1" : "0"); if (state) render(state); });
 $("gridBtn").addEventListener("click", () => { grid = !grid; localStorage.setItem("js-grid", grid ? "1" : "0"); $("gridBtn").classList.toggle("on", grid); drawOverlay(); });
+// "Save battery: slower live picture when idle" (operator 2026-12-30), kept in this browser; the phone logs each change.
+$("oIdleSlow").classList.toggle("on", idleSlow);
+$("oIdleSlow").addEventListener("click", () => { idleSlow = !idleSlow; localStorage.setItem("js-idle-slow", idleSlow ? "1" : "0"); $("oIdleSlow").classList.toggle("on", idleSlow); });
 $("loupeBtn").addEventListener("click", () => { if (!state) return; cmd({ cmd: "loupe", on: !state.loupe.on, x: state.loupe.x, y: state.loupe.y }); });
 
 // ---- choices ----

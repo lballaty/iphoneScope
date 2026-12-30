@@ -21,6 +21,7 @@
         <item>Tipy: malý „!“ vpravo nahoře na obrazu nabídne krátký tip, když se hodí, třeba zkusit Skládání, když je tma, ztmavit obraz, když je jeho část úplně bílá, nebo použít časovač Klid, když se obraz třese. Klepnutím si tip přečtete, s volbami Tento tip už neukazovat a OK. ⋯ → Displej a napájení → Tipy je vypne všechny.</item>
         <item>Kontrola: podržením prstu vyberte fotky, pak Sdílet → Záznam relace pro tabulku (soubor CSV) a krátký přehled jejich časů, míst, směrů a nastavení.</item>
         <item>V O aplikaci otevře řádek „justScope · SearchingFool Publishing“ stránku vydavatele s jeho dalšími aplikacemi.</item>
+        <item>Stránka v počítači má plný živý obraz, když ručně ostříte dalekohled (telefon vidí, že se obraz mění), a vždy, když je zapnutý peaking, lupa nebo asistent ostření. Chcete-li vždy plnou rychlost, vypněte na stránce Více… → Šetřit baterii: pomalejší živý obraz při nečinnosti.</item>
     </string-array>
 
     <string-array name="release_1_0_0">

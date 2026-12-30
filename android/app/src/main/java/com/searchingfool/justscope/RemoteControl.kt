@@ -21,6 +21,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb fork, pairingandroid): remembered computers connect without the code; Forget
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/focusstreamrate): /api/frame reads touch, aid and slow and asks StreamDemandRule (picture changing, aids, the slowdown switch); the switch is logged when it changes
 
 package com.searchingfool.justscope
 
@@ -64,6 +65,9 @@ class RemoteControl(private val context: Context, private val controller: Camera
         /** How the computer reaches the phone while listening: Wi-Fi, the phone's hotspot or USB tethering. */
         val via: RemoteAccess.LinkKind? = null,
     )
+
+    /** The page's slowdown switch as last logged ("1" / "0"; null: not yet). */
+    @Volatile private var idleSlowdownLogged: String? = null
 
     /** The phone's address the computer uses, its subnet and how the computer gets there. */
     data class Link(val ip: Inet4Address, val prefix: Int, val kind: RemoteAccess.LinkKind)
@@ -500,7 +504,20 @@ class RemoteControl(private val context: Context, private val controller: Camera
     private fun frame(req: HttpRequest): HttpResponse {
         frames.watched()
         // Battery package: the page says how fast it needs pictures (?rate=active|idle|rest); an older page says nothing.
-        frames.demand = StreamDemand.fromKey(req.query["rate"])
+        // Since feat/focusstreamrate the page reports what it sees instead (?touch=ms since a touch, aid=1 while peaking,
+        // the loupe or the focus assistant is shown, slow=0 with "slower live picture when idle" off) and the phone adds
+        // whether the picture it sends is changing (StreamDemandRule).
+        val (demand, why) = StreamDemandRule.fromQuery(req.query["rate"], req.query["touch"], req.query["aid"], req.query["slow"],
+            frames.sincePictureChangeMs(), loupeOn = frames.loupeOn, scopeFocusOn = controller.state.value.scopeFocusOn)
+        frames.demand = demand
+        frames.demandWhy = why
+        // The page's "Save battery: slower live picture when idle" switch: logged with the first request and each change.
+        val slow = req.query["slow"]
+        if (slow != null && slow != idleSlowdownLogged) {
+            idleSlowdownLogged = slow
+            DiagnosticsLog.info("remote.idle_slowdown", mapOf("on" to (slow != "0"),
+                "line" to "slower live picture when idle: ${if (slow != "0") "on" else "off (always the full rate)"} (computer page)"))
+        }
         val after = req.query["after"]?.toLongOrNull() ?: 0L
         val f = frames.await(after, FRAME_WAIT_MS) ?: return HttpResponse(204)
         return HttpResponse(200, "image/jpeg", f.jpeg, listOf("X-Frame-Seq" to "${f.seq}", "X-Region" to f.region.header()))

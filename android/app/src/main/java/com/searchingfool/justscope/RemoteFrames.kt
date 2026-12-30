@@ -22,6 +22,10 @@
 //                browser simply gets fewer frames and nothing queues up.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, feat/focusstreamrate): each sent frame's 48 x 64 grey copy feeds PictureActivity (is the picture
+//               changing: focusing the scope by hand), read by RemoteControl's StreamDemandRule; the plan's log line
+//               names why the page's rate was chosen
 
 package com.searchingfool.justscope
 
@@ -183,6 +187,12 @@ class RemoteFrames {
      * Lucky or long-stack run is using every frame (the stream pauses).
      */
     @Volatile var demand: StreamDemand? = null
+    /** Why [demand] was chosen (StreamDemandRule), for the remote.stream_rate log line; null for an older page. */
+    @Volatile var demandWhy: String? = null
+    /** Is the sent picture changing (feat/focusstreamrate)? Fed and reset on the encoder thread. */
+    private val activity = PictureActivity()
+    /** Milliseconds since the sent picture last changed (Long.MAX_VALUE: not since the stream started). */
+    fun sincePictureChangeMs(nowMs: Long = SystemClock.elapsedRealtime()): Long = activity.sinceChangeMs(nowMs)
     @Volatile var warm = false
     @Volatile var runActive = false
     @Volatile private var planLogged: String? = null
@@ -228,6 +238,7 @@ class RemoteFrames {
         adjustSizeIndex = 0; adjustedFrames = 0L
         synchronized(lock) { latest = null; lock.notifyAll() }
         seen.clear()
+        encoder.execute { activity.reset() }
     }
 
     /**
@@ -239,7 +250,7 @@ class RemoteFrames {
         val now = SystemClock.elapsedRealtime()
         if (now >= watchedUntilMs) return false
         val saving = powerSaver
-        val plan = StreamPolicy.plan(demand, saving, warm, runActive)
+        val plan = StreamPolicy.plan(demand, saving, warm, runActive, demandWhy)
         logPlan(plan)
         if (plan.paused || encoding || now - lastOfferMs < maxOf(INTERVAL_MS / 2, plan.intervalMs)) return false
         val sensorNs = image.timestamp
@@ -265,6 +276,10 @@ class RemoteFrames {
                     else -> plan.maxLong
                 }
                 val r = UprightFrame.convert(nv21, w, h, orientation, region, maxLong)
+                // Is the picture changing (the scope's knob turned)? From the plain frame, before the Enhanced look.
+                if (r.w >= PictureActivity.WIDTH && r.h >= PictureActivity.HEIGHT) {
+                    activity.feed(PictureActivity.thumbnail(r.nv21, r.w, r.h), r.w, r.h, SystemClock.elapsedRealtime())
+                }
                 if (look != null) adjust(r, look, loupe)
                 val out = ByteArrayOutputStream(64 * 1024)
                 YuvImage(r.nv21, ImageFormat.NV21, r.w, r.h, null).compressToJpeg(Rect(0, 0, r.w, r.h), plan.quality, out)

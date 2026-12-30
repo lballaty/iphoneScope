@@ -4,8 +4,8 @@
 **Description:** How to measure what the battery package (branch feat/batterypackageandroid) saves on a real Android phone: the 30-minute drain, Battery Historian on the Samsung (Galaxy S21 FE), the Android Studio Power Profiler on a Pixel, and the app's own log lines to read alongside. Based on the research report's section (d) (RESEARCH-camera-link-display-power.md).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, batterypackageandroid)
 **Created:** 2026-12-27
-**Last Updated:** 2026-12-27
-**Last Updated By:** iphonescope lead-f11abb (batterypackageandroid)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, focusstreamrate: the browser's rate row)
 
 ## What the battery package changes, and what to look for
 
@@ -14,7 +14,7 @@
 | Preview left out of the camera's request while the screen is dark, and the window at its lowest brightness | Screen and compositing while a browser remote is used | `battery.preview` (shown false/true, why), `battery.screen` (dark / lit) |
 | Location updates: **When I move** (default) | GPS mostly off on a tripod | `location.updates` (mode, quality, minDistanceM), `location.single_fix` (why: start, refresh, shutter press) |
 | Location updates: **Once per session** | GPS off after the first good fix | `location.once_done` (accuracy, seconds) |
-| Browser asks for the rate it needs (12 / 4 / 1 a second, nothing when its tab is hidden), capped by the saver and the heat, paused during Lucky and long stacks | Encoding, Wi-Fi, the browser's decoding | `remote.stream_rate` (fps, size, quality, why) |
+| Browser asks for the rate it needs (12 / 4 / 1 a second, nothing when its tab is hidden; 12 while peaking, the loupe or the focus assistant is shown, within 20 s of a touch or of the picture changing, and always with "slower live picture when idle" off), capped by the saver and the heat, paused during Lucky and long stacks | Encoding, Wi-Fi, the browser's decoding | `remote.stream_rate` (fps, size, quality, why) |
 | Power saver on with Android's Battery saver | As the saver | `power_saver.system_saver`, `power_saver.change` (why: "Android Battery saver on") |
 | Camera at 10 fps when the picture has been still 10 s (saver on) | Camera sensor and processing | `battery.still_picture`, `power_saver.camera_rate` ("picture still 10 s") |
 | Cool-down between Lucky or long-stack runs on a warm phone | Avoids throttling | `battery.heat`, `battery.cool_down` |

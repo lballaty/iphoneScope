@@ -14,6 +14,12 @@
 //              - StreamPolicy: the browser asks for the live-picture rate it needs (active 12/s, idle 4/s, resting
 //                1/s; a hidden tab stops asking). The phone caps it by the power saver (6/s) and the heat (6/s when
 //                warm) and pauses it during Lucky and long stacks. Size and JPEG quality drop with the rate.
+//              - StreamDemandRule / PictureActivity (feat/focusstreamrate, the iPhone's StreamRate.decide and
+//                PictureActivity with the same limits): the page reports how long since a touch, whether a focus aid
+//                (peaking, the loupe, the scope focus assistant) is shown and whether its "Save battery: slower live
+//                picture when idle" switch is on; the phone adds whether the picture it sends is changing (the scope's
+//                knob turned, the view moved) and decides active / idle / rest: active while an aid is shown, with the
+//                switch off, within 20 s of a touch, or within 20 s of a change (up to 10 min after a touch).
 //              - StillScene: with the saver on, nothing being taken and the picture still for 10 s, the camera runs at
 //                10 frames a second instead of 15.
 //              - CoolDown: a Lucky or long-stack run asked for while the phone is warm, within 30 s of the last run's
@@ -24,6 +30,10 @@
 //               worker, geofix): photo accuracy rule (50 m preferred, best up to 100 m on timeout, worse left out:
 //               decideShotFix), SEED_MAX_AGE_MS for the start fix (startNeedsFreshFix), usableNow for the status, and
 //               "Once per session" keeps only its own session's fix for 6 h
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, feat/focusstreamrate): StreamDemandRule and PictureActivity (field report 2026-12-29: focusing
+//               the scope by hand sends no touch, so the picture fell to 4 then 1 a second; operator 2026-12-30: aids on
+//               never slow it, and a switch turns the slowdown off); StreamPolicy.plan names why
 
 package com.searchingfool.justscope
 
@@ -258,6 +268,139 @@ enum class StreamDemand(val key: String, val fps: Int) {
     }
 }
 
+/**
+ * Which rate the page needs (feat/focusstreamrate; the iPhone's StreamRate.decide, same limits). Field report
+ * 2026-12-29: focusing a scope means turning the scope's knob while watching the remote, which is no touch, so the
+ * battery package's "12 a second for 5 s after a touch" fell to 4, then 1 a second exactly while focusing. Now:
+ *  1. a focus aid shown on the page (peaking, the loupe, the scope focus assistant): active, always (operator
+ *     2026-12-30: "if peaking is on or if the assistant is on or if the loupe is on this should not trigger");
+ *  2. the page's switch "Save battery: slower live picture when idle" off: active, always;
+ *  3. a touch in the last 20 s (was 5 s), or the picture changed in the last 20 s (PictureActivity), the latter only
+ *     up to 10 min after a touch so a page left open next to a scope shaking in the wind still rests;
+ *  4. otherwise idle, and rest after 2 min with no touch and no change. A hidden tab asks for nothing (index.html).
+ */
+object StreamDemandRule {
+    const val TOUCH_HOLD_MS = 20_000L
+    const val PICTURE_HOLD_MS = 20_000L
+    const val PICTURE_WATCH_LIMIT_MS = 600_000L
+    const val REST_AFTER_MS = 120_000L
+
+    data class Decision(val demand: StreamDemand, val why: String)
+
+    /** [sincePictureChangeMs]: Long.MAX_VALUE when the picture has not changed since the stream started. */
+    fun decide(sinceTouchMs: Long, sincePictureChangeMs: Long, aidShown: Boolean, slowWhenIdle: Boolean): Decision {
+        val picture = if (sinceTouchMs < PICTURE_WATCH_LIMIT_MS) sincePictureChangeMs else Long.MAX_VALUE
+        return when {
+            aidShown -> Decision(StreamDemand.ACTIVE, "focus aid, peaking, loupe or focus assistant shown")
+            !slowWhenIdle -> Decision(StreamDemand.ACTIVE, "slower live picture when idle is off")
+            sinceTouchMs < TOUCH_HOLD_MS -> Decision(StreamDemand.ACTIVE, "the page was used")
+            picture < PICTURE_HOLD_MS -> Decision(StreamDemand.ACTIVE, "the picture is changing: focusing or aiming")
+            minOf(sinceTouchMs, picture) >= REST_AFTER_MS -> Decision(StreamDemand.REST, "no touch and a still picture for 2 min")
+            else -> Decision(StreamDemand.IDLE, "idle")
+        }
+    }
+
+    /**
+     * The demand for one frame request. A page from this version sends [touch] (ms since its last touch), [aid] ("1"
+     * while peaking, the loupe or the focus assistant is shown) and [slow] ("0" with the slowdown switched off); the phone
+     * adds its own view of the loupe and the assistant, so an aid on is never slowed even if the page has not caught up.
+     * An older page (a tab open since before the update) sends only [rate]: that is honoured as before, with no reason.
+     */
+    fun fromQuery(rate: String?, touch: String?, aid: String?, slow: String?, sincePictureChangeMs: Long,
+                  loupeOn: Boolean, scopeFocusOn: Boolean): Pair<StreamDemand?, String?> {
+        val touchMs = touch?.toLongOrNull()?.coerceAtLeast(0L) ?: return StreamDemand.fromKey(rate) to null
+        val d = decide(touchMs, sincePictureChangeMs, aidShown = aid == "1" || loupeOn || scopeFocusOn, slowWhenIdle = slow != "0")
+        return d.demand to d.why
+    }
+}
+
+/**
+ * Is the picture sent to the page changing (the scope's focus knob turned, the view moved or shaken)? The iPhone's
+ * PictureActivity with the same limits: a 48 x 64 grey copy (box-averaged from the frame's Y plane, so JPEG and sensor
+ * noise mostly cancel) is compared with the last copy that counted as a change, so a slow turn adds up while noise never
+ * does. Either is enough: mean grey difference over 2 levels (movement, shake), or the edge energy (mean |dx| + |dy|,
+ * the gradient focus measure; Pertuz et al. 2013) changed by over 4 % (sharpness). A new frame size starts afresh.
+ * Encoder thread.
+ */
+class PictureActivity {
+    companion object {
+        const val WIDTH = 48
+        const val HEIGHT = 64
+        const val MEAN_CHANGE_LIMIT = 2.0f
+        const val SHARPNESS_CHANGE_LIMIT = 0.04f
+        const val ENERGY_FLOOR = 1.0f
+
+        /** The 48 x 64 box-averaged grey copy of a [w] x [h] luma plane (the first w * h bytes of NV21). */
+        fun thumbnail(y: ByteArray, w: Int, h: Int): ByteArray {
+            require(w >= WIDTH && h >= HEIGHT && y.size >= w * h) { "frame too small" }
+            val out = ByteArray(WIDTH * HEIGHT)
+            for (ty in 0 until HEIGHT) {
+                val y0 = ty * h / HEIGHT; val y1 = maxOf(y0 + 1, (ty + 1) * h / HEIGHT)
+                for (tx in 0 until WIDTH) {
+                    val x0 = tx * w / WIDTH; val x1 = maxOf(x0 + 1, (tx + 1) * w / WIDTH)
+                    // Every second pixel each way: the average barely changes and it costs a quarter.
+                    var sum = 0L; var n = 0
+                    var yy = y0
+                    while (yy < y1) {
+                        var xx = x0; val row = yy * w
+                        while (xx < x1) { sum += y[row + xx].toInt() and 0xFF; n++; xx += 2 }
+                        yy += 2
+                    }
+                    out[ty * WIDTH + tx] = (sum / maxOf(1, n)).toInt().toByte()
+                }
+            }
+            return out
+        }
+
+        fun edgeEnergy(g: ByteArray, w: Int = WIDTH, h: Int = HEIGHT): Float {
+            if (w < 2 || h < 2 || g.size != w * h) return 0f
+            var sum = 0L
+            for (yy in 0 until h - 1) {
+                val row = yy * w
+                for (xx in 0 until w - 1) {
+                    val p = g[row + xx].toInt() and 0xFF
+                    sum += kotlin.math.abs((g[row + xx + 1].toInt() and 0xFF) - p) + kotlin.math.abs((g[row + w + xx].toInt() and 0xFF) - p)
+                }
+            }
+            return sum.toFloat() / ((w - 1) * (h - 1))
+        }
+
+        /** Mean grey difference and relative edge-energy change between two copies. */
+        fun difference(a: ByteArray, aEnergy: Float, b: ByteArray, bEnergy: Float): Pair<Float, Float> {
+            if (a.size != b.size || a.isEmpty()) return 0f to 0f
+            var sum = 0L
+            for (i in a.indices) sum += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+            return sum.toFloat() / a.size to kotlin.math.abs(bEnergy - aEnergy) / maxOf(aEnergy, ENERGY_FLOOR)
+        }
+    }
+
+    private var reference: ByteArray? = null
+    private var referenceEnergy = 0f
+    private var referenceSize = 0L
+    @Volatile var lastChangeMs: Long? = null
+        private set
+
+    /** One sent frame's grey copy (of a [sourceW] x [sourceH] frame); true when it counts as a change. */
+    fun feed(grey: ByteArray, sourceW: Int, sourceH: Int, nowMs: Long): Boolean {
+        val size = sourceW.toLong() shl 32 or sourceH.toLong()
+        val energy = edgeEnergy(grey)
+        val ref = reference
+        if (ref == null || size != referenceSize) {
+            reference = grey; referenceEnergy = energy; referenceSize = size
+            return false
+        }
+        val (mean, sharpness) = difference(ref, referenceEnergy, grey, energy)
+        if (mean <= MEAN_CHANGE_LIMIT && sharpness <= SHARPNESS_CHANGE_LIMIT) return false
+        reference = grey; referenceEnergy = energy
+        lastChangeMs = nowMs
+        return true
+    }
+
+    fun sinceChangeMs(nowMs: Long): Long = lastChangeMs?.let { nowMs - it } ?: Long.MAX_VALUE
+
+    fun reset() { reference = null; lastChangeMs = null }
+}
+
 object StreamPolicy {
     /** The rate when the page asks for nothing (older pages), as before the battery package. */
     const val LEGACY_FPS = 10
@@ -272,10 +415,10 @@ object StreamPolicy {
      * The stream for what the browser asked ([demand], null: an older page), the power saver, the heat and whether a
      * Lucky or long-stack run is in progress (then paused: those runs use every frame).
      */
-    fun plan(demand: StreamDemand?, saverOn: Boolean, warm: Boolean, runActive: Boolean): Plan {
+    fun plan(demand: StreamDemand?, saverOn: Boolean, warm: Boolean, runActive: Boolean, demandWhy: String? = null): Plan {
         if (runActive) return Plan(true, 0, 0, 0, "paused: Lucky or long stack running")
         var fps = demand?.fps ?: LEGACY_FPS
-        val why = mutableListOf(demand?.let { "browser ${it.key}" } ?: "browser (no rate asked)")
+        val why = mutableListOf(demand?.let { "browser ${it.key}" + (demandWhy?.let { w -> ": $w" } ?: "") } ?: "browser (no rate asked)")
         if (saverOn && fps > FieldPowerRules.REMOTE_MAX_FPS) { fps = FieldPowerRules.REMOTE_MAX_FPS; why += "power saver" }
         if (warm && fps > WARM_FPS) { fps = WARM_FPS; why += "phone warm" }
         val (maxLong, quality) = when {
