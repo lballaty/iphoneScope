@@ -52,6 +52,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus indicator: the focus badge reads "∞" at infinity, the strip's chip
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
 //
 
 import AVKit
@@ -795,6 +797,9 @@ struct CameraScreen: View {
             }
             // Two fingers zoom, three focus (PinchGestures.swift); outside the loupe's scale, over the whole picture area.
             .background(PinchControls(phone: "camera phone", current: { camera.snapshot }, send: { camera.handle($0) }))
+            // Full screen: one finger up/down for exposure, sideways for shutter speed (FullScreenGestures.swift).
+            .fullScreenExposureGestures(phone: "camera phone", enabled: fullScreen && !camera.mounting.isOn && !camera.screenDark,
+                                        loupeOn: loupe, current: { camera.snapshot }, send: { camera.handle($0) })
             // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
             // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }

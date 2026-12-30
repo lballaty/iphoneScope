@@ -77,6 +77,8 @@
 //               photo output's quality ceiling re-asserted after a camera swap
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopeui): the front/back tilt (levelPitch, ScopePitch) beside the level line, and its remote copy
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): customExposureSupported read with the exposure ranges, logged, in the state
 //
 
 import AVFoundation
@@ -127,6 +129,9 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var maxDuration: Double = 1.0
     @Published var minISO: Float = 25
     @Published var maxISO: Float = 3000
+    /// The camera in use takes a custom exposure (isExposureModeSupported(.custom)); read with the exposure ranges. The
+    /// full-screen sideways drag sets the shutter limit instead where it does not (FullScreenGestureRules.shutterPath).
+    @Published var customExposureSupported = true
     // Colour
     @Published var whiteBalance: WhiteBalanceMode = .auto
     @Published var temperature: Float = 5500
@@ -1724,8 +1729,11 @@ final class CameraModel: NSObject, ObservableObject {
             let maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
             let minI = format.minISO
             let maxI = format.maxISO
+            let custom = device.isExposureModeSupported(.custom)
+            CaptureDiagnostics.mark("camera: custom exposure \(custom ? "supported" : "not supported (the full-screen shutter drag sets the shutter limit)") (\(device.localizedName))")
             let raw = rawFormat != nil
             DispatchQueue.main.async {
+                self.customExposureSupported = custom
                 self.maxZoom = maxZ
                 self.lensInfo = startLenses
                 self.minZoom = CGFloat(startMode == .noScope ? startLenses.minUserZoom : 1)
@@ -4447,7 +4455,8 @@ final class CameraModel: NSObject, ObservableObject {
             levelTilt: remoteLevelTilt,
             levelPitch: remoteLevelPitch,
             tipMean: tipLight?.mean,
-            tipClipped: tipLight?.clipped
+            tipClipped: tipLight?.clipped,
+            customExposureSupported: customExposureSupported
         )
     }
 
@@ -5588,6 +5597,8 @@ extension CameraModel {
             let format = next.activeFormat
             let minD = format.minExposureDuration.seconds, maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
             let minI = format.minISO, maxI = format.maxISO
+            let custom = next.isExposureModeSupported(.custom)
+            CaptureDiagnostics.mark("camera: custom exposure \(custom ? "supported" : "not supported (the full-screen shutter drag sets the shutter limit)") (\(next.localizedName))")
             let seconds = CACurrentMediaTime() - t0
             CaptureDiagnostics.mark(ScopeModeLog.camera(mode: mode, device: next.localizedName, info: info, raw: raw, seconds: seconds))
             CaptureDiagnostics.mark(String(format: "scope mode: exposure ranges 1/%.0f…%.2f s, ISO %.0f…%.0f (%@)",
@@ -5603,6 +5614,7 @@ extension CameraModel {
                 self.maxDuration = maxD
                 self.minISO = minI
                 self.maxISO = maxI
+                self.customExposureSupported = custom
                 self.rawSupported = raw
                 // The new preview connection starts unrotated and drawing: portrait rotation and a dark screen back.
                 SharedPreview.inputChanged(session: self.session, reason: "camera switched to \(mode.rawValue)")

@@ -66,6 +66,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus indicator: the focus badge reads "∞" at infinity, the strip's chip
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
 //
 
 import SwiftUI
@@ -648,6 +650,9 @@ struct RemoteScreen: View {
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
+        // Full screen: one finger up/down for exposure, sideways for shutter speed (FullScreenGestures.swift).
+        .fullScreenExposureGestures(phone: "remote", enabled: fullScreen && state.mounting != true,
+                                    loupeOn: loupe, current: { link.remoteState }, send: { link.send($0) })
         // Light remote while focusing: once per session, follow the focus number or the camera phone (feat/lightremotehint).
         .lightRemoteHint(light: LightRemote.isOn, connected: link.connectedPeer != nil, peaking: peaking, loupe: loupe,
                          focusHelper: state.scopeFocus != nil)

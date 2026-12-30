@@ -325,6 +325,29 @@
       "comment" : "Pre-capture: seconds kept from before the press",
       "shouldTranslate" : false
     },
+    "%@ s · ISO %lld" : {
+      "comment" : "Full-screen drag readout: shutter speed (for example 1/500) and ISO",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s · ISO %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ s · ISO %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ s · ISO %lld"
+          }
+        }
+      }
+    },
     "%@ was paired again or forgotten. Tap Pair to pair them again." : {
       "localizations" : {
         "cs" : {
@@ -19381,6 +19404,29 @@
         }
       }
     },
+    "Shutter limit %@" : {
+      "comment" : "Full-screen sideways drag readout where the camera takes no custom exposure: the longest auto shutter, for example 1/500",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit závěrky %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschlussgrenze %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Limite do obturador %@"
+          }
+        }
+      }
+    },
     "Shutter off (mounting)" : {
       "localizations" : {
         "cs" : {
@@ -21570,6 +21616,29 @@
         }
       }
     },
+    "This camera can't set the shutter speed" : {
+      "comment" : "Full-screen sideways drag: the camera can set neither a shutter speed nor a shutter limit",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát neumí nastavit rychlost závěrky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Kamera kann die Verschlusszeit nicht einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta câmara não consegue definir a velocidade do obturador"
+          }
+        }
+      }
+    },
     "This iPhone" : {
       "comment" : "Settings: section with settings of this iPhone only",
       "localizations" : {
@@ -21872,6 +21941,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rada"
+          }
+        }
+      }
+    },
+    "Tip: drag up or down for brightness, sideways for shutter speed. Tap with two fingers to go back to auto." : {
+      "comment" : "One-time tip the first time full screen opens (camera phone and remote)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tip: tažením nahoru nebo dolů změníte jas, do stran rychlost závěrky. Klepnutím dvěma prsty vrátíte automatiku."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Nach oben oder unten ziehen ändert die Helligkeit, zur Seite die Verschlusszeit. Mit zwei Fingern tippen stellt wieder auf Automatik."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: arraste para cima ou para baixo para o brilho, para os lados para a velocidade do obturador. Toque com dois dedos para voltar ao automático."
           }
         }
       }

@@ -23,6 +23,8 @@
 //               feat/noscopequality): each mode its own settings (keys, sources, a simulated switch round trip, the Photo
 //               default, the selected configuration), the per-shot quality rule, the log lines, and a source scan that
 //               FAILS when a path goes back to one shared set or a No scope Single stops asking for .quality
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): the source scan also fails a custom exposure set without isExposureModeSupported(.custom)
 //
 
 import Foundation
@@ -459,7 +461,7 @@ check("strings: EN keys with reviewed Czech", ["\"Focus manual %@\"", "\"Focus a
 do {
     let folder = URL(fileURLWithPath: root)
     let files = (try? FileManager.default.contentsOfDirectory(atPath: root))?.filter { $0.hasSuffix(".swift") } ?? []
-    var unguardedWB: [String] = [], unguardedFocus: [String] = []
+    var unguardedWB: [String] = [], unguardedFocus: [String] = [], unguardedExposure: [String] = []
     for name in files {
         let lines = ((try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)) ?? "").components(separatedBy: "\n")
         for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
@@ -470,8 +472,15 @@ do {
             if line.contains("setFocusModeLocked(lensPosition:") && !before.contains("isLockingFocusWithCustomLensPositionSupported") {
                 unguardedFocus.append("\(name):\(i + 1)")
             }
+            // Custom exposure (feat/fullscreengestures: the full-screen shutter drag): only after the camera's own check.
+            if (line.contains("setExposureModeCustom(") || line.contains("exposureMode = .custom"))
+                && !before.contains("isExposureModeSupported(.custom)") {
+                unguardedExposure.append("\(name):\(i + 1)")
+            }
         }
     }
+    check("source: every custom exposure checks the camera supports it", !files.isEmpty && unguardedExposure.isEmpty,
+          "unguarded: \(unguardedExposure.joined(separator: ", "))")
     check("source: every white balance gains lock checks the camera supports custom gains", !files.isEmpty && unguardedWB.isEmpty,
           "unguarded: \(unguardedWB.joined(separator: ", "))")
     check("source: every custom lens position checks the camera supports it", unguardedFocus.isEmpty,

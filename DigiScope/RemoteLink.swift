@@ -43,6 +43,8 @@
 //               requester, so a changing picture (focusing the scope by hand) keeps the full rate
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopeui): RemoteState.levelPitch (No scope's front/back tilt beside the level line)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): RemoteState.customExposureSupported (the full-screen shutter drag's path)
 //
 
 import CryptoKit
@@ -364,6 +366,9 @@ struct RemoteState: Codable, Equatable {
     // Optional for compatibility with camera phones that only send ISO.
     var tipMean: Double? = nil
     var tipClipped: Double? = nil
+    /// The camera in use takes a custom exposure; false where it can't (some virtual cameras), and the full-screen
+    /// sideways drag then sets the shutter limit instead (FullScreenGestureRules.shutterPath). Nil from an older build.
+    var customExposureSupported: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
