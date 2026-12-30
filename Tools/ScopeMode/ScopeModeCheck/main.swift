@@ -7,11 +7,18 @@
 //              quick choice, All settings… headings), the scenes per mode, the log lines and the self-check; then a scan
 //              of the app's source that FAILS when the Zoom tab, the Focus tab, the camera, the remote or the lists stop
 //              consulting the mode, and when mounting stops refusing a switch.
+//              Scope focus at infinity (2026-12-30, DigiScope/ScopeFocusRule.swift): the decision table (mode x profile x
+//              event => focus), the tap and save rules, the indicator, the migration and its counts, the log lines and the
+//              self-check; a scan that FAILS when start, switch, resume, restart, load, save, the tap, the presets or the
+//              screens stop consulting the rule.
 //              Build: xcrun swiftc -o /tmp/ScopeModeCheck Tools/ScopeMode/ScopeModeCheck/main.swift DigiScope/ScopeMode.swift \
-//                     DigiScope/QuickSettings.swift DigiScope/ReadyMadeConfigurations.swift DigiScope/MountingMode.swift
+//                     DigiScope/QuickSettings.swift DigiScope/ReadyMadeConfigurations.swift DigiScope/MountingMode.swift \
+//                     DigiScope/ScopeFocusRule.swift
 //              Run:   /tmp/ScopeModeCheck DigiScope      (run by Tools/run-mac-checks.sh). Exit 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus at infinity rule, presets, migration, log lines and source scan
 //
 
 import Foundation
@@ -323,12 +330,122 @@ check("Camera Control reinstalled after a swap, in user zoom", model.contains("s
 check("self-check reads what is drawn", model.contains("ScopeAidsOnScreen.count(.fitToEyepiece) > 0")
       && panel.contains(".scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)")
       && panel.contains(".scopeAidOnScreen(.scopeFocusAssistant,"))
-check("E23 fields Optional with nil defaults (old files and packets read)", setups.contains("    var mode: String? = nil\n}")
+check("E23 fields Optional with nil defaults (old files and packets read)", setups.contains("    var mode: String? = nil\n    /// Scope only") && setups.contains("    var focusChosen: Bool? = nil\n}")
       && setups.contains("var scopeModes: Int?") && link.contains("var activeLens: String? = nil") && link.contains("var levelTilt: Double? = nil"))
 check("the remote sends setScopeMode only to a camera phone that has modes",
       remoteScreen.contains("if let raw = link.remoteState?.scopeMode, link.connectedPeer != nil {"))
 check("Q9: the preset list after mounting (camera and remote)", cameraScreen.contains("PresetListRequest.ask(phone: \"camera phone\")")
       && panel.contains("PresetListRequest.ask(phone: presetPhone)"))
+
+// MARK: - Scope focus at infinity (operator 2026-12-30)
+
+typealias SF = ScopeFocusRule
+let own = SF.Profile(name: "Mine", focusChosen: true, lockedLens: 0.6)
+let ownAuto = SF.Profile(name: "Mine AF", focusChosen: true, lockedLens: nil)
+let ownInf = SF.Profile(name: "Mine ∞", focusChosen: true, lockedLens: 1)
+let inherited = SF.Profile(name: "Old", focusChosen: false, lockedLens: 0.8314)
+// The decision table: mode x profile x event => focus.
+for event in SF.Event.allCases {
+    let e = event.rawValue
+    func d(_ mode: ScopeMode, _ p: SF.Profile?, _ pm: ScopeMode? = .scope, mounting: Bool = false, helper: Bool = false) -> SF.Decision {
+        let profile = SF.profile(for: event, selected: p, selectedMode: pm, loading: p)
+        return SF.decide(mode: mode, mounting: mounting, focusHelper: helper, profile: profile)
+    }
+    check("\(e): Scope, no profile -> infinity", d(.scope, nil) == .infinity)
+    check("\(e): Scope, focus only inherited (the 29 Dec 0.8314) -> infinity", d(.scope, inherited) == .infinity)
+    check("\(e): Scope, focus chosen in the profile -> its lens", d(.scope, own) == .manual(0.6, profile: "Mine"))
+    check("\(e): Scope, autofocus chosen in the profile -> auto", d(.scope, ownAuto) == .auto(profile: "Mine AF"))
+    check("\(e): Scope, chosen at infinity -> infinity", d(.scope, ownInf) == .infinity)
+    check("\(e): No scope unchanged (autofocus etc. stay)", d(.noScope, own) == .leave("no scope") && d(.noScope, nil) == .leave("no scope"))
+    check("\(e): mounting leaves it (mounting sets ∞ itself)", d(.scope, own, mounting: true) == .leave("mounting"))
+    check("\(e): the focus assistant holds the lens", d(.scope, own, helper: true) == .leave("focus assistant"))
+    let fromNoScopeList = d(.scope, own, .noScope)
+    check("\(e): a selected No scope profile counts only when loaded", event == .load ? fromNoScopeList == .manual(0.6, profile: "Mine") : fromNoScopeList == .infinity)
+}
+check("event names (logged)", SF.Event.allCases.map(\.rawValue) == ["camera start", "switched to Scope", "resume", "session restart", "configuration loaded"])
+check("lens asked per decision", SF.lens(for: .infinity) == .some(1) && SF.lens(for: .manual(0.6, profile: "x")) == .some(0.6)
+      && SF.lens(for: .auto(profile: "x")) == .some(nil) && SF.lens(for: .leave("no scope")) == .none)
+check("at infinity: locked at 0.99 or more", SF.atInfinity(locked: true, lens: 1) && SF.atInfinity(locked: true, lens: 0.99)
+      && !SF.atInfinity(locked: true, lens: 0.98) && !SF.atInfinity(locked: false, lens: 1))
+check("tap: Scope at infinity sets exposure only", !SF.tapSetsFocus(mode: .scope, atInfinity: true))
+check("tap: Scope held elsewhere, and No scope, follow the tap setting", SF.tapSetsFocus(mode: .scope, atInfinity: false)
+      && SF.tapSetsFocus(mode: .noScope, atInfinity: true))
+check("save: chosen only in Scope away from infinity", SF.focusChosenOnSave(mode: .scope, atInfinity: false)
+      && !SF.focusChosenOnSave(mode: .scope, atInfinity: true) && !SF.focusChosenOnSave(mode: .noScope, atInfinity: false))
+// The indicator.
+check("chip: Scope at infinity", SF.chip(scopeMode: "scope", mounting: false, focusHelper: false, locked: true, lens: 1) == .infinity)
+check("chip: Scope manual 0.83", SF.chip(scopeMode: "scope", mounting: false, focusHelper: false, locked: true, lens: 0.83) == .manual(0.83))
+check("chip: Scope auto", SF.chip(scopeMode: "scope", mounting: false, focusHelper: false, locked: false, lens: 1) == .auto)
+check("chip: none in No scope, from an older camera phone, mounting or the assistant",
+      SF.chip(scopeMode: "noScope", mounting: false, focusHelper: false, locked: true, lens: 0.5) == nil
+      && SF.chip(scopeMode: nil, mounting: false, focusHelper: false, locked: true, lens: 0.5) == nil
+      && SF.chip(scopeMode: "scope", mounting: true, focusHelper: false, locked: true, lens: 0.5) == nil
+      && SF.chip(scopeMode: "scope", mounting: false, focusHelper: true, locked: true, lens: 0.5) == nil)
+// Migration: defaults become infinity, the user's own chosen focus stays.
+typealias ME = ScopeFocusMigration.Entry
+let entries = [ME(mode: "scope", readyMade: "birds", lockedLens: nil), ME(mode: "scope", readyMade: "moon", lockedLens: 0.7),
+               ME(mode: "scope", readyMade: nil, lockedLens: 0.8314), ME(mode: "scope", readyMade: nil, lockedLens: nil),
+               ME(mode: nil, readyMade: nil, lockedLens: 1), ME(mode: "noScope", readyMade: "nsPortrait", lockedLens: nil),
+               ME(mode: "noScope", readyMade: nil, lockedLens: 0.3)]
+let mig = ScopeFocusMigration.migrated(entries, lastSettingsLens: .some(0.8314), lastSettingsMode: .scope)
+check("migration outcomes", mig.outcomes == [.infinity, .infinity, .kept, .infinity, .infinity, .unchanged, .unchanged], "\(mig.outcomes)")
+check("migration counts", mig.counts.readyMadeToInfinity == 2 && mig.counts.ownToInfinity == 2 && mig.counts.ownKept == 1 && mig.counts.noScope == 2,
+      "\(mig.counts)")
+check("migration: Scope last settings 0.8314 -> infinity", mig.counts.lastSettingsWas == Float(0.8314))
+check("migration: last settings already at infinity, in No scope, or none: unchanged",
+      ScopeFocusMigration.migrated([], lastSettingsLens: .some(1), lastSettingsMode: .scope).counts.lastSettingsWas == nil
+      && ScopeFocusMigration.migrated([], lastSettingsLens: .some(0.5), lastSettingsMode: .noScope).counts.lastSettingsWas == nil
+      && ScopeFocusMigration.migrated([], lastSettingsLens: .none, lastSettingsMode: .scope).counts.lastSettingsWas == nil)
+check("migration: Scope last settings on autofocus -> infinity", ScopeFocusMigration.migrated([], lastSettingsLens: .some(nil), lastSettingsMode: .scope).counts.lastSettingsWas == -1)
+check("migration version", ScopeFocusMigration.version == 1)
+// Log lines (Android writes the same).
+check("log: infinity", ScopeFocusLog.infinity(.start, lensWas: 0.8314) == "scope focus: infinity (camera start) [SCOPE_FOCUS_INFINITY] lens was 0.8314")
+check("log: manual by user", ScopeFocusLog.manual(0.83, byProfile: nil) == "scope focus: manual 0.8300 (by user) [SCOPE_FOCUS_MANUAL]")
+check("log: manual by profile", ScopeFocusLog.manual(0.6, byProfile: "Mine") == "scope focus: manual 0.6000 (by profile “Mine”) [SCOPE_FOCUS_MANUAL]")
+check("log: auto", ScopeFocusLog.manual(nil, byProfile: nil) == "scope focus: auto (by user) [SCOPE_FOCUS_MANUAL]")
+let reached = ScopeFocusLog.check(.resume, lens: 1, locked: true), missed = ScopeFocusLog.check(.start, lens: 0.8314, locked: true)
+check("log: reached", reached.ok && reached.line == "scope focus: at infinity [SCOPE_FOCUS_CHECK] lens 1.0000 after 1 s (resume)")
+check("log: WARN when not at 0.99 within 1 s", !missed.ok && missed.line == "scope focus: WARN not at infinity [SCOPE_FOCUS_CHECK] lens 0.8314 after 1 s (camera start)")
+check("log: tap", ScopeFocusLog.tap == "scope focus: tap sets exposure only [SCOPE_FOCUS_TAP] focus stays at infinity")
+check("log: migration", ScopeFocusLog.migration(mig.counts) == "scope focus: migration [SCOPE_FOCUS_MIGRATION] v1 – configurations: 2 ready-made and 2 own set to infinity, 1 own kept (chosen), 2 no scope unchanged; last settings: 0.8314 -> infinity",
+      ScopeFocusLog.migration(mig.counts))
+let scPass = ScopeFocusLog.selfCheck(mode: .scope, wanted: .infinity, lens: 1, locked: true, tapExposure: true)
+check("self-check PASS (as SCOPE_MODE_SELF_CHECK)", scPass.ok && scPass.line == "scope focus: SELF-CHECK PASS [SCOPE_FOCUS_SELF_CHECK] mode=scope want=infinity lens=1.0000 locked=yes tap=exposure")
+check("self-check FAIL: lens left at 0.83", !ScopeFocusLog.selfCheck(mode: .scope, wanted: .infinity, lens: 0.83, locked: true, tapExposure: false).ok)
+check("self-check: a profile's lens", ScopeFocusLog.selfCheck(mode: .scope, wanted: .manual(0.6, profile: "x"), lens: 0.6, locked: true, tapExposure: false).ok
+      && !ScopeFocusLog.selfCheck(mode: .scope, wanted: .manual(0.6, profile: "x"), lens: 1, locked: true, tapExposure: true).ok)
+// Source scan: every path consults the rule.
+let focusCamera = source("ScopeFocusCamera.swift"), night = source("NightSetups.swift"), fast = source("FastShooting.swift")
+let scenes = source("ScopeScenes.swift"), overlays = source("Overlays.swift"), strings = source("Localizable.xcstrings")
+check("focus: camera start puts the rule's lens in the restore", model.contains("let scopeFocusStart = scopeFocusAdjust(&s)")
+      && model.contains("scopeFocusApplied(scopeFocusStart, .start, lensWas: lensWas)"))
+check("focus: start with nothing saved", model.contains("using defaults\")\n            applyScopeFocus(.start)"))
+check("focus: switching into Scope", model.contains("mode == .scope ? self.scopeFocusAdjust(&carry) : nil")
+      && model.contains("self.scopeFocusApplied(scopeFocusSwitch, .modeSwitch, lensWas: lensWas)"))
+check("focus: resume", model.contains("applyScopeFocus(.resume)"))
+check("focus: session restart", model.contains("self.applyScopeFocus(.restart)"))
+check("focus: the migration before the restore", model.contains("focusLibrary.migrateScopeFocus(last: &lastSaved, lastMode: scopeMode)"))
+check("focus: a tap at infinity sets exposure only", model.contains("if scopeTapSetsExposureOnly() {"))
+check("focus: user changes logged", model.contains("noteScopeFocusByUser(value); setLensPosition(value)")
+      && model.contains("noteScopeFocusByUser(1); focusAtInfinity()") && model.contains("autoFocusOnly(); noteScopeFocusByUser(nil)"))
+check("focus: the one lens path (setLensPosition, the Focus tab's ∞)", focusCamera.contains("case .infinity: setLensPosition(1)")
+      && !focusCamera.contains("setFocusModeLocked"))
+check("focus: read back after 1 s with the self-check", focusCamera.contains("ScopeFocusLog.check(event, lens: d.lens, locked: d.focusLocked)")
+      && focusCamera.contains("ScopeFocusLog.selfCheck("))
+check("focus: loading a Scope configuration", setups.contains("c.camera.lockedLensPosition = scopeFocusForLoad(named, mode: configMode)"))
+check("focus: saving records chosen only on purpose", setups.components(separatedBy: "scopeFocusChosenOnSave(name)").count == 3
+      && setups.contains("var focusChosen: Bool? = nil") && setups.contains("var scopeFocus: Int?"))
+check("presets: every Scope ready-made offered at ∞ with tap = exposure", night.contains("if ScopeMode.from(named.mode) == .scope { named.configuration.camera.setScopeFocusDefaults() }")
+      && fast.contains("config.camera.setScopeFocusDefaults()")
+      && focusCamera.contains("lockedLensPosition = 1\n        tapAction = .exposureOnly"))
+check("presets: Birds and Landscape at ∞, tap = exposure", scenes.contains("$0.timer = CameraModel.steadyDelay\n                $0.camera.setScopeFocusDefaults()")
+      && scenes.contains("$0.picture.haze = .low\n                $0.camera.setScopeFocusDefaults()\n            }, readyMade: \"landscape\""))
+check("presets: No scope scenes unchanged", !scenes.contains("tapAction = .exposureOnly"))
+check("screens: the chip with a tap to ∞ on camera and remote", overlays.contains("ScopeFocusChip(chip: chip, onInfinity: onFocusInfinity)")
+      && cameraScreen.contains("onFocusInfinity: { camera.handle(.focusAtInfinity) }") && remoteScreen.contains("onFocusInfinity: { link.send(.focusAtInfinity) }"))
+check("screens: the focus badge reads ∞", cameraScreen.contains("ScopeFocusChip.topBarBadge(") && remoteScreen.contains("ScopeFocusChip.topBarBadge(ScopeFocusChip.chip(s)"))
+check("strings: EN keys with reviewed Czech", ["\"Focus manual %@\"", "\"Focus auto\"", "\"Focus ∞\"", "\"Back to focus at infinity\"", "Ostření ruční %@", "Ostření auto", "Ostření ∞"]
+      .allSatisfy { strings.contains($0) })
 
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -4,8 +4,8 @@
 **Description:** How E23 Scope / No scope modes is built on iPhone, iPad and Mac, and the names both platforms share: the settings keys, the remote command and state fields, the ready-made scene ids, the log lines, the user zoom rule and the battery method. The operator-facing design is `justScope-release-plan/designs/E23-Scope-NoScope-Modes.md` (signed off with the lead's answers of 2026-12-29); this note is the build contract. Android (`feat/scopemodeandroid`) uses the same names and behaviour.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 **Created:** 2026-12-29
-**Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): review fixes (swap, RAW per mode, refusals, rollback, level line, self-check, tests)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
 
 ## Why
 
@@ -76,10 +76,10 @@ Offered once (`scopeModeScenesOffered`), like Action and the night ones; a name 
 
 | Id | Stored name | Shown (EN) | Mode | Main settings |
 |---|---|---|---|---|
-| `action` | Action | Birds in flight | scope | (exists) Burst 15 keep 3, 1/1000 s limit, pre-capture |
-| `moon`, `planets`, `stars`, `nightScene`, `meteors`, `aurora` | (exist) | (as before) | scope | (exist) |
-| `birds` | Birds and wildlife | Birds and wildlife | scope | Single, Steady timer, Haze low, tap = focus + exposure |
-| `landscape` | Landscape | Landscape | scope | Single, Haze low, focus ∞ |
+| `action` | Action | Birds in flight | scope | (exists) Burst 15 keep 3, 1/1000 s limit, pre-capture; focus ∞, tap = exposure only (section 10) |
+| `moon`, `planets`, `stars`, `nightScene`, `meteors`, `aurora` | (exist) | (as before) | scope | (exist); focus ∞, tap = exposure only (section 10) |
+| `birds` | Birds and wildlife | Birds and wildlife | scope | Single, Steady timer, Haze low, focus ∞, tap = exposure only (was tap = focus + exposure until 2026-12-30) |
+| `landscape` | Landscape | Landscape | scope | Single, Haze low, focus ∞, tap = exposure only |
 | `nsNight` | Night (no scope) | Night | noScope | Stack 12, auto exposure (the stack is the noise reduction) |
 | `nsAction` | Action (no scope) | Action | noScope | Burst 15 keep 3, 1/1000 s limit, pre-capture, telephoto |
 | `nsLandscape` | Landscape (no scope) | Landscape | noScope | Single, ultra wide, focus ∞, Haze off |
@@ -121,6 +121,12 @@ The new camera's lenses are set at once (so a preset's 0.5× is not clamped), bu
 | `SCOPE_MODE_PRESET` | `scope mode: preset [SCOPE_MODE_PRESET] “‹text 3›” is noScope: switching from scope` |
 | `SCOPE_MODE_PRESETS_AFTER_MOUNTING` | `scope mode: presets after mounting [SCOPE_MODE_PRESETS_AFTER_MOUNTING] mode=noScope phone=camera phone rows=6` |
 | `SCOPE_MODE_SELF_CHECK` | `scope mode: SELF-CHECK PASS [SCOPE_MODE_SELF_CHECK] mode=noScope fit=hidden focusHelper=hidden ring=off camera=virtual` |
+| `SCOPE_FOCUS_INFINITY` | `scope focus: infinity (camera start) [SCOPE_FOCUS_INFINITY] lens was 0.8314` (section 10) |
+| `SCOPE_FOCUS_MANUAL` | `scope focus: manual 0.8300 (by user) [SCOPE_FOCUS_MANUAL]`, `scope focus: manual 0.6000 (by profile “‹text 3›”) [SCOPE_FOCUS_MANUAL]`, `scope focus: auto (by user) [SCOPE_FOCUS_MANUAL]` |
+| `SCOPE_FOCUS_CHECK` | `scope focus: at infinity [SCOPE_FOCUS_CHECK] lens 1.0000 after 1 s (camera start)`; WARN: `scope focus: WARN not at infinity [SCOPE_FOCUS_CHECK] lens 0.8314 after 1 s (camera start)` |
+| `SCOPE_FOCUS_TAP` | `scope focus: tap sets exposure only [SCOPE_FOCUS_TAP] focus stays at infinity` |
+| `SCOPE_FOCUS_MIGRATION` | `scope focus: migration [SCOPE_FOCUS_MIGRATION] v1 – configurations: 2 ready-made and 1 own set to infinity, 1 own kept (chosen), 3 no scope unchanged; last settings: 0.8314 -> infinity` |
+| `SCOPE_FOCUS_SELF_CHECK` | `scope focus: SELF-CHECK PASS [SCOPE_FOCUS_SELF_CHECK] mode=scope want=infinity lens=1.0000 locked=yes tap=exposure` |
 
 The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ultra wide` / `wide` / `telephoto`); its caption names "No scope" (Scope captions stay as before). The session log CSV gets a last column "Scope mode".
 
@@ -148,3 +154,28 @@ The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ul
 - **Review**: Review's search finds "No scope" (it is in the caption of every No scope photo), which stands in for a mode filter for now.
 - **Grid, level and exposure warnings** are per-phone screen options, not saved in configurations, so the scenes do not switch them on.
 - **Review filter by mode** (the Mac as review app) is not in this item: the mode is in every new photo's setup record and the session log, ready for the filter.
+
+## 10. Scope focus at infinity by default (2026-12-30)
+
+Operator, 2026-12-30: "focus should be on infinite in scope mode by default unless the user has changed it on purpose in a profile there is no scenario I can think of on scope where we would want to change it except to see it is working". Evidence: in the 29 Dec field session (iPhone 13 camera, iPad Air remote, build 12) the camera came up with "focus locked at lens 0.8314" and the operator dragged the Focus slider between 0.43 and 1.0 looking for a sharp picture.
+
+**The rule** (`DigiScope/ScopeFocusRule.swift`, Android `ScopeFocusRule.kt`; checked by `ScopeModeCheck` and `ScopeFocusRuleTest`):
+
+| Mode | Active configuration | At camera start, switching into Scope, resume, session restart, loading |
+|---|---|---|
+| No scope | any | unchanged (autofocus etc., as before) |
+| Scope, mounting on | any | unchanged (mounting sets ∞ itself) |
+| Scope, focus assistant running | any | unchanged (the assistant holds the lens) |
+| Scope | none, or its focus not chosen | **focus locked at infinity** (iPhone lens position 1.0 through the Focus tab's ∞ path, `setLensPosition`; Android manual focus 0 diopters, autofocus off) |
+| Scope | focus chosen on purpose (`focusChosen`) | that configuration's focus: its locked lens, or autofocus |
+
+The active configuration is the one being loaded, otherwise the selected one when it belongs to Scope. The last settings (`cameraSettings`) are not a profile: a manual focus left there never comes back in Scope.
+
+- **Tap**: in Scope with the focus at infinity a tap on the picture sets the exposure only (never refocuses), whatever the tap setting. With the focus moved off infinity on purpose, the tap setting applies as before.
+- **Manual focus stays available** ("to see it is working"): the slider, −/+ and Auto work in Scope. A change is temporary: the next camera start, switch into Scope, resume or restart goes back to infinity.
+- **Saving**: a Save or Update in Scope stores `focusChosen: true` only when the focus is not at infinity at that moment (logged `SCOPE_FOCUS_MANUAL`); at infinity nothing is chosen, which is the same as the default.
+- **Indicator** (camera phone, iPhone/iPad/Mac remote, Android): the top bar's focus badge reads "∞" in Scope at infinity (VoiceOver "Focus ∞"; EN "Focus ∞", CS "Ostření ∞"). Off infinity the badge is highlighted (MF or AF) and the strip below the photo shows "Focus manual 0.83" or "Focus auto" (CS "Ostření ruční 0,83", "Ostření auto") with "→ ∞"; a tap sends `focusAtInfinity` (hint "Back to focus at infinity" / "Zpět na ostření na nekonečno"). The remote works this out from the state it already gets (`scopeMode`, `isFocusLocked`, `lensPosition`, `mounting`, `scopeFocus`): no new state field, and a camera phone without `scopeMode` shows nothing new. The browser remote is not changed in this item.
+- **Presets**: every Scope ready-made (Action, Moon, Planets, Stars, Night scene, Meteors, Aurora, Birds and wildlife, Landscape) is offered with focus ∞ and tap = exposure only (`NightSetups.offer`, the Action offer, `ScopeScenes`). No scope scenes are unchanged.
+- **Migration** (once, `setupLibrary.scopeFocus = 1`, before the start's restore): each Scope configuration — a ready-made one becomes focus ∞ and tap = exposure only; the user's own with a locked lens below 0.99 stays and is marked `focusChosen`; the user's own on autofocus or at ∞ becomes focus ∞. No scope ones are untouched. The last settings in Scope move to ∞. Logged with counts (`SCOPE_FOCUS_MIGRATION`).
+- **Logs and self-check**: each apply logs `SCOPE_FOCUS_INFINITY` (or `SCOPE_FOCUS_MANUAL` for a profile's focus) with the lens found; a second later the camera is read back: `SCOPE_FOCUS_CHECK` (WARN when the lens has not reached 0.99) and `SCOPE_FOCUS_SELF_CHECK`, the same shape as `SCOPE_MODE_SELF_CHECK`. User focus commands in Scope log `SCOPE_FOCUS_MANUAL` (at most once a second while a slider moves) or "back to infinity".
+- **Device checks still needed**: that lens position 1.0 (iPhone 13) and 0 diopters (Pixel) is actually sharp through the scope on a distant subject; the WARN line never appears at start, resume and switch; the strip chip fits at 320 pt next to the other chips.

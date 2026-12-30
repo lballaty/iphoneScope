@@ -28,6 +28,8 @@
 //              their ready-made ids (names shown in the phone's language, ReadyMadeConfigurations.swift)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopemode): each offered one gets its mode (ScopeScenes, E23); put-back covers the E23 keys
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopefocusinfinity): every Scope ready-made offered with focus ∞ and tap = exposure only
 //
 
 import Foundation
@@ -143,6 +145,8 @@ enum NightSetups {
             if named.mode == nil {
                 named.mode = (named.readyMade.flatMap(ScopeScenes.mode(ofReadyMade:)) ?? .scope).rawValue
             }
+            // Every Scope ready-made: focus at infinity, a tap sets exposure only (operator 2026-12-30, ScopeFocusRule).
+            if ScopeMode.from(named.mode) == .scope { named.configuration.camera.setScopeFocusDefaults() }
             if lib.configurations.contains(where: { SetupLibrary.sameName($0.name, named.name) }) {
                 lines.append("setups: ready-made [\(named.name)] not added – a configuration of that name already exists (kept as it is)")
             } else {

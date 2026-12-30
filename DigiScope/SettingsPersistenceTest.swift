@@ -13,6 +13,9 @@
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): recordLocationInPhotos backed up and restored
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): keys the run created removed
 //               after the restore (UITestSupport.removeKeysNotFound)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): in Scope the focus expected back is the ScopeFocusRule's (infinity unless the
+//               selected configuration chose it), not the lens set before the relaunch
 //
 
 import Foundation
@@ -224,6 +227,11 @@ extension CameraModel {
             return
         }
         let now = currentSettings()
+        // Scope (2026-12-30): a relaunch puts the focus at infinity unless the selected configuration chose it.
+        let eLens = scopeFocusExpectedAtStart(e.camera.lockedLensPosition)
+        if eLens != e.camera.lockedLensPosition {
+            CaptureDiagnostics.mark("settings test: Scope – focus expected back at \(eLens.map { ScopeFocusLog.lens($0) } ?? "auto") (ScopeFocusRule), not the lens set before the relaunch")
+        }
         var results: [(String, Bool, String)] = []
         func near<T: BinaryFloatingPoint>(_ a: T?, _ b: T?, _ tolerance: T) -> Bool {
             switch (a, b) {
@@ -234,8 +242,8 @@ extension CameraModel {
         }
         func add(_ name: String, _ ok: Bool, _ detail: String) { results.append((name, ok, detail)) }
         add("zoom", near(now.zoom, e.camera.zoom, 0.02), "\(now.zoom) vs \(e.camera.zoom)")
-        add("focus", near(now.lockedLensPosition, e.camera.lockedLensPosition, 0.5 / 255),
-            "\(now.lockedLensPosition.map { "\($0)" } ?? "auto") vs \(e.camera.lockedLensPosition.map { "\($0)" } ?? "auto")")
+        add("focus", near(now.lockedLensPosition, eLens, 0.5 / 255),
+            "\(now.lockedLensPosition.map { "\($0)" } ?? "auto") vs \(eLens.map { "\($0)" } ?? "auto")")
         add("manual shutter", near(now.manualDuration, e.camera.manualDuration, (e.camera.manualDuration ?? 0) * 0.03),
             "\(now.manualDuration.map { "\($0)" } ?? "auto") vs \(e.camera.manualDuration.map { "\($0)" } ?? "auto")")
         add("manual ISO", near(now.manualISO, e.camera.manualISO, 2),
@@ -273,7 +281,7 @@ extension CameraModel {
             if let d {
                 let c = e.camera
                 add("camera: zoom", abs(d.zoom - c.zoom) < 0.02, "\(d.zoom) vs \(c.zoom)")
-                if let lens = c.lockedLensPosition {
+                if let lens = eLens {
                     // The same lens position exactly (positions are 1/255 apart): 0.02 hid a creep of one
                     // position per launch (2026-12-11 23:34–23:35).
                     add("camera: focus locked", d.focusLocked && abs(d.lens - lens) < 0.5 / 255, "\(d.focusLocked) \(d.lens) vs \(lens)")

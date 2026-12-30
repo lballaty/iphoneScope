@@ -14,6 +14,9 @@
 //               filter the screens draw with Night's roles (Design/Themes.md)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               warnings keep their full text on the Mac remote, as on the iPad
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): the Scope focus chip ("Focus manual 0.83" / "Focus auto", a tap = Focus ∞) with
+//               the other chips, on the camera phone and the remotes (ScopeFocusRule.chip)
 //
 
 import SwiftUI
@@ -81,6 +84,8 @@ struct PictureStatusRow: View {
     var overPhoto = false
     /// Turns Bright view off (sends .setViewBoost(0) on either phone).
     var onBrightOff: () -> Void = {}
+    /// Scope focus back to infinity (sends .focusAtInfinity on either phone).
+    var onFocusInfinity: () -> Void = {}
 
     var body: some View {
         let warnings = state.warnings + ownWarnings
@@ -147,6 +152,11 @@ struct PictureStatusRow: View {
             BrightViewChip(stops: stops, onOff: onBrightOff)
                 .photoOverlay("Bright view chip", userOpened: true)
         }
+        // Scope focus not at infinity (operator 2026-12-30): said here on both screens, a tap puts it back.
+        if let chip = ScopeFocusChip.chip(state), chip != .infinity {
+            ScopeFocusChip(chip: chip, onInfinity: onFocusInfinity)
+                .photoOverlay("Scope focus chip", userOpened: true)
+        }
     }
 }
 
@@ -158,6 +168,7 @@ struct PhotoInfoStrip: View {
     var onDismissWarning: (String) -> Void = { _ in }
     var ownWarnings: [DeviceWarning] = []
     var onBrightOff: () -> Void = {}
+    var onFocusInfinity: () -> Void = {}
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
     var text: String?
     /// "Save photos on" status (PhotoTransferService.stripLine), shown when there is no message; a tap opens the
@@ -175,7 +186,7 @@ struct PhotoInfoStrip: View {
         GeometryReader { geo in
             HStack(spacing: 6) {
                 PictureStatusRow(state: state, onToggleEnhanced: onToggleEnhanced, onDismissWarning: onDismissWarning,
-                                 ownWarnings: ownWarnings, inline: true, onBrightOff: onBrightOff)
+                                 ownWarnings: ownWarnings, inline: true, onBrightOff: onBrightOff, onFocusInfinity: onFocusInfinity)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 if let text {
@@ -415,6 +426,64 @@ struct WarningStrip: View {
 }
 
 /// Blue "Repeat 3 of 30 · next 0:07 · 82%" while a Repeat run is going.
+/// Scope focus away from infinity (operator 2026-12-30: "focus should be on infinite in scope mode by default"): "Focus
+/// manual 0.83" or "Focus auto" in the warning colour; a tap puts the focus back at infinity. At infinity the top bar's
+/// focus badge reads "∞" instead (ScopeFocusChip.topBarBadge).
+struct ScopeFocusChip: View {
+    let chip: ScopeFocusRule.Chip
+    let onInfinity: () -> Void
+
+    /// The indicator for a camera phone's state (nil: not in Scope, an older camera phone, mounting, the focus assistant).
+    static func chip(_ s: RemoteState) -> ScopeFocusRule.Chip? {
+        ScopeFocusRule.chip(scopeMode: s.scopeMode, mounting: s.mounting == true, focusHelper: s.scopeFocus != nil,
+                            locked: s.isFocusLocked, lens: s.lensPosition)
+    }
+
+    /// The top bar's focus badge: its text, whether it is highlighted, and what VoiceOver reads.
+    struct TopBarBadge {
+        var text: LocalizedStringResource
+        var on: Bool
+        var shownSpoken: LocalizedStringResource
+    }
+
+    /// "∞" in Scope at infinity (read "Focus ∞"), otherwise MF / AF as before; highlighted when held off infinity.
+    static func topBarBadge(_ chip: ScopeFocusRule.Chip?, locked: Bool) -> TopBarBadge {
+        switch chip {
+        case .infinity?: return TopBarBadge(text: "∞", on: false, shownSpoken: "Focus ∞")
+        case .manual?: return TopBarBadge(text: "MF", on: true, shownSpoken: "MF")
+        case .auto?: return TopBarBadge(text: "AF", on: true, shownSpoken: "AF")
+        case nil: return TopBarBadge(text: locked ? "MF" : "AF", on: locked, shownSpoken: locked ? "MF" : "AF")
+        }
+    }
+
+    private var label: LocalizedStringResource {
+        switch chip {
+        case .manual(let lens): return "Focus manual \(ShownNumber.fixed(Double(lens), decimals: 2))"
+        case .auto: return "Focus auto"
+        case .infinity: return "Focus ∞"
+        }
+    }
+
+    var body: some View {
+        Button(action: ControlProbe.action("Scope focus chip", onInfinity)) {
+            HStack(spacing: 4) {
+                Text(label)
+                Text(verbatim: "→ ∞")
+            }
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .foregroundStyle(.themeInk(on: .warning))
+            .background(.themeWarning, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+        .accessibilityHint(Text("Back to focus at infinity"))
+        .accessibilityIdentifier("scopeFocusChip")
+    }
+}
+
 struct RepeatLabel: View {
     let text: LocalizedStringResource
 

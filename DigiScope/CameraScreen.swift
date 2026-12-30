@@ -49,6 +49,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the Scope / No scope switch in the top bar (E23); No scope's drift arrow switch and level
 //               line; the preset list after mounting (Q9)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopefocusinfinity): Scope focus indicator: the focus badge reads "∞" at infinity, the strip's chip
+//               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 //
 
 import AVKit
@@ -673,7 +676,8 @@ struct CameraScreen: View {
                                      onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                      onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                      overPhoto: true,
-                                     onBrightOff: { camera.handle(.setViewBoost(0)) })
+                                     onBrightOff: { camera.handle(.setViewBoost(0)) },
+                                     onFocusInfinity: { camera.handle(.focusAtInfinity) })
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
@@ -809,6 +813,7 @@ struct CameraScreen: View {
                                onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                onBrightOff: { camera.handle(.setViewBoost(0)) },
+                               onFocusInfinity: { camera.handle(.focusAtInfinity) },
                                text: camera.message ?? progressText,
                                transfer: transfer.stripLine,
                                onTransfer: { showPhotoDestination = true }))
@@ -939,8 +944,14 @@ struct CameraScreen: View {
         let _ = StackHeadroom.note("camera top bar")
         return HStack(spacing: 8) {
             if let mode { modeSwitch(mode) }
-            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
-            badge(camera.isFocusLocked ? "MF" : "AF", on: camera.isFocusLocked)
+            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself; "∞" in
+            // Scope at infinity (ScopeFocusChip.topBarBadge).
+            let focusBadge = ScopeFocusChip.topBarBadge(ScopeFocusRule.chip(scopeMode: camera.scopeMode.rawValue, mounting: camera.mounting.isOn,
+                                                                      focusHelper: camera.scopeFocus != nil,
+                                                                      locked: camera.isFocusLocked, lens: camera.lensPosition),
+                                                  locked: camera.isFocusLocked)
+            badge(focusBadge.text, on: focusBadge.on)
+                .accessibilityLabel(focusBadge.shownSpoken)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
             badge("WB", on: camera.whiteBalance != .auto)
             if withSetups { linkIcon }

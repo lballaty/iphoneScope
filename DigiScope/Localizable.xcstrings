@@ -2858,6 +2858,29 @@
         }
       }
     },
+    "Back to focus at infinity" : {
+      "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zpět na ostření na nekonečno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurück zu Fokus unendlich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voltar ao foco no infinito"
+          }
+        }
+      }
+    },
     "Background" : {
       "comment" : "Theme colour role",
       "localizations" : {
@@ -7912,6 +7935,29 @@
         }
       }
     },
+    "Focus auto" : {
+      "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření auto"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus auto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco auto"
+          }
+        }
+      }
+    },
     "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {
       "localizations" : {
         "cs" : {
@@ -7940,6 +7986,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível repor o foco. Toque em OK para tentar de novo."
+          }
+        }
+      }
+    },
+    "Focus manual %@" : {
+      "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření ruční %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus manuell %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco manual %@"
           }
         }
       }
@@ -8007,6 +8076,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Focagem em automático"
+          }
+        }
+      }
+    },
+    "Focus ∞" : {
+      "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření ∞"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus ∞"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco ∞"
           }
         }
       }
