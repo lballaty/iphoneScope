@@ -18,6 +18,9 @@
 //               feat/scopeui): the part that is on outlined in green (ThemeGood) and read as selected, a two-icon form
 //               for phones; the front/back tilt reading under the level line (ScopePitch) with its own ⋯ switch; the
 //               level line's "level" colour is the same green
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): the tilt reading marked "cal." and read "Scope pointing …" when it is the scope's
+//               elevation; ScopeLevelCalibrationRow (the ⋯ row) and ScopeLevelCalibrationOverlay (hold-still countdown)
 //
 
 import SwiftUI
@@ -179,6 +182,72 @@ enum LevelIndicatorSetting {
     }
 }
 
+/// The ⋯ menu's quick scope level calibration row (Scope only, on the top level of both phones' menus; operator
+/// 2026-12-30: "calibration should be quickly available from main menu"). ScopeLevelCalibration has the rules.
+enum ScopeLevelCalibrationRow {
+    static func menuRow(perform: @escaping () -> Void) -> HoldMenuItem {
+        .action(String(localized: "Calibrate scope level",
+                       comment: "⋯ menu (Scope mode): point the scope level, hold still 3 s, and the front/back tilt then shows the scope's own elevation (Czech: Kalibrovat náklon dalekohledu)"),
+                image: "scope", id: ScopeLevelCalibration.menuID, perform: perform)
+    }
+}
+
+/// The hold-still countdown of the quick scope level calibration: one line of instruction, 3 – 2 – 1, Cancel. When the
+/// countdown ends `finish` runs (the camera phone calibrates from its last second of readings; the remote sends the
+/// calibrateAim command). Closing it early is logged as cancelled.
+struct ScopeLevelCalibrationOverlay: View {
+    /// "camera phone" or "remote", for the log.
+    let phone: String
+    let finish: () -> Void
+    let cancel: () -> Void
+    @State private var left = ScopeLevelCalibration.holdSeconds
+    @State private var done = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("Point the scope level (or at a distant point at eye height) and hold still",
+                 comment: "Quick scope level calibration (⋯ menu, Scope): the one-line instruction shown during the 3-second countdown")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: "\(left)")
+                .font(.title2.weight(.semibold).monospacedDigit())
+                .accessibilityLabel(Text("\(left) seconds", comment: "VoiceOver: the scope level calibration's countdown"))
+            Button {
+                guard !done else { return }
+                done = true
+                CaptureDiagnostics.mark(ScopeLevelCalibration.cancelledLogText(source: phone))
+                cancel()
+            } label: {
+                Text("Cancel")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("scopeLevelCalibration.cancel")
+        }
+        .foregroundStyle(.themeText)
+        .padding(12)
+        .frame(maxWidth: 300)
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("scopeLevelCalibration")
+        .task {
+            for n in ScopeLevelCalibration.countdown {
+                left = n
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled || done { return }
+            }
+            guard !done else { return }
+            done = true
+            finish()
+        }
+        .onDisappear {
+            guard !done else { return }
+            done = true
+            CaptureDiagnostics.mark(ScopeLevelCalibration.cancelledLogText(source: "\(phone), closed"))
+        }
+    }
+}
+
 /// No scope's level line (E23 Q4): turned by minus the phone's roll, so it lies along the real horizon whether the phone
 /// is held upright or sideways (the app's screen is portrait-only, so held sideways the horizon runs up the screen).
 /// Review 2026-12-29: it was turned by the tilt from the nearest quarter turn, which drew it across the horizon sideways.
@@ -190,6 +259,8 @@ struct LevelIndicator: View {
     /// The camera's elevation in degrees (ScopePitch.updated, + up), nil: the tilt reading is not shown (its switch is
     /// off, or an older camera phone sends none).
     var pitch: Double? = nil
+    /// The pitch is the scope's own elevation (Scope, calibrated: feat/scopelevelcal), not the phone camera's.
+    var calibrated = false
 
     var body: some View {
         if let roll {
@@ -208,7 +279,7 @@ struct LevelIndicator: View {
                                       : Text("Tilted \(ShownNumber.upTo(abs(ScopeLevel.tilt(rollDeg: roll)), decimals: 1))°", comment: "VoiceOver: No scope's level line, how far the phone is tilted"))
             .accessibilityIdentifier("levelIndicator")
             // Just below the line's middle, over the line when the phone is held sideways (the chip keeps it readable).
-            .overlay { if let pitch { PitchReading(pitch: pitch).offset(y: 24) } }
+            .overlay { if let pitch { PitchReading(pitch: pitch, calibrated: calibrated).offset(y: 24) } }
         }
     }
 }
@@ -216,6 +287,8 @@ struct LevelIndicator: View {
 /// The front/back tilt under the level line: never turned with it, small, on a chip so it reads over any picture.
 struct PitchReading: View {
     let pitch: Double
+    /// The scope's own elevation (a scope level calibration in Scope): marked "cal." and read as the scope's.
+    var calibrated = false
 
     var body: some View {
         let level = ScopePitch.isLevel(pitch)
@@ -236,6 +309,12 @@ struct PitchReading: View {
             }
             .font(.caption2.weight(level ? .semibold : .regular).monospacedDigit())
             .lineLimit(1)
+            if calibrated {
+                Text("cal.", comment: "Front/back tilt under the level line (Scope): a small mark that the reading is the scope's own elevation after a scope level calibration (Czech: kal.)")
+                    .font(.system(size: 9, weight: .semibold))
+                    .opacity(0.8)
+                    .lineLimit(1)
+            }
         }
         .foregroundStyle(level ? .themeGood : .themeText)
         .padding(.horizontal, 5)
@@ -244,9 +323,13 @@ struct PitchReading: View {
         .fixedSize()
         .allowsHitTesting(false)
         .accessibilityElement()
-        .accessibilityLabel(level ? Text("Camera pointing level", comment: "VoiceOver: No scope's front/back tilt, the camera points level")
-                            : pitch > 0 ? Text("Camera pointing \(amount)° up", comment: "VoiceOver: No scope's front/back tilt, degrees up")
-                                        : Text("Camera pointing \(amount)° down", comment: "VoiceOver: No scope's front/back tilt, degrees down"))
+        .accessibilityLabel(calibrated
+                            ? (level ? Text("Scope pointing level", comment: "VoiceOver: the front/back tilt after a scope level calibration, the scope points level")
+                               : pitch > 0 ? Text("Scope pointing \(amount)° up", comment: "VoiceOver: the front/back tilt after a scope level calibration, the scope points this many degrees up")
+                                           : Text("Scope pointing \(amount)° down", comment: "VoiceOver: the front/back tilt after a scope level calibration, the scope points this many degrees down"))
+                            : (level ? Text("Camera pointing level", comment: "VoiceOver: No scope's front/back tilt, the camera points level")
+                               : pitch > 0 ? Text("Camera pointing \(amount)° up", comment: "VoiceOver: No scope's front/back tilt, degrees up")
+                                           : Text("Camera pointing \(amount)° down", comment: "VoiceOver: No scope's front/back tilt, degrees down")))
         .accessibilityIdentifier("levelPitch")
     }
 }

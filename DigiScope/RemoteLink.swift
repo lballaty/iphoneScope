@@ -45,6 +45,8 @@
 //               feat/scopeui): RemoteState.levelPitch (No scope's front/back tilt beside the level line)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): RemoteState.customExposureSupported (the full-screen shutter drag's path)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): RemoteState.levelPitchCalibrated (the tilt reading is the scope's elevation)
 //
 
 import CryptoKit
@@ -363,6 +365,9 @@ struct RemoteState: Codable, Equatable {
     /// No scope's front/back tilt (ScopePitch): the camera's elevation (degrees, + up; 0.5° steps), sent with levelTilt;
     /// nil in Scope and from an older build (the remote then shows the level line alone).
     var levelPitch: Double? = nil
+    /// True when levelPitch is the scope's own elevation (Scope with a scope level calibration, feat/scopelevelcal),
+    /// false when it is the phone camera's; nil from an older build or while no pitch is sent.
+    var levelPitchCalibrated: Bool? = nil
     // Optional for compatibility with camera phones that only send ISO.
     var tipMean: Double? = nil
     var tipClipped: Double? = nil

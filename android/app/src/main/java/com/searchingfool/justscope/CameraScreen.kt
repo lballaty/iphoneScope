@@ -57,6 +57,9 @@
 //               the level line's level colour is th.good
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): ⋯ "Calibrate scope level" first (Scope only) with its countdown (ScopeLevelCountdown);
+//               the tilt marked "cal." and read as the scope's when calibrated
 
 package com.searchingfool.justscope
 
@@ -480,7 +483,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     val levelOn by c.levelOn.collectAsStateWithLifecycle()
     val levelPitchOn by c.levelPitchOn.collectAsStateWithLifecycle()
     val menuRows = MenuGroups.rows(menuPage, saverOn, AppLanguage.canChoose, AppLanguage.SUPPORTED,
-        showsLevel = ScopeModeRules.showsLevel(s.cameraMode), levelOn = levelOn)
+        showsLevel = ScopeModeRules.showsLevel(s.cameraMode), levelOn = levelOn,
+        showsCalibrateLevel = ScopeLevelCalibration.offered(s.cameraMode))
     LaunchedEffect(menu, menuPage) {
         if (!menu) return@LaunchedEffect
         menuScroll.scrollTo(0)
@@ -532,6 +536,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                     // An item that acts closes the menu first (logged with the item's tag).
                     val pick: (() -> Unit) -> Unit = { act -> closeMenu("chosen", tag); act() }
                     when {
+                        // Scope only, first (feat/scopelevelcal): the hold-still countdown, then the level calibration.
+                        tag == ScopeLevelCalibration.MENU_TAG -> MenuAction(stringResource(R.string.menu_calibrate_level), tag) {
+                            pick { c.startScopeLevelCalibration("the ⋯ menu (camera phone)") }
+                        }
                         tag == "menu-grid" -> MenuToggle(stringResource(R.string.menu_grid), s.grid, tag) {
                             pick { c.updateSettings { it.copy(grid = !it.grid) } }
                         }
@@ -1031,6 +1039,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
             if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
+            // "Calibrate scope level" (⋯, Scope): one line of instruction, 3 – 2 – 1 and Cancel, in the upper part of the
+            // photo, clear of the level line in the middle.
+            ScopeLevelCountdown(c, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
             val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
             val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
@@ -1147,6 +1158,8 @@ private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifi
     // The front/back tilt: hidden with the line (no roll: the phone lies flat), and when its own switch is off.
     val pitchOn = c.levelPitchOn.collectAsStateWithLifecycle().value
     val pitch = c.levelPitch.collectAsStateWithLifecycle().value.takeIf { pitchOn }
+    // The scope's own elevation (Scope, after "Calibrate scope level"): marked "cal." and read as the scope's.
+    val calibrated = c.levelPitchCalibrated.collectAsStateWithLifecycle().value
     val tilt = LevelMath.tilt(roll)
     val level = LevelMath.isLevel(roll)
     // Lit in the theme's "good" colour when level (green; On in Night, ThemeGood), the text colour while tilted.
@@ -1158,14 +1171,18 @@ private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifi
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val pitchNumber = pitch?.let { String.format(locale, "%.1f", abs(it)) }
     val pitchLevel = pitch != null && LevelMath.isPitchLevel(pitch)
+    val calMark = if (calibrated) " " + stringResource(R.string.level_pitch_cal) else ""
     val pitchText = when {
         pitch == null -> null
-        pitchLevel -> stringResource(R.string.level_pitch_level)
-        pitch > 0 -> "↑ " + stringResource(R.string.level_pitch_up, pitchNumber!!)
-        else -> "↓ " + stringResource(R.string.level_pitch_down, pitchNumber!!)
+        pitchLevel -> stringResource(R.string.level_pitch_level) + calMark
+        pitch > 0 -> "↑ " + stringResource(R.string.level_pitch_up, pitchNumber!!) + calMark
+        else -> "↓ " + stringResource(R.string.level_pitch_down, pitchNumber!!) + calMark
     }
     val pitchDesc = when {
         pitch == null -> null
+        calibrated && pitchLevel -> stringResource(R.string.level_pitch_a11y_scope_level)
+        calibrated && pitch > 0 -> stringResource(R.string.level_pitch_a11y_scope_up, pitchNumber!!)
+        calibrated -> stringResource(R.string.level_pitch_a11y_scope_down, pitchNumber!!)
         pitchLevel -> stringResource(R.string.level_pitch_a11y_level)
         pitch > 0 -> stringResource(R.string.level_pitch_a11y_up, pitchNumber!!)
         else -> stringResource(R.string.level_pitch_a11y_down, pitchNumber!!)
@@ -1194,6 +1211,22 @@ private fun LevelIndicator(c: CameraController, flip: FlipMode, modifier: Modifi
                 modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
             if (pitchText != null) Text(pitchText, color = if (pitchLevel) th.good else th.text, fontSize = 11.sp, maxLines = 1,
                 modifier = Modifier.background(th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+        }
+    }
+}
+
+/** The hold-still countdown of "Calibrate scope level" (feat/scopelevelcal): instruction, 3 – 2 – 1, Cancel. */
+@Composable
+private fun ScopeLevelCountdown(c: CameraController, modifier: Modifier) {
+    val left = c.scopeLevelCountdown.collectAsStateWithLifecycle().value ?: return
+    Column(modifier.widthIn(max = 300.dp).background(th.chip, RoundedCornerShape(10.dp)).padding(12.dp).testTag("scope-level-calibration"),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.scope_level_instruction), color = th.text, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text("$left", color = th.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { contentDescription = "$left" })
+        androidx.compose.material3.TextButton(onClick = { c.cancelScopeLevelCalibration("camera phone") },
+            modifier = Modifier.testTag("scope-level-cancel")) {
+            Text(stringResource(R.string.cancel), color = th.text)
         }
     }
 }

@@ -43,6 +43,10 @@
 //               feat/scopeui): the level's front/back tilt (operator 2026-12-30): levelPitch next to levelRoll (cleared when
 //               the level stops), its own switch "Front/back tilt" (levelPitchOn, key levelPitch, on by default) and pitchDeg
 //               in level.state
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): ⋯ "Calibrate scope level" (startScopeLevelCalibration: 3 s countdown with the level
+//               sensor on, then GeoSource.calibrateLevel; level.calibrate_start / _cancel logged, the result as a message);
+//               in Scope with a calibration the tilt is the scope's elevation (levelPitchCalibrated, level.pitch_source)
 
 package com.searchingfool.justscope
 
@@ -4239,7 +4243,10 @@ class CameraController(private val context: Context) {
 
     // The No scope level (Q4): the accelerometer at the UI rate, only while No scope is on and the camera runs. The
     // front/back tilt comes from the same smoothed gravity (no second sensor).
-    private val levelMonitor = LevelMonitor(context, onTilt = { tilt -> onLevel(tilt) }, onPitch = { pitch -> onLevelPitch(pitch) })
+    // In Scope with a scope calibration the tilt is the scope's elevation (feat/scopelevelcal); No scope ignores it.
+    private val levelMonitor = LevelMonitor(context, onTilt = { tilt -> onLevel(tilt) },
+        onPitch = { pitch, calibrated -> onLevelPitch(pitch, calibrated) },
+        scopeAxis = { LevelMath.pitchAxis(_state.value.settings.cameraMode, geo.aimCalibration.value) })
     private var levelWasLevel: Boolean? = null
     private var pitchWasLevel: Boolean? = null
     private var levelLogMs = 0L
@@ -4251,10 +4258,14 @@ class CameraController(private val context: Context) {
      */
     private fun updateLevel(why: String) {
         val s = _state.value.settings
-        val want = ScopeModeRules.showsLevel(s.cameraMode) && device != null && _levelOn.value && !screenDarkNow() &&
-            !mountingFlag && !s.loupe
+        // Also while "Calibrate scope level" counts down: its readings come from this sensor (feat/scopelevelcal).
+        val want = (ScopeModeRules.showsLevel(s.cameraMode) && device != null && _levelOn.value && !screenDarkNow() &&
+            !mountingFlag && !s.loupe) || (device != null && _scopeLevelCountdown.value != null)
         if (want == levelMonitor.running) return
-        if (want) levelMonitor.start() else { levelMonitor.stop(); _levelRoll.value = null; _levelPitch.value = null; _levelTilted.value = false }
+        if (want) levelMonitor.start() else {
+            levelMonitor.stop(); _levelRoll.value = null; _levelPitch.value = null; _levelTilted.value = false
+            _levelPitchCalibrated.value = false
+        }
         levelWasLevel = null; pitchWasLevel = null
         DiagnosticsLog.info("level.sensor", mapOf("on" to want, "why" to why, "available" to levelMonitor.available))
     }
@@ -4272,15 +4283,77 @@ class CameraController(private val context: Context) {
 
     /** Sensor thread: the roll shown changed (0.5° steps with a 0.2° band, LevelMath.updated). */
     private fun onLevel(roll: Double?) {
-        _levelRoll.value = roll
-        _levelTilted.value = roll != null && abs(LevelMath.tilt(roll)) > Tips.LEVEL_TIP_DEG
+        // Running only for "Calibrate scope level" with the Level switch off: nothing is drawn.
+        val shown = roll.takeIf { _levelOn.value }
+        _levelRoll.value = shown
+        _levelTilted.value = shown != null && abs(LevelMath.tilt(shown)) > Tips.LEVEL_TIP_DEG
         logLevelState()
     }
 
-    /** Sensor thread: the front/back tilt shown changed (the same steps and band, LevelMath.updatedPitch). */
-    private fun onLevelPitch(pitch: Double?) {
-        _levelPitch.value = pitch
+    /**
+     * Sensor thread: the front/back tilt shown changed (the same steps and band, LevelMath.updatedPitch); [calibrated]: it
+     * is the scope's elevation (Scope with a scope calibration), logged once per change (level.pitch_source).
+     */
+    private fun onLevelPitch(pitch: Double?, calibrated: Boolean) {
+        _levelPitch.value = pitch.takeIf { _levelOn.value }
+        if (pitchSourceLogged != calibrated) {
+            pitchSourceLogged = calibrated
+            val mode = _state.value.settings.cameraMode
+            DiagnosticsLog.info("level.pitch_source", mapOf("calibrated" to calibrated, "mode" to mode.logName,
+                "cameraToScopeDeg" to geo.aimCalibration.value?.offsetDeg?.let { Math.round(it * 10) / 10.0 },
+                "line" to LevelMath.pitchSourceLine(calibrated, geo.aimCalibration.value?.offsetDeg, mode)))
+        }
+        _levelPitchCalibrated.value = calibrated
         logLevelState()
+    }
+
+    private val _levelPitchCalibrated = MutableStateFlow(false)
+    /** The tilt shown is the scope's own elevation (Scope, calibrated by "Calibrate scope level"), not the camera's. */
+    val levelPitchCalibrated: StateFlow<Boolean> = _levelPitchCalibrated
+    @Volatile private var pitchSourceLogged: Boolean? = null
+
+    // ---- "Calibrate scope level" (⋯ menu, Scope only; feat/scopelevelcal, the iPhone's ScopeLevelCalibration) ----
+
+    private val _scopeLevelCountdown = MutableStateFlow<Int?>(null)
+    /** The hold-still countdown shown (3, 2, 1), null when no calibration is running. */
+    val scopeLevelCountdown: StateFlow<Int?> = _scopeLevelCountdown
+    private var scopeLevelRun = 0
+
+    /** ⋯ "Calibrate scope level": the countdown, the level sensor on meanwhile, then the level method. Main thread. */
+    fun startScopeLevelCalibration(source: String) {
+        if (!ScopeLevelCalibration.offered(_state.value.settings.cameraMode) || _scopeLevelCountdown.value != null) return
+        val run = ++scopeLevelRun
+        DiagnosticsLog.info("level.calibrate_start", mapOf("source" to source, "line" to ScopeLevelCalibration.startedLine(source)))
+        val steps = ScopeLevelCalibration.countdown
+        _scopeLevelCountdown.value = steps.first()
+        updateLevel("scope level calibration")
+        // A later run or Cancel moves scopeLevelRun on, so these do nothing then.
+        steps.drop(1).forEachIndexed { i, n ->
+            mainHandler.postDelayed({ if (run == scopeLevelRun) _scopeLevelCountdown.value = n }, (i + 1) * 1000L)
+        }
+        mainHandler.postDelayed({ if (run == scopeLevelRun) finishScopeLevelCalibration(source) }, ScopeLevelCalibration.HOLD_SECONDS * 1000L)
+    }
+
+    /** Cancel on the countdown. Main thread. */
+    fun cancelScopeLevelCalibration(source: String) {
+        if (_scopeLevelCountdown.value == null) return
+        scopeLevelRun++
+        _scopeLevelCountdown.value = null
+        DiagnosticsLog.info("level.calibrate_cancel", mapOf("source" to source, "line" to ScopeLevelCalibration.cancelledLine(source)))
+        updateLevel("scope level calibration cancelled")
+    }
+
+    private fun finishScopeLevelCalibration(source: String) {
+        val gravity = levelMonitor.recentGravity()
+        _scopeLevelCountdown.value = null
+        val (result, _) = geo.calibrateLevel(gravity, source)
+        say(when (result) {
+            GeoSource.CalibrateResult.OK -> str(R.string.scope_level_calibrated,
+                String.format(java.util.Locale.getDefault(), "%.1f", geo.aimCalibration.value?.offsetDeg ?: 0.0))
+            GeoSource.CalibrateResult.MOVED -> str(R.string.scope_level_hold_still)
+            GeoSource.CalibrateResult.NO_READINGS -> str(R.string.aim_calibrate_failed)
+        })
+        updateLevel("scope level calibration done")
     }
 
     /** level.state: when the line turns level or tilted, or the camera starts or stops pointing level (at most every 2 s). */

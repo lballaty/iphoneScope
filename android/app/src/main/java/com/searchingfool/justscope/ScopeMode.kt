@@ -22,6 +22,9 @@
 //               feat/scopeui): LevelMath front/back tilt (operator 2026-12-30: "is there any way to put also a front and
 //               back level helper so tilt front and back not just side to side?"): pitchDegrees, isPitchLevel,
 //               updatedPitch, from the same gravity reading (no extra sensor)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): LevelMath.scopePitchDegrees / pitchAxis / pitchSourceLine (the scope's elevation in
+//               Scope after a calibration) and ScopeLevelCalibration (the ⋯ menu's quick level calibration)
 
 package com.searchingfool.justscope
 
@@ -319,4 +322,55 @@ object LevelMath {
         if (shownPitch == null) return stepped
         return if (abs(p - shownPitch) >= STEP_DEG / 2 + BAND_DEG) stepped else shownPitch
     }
+
+    // ---- The scope's own elevation after "Calibrate scope level" (feat/scopelevelcal, the iPhone's ScopePitch) ----
+
+    /**
+     * The scope's elevation in degrees from the same accelerometer reading and the scope's axis in the phone's frame
+     * (AimCalibration x, y, z): elevation = asin((axis · a) / (|axis| |a|)), the accelerometer reading "up". The camera's
+     * own axis (0, 0, −1) gives [pitchDegrees]. No extra sensor. Null without a usable reading or axis.
+     */
+    fun scopePitchDegrees(ax: Float, ay: Float, az: Float, axis: DoubleArray): Double? {
+        if (axis.size != 3) return null
+        val g = sqrt((ax * ax + ay * ay + az * az).toDouble())
+        val n = sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2])
+        if (g < 1e-3 || n < 1e-9 || !g.isFinite() || !n.isFinite()) return null
+        return Math.toDegrees(asin(((axis[0] * ax + axis[1] * ay + axis[2] * az) / (g * n)).coerceIn(-1.0, 1.0)))
+    }
+
+    /** The scope's axis the tilt reading uses: the calibration's in Scope, none in No scope (the calibration is ignored). */
+    fun pitchAxis(mode: CameraMode, calibration: AimCalibration?): DoubleArray? =
+        calibration?.takeIf { mode == CameraMode.SCOPE }?.let { doubleArrayOf(it.x, it.y, it.z) }
+
+    /** The log line for which elevation the reading shows (written once per change). */
+    fun pitchSourceLine(calibrated: Boolean, offsetDeg: Double?, mode: CameraMode): String = when {
+        calibrated -> String.format(java.util.Locale.US, "front/back tilt: the scope's elevation (calibrated, eyepiece at %.1f° to the scope)", offsetDeg ?: 0.0)
+        mode == CameraMode.SCOPE -> "front/back tilt: the phone camera's elevation (scope level not calibrated)"
+        else -> "front/back tilt: the phone camera's elevation (No scope, any calibration ignored)"
+    }
+}
+
+/**
+ * The ⋯ menu's "Calibrate scope level" (operator 2026-12-30: "calibration should be quickly available from main menu"; the
+ * iPhone's ScopeLevelCalibration): the scope pointed level and held still for [HOLD_SECONDS] while a countdown runs, then
+ * the level method from the last second of accelerometer readings (ScopeAim.calibrateLevelFromGravity, 3° spread rule).
+ * Scope only.
+ */
+object ScopeLevelCalibration {
+    const val HOLD_SECONDS = 3
+    const val MENU_TAG = "menu-calibrate-level"
+
+    fun offered(mode: CameraMode) = mode == CameraMode.SCOPE
+
+    /** 3, 2, 1. */
+    val countdown: List<Int> get() = (HOLD_SECONDS downTo 1).toList()
+
+    fun startedLine(source: String) = "scope level calibration: started from $source, hold still $HOLD_SECONDS s"
+    fun cancelledLine(source: String) = "scope level calibration: cancelled ($source)"
+    fun succeededLine(source: String, offsetDeg: Double, spreadDeg: Double?) = String.format(java.util.Locale.US,
+        "scope level calibration: succeeded (%s): eyepiece at %.1f° to the scope, spread %s", source, offsetDeg,
+        spreadDeg?.let { String.format(java.util.Locale.US, "%.1f°", it) } ?: "unknown")
+    fun failedLine(source: String, reason: String, spreadDeg: Double?) = String.format(java.util.Locale.US,
+        "scope level calibration: failed (%s): %s, spread %s (limit %.0f°)", source, reason,
+        spreadDeg?.let { String.format(java.util.Locale.US, "%.1f°", it) } ?: "unknown", ScopeAim.MAX_SPREAD_DEG)
 }

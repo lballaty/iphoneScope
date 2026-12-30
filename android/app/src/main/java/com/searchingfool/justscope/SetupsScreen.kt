@@ -14,6 +14,8 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               scopemodeandroid): E23: configurations under two headings, the current mode's first (nothing hidden for
 //               good; loading one of the other mode switches mode); each framing shows its mode; scope aim in Scope only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): a plain-words note under Calibrate aim… pointing to ⋯ → Calibrate scope level
 
 package com.searchingfool.justscope
 
@@ -287,6 +289,9 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                 SheetButton(stringResource(R.string.calibrate_aim), "aim-calibrate") { aimMessage = null; calibrating = true }
                 if (cal != null) SheetButton(stringResource(R.string.clear_calibration), "aim-clear") { c.geo.clearAimCalibration() }
             }
+            // Plain words (operator 2026-12-30: "the calibration function doesn't make sense to me"): what this one is
+            // for, and that ⋯ → Calibrate scope level is the quick one for the up/down reading.
+            Text(stringResource(R.string.calibrate_aim_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.testTag("aim-note"))
             }
         }
         Text(stringResource(R.string.location_note), color = SheetDim, fontSize = 12.sp)

@@ -7,6 +7,8 @@
   Created: 2026-12-29
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui):
                the level's front/back tilt (operator 2026-12-30): its ⋯ switch, the readout and its TalkBack text
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal):
+               "Kalibrovat náklon dalekohledu" (řádek ⋯, odpočet, výsledek, značka "kal.", TalkBack, poznámka v Nastavení)
 -->
 <resources>
     <string name="mode_scope">Dalekohled</string>
@@ -55,4 +57,14 @@
     <string name="level_pitch_a11y_level">Kamera míří vodorovně</string>
     <string name="level_pitch_a11y_up">Kamera míří %1$s° nahoru</string>
     <string name="level_pitch_a11y_down">Kamera míří %1$s° dolů</string>
+    <!-- Kalibrovat náklon dalekohledu (feat/scopelevelcal). -->
+    <string name="menu_calibrate_level">Kalibrovat náklon dalekohledu</string>
+    <string name="scope_level_instruction">Namiřte dalekohled vodorovně (nebo na vzdálený bod ve výšce očí) a držte v klidu</string>
+    <string name="scope_level_calibrated">Náklon dalekohledu zkalibrován: okulár je k dalekohledu pod úhlem %1$s°</string>
+    <string name="scope_level_hold_still">Držte v klidu a zkuste to znovu</string>
+    <string name="level_pitch_cal">kal.</string>
+    <string name="level_pitch_a11y_scope_level">Dalekohled míří vodorovně</string>
+    <string name="level_pitch_a11y_scope_up">Dalekohled míří %1$s° nahoru</string>
+    <string name="level_pitch_a11y_scope_down">Dalekohled míří %1$s° dolů</string>
+    <string name="calibrate_aim_note">Pro směr podle kompasu ukládaný k fotkám: namiřte dalekohled na vzdálený orientační bod, jehož směr znáte z mapy. Chcete jen, aby údaj nahoru/dolů patřil dalekohledu? Použijte ⋯ → Kalibrovat náklon dalekohledu: jedno klepnutí.</string>
 </resources>

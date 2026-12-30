@@ -24,6 +24,8 @@
 //              (LocationPlan.decideShotFix, the same as Android), and the log says what is written; the status says
 //              recording only when a photo would carry the cached fix (hasUsableFix, logged on change); no wait for a
 //              fresh fix when a precise position is not allowed
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopelevelcal): the calibration keeps its spread of readings (lastCalibrationSpreadDeg) and logs it
 //
 
 import CoreLocation
@@ -355,6 +357,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
 
     /// The calibration in use, nil: the phone camera's aim is recorded.
     var aimCalibration: AimCalibration? { motion.aimCalibration }
+    /// The last calibration's spread of readings (degrees; nil: none taken), for the quick level calibration's log. Main.
+    private(set) var lastCalibrationSpreadDeg: Double?
 
     /// Restores the saved calibration at launch (main). It is kept until cleared, recalibrated or dropped when the
     /// phone is handled.
@@ -373,6 +377,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     /// is; without it the attitude is magnetic and the bearing is taken as magnetic, which is recorded (Android: the
     /// same without a position). A landmark needs a compass-referenced attitude ("Record location and direction" on).
     func calibrateAim(bearingTrueDeg: Double?, elevationDeg: Double) -> CalibrateResult {
+        lastCalibrationSpreadDeg = nil
         let reference = motion.currentReference
         if bearingTrueDeg != nil && reference == .none {
             CaptureDiagnostics.mark("aim calibration failed: no compass direction (Record location and direction is off or the phone has no compass)", level: .warning)
@@ -383,8 +388,11 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
             CaptureDiagnostics.mark("aim calibration failed: no orientation readings (camera running: \(cameraRunning))", level: .warning)
             return .noReadings
         }
-        guard let v = ScopeAim.calibrate(samples, bearingDeg: bearingTrueDeg, elevationDeg: elevationDeg) else {
-            CaptureDiagnostics.mark("aim calibration failed: the scope moved during the second of readings (\(samples.count) samples)", level: .warning)
+        let found = ScopeAim.calibrateWithSpread(samples, bearingDeg: bearingTrueDeg, elevationDeg: elevationDeg)
+        lastCalibrationSpreadDeg = found.spreadDeg
+        guard let v = found.axis else {
+            CaptureDiagnostics.mark(String(format: "aim calibration failed: the scope moved during the second of readings (%d samples, spread %.1f° over %.0f°)",
+                                           samples.count, found.spreadDeg ?? 0, ScopeAim.maxSpreadDeg), level: .warning)
             return .moved
         }
         let trueNorth = reference != .magneticNorth
@@ -393,10 +401,11 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
                                offsetDeg: ScopeAim.angleBetween(v, ScopeAim.camera), trueNorth: trueNorth)
         motion.aimCalibration = c
         UserDefaults.standard.set(c.json, forKey: AimCalibration.settingKey)
-        CaptureDiagnostics.mark(String(format: "aim calibrated: %@%@, elevation %@°, phone camera to scope %.1f°, north reference %@, %d samples, attitude %@",
+        CaptureDiagnostics.mark(String(format: "aim calibrated: %@%@, elevation %@°, phone camera to scope %.1f°, north reference %@, %d samples (spread %.1f°), attitude %@",
                                        c.method, bearingTrueDeg.map { String(format: " at bearing %@°", SetupRecord.number($0)) } ?? "",
                                        SetupRecord.number(elevationDeg), c.offsetDeg,
-                                       trueNorth ? "true" : "magnetic (no location access)", samples.count, String(describing: reference)))
+                                       trueNorth ? "true" : "magnetic (no location access)", samples.count, found.spreadDeg ?? 0,
+                                       String(describing: reference)))
         return .ok
     }
 

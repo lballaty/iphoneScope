@@ -44,6 +44,7 @@
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, publisherlink): PublisherLinksCheck (the publisher page address, About's link, and every copy of the address the same)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): ScopePitchCheck (No scope front/back tilt) and TransferReminderRuleCheck (when the Photos are saved on reminder shows)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures): FullScreenGestureCheck (full-screen drags for exposure and shutter speed)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal): ScopePitchCheck also builds CaptureGeo.swift and its sources (the scope's elevation after the quick level calibration)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -98,7 +99,7 @@ CHECKS=(
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
   "ScopeMode/ScopeModeCheck|$D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift|$D"
-  "ScopeMode/ScopePitchCheck|$D/ScopePitch.swift $D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift|$D"
+  "ScopeMode/ScopePitchCheck|$D/ScopePitch.swift $D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$D"
   "PhotoTransfer/TransferReminderRuleCheck|$D/TransferReminderRule.swift|$D"
   "CameraControl/CameraControlCheck|$D/CameraControlMapping.swift|"
   "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"

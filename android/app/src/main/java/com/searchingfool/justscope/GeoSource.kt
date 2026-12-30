@@ -21,6 +21,9 @@
 //               kept outside "Always precise"; the status says recording only when a photo would carry the fix
 //               (location.status logged on each change); a photo prefers a 50 m fix, else the best up to 100 m at the
 //               end of its wait, else none (LocationPlan.decideShotFix), and location.shot_fix says what is written.
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): calibrateLevel, the ⋯ menu's quick level calibration from the level sensor's gravity
+//               (saved as the same "level" calibration), with its spread logged
 
 package com.searchingfool.justscope
 
@@ -567,6 +570,35 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             "cameraToScopeDeg" to Math.round(c.offsetDeg * 10) / 10.0, "northReference" to if (trueNorth) "true" else "magnetic (no position)",
             "samples" to samples.size, "compass" to calibration))
         return CalibrateResult.OK
+    }
+
+    /**
+     * The ⋯ menu's quick level calibration (feat/scopelevelcal): the level method from the last second of the level
+     * sensor's smoothed gravity ([gravity], ScopeAim.calibrateLevelFromGravity), saved as the same "level" calibration
+     * (no bearing, elevation 0). Works with location off. [source] is logged. Returns the result and the spread (°).
+     */
+    fun calibrateLevel(gravity: List<DoubleArray>, source: String): Pair<CalibrateResult, Double?> {
+        if (gravity.isEmpty()) {
+            DiagnosticsLog.warn("aim.calibrate_failed", mapOf("reason" to "no level readings", "method" to "level", "source" to source,
+                "line" to ScopeLevelCalibration.failedLine(source, "no readings", null)))
+            return CalibrateResult.NO_READINGS to null
+        }
+        val (v, spread) = ScopeAim.calibrateLevelFromGravity(gravity)
+        if (v == null) {
+            DiagnosticsLog.warn("aim.calibrate_failed", mapOf("reason" to "scope moved during the second of readings", "method" to "level",
+                "source" to source, "samples" to gravity.size, "spreadDeg" to spread?.let { Math.round(it * 10) / 10.0 },
+                "line" to ScopeLevelCalibration.failedLine(source, "the scope moved", spread)))
+            return CalibrateResult.MOVED to spread
+        }
+        val c = AimCalibration(v[0], v[1], v[2], System.currentTimeMillis(), "level", null, 0.0,
+            ScopeAim.angleBetween(v, ScopeAim.CAMERA), true)
+        prefs.edit().putString("aimCalibration", c.toJson()).apply()
+        _aimCalibration.value = c
+        DiagnosticsLog.info("aim.calibrated", mapOf("method" to "level", "source" to source, "elevationDeg" to 0.0,
+            "cameraToScopeDeg" to Math.round(c.offsetDeg * 10) / 10.0, "samples" to gravity.size,
+            "spreadDeg" to spread?.let { Math.round(it * 10) / 10.0 },
+            "line" to ScopeLevelCalibration.succeededLine(source, c.offsetDeg, spread)))
+        return CalibrateResult.OK to spread
     }
 
     fun clearAimCalibration() {

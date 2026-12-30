@@ -30,6 +30,10 @@
 //               feat/scopefocusinfinity): Scope focus at infinity by default: NamedConfiguration.focusChosen (a save in
 //               Scope away from infinity), the one-time focus migration, a Scope configuration loads at infinity unless
 //               its focus was chosen (ScopeFocusRule.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): calibrateScopeLevel(from:) for the ⋯ menu; the quick level calibration (no bearing,
+//               elevation 0) says "Scope level calibrated: eyepiece at …° to the scope" or "Hold still and try again",
+//               and logs succeeded (offset) or failed (spread) with its source
 //
 
 import Foundation
@@ -707,21 +711,43 @@ extension CameraModel {
     }
 
     /// Main. Calibrates or clears the scope's aim for a Setups command (CaptureGeoSource), with the result as a notice.
+    /// Main. The ⋯ menu's quick scope level calibration on this phone, at the end of its hold-still countdown
+    /// (ScopeLevelCalibration): the existing level method, bearing nil and elevation 0.
+    func calibrateScopeLevel(from: String) {
+        handleAim(calibrate: (nil, 0), from: from)
+    }
+
     private func handleAim(calibrate: (bearing: Double?, elevation: Double)?, from: String) {
         if let calibrate {
             CaptureDiagnostics.mark(String(format: "aim calibration asked by the %@: %@, elevation %@°", from,
                                            calibrate.bearing.map { "landmark at \(SetupRecord.number($0))°" } ?? "level",
                                            SetupRecord.number(calibrate.elevation)))
+            // The quick level calibration (⋯ menu, or the remote's command with no bearing and elevation 0) has its own
+            // plain messages (feat/scopelevelcal).
+            let quickLevel = calibrate.bearing == nil && calibrate.elevation == 0
+            let result = captureGeo.calibrateAim(bearingTrueDeg: calibrate.bearing, elevationDeg: calibrate.elevation)
+            let spread = captureGeo.lastCalibrationSpreadDeg
             let notice: LocalizedStringResource?
-            switch captureGeo.calibrateAim(bearingTrueDeg: calibrate.bearing, elevationDeg: calibrate.elevation) {
+            switch result {
             case .ok: notice = nil
             case .noReadings: notice = "Not calibrated: no orientation reading yet. Keep the camera on and try again."
-            case .moved: notice = "Not calibrated: the scope moved. Hold it still on the landmark and try again."
+            case .moved: notice = quickLevel ? "Hold still and try again"
+                                             : "Not calibrated: the scope moved. Hold it still on the landmark and try again."
             case .noCompass: notice = "Not calibrated: turn on Record location and direction first (a landmark needs the compass)."
+            }
+            if quickLevel {
+                if result == .ok, let c = captureGeo.aimCalibration {
+                    CaptureDiagnostics.mark(ScopeLevelCalibration.succeededLogText(source: from, offsetDeg: c.offsetDeg, spreadDeg: spread))
+                } else {
+                    CaptureDiagnostics.mark(ScopeLevelCalibration.failedLogText(source: from, reason: result.rawValue, spreadDeg: spread),
+                                            level: .warning)
+                }
             }
             if let notice {
                 setupsNotice = notice.shown
                 show(notice)
+            } else if quickLevel, let c = captureGeo.aimCalibration {
+                show("Scope level calibrated: eyepiece at \(ShownNumber.upTo(c.offsetDeg, decimals: 1))° to the scope")
             } else {
                 show("Scope aim calibrated")
             }

@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopeui): No scope's "Front/back tilt" row (menu-level-pitch) right after Level, shown only while the
 //               level is on (it is part of the level; hidden otherwise, as Bright view while the power saver is on)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): "Calibrate scope level" (menu-calibrate-level) first on the first page, Scope only
 
 package com.searchingfool.justscope
 
@@ -65,8 +67,11 @@ object MenuGroups {
      * (Bright view is hidden then). [canChooseLanguage]: Android 13 and later. [languages]: AppLanguage.SUPPORTED.
      */
     fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>, showsLevel: Boolean = false,
-             levelOn: Boolean = true): List<String> = when (page) {
+             levelOn: Boolean = true, showsCalibrateLevel: Boolean = false): List<String> = when (page) {
+        // "Calibrate scope level" first, Scope only ([showsCalibrateLevel], operator 2026-12-30: "calibration should be
+        // quickly available from main menu"): nine rows, within MAX_ROWS.
         MenuPage.MAIN -> listOfNotNull(
+            ScopeLevelCalibration.MENU_TAG.takeIf { showsCalibrateLevel },
             "menu-grid", "menu-warnings", "menu-night", "menu-appearance",
             MenuPage.SCREEN_POWER.tag,
             "menu-names",
@@ -86,8 +91,10 @@ object MenuGroups {
     }
 
     /** Rows drawn on [page], the back row included. */
-    fun shownRows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>): Int =
-        rows(page, saverOn, canChooseLanguage, languages).size + (if (page == MenuPage.MAIN) 0 else 1)
+    fun shownRows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>,
+                  showsLevel: Boolean = false, showsCalibrateLevel: Boolean = false): Int =
+        rows(page, saverOn, canChooseLanguage, languages, showsLevel = showsLevel, showsCalibrateLevel = showsCalibrateLevel).size +
+            (if (page == MenuPage.MAIN) 0 else 1)
 
     /** The page a row opens, or null for a row that acts. */
     fun pageOpenedBy(tag: String): MenuPage? = MenuPage.entries.firstOrNull { it != MenuPage.MAIN && it.tag == tag }
@@ -97,8 +104,10 @@ object MenuGroups {
      * row is on no page (with these conditions).
      */
     fun path(tag: String, saverOn: Boolean = false, canChooseLanguage: Boolean = true,
-             languages: List<String> = AppLanguage.SUPPORTED): List<String>? {
-        val page = MenuPage.entries.firstOrNull { tag in rows(it, saverOn, canChooseLanguage, languages) } ?: return null
+             languages: List<String> = AppLanguage.SUPPORTED, showsCalibrateLevel: Boolean = false): List<String>? {
+        val page = MenuPage.entries.firstOrNull {
+            tag in rows(it, saverOn, canChooseLanguage, languages, showsCalibrateLevel = showsCalibrateLevel)
+        } ?: return null
         val chain = generateSequence(page) { it.parent }.toList().reversed()
         // Each page must be opened by a row its parent shows now (Bright view's page is closed while the saver is on).
         if (chain.drop(1).any { it.tag !in rows(it.parent!!, saverOn, canChooseLanguage, languages) }) return null

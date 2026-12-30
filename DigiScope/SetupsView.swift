@@ -23,6 +23,8 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): configurations under a heading per mode, the current one first; each framing's mode;
 //               Calibrate aim… in Scope only (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): Calibrate aim… explained in plain words, pointing to ⋯ → Calibrate scope level
 //
 
 import SwiftUI
@@ -429,6 +431,11 @@ struct SetupsSheet: View, Equatable {
                                 send(.calibrateAim(bearingDeg: bearing, elevationDeg: elevation))
                             }
                         }
+                        // Plain words (operator 2026-12-30: "the calibration function doesn't make sense to me").
+                        Text("For the compass direction saved with photos: point the scope at a far landmark whose direction you know from a map. Just want the up/down reading to be the scope's? Use ⋯ → Calibrate scope level: one tap.",
+                             comment: "Settings → Location, under Calibrate aim…: what the landmark calibration is for, and that the ⋯ menu has the quick level one")
+                            .font(.caption).foregroundStyle(.themeDim)
+                            .fixedSize(horizontal: false, vertical: true)
                         if calibrated {
                             Button("Clear aim calibration", role: .destructive) { send(.clearAimCalibration) }
                         }
@@ -749,9 +756,11 @@ struct AimCalibrationEditor: View {
                 .pickerStyle(.segmented)
             } footer: {
                 if method == .landmark {
-                    Text("Aim the scope at a distant landmark and hold it still. Enter the landmark's compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height), then tap Calibrate.")
+                    Text("Point the scope at something far away whose direction you can read off a map, such as a church tower, and hold still. Type that direction (degrees from north) and how high it is above the horizon (0 if it is at about your eye height), then tap Calibrate. Photos then record where the scope points, not where the phone's camera points.",
+                         comment: "Calibrate aim… (Settings → Location), landmark method: plain-language steps")
                 } else {
-                    Text("Aim the scope level and hold it still, then tap Calibrate. Only the tilt is calibrated: the compass direction stays the phone camera's.")
+                    Text("Point the scope level and hold still, then tap Calibrate. This sets the up/down angle only, the same as ⋯ → Calibrate scope level.",
+                         comment: "Calibrate aim… (Settings → Location), level method: plain-language steps")
                 }
             }
             Section {

@@ -19,6 +19,8 @@
 //               feat/batterypackage): validated(now:positionMaxAge:) for the location modes
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               geofix): no position worse than 100 m is recorded (was 1000 m), and the reason says so
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): ScopeAim.calibrateWithSpread (the samples' spread, for the calibration's log)
 //
 
 import AVFoundation
@@ -554,7 +556,14 @@ enum ScopeAim {
     /// calibrates the tilt only, taking each sample's camera bearing as the scope's. Nil when there are no samples or
     /// they disagree by more than maxSpreadDeg (the scope moved).
     static func calibrate(_ samples: [[Double]], bearingDeg: Double?, elevationDeg: Double) -> [Double]? {
-        guard !samples.isEmpty else { return nil }
+        calibrateWithSpread(samples, bearingDeg: bearingDeg, elevationDeg: elevationDeg).axis
+    }
+
+    /// calibrate(…) with the samples' spread: the largest angle of any sample from their mean (degrees; nil without
+    /// samples), for the log (feat/scopelevelcal: a failed calibration says by how much the scope moved).
+    static func calibrateWithSpread(_ samples: [[Double]], bearingDeg: Double?, elevationDeg: Double)
+        -> (axis: [Double]?, spreadDeg: Double?) {
+        guard !samples.isEmpty else { return (nil, nil) }
         let each = samples.map { r -> [Double] in
             let bearing = bearingDeg ?? angles(toWorld(r, camera)).bearingDeg
             return toPhone(r, worldDirection(bearingDeg: bearing, elevationDeg: elevationDeg))
@@ -562,11 +571,12 @@ enum ScopeAim {
         var sum = [0.0, 0.0, 0.0]
         for v in each { for i in 0..<3 { sum[i] += v[i] } }
         let n = norm(sum)
-        guard n > 1e-9 else { return nil }
+        guard n > 1e-9 else { return (nil, nil) }
         let mean = sum.map { $0 / n }
+        let spread = each.map { angleBetween($0, mean) }.max() ?? 0
         // Held still: every sample within 3° of the mean.
-        guard !each.contains(where: { angleBetween($0, mean) > maxSpreadDeg }) else { return nil }
-        return mean
+        guard spread <= maxSpreadDeg else { return (nil, spread) }
+        return (mean, spread)
     }
 
     /// A number as typed, with a comma or a point (Czech uses a comma), "−" accepted; nil if empty or not a number.

@@ -79,6 +79,9 @@
 //               feat/scopeui): the front/back tilt (levelPitch, ScopePitch) beside the level line, and its remote copy
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): customExposureSupported read with the exposure ranges, logged, in the state
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): in Scope with a scope calibration the front/back tilt is the scope's elevation
+//               (levelPitchCalibrated, remoteLevelPitchCalibrated; logged once per change)
 //
 
 import AVFoundation
@@ -606,6 +609,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// from the same reading and only while the level line is worked out; the remote's copy with the roll's.
     @Published private(set) var levelPitch: Double?
     @Published private(set) var remoteLevelPitch: Double?
+    /// The tilt reading is the scope's own elevation (Scope with a scope calibration, ScopePitch.reading), not the phone
+    /// camera's; the remote's copy is sent with remoteLevelPitch (nil while no pitch is sent).
+    @Published private(set) var levelPitchCalibrated = false
+    @Published private(set) var remoteLevelPitchCalibrated: Bool?
+    /// Which elevation the reading last showed, for the once-per-change log line (nil: not worked out yet).
+    private var levelPitchSourceLogged: Bool?
     private var levelRoll: Double?
     private var levelPitchShown: Double?
     private var remoteLevelAt = Date.distantPast
@@ -4454,6 +4463,7 @@ final class CameraModel: NSObject, ObservableObject {
             activeLens: activeLens.rawValue,
             levelTilt: remoteLevelTilt,
             levelPitch: remoteLevelPitch,
+            levelPitchCalibrated: remoteLevelPitchCalibrated,
             tipMean: tipLight?.mean,
             tipClipped: tipLight?.clipped,
             customExposureSupported: customExposureSupported
@@ -5359,23 +5369,37 @@ extension CameraModel {
             if remoteLevelTilt != nil { remoteLevelTilt = nil }
             if levelPitch != nil { levelPitch = nil }
             if remoteLevelPitch != nil { remoteLevelPitch = nil }
+            if remoteLevelPitchCalibrated != nil { remoteLevelPitchCalibrated = nil }
             return
         }
         let next = ScopeLevel.updated(levelRoll, rollDeg: roll)
         levelRoll = next
-        let nextPitch = motionMonitor.pitchDeg.map { ScopePitch.updated(levelPitchShown, pitchDeg: $0) }
+        // Scope with a scope calibration: the scope's own elevation, else the phone camera's (No scope ignores it).
+        let isScope = scopeMode == .scope
+        let reading = ScopePitch.reading(isScope: isScope, cameraDeg: motionMonitor.pitchDeg, scopeDeg: motionMonitor.scopePitchDeg)
+        if levelPitchSourceLogged != reading.calibrated {
+            // A switch of source starts the steps afresh (the two elevations differ by the eyepiece's angle).
+            if levelPitchSourceLogged != nil { levelPitchShown = nil }
+            levelPitchSourceLogged = reading.calibrated
+            CaptureDiagnostics.mark(ScopePitch.sourceLogText(calibrated: reading.calibrated,
+                                                             offsetDeg: captureGeo.aimCalibration?.offsetDeg, isScope: isScope))
+        }
+        let nextPitch = reading.deg.map { ScopePitch.updated(levelPitchShown, pitchDeg: $0) }
         levelPitchShown = nextPitch
         let shown: Double? = local ? next : nil
         if levelTilt != shown { levelTilt = shown }
         let shownPitch: Double? = local ? nextPitch : nil
         if levelPitch != shownPitch { levelPitch = shownPitch }
+        if levelPitchCalibrated != reading.calibrated { levelPitchCalibrated = reading.calibrated }
         if !remote {
             if remoteLevelTilt != nil { remoteLevelTilt = nil }
             if remoteLevelPitch != nil { remoteLevelPitch = nil }
-        } else if remoteLevelTilt != next || remoteLevelPitch != nextPitch,
+            if remoteLevelPitchCalibrated != nil { remoteLevelPitchCalibrated = nil }
+        } else if remoteLevelTilt != next || remoteLevelPitch != nextPitch || remoteLevelPitchCalibrated != reading.calibrated,
                   now.timeIntervalSince(remoteLevelAt) >= ScopeLevel.remoteInterval {
             remoteLevelTilt = next
             remoteLevelPitch = nextPitch
+            remoteLevelPitchCalibrated = reading.calibrated
             remoteLevelAt = now
         }
     }

@@ -11,6 +11,9 @@
 //              (SensorManager.getRotationMatrix*, row-major, phone frame → world frame east/north/up).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): calibrateLevelFromGravity, the level method from the accelerometer alone with its
+//               spread (the ⋯ menu's quick "Calibrate scope level" works with location off)
 
 package com.searchingfool.justscope
 
@@ -104,4 +107,35 @@ object ScopeAim {
     /** The scope's elevation and magnetic bearing now, from the phone's rotation matrix [r]. */
     fun scopeAngles(r: DoubleArray, c: AimCalibration): Pair<Double, Double> =
         angles(toWorld(r, doubleArrayOf(c.x, c.y, c.z)))
+
+    /** Samples must lie within this of their mean (degrees): the scope held still (the rule in [calibrate]). */
+    const val MAX_SPREAD_DEG = 3.0
+
+    /**
+     * The quick level calibration (⋯ "Calibrate scope level", feat/scopelevelcal) from accelerometer readings alone
+     * ([gravity]: x, y, z in m/s², device axes; the accelerometer reads "up", the reaction to gravity). It is the level
+     * method of [calibrate] (no bearing, elevation 0): each reading's camera axis laid horizontal in its own vertical
+     * plane, v = c − (c·u)u with u = up, then averaged with the same 3° spread rule. It needs no rotation sensor, so it
+     * works with "Record location and direction" off. Returns the axis (null: no readings or the scope moved) and the
+     * readings' spread (the largest angle from their mean; null without readings).
+     */
+    fun calibrateLevelFromGravity(gravity: List<DoubleArray>): Pair<DoubleArray?, Double?> {
+        val each = gravity.mapNotNull { a ->
+            val g = norm(a)
+            if (g < 1e-3 || !g.isFinite()) return@mapNotNull null
+            val u = DoubleArray(3) { a[it] / g }
+            val cu = CAMERA[0] * u[0] + CAMERA[1] * u[1] + CAMERA[2] * u[2]
+            val h = DoubleArray(3) { CAMERA[it] - cu * u[it] }
+            val n = norm(h)
+            if (n < 1e-6) null else DoubleArray(3) { h[it] / n }   // camera straight up or down: no horizontal direction
+        }
+        if (each.isEmpty()) return null to null
+        val sum = DoubleArray(3)
+        each.forEach { v -> for (i in 0..2) sum[i] += v[i] }
+        val n = norm(sum)
+        if (n < 1e-9) return null to null
+        val mean = DoubleArray(3) { sum[it] / n }
+        val spread = each.maxOf { angleBetween(it, mean) }
+        return (if (spread <= MAX_SPREAD_DEG) mean else null) to spread
+    }
 }

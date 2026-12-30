@@ -11,6 +11,8 @@
                android-menu-groups): menu_screen_power, menu_about_diagnostics
   Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
                Lucky targets Celý obraz / Malý jasný objekt with hints; lucky_note, lucky_saved name no target
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+               feat/scopelevelcal): calibrate_steps srozumitelněji, s odkazem na ⋯ → Kalibrovat náklon dalekohledu
 -->
 <resources>
     <string name="permission_needed">justScope potřebuje kameru.\nKlepnutím povolíte přístup ke kameře.</string>
@@ -273,7 +275,7 @@
     <string name="calibrate_aim">Kalibrovat míření…</string>
     <string name="clear_calibration">Vymazat</string>
     <string name="calibrate_title">Kalibrace míření dalekohledu</string>
-    <string name="calibrate_steps">Namiřte dalekohled na vzdálený orientační bod a držte ho v klidu. Zadejte azimut bodu z mapy (od zeměpisného severu) a jeho úhel nad obzorem (0 pro vzdálený bod ve vaší výšce). Když azimut nevyplníte, kalibruje se jen sklon: dalekohled pak namiřte vodorovně.</string>
+    <string name="calibrate_steps">Namiřte dalekohled na něco vzdáleného, jehož směr přečtete z mapy, třeba na kostelní věž, a držte v klidu. Zadejte ten směr (stupně od severu) a jak vysoko je nad obzorem (0, pokud je zhruba ve výšce vašich očí). Fotky pak zaznamenají, kam míří dalekohled, ne kamera telefonu. Když směr nevyplníte, nastaví se jen úhel nahoru/dolů s dalekohledem namířeným vodorovně (stejně jako ⋯ → Kalibrovat náklon dalekohledu).</string>
     <string name="bearing_field">Azimut (°), prázdné: jen sklon</string>
     <string name="elevation_field">Úhel nad obzorem (°)</string>
     <string name="calibrate">Kalibrovat</string>

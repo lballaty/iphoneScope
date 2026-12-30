@@ -14,6 +14,9 @@
 //              feat/scopemode): rollDeg from gravity for No scope's level line (E23)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopeui): pitchDeg (the camera's front/back tilt, ScopePitch) from the same gravity reading
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/scopelevelcal): scopePitchDeg (the scope's elevation while a calibration is in use) from the same
+//              gravity reading and the calibrated axis (ScopePitch.scopeDegrees)
 //
 
 import CoreMotion
@@ -65,7 +68,7 @@ final class MotionMonitor {
     /// The scope-aim calibration in use (any thread); set nil to clear.
     var aimCalibration: AimCalibration? {
         get { lock.lock(); defer { lock.unlock() }; return calibration }
-        set { lock.lock(); calibration = newValue; lock.unlock() }
+        set { lock.lock(); calibration = newValue; if newValue == nil { latestScopePitchDeg = nil }; lock.unlock() }
     }
 
     /// The attitude reference in use (any thread).
@@ -111,6 +114,15 @@ final class MotionMonitor {
         return latestPitchDeg
     }
     private var latestPitchDeg: Double?
+
+    /// The scope's elevation from the same gravity reading while a scope calibration is in use (degrees, + up; nil
+    /// without one: never calibrated, cleared, dropped when the phone was handled, or No scope). Any thread.
+    var scopePitchDeg: Double? {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestScopePitchDeg
+    }
+    private var latestScopePitchDeg: Double?
 
     /// Switches the attitude reference (main). Restarts the feed if it is running; returns the frame in
     /// use (a north frame the phone does not offer falls back: true -> magnetic -> none).
@@ -195,7 +207,11 @@ final class MotionMonitor {
             let g = data.gravity
             let roll = atan2(g.x, -g.y) * 180 / .pi
             let pitch = ScopePitch.degrees(gx: g.x, gy: g.y, gz: g.z)
-            self.lock.lock(); self.latestAim = aim; self.latestRollDeg = roll; self.latestPitchDeg = pitch; self.lock.unlock()
+            // The scope's own elevation while calibrated: one dot product with the calibrated axis.
+            let scopePitch = cal.flatMap { ScopePitch.scopeDegrees(gx: g.x, gy: g.y, gz: g.z, axis: [$0.x, $0.y, $0.z]) }
+            self.lock.lock()
+            self.latestAim = aim; self.latestRollDeg = roll; self.latestPitchDeg = pitch; self.latestScopePitchDeg = scopePitch
+            self.lock.unlock()
             let r = data.rotationRate, a = data.userAcceleration
             let rotation = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
             let acceleration = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)

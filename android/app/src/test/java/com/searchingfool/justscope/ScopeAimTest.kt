@@ -5,6 +5,10 @@
 //              sideways, a moving scope refused, and the stored calibration read back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): the quick level calibration from the accelerometer (the same axis as the level
+//               method), the scope's elevation after it (straight scope, 45° eyepiece, phone rolled on the adapter,
+//               turned in azimuth), a moving scope's spread, No scope ignoring it, the rules and log lines
 
 package com.searchingfool.justscope
 
@@ -98,5 +102,84 @@ class ScopeAimTest {
         assertEquals(null, AimCalibration.fromJson(null))
         val level = c.copy(method = "level", bearingDeg = null)
         assertEquals(level, AimCalibration.fromJson(level.toJson()))
+    }
+
+    // ---- "Calibrate scope level" (feat/scopelevelcal): the level method from the accelerometer, and the scope's
+    // elevation from the same reading (LevelMath.scopePitchDegrees). ----
+
+    /** The accelerometer (m/s², device axes, it reads "up") for the attitude [r]: the world's up in the phone's frame. */
+    private fun accel(r: DoubleArray): FloatArray = ScopeAim.toPhone(r, doubleArrayOf(0.0, 0.0, 9.81)).let { a ->
+        floatArrayOf(a[0].toFloat(), a[1].toFloat(), a[2].toFloat())
+    }
+    private fun scopePitch(r: DoubleArray, axis: DoubleArray): Double { val a = accel(r); return LevelMath.scopePitchDegrees(a[0], a[1], a[2], axis)!! }
+    private fun cameraPitch(r: DoubleArray): Double { val a = accel(r); return LevelMath.pitchDegrees(a[0], a[1], a[2])!! }
+    private fun gravityOf(vararg rs: DoubleArray) = rs.map { r -> accel(r).let { doubleArrayOf(it[0].toDouble(), it[1].toDouble(), it[2].toDouble()) } }
+
+    @Test fun levelFromGravityIsTheLevelMethod() {
+        // The same axis as ScopeAim.calibrate's level method (no bearing, elevation 0) from the rotation matrices.
+        for (r in listOf(upright, angled, mul(angled, rot(2, 20.0)), mul(rot(2, -60.0), angled))) {
+            val fromMatrices = ScopeAim.calibrate(listOf(r), null, 0.0)!!
+            val (fromGravity, spread) = ScopeAim.calibrateLevelFromGravity(gravityOf(r))
+            assertNotNull(fromGravity)
+            assertEquals(0.0, ScopeAim.angleBetween(fromMatrices, fromGravity!!), 1e-4)
+            assertEquals(0.0, spread!!, 1e-6)
+        }
+    }
+
+    @Test fun straightScopeReadsAsTheCamera() {
+        val (v, _) = ScopeAim.calibrateLevelFromGravity(gravityOf(upright, upright))
+        assertEquals(0.0, ScopeAim.angleBetween(v!!, ScopeAim.CAMERA), 1e-4)
+        val up5 = mul(rot(0, 5.0), upright)
+        assertEquals(5.0, scopePitch(up5, v), 1e-3)
+        assertEquals(cameraPitch(up5), scopePitch(up5, v), 1e-3)
+    }
+
+    @Test fun angledEyepieceReadsTheScopesElevation() {
+        val (v, _) = ScopeAim.calibrateLevelFromGravity(gravityOf(angled))
+        assertEquals(45.0, ScopeAim.angleBetween(v!!, ScopeAim.CAMERA), 1e-3)
+        assertEquals(-45.0, cameraPitch(angled), 1e-3)
+        assertEquals(0.0, scopePitch(angled, v), 1e-3)
+        val up10 = mul(rot(0, 10.0), angled)
+        assertEquals(10.0, scopePitch(up10, v), 1e-3)
+        assertEquals(-35.0, cameraPitch(up10), 1e-3)
+        assertEquals(-20.0, scopePitch(mul(rot(0, -20.0), angled), v), 1e-3)
+        // Turned in azimuth too: still the scope's 10° up; agrees with the attitude-based scope angles for photos.
+        val turned = mul(rot(2, -60.0), up10)
+        assertEquals(10.0, scopePitch(turned, v), 1e-3)
+        assertEquals(ScopeAim.scopeAngles(turned, cal(v, "level")).first, scopePitch(turned, v), 1e-3)
+    }
+
+    @Test fun phoneRolledOnTheAdapter() {
+        val rolled = mul(angled, rot(2, 20.0))   // turned 20° about its own camera axis
+        val (v, _) = ScopeAim.calibrateLevelFromGravity(gravityOf(rolled))
+        assertEquals(0.0, scopePitch(rolled, v!!), 1e-3)
+        assertEquals(8.0, scopePitch(mul(rot(0, 8.0), rolled), v), 1e-3)
+    }
+
+    @Test fun movingScopeRefusedWithItsSpread() {
+        val (moved, spread) = ScopeAim.calibrateLevelFromGravity(gravityOf(angled, mul(rot(0, 8.0), angled)))
+        assertNull(moved); assertEquals(4.0, spread!!, 0.05)
+        val (still, small) = ScopeAim.calibrateLevelFromGravity(gravityOf(angled, mul(rot(0, 1.0), angled)))
+        assertNotNull(still); assertEquals(0.5, small!!, 0.05)
+        assertEquals(null to null, ScopeAim.calibrateLevelFromGravity(emptyList()))
+    }
+
+    @Test fun noScopeIgnoresTheCalibration() {
+        val c = cal(ScopeAim.calibrate(listOf(angled), null, 0.0)!!, "level")
+        assertNotNull(LevelMath.pitchAxis(CameraMode.SCOPE, c))
+        assertNull(LevelMath.pitchAxis(CameraMode.NO_SCOPE, c))
+        assertNull(LevelMath.pitchAxis(CameraMode.SCOPE, null))
+        assertEquals(true, "scope's elevation (calibrated, eyepiece at 44.5°" in LevelMath.pitchSourceLine(true, 44.5, CameraMode.SCOPE))
+        assertEquals(true, "No scope" in LevelMath.pitchSourceLine(false, null, CameraMode.NO_SCOPE))
+    }
+
+    @Test fun calibrationRulesAndLogLines() {
+        assertEquals(listOf(3, 2, 1), ScopeLevelCalibration.countdown)
+        assertEquals(true, ScopeLevelCalibration.offered(CameraMode.SCOPE))
+        assertEquals(false, ScopeLevelCalibration.offered(CameraMode.NO_SCOPE))
+        assertEquals("scope level calibration: succeeded (remote): eyepiece at 44.5° to the scope, spread 0.8°",
+            ScopeLevelCalibration.succeededLine("remote", 44.54, 0.8))
+        assertEquals(true, "moved, spread 4.2° (limit 3°)" in ScopeLevelCalibration.failedLine("menu", "moved", 4.2))
+        assertEquals(true, "hold still 3 s" in ScopeLevelCalibration.startedLine("the ⋯ menu (camera phone)"))
     }
 }

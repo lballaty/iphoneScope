@@ -837,6 +837,17 @@
         }
       }
     },
+    "%lld seconds" : {
+      "comment" : "VoiceOver: the scope level calibration's countdown",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekund: %lld"
+          }
+        }
+      }
+    },
     "%lld selected" : {
       "localizations" : {
         "cs" : {
@@ -1971,6 +1982,7 @@
       }
     },
     "Aim the scope at a distant landmark and hold it still. Enter the landmark's compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height), then tap Calibrate." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -1993,6 +2005,7 @@
       }
     },
     "Aim the scope level and hold it still, then tap Calibrate. Only the tilt is calibrated: the compass direction stays the phone camera's." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -3562,6 +3575,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Calibrar a pontaria do telescópio"
+          }
+        }
+      }
+    },
+    "Calibrate scope level" : {
+      "comment" : "⋯ menu (Scope mode): point the scope level, hold still 3 s, and the front/back tilt then shows the scope's own elevation (Czech: Kalibrovat náklon dalekohledu)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kalibrovat náklon dalekohledu"
           }
         }
       }
@@ -8225,6 +8249,17 @@
         }
       }
     },
+    "For the compass direction saved with photos: point the scope at a far landmark whose direction you know from a map. Just want the up/down reading to be the scope's? Use ⋯ → Calibrate scope level: one tap." : {
+      "comment" : "Settings → Location, under Calibrate aim…: what the landmark calibration is for, and that the ⋯ menu has the quick level one",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro směr podle kompasu ukládaný k fotkám: namiřte dalekohled na vzdálený orientační bod, jehož směr znáte z mapy. Chcete jen, aby údaj nahoru/dolů patřil dalekohledu? Použijte ⋯ → Kalibrovat náklon dalekohledu: jedno klepnutí."
+          }
+        }
+      }
+    },
     "Forget" : {
       "localizations" : {
         "cs" : {
@@ -8899,6 +8934,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Mantenha OK premido para voltar a ligar o disparador"
+          }
+        }
+      }
+    },
+    "Hold still and try again" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Držte v klidu a zkuste to znovu"
           }
         }
       }
@@ -13008,6 +13053,7 @@
       }
     },
     "Not calibrated: the scope moved. Hold it still on the landmark and try again." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -15136,6 +15182,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus půl"
+          }
+        }
+      }
+    },
+    "Point the scope at something far away whose direction you can read off a map, such as a church tower, and hold still. Type that direction (degrees from north) and how high it is above the horizon (0 if it is at about your eye height), then tap Calibrate. Photos then record where the scope points, not where the phone's camera points." : {
+      "comment" : "Calibrate aim… (Settings → Location), landmark method: plain-language steps",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Namiřte dalekohled na něco vzdáleného, jehož směr přečtete z mapy, třeba na kostelní věž, a držte v klidu. Zadejte ten směr (stupně od severu) a jak vysoko je nad obzorem (0, pokud je zhruba ve výšce vašich očí), a klepněte na Kalibrovat. Fotky pak zaznamenají, kam míří dalekohled, ne kamera telefonu."
+          }
+        }
+      }
+    },
+    "Point the scope level (or at a distant point at eye height) and hold still" : {
+      "comment" : "Quick scope level calibration (⋯ menu, Scope): the one-line instruction shown during the 3-second countdown",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Namiřte dalekohled vodorovně (nebo na vzdálený bod ve výšce očí) a držte v klidu"
+          }
+        }
+      }
+    },
+    "Point the scope level and hold still, then tap Calibrate. This sets the up/down angle only, the same as ⋯ → Calibrate scope level." : {
+      "comment" : "Calibrate aim… (Settings → Location), level method: plain-language steps",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Namiřte dalekohled vodorovně, držte v klidu a klepněte na Kalibrovat. Nastaví se jen úhel nahoru/dolů, stejně jako ⋯ → Kalibrovat náklon dalekohledu."
           }
         }
       }
@@ -18068,6 +18147,16 @@
         }
       }
     },
+    "Scope level calibrated: eyepiece at %@° to the scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Náklon dalekohledu zkalibrován: okulár je k dalekohledu pod úhlem %@°"
+          }
+        }
+      }
+    },
     "Scope phone" : {
       "comment" : "Caption under the scope (camera) phone's battery ring on the remote (keep short)",
       "localizations" : {
@@ -18097,6 +18186,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Baterie iPhonu s kamerou: údaj není k dispozici"
+          }
+        }
+      }
+    },
+    "Scope pointing %@° down" : {
+      "comment" : "VoiceOver: the front/back tilt after a scope level calibration, the scope points this many degrees down",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled míří %@° dolů"
+          }
+        }
+      }
+    },
+    "Scope pointing %@° up" : {
+      "comment" : "VoiceOver: the front/back tilt after a scope level calibration, the scope points this many degrees up",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled míří %@° nahoru"
+          }
+        }
+      }
+    },
+    "Scope pointing level" : {
+      "comment" : "VoiceOver: the front/back tilt after a scope level calibration, the scope points level",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled míří vodorovně"
           }
         }
       }
@@ -24521,6 +24643,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "pelo iOS"
+          }
+        }
+      }
+    },
+    "cal." : {
+      "comment" : "Front/back tilt under the level line (Scope): a small mark that the reading is the scope's own elevation after a scope level calibration (Czech: kal.)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kal."
           }
         }
       }

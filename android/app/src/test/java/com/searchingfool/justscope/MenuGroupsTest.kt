@@ -6,6 +6,8 @@
 //              and Czech.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, android-menu-groups)
 // Created: 2026-12-26
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): "Calibrate scope level" first on the first page in Scope only, within MAX_ROWS
 
 package com.searchingfool.justscope
 
@@ -102,6 +104,30 @@ class MenuGroupsTest {
             val prefix = MenuGroups.rows(page, false, true, langs).first().substringBeforeLast("-") + "-"
             assertTrue("emulator_ui_test.py MENU_PREFIX_PAGE lacks \"$prefix\": \"${page.tag}\"", "\"$prefix\": \"${page.tag}\"" in tool)
         }
+    }
+
+    @Test fun calibrateScopeLevelFirstInScopeOnly() {
+        // feat/scopelevelcal (operator 2026-12-30: "calibration should be quickly available from main menu").
+        val scope = MenuGroups.rows(MenuPage.MAIN, false, true, langs, showsCalibrateLevel = ScopeLevelCalibration.offered(CameraMode.SCOPE))
+        val noScope = MenuGroups.rows(MenuPage.MAIN, false, true, langs, showsCalibrateLevel = ScopeLevelCalibration.offered(CameraMode.NO_SCOPE))
+        assertEquals(ScopeLevelCalibration.MENU_TAG, scope.first())
+        assertTrue(ScopeLevelCalibration.MENU_TAG !in noScope)
+        assertEquals(noScope.size + 1, scope.size)
+        // Still within the narrow phone's budget, in every state, with the level rows too.
+        for ((saver, lang) in states) for (page in MenuPage.entries) {
+            val n = MenuGroups.shownRows(page, saver, lang, langs, showsLevel = true, showsCalibrateLevel = true)
+            assertTrue("$page shows $n rows with Calibrate scope level", n <= MenuGroups.MAX_ROWS)
+        }
+        assertEquals(listOf("menu", ScopeLevelCalibration.MENU_TAG), MenuGroups.path(ScopeLevelCalibration.MENU_TAG, showsCalibrateLevel = true))
+        assertNull(MenuGroups.path(ScopeLevelCalibration.MENU_TAG))
+        // The screen draws it and starts the calibration; both languages name it.
+        val screen = File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
+        assertTrue("tag == ScopeLevelCalibration.MENU_TAG" in screen && "c.startScopeLevelCalibration(" in screen)
+        assertTrue("showsCalibrateLevel = ScopeLevelCalibration.offered(s.cameraMode)" in screen)
+        val en = File("src/main/res/values/strings_scope_mode.xml").readText()
+        val cs = File("src/main/res/values-cs/strings_scope_mode.xml").readText()
+        assertTrue("<string name=\"menu_calibrate_level\">Calibrate scope level</string>" in en)
+        assertTrue("<string name=\"menu_calibrate_level\">Kalibrovat náklon dalekohledu</string>" in cs)
     }
 
     @Test fun pageNamesInBothLanguages() {

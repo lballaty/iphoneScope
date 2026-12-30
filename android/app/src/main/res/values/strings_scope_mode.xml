@@ -8,6 +8,8 @@
   Created: 2026-12-29
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui):
                the level's front/back tilt (operator 2026-12-30): its ⋯ switch, the readout and its TalkBack text
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal):
+               "Calibrate scope level" (⋯ row, countdown line, result, "cal." mark, TalkBack, Settings note)
 -->
 <resources>
     <string name="mode_scope">Scope</string>
@@ -57,4 +59,15 @@
     <string name="level_pitch_a11y_level">Camera pointing level</string>
     <string name="level_pitch_a11y_up">Camera pointing %1$s° up</string>
     <string name="level_pitch_a11y_down">Camera pointing %1$s° down</string>
+    <!-- "Calibrate scope level" (feat/scopelevelcal, operator 2026-12-30): the ⋯ row (Scope), the countdown's line, the
+         result, the "cal." mark on the tilt and TalkBack when the tilt is the scope's own elevation, Settings' note. -->
+    <string name="menu_calibrate_level">Calibrate scope level</string>
+    <string name="scope_level_instruction">Point the scope level (or at a distant point at eye height) and hold still</string>
+    <string name="scope_level_calibrated">Scope level calibrated: eyepiece at %1$s° to the scope</string>
+    <string name="scope_level_hold_still">Hold still and try again</string>
+    <string name="level_pitch_cal">cal.</string>
+    <string name="level_pitch_a11y_scope_level">Scope pointing level</string>
+    <string name="level_pitch_a11y_scope_up">Scope pointing %1$s° up</string>
+    <string name="level_pitch_a11y_scope_down">Scope pointing %1$s° down</string>
+    <string name="calibrate_aim_note">For the compass direction saved with photos: point the scope at a far landmark whose direction you know from a map. Just want the up/down reading to be the scope\'s? Use ⋯ → Calibrate scope level: one tap.</string>
 </resources>

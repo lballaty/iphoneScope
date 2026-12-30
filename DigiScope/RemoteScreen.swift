@@ -68,6 +68,9 @@
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): ⋯ "Calibrate scope level" (camera phone in Scope that takes the calibrateAim
+//               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
 //
 
 import SwiftUI
@@ -88,6 +91,8 @@ struct RemoteScreen: View {
     @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
     /// The front/back tilt under the level line (ScopePitch), on by default; this device's own.
     @AppStorage(ScopePitch.key) private var levelPitchOn = true
+    /// The quick scope level calibration's countdown is showing here (⋯ "Calibrate scope level").
+    @State private var calibratingScopeLevel = false
     /// The drift arrow's switch for the camera phone's mode.
     private var driftArrowOn: Binding<Bool> {
         link.remoteState?.shownScopeMode == .noScope ? $driftArrowNoScope : $driftArrow
@@ -645,7 +650,24 @@ struct RemoteScreen: View {
                       layoutContext: layoutContext)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
-                if levelLine && !loupe { LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil) }
+                if levelLine && !loupe {
+                    LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil,
+                                   calibrated: state.levelPitchCalibrated == true)
+                }
+            }
+        }
+        // The quick scope level calibration's countdown here (⋯ "Calibrate scope level"); at its end the camera phone
+        // calibrates from its last second of readings (the existing calibrateAim command, no bearing, elevation 0).
+        .overlay(alignment: .top) {
+            if calibratingScopeLevel {
+                ScopeLevelCalibrationOverlay(phone: "remote",
+                                             finish: {
+                                                 calibratingScopeLevel = false
+                                                 CaptureDiagnostics.mark("scope level calibration: countdown done, calibrateAim (level) sent to the camera phone (remote)")
+                                                 link.send(.setups(.calibrateAim(bearingDeg: nil, elevationDeg: 0)))
+                                             },
+                                             cancel: { calibratingScopeLevel = false })
+                    .padding(.top, 60)
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
@@ -905,7 +927,17 @@ struct RemoteScreen: View {
                            onHold: { toggleNightByHold() },
                            rows: { done in
                                // As on the camera phone: seven rows at most, two of them submenus (MenuGroups).
-                               var rows: [HoldMenuItem] = [
+                               // Scope only, first (operator 2026-12-30), and only from a camera phone that takes the
+                               // calibrateAim command (its Setups state has aimCalibrated).
+                               var rows: [HoldMenuItem] = []
+                               if connected, ScopeLevelCalibration.offered(isScope: link.remoteState?.shownScopeMode == .scope),
+                                  link.remoteState?.setups?.aimCalibrated != nil {
+                                   rows.append(ScopeLevelCalibrationRow.menuRow {
+                                       CaptureDiagnostics.mark(ScopeLevelCalibration.startedLogText(source: "the ⋯ menu (remote)"))
+                                       calibratingScopeLevel = true
+                                   })
+                               }
+                               rows += [
                                    .toggle(String(localized: "Grid"), isOn: $showGrid),
                                    .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),
                                    // Night is a theme now (Design/Themes.md); this switch is its shortcut.

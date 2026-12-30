@@ -54,6 +54,9 @@
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopelevelcal): ⋯ "Calibrate scope level" (Scope only) with its hold-still countdown overlay; the
+//               tilt reading marked as the scope's when calibrated
 //
 
 import AVKit
@@ -75,6 +78,8 @@ struct CameraScreen: View {
     @AppStorage(ScopeAids.levelIndicatorKey) private var levelLine = true
     /// The front/back tilt under the level line (ScopePitch, operator 2026-12-30), on by default; this phone's own.
     @AppStorage(ScopePitch.key) private var levelPitchOn = true
+    /// The quick scope level calibration's countdown is showing (⋯ "Calibrate scope level", Scope only).
+    @State private var calibratingScopeLevel = false
     /// The drift arrow's switch for the mode in use.
     private var driftArrowOn: Binding<Bool> { camera.scopeMode == .scope ? $driftArrow : $driftArrowNoScope }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
@@ -667,8 +672,21 @@ struct CameraScreen: View {
                                   phone: "camera phone")
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
-                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil)
+                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil,
+                                   calibrated: camera.levelPitchCalibrated)
                         .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
+                }
+                // The quick scope level calibration's countdown (⋯ "Calibrate scope level"): upper part of the photo,
+                // clear of the level line in the middle.
+                if calibratingScopeLevel {
+                    let r = LoupeView.pictureRect(in: previewSize)
+                    ScopeLevelCalibrationOverlay(phone: "camera phone",
+                                                 finish: {
+                                                     calibratingScopeLevel = false
+                                                     camera.calibrateScopeLevel(from: "⋯ menu (camera phone)")
+                                                 },
+                                                 cancel: { calibratingScopeLevel = false })
+                        .position(x: r.midX, y: r.minY + min(80, r.height / 4))
                 }
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
                 TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),
@@ -1030,7 +1048,15 @@ struct CameraScreen: View {
                                screen.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
                                                                                 set: { camera.setFlipMode(FlipMode.at($0)) })))
                                screen.append(TipsSetting.menuRow(isOn: $tipsOn))
-                               done([
+                               // Scope only, first on the top level (operator 2026-12-30: "calibration should be quickly
+                               // available from main menu"). Nine rows in Scope (thirteen ran past the bottom of a 320 x
+                               // 693 pt phone in Czech, build 9): the layout matrix's "fits" check covers it on devices.
+                               let calibrate: [HoldMenuItem] = ScopeLevelCalibration.offered(isScope: camera.scopeMode == .scope)
+                                   ? [ScopeLevelCalibrationRow.menuRow {
+                                       CaptureDiagnostics.mark(ScopeLevelCalibration.startedLogText(source: "the ⋯ menu (camera phone)"))
+                                       calibratingScopeLevel = true
+                                   }] : []
+                               done(calibrate + [
                                    .toggle(String(localized: "Grid"), isOn: $showGrid),
                                    .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),
                                    // Night is a theme now (Design/Themes.md); this switch is its shortcut.

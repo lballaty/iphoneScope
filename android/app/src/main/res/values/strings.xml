@@ -10,6 +10,8 @@
                android-menu-groups): menu_screen_power, menu_about_diagnostics (the ⋯ menu's two pages)
   Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
                Lucky targets Whole picture / Small bright object with hints; lucky_note, lucky_saved name no target
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+               feat/scopelevelcal): calibrate_steps in plain words, pointing to ⋯ → Calibrate scope level
 -->
 <resources>
     <string name="app_name" translatable="false">justScope</string>
@@ -276,7 +278,7 @@
     <string name="calibrate_aim">Calibrate aim…</string>
     <string name="clear_calibration">Clear</string>
     <string name="calibrate_title">Calibrate scope aim</string>
-    <string name="calibrate_steps">Aim the scope at a distant landmark and hold it still. Enter the landmark\'s compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height). Leave the bearing empty to calibrate the tilt only: then aim the scope level.</string>
+    <string name="calibrate_steps">Point the scope at something far away whose direction you can read off a map, such as a church tower, and hold still. Type that direction (degrees from north) and how high it is above the horizon (0 if it is at about your eye height). Photos then record where the scope points, not where the phone\'s camera points. Leave the direction empty to set the up/down angle only, with the scope pointed level (the same as ⋯ → Calibrate scope level).</string>
     <string name="bearing_field">Bearing (°), empty: tilt only</string>
     <string name="elevation_field">Angle above the horizon (°)</string>
     <string name="calibrate">Calibrate</string>
