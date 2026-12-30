@@ -30,6 +30,8 @@
 //               feat/scopefocusinfinity): Scope focus at infinity by default: NamedConfiguration.focusChosen (a save in
 //               Scope away from infinity), the one-time focus migration, a Scope configuration loads at infinity unless
 //               its focus was chosen (ScopeFocusRule.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): "aspect ratio" in a configuration's differences
 //
 
 import Foundation
@@ -102,6 +104,7 @@ struct CameraConfiguration: Codable, Equatable {
         if !near(a.shutterLimit, b.shutterLimit, 0.000_01) { out.append("shutter limit") }
         if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
         if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
+        if AspectRatio.from(a.aspectRatio) != AspectRatio.from(b.aspectRatio) { out.append("aspect ratio") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

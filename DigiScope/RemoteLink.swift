@@ -45,6 +45,8 @@
 //               feat/scopeui): RemoteState.levelPitch (No scope's front/back tilt beside the level line)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): RemoteState.customExposureSupported (the full-screen shutter drag's path)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
 //
 
 import CryptoKit
@@ -169,6 +171,9 @@ enum RemoteCommand: Codable, Equatable {
     /// "noScope"). Sent only to a camera phone whose state has scopeMode (an older one cannot read it); refused while
     /// mounting and while anything takes pictures.
     case setScopeMode(String)
+    /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
+    /// to a camera phone whose state has aspectRatio (an older one cannot read it).
+    case setAspectRatio(String)
 }
 
 extension RemoteState {
@@ -369,6 +374,11 @@ struct RemoteState: Codable, Equatable {
     /// The camera in use takes a custom exposure; false where it can't (some virtual cameras), and the full-screen
     /// sideways drag then sets the shutter limit instead (FullScreenGestureRules.shutterPath). Nil from an older build.
     var customExposureSupported: Bool? = nil
+    /// Photos' aspect ratio on the camera phone (AspectRatio raw value), and the part of the upright live picture a photo
+    /// keeps ([x, y, width, height], 0...1, origin top left; nil when the whole picture: 4:3, or Video). The remotes dim
+    /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
+    var aspectRatio: String? = nil
+    var aspectCrop: [Double]? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

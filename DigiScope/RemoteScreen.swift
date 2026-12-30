@@ -68,6 +68,8 @@
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
 //
 
 import SwiftUI
@@ -642,7 +644,8 @@ struct RemoteScreen: View {
                       driftArrow: driftArrowOn.wrappedValue ? state.driftArrow : nil,
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
-                      layoutContext: layoutContext)
+                      layoutContext: layoutContext,
+                      aspectCrop: link.connectedPeer != nil && !loupe ? state.aspectCrop : nil)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
                 if levelLine && !loupe { LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil) }

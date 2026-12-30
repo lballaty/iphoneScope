@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo save hands the new items to JustTakenCheck
 //              (EXIF GPS via the photo customiser, RAW untouched) and as the Photos item's location, photos and videos
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): CapturedPhoto.aspectApplied (the aspect-ratio crop made on the processed photo)
 //
 
 import AVFoundation
@@ -36,6 +38,8 @@ struct CapturedPhoto {
     var geo: CaptureGeo?
     /// Its name in Photos (PhotoNamePattern), given when its setup is stamped, else when it is saved.
     var photoName: String?
+    /// The aspect-ratio crop already made on `processed` (AspectRatioCapture.swift); nil: whole, or not yet cropped.
+    var aspectApplied: AspectApplied?
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }

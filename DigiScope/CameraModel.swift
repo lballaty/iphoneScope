@@ -79,6 +79,9 @@
 //               feat/scopeui): the front/back tilt (levelPitch, ScopePitch) beside the level line, and its remote copy
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): customExposureSupported read with the exposure ranges, logged, in the state
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos' aspect ratio (aspectRatio, saved settings, state, command; the crop taken at
+//               each press and applied when the photos are saved; the timelapse keeps the whole picture)
 //
 
 import AVFoundation
@@ -174,6 +177,14 @@ final class CameraModel: NSObject, ObservableObject {
     private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
     @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    /// Photos' aspect ratio (AspectRatio.swift, AspectRatioCapture.swift): photos are cropped when saved; saved with the
+    /// mode's camera settings and in configurations. Set through setAspectRatio.
+    @Published var aspectRatio: AspectRatio = .standard
+    /// For the aspect-ratio crop (AspectRatioCapture.swift): the camera's own zoom (the eyepiece ring is kept in zoom-1
+    /// terms) and the phone's hold as the photo's capture angle (90 upright).
+    var aspectCropInputs: (deviceZoom: Double, captureAngle: Double) {
+        (Double(device?.videoZoomFactor ?? zoom), Double(rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90))
+    }
     /// The flipped picture for star diagonals and refractors (FlipMode.swift). Kept between launches.
     @Published private(set) var flipMode: FlipMode = FlipMode.current
     // Video recording
@@ -1176,6 +1187,7 @@ final class CameraModel: NSObject, ObservableObject {
         let preCapture = FrameBurstSettings.savedPreCaptureSeconds
         s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
         s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
+        s.aspectRatio = aspectRatio.storedValue
         return s
     }
 
@@ -1359,6 +1371,8 @@ final class CameraModel: NSObject, ObservableObject {
         setStackFrames(s.stackFrames ?? Self.stackCount)
         setMotionTrigger(s.motionTrigger)
         if s.armed == true { setArmed(true) }
+        // Photos' aspect ratio: the mode's own or the configuration's (none saved = 4:3).
+        setAspectRatio(AspectRatio.from(s.aspectRatio), source: resetOthers ? "configuration" : "saved settings")
     }
 
     /// Main. No automatic save of the settings until the camera has settled (after a restore or a
@@ -3306,6 +3320,8 @@ final class CameraModel: NSObject, ObservableObject {
             let trailTrigger = SetupTrigger(kind: .repeatRun, repeatTotal: shots, repeatIntervalSeconds: Double(settings.interval))
             var trailSetup = recordSetupInPhotos ? setupRecord(mode: .starTrails, trigger: trailTrigger) : nil
             let trailGeo = captureGeo.snapshot()
+            // The trail photo is cropped to the aspect ratio set when the run ends (its timelapse stays whole).
+            let trailCrop = aspectCropAtPress("star trails")
             // On the timelapse queue: after every photo has been added, before the timelapse is made.
             trail.queue.async {
                 let data = trail.finish()
@@ -3316,7 +3332,7 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                     trailSetup?.framesTaken = shots
                     trailSetup?.framesUsed = trail.added
-                    let stamped = await self.stampCombined(data, record: trailSetup, geo: trailGeo, label: "star trails")
+                    let stamped = await self.stampCombined(data, record: trailSetup, geo: trailGeo, label: "star trails", crop: trailCrop)
                     let error = await PhotoLibrary.save([stamped.photo])
                     CaptureDiagnostics.mark(error == nil ? "star trails saved (\(trail.added) photos)" : "star trails save failed: \(error ?? "")",
                                             level: error == nil ? .info : .error)
@@ -3625,6 +3641,8 @@ final class CameraModel: NSObject, ObservableObject {
             ? setupRecord(mode: captureMode == .burst ? (highSpeed ? .highSpeedBurst : .burst) : .single,
                           framesTaken: captureMode == .burst ? burstPlan.shots : nil, trigger: trigger)
             : nil
+        // Photos' aspect ratio as at the press (AspectRatioCapture.swift): applied when they are saved.
+        let crop = aspectCropAtPress(captureMode == .single || captureMode == .burst ? "\(captureMode.rawValue.lowercased())" : nil)
         // Where and which way at the press, for photos made from the live picture (pre-capture, high-speed
         // burst). Camera photos take their own snapshot when the camera is asked (takePhoto).
         // "When I move" without a fix good for a photo at the press: bound when the photos are saved (resolve; no wait
@@ -3651,7 +3669,7 @@ final class CameraModel: NSObject, ObservableObject {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {
                     await self.savePreCapture(before, adjustments: adjustments, setup: preSetup,
-                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) })
+                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) }, crop: crop?.forLiveFrames)
                 }
             }
         }
@@ -3664,7 +3682,7 @@ final class CameraModel: NSObject, ObservableObject {
                 try await heavyRun("Stack") { try await runStack(trigger: trigger) }
             case .burst where highSpeed:
                 try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup,
-                                            geo: frameShot.flatMap { captureGeo.resolve($0) })
+                                            geo: frameShot.flatMap { captureGeo.resolve($0) }, crop: crop?.forLiveFrames)
             case .lucky:
                 try await heavyRun("Lucky") { await runLucky(trigger: trigger) }
             case .burst:
@@ -3701,7 +3719,7 @@ final class CameraModel: NSObject, ObservableObject {
                     CaptureDiagnostics.mark("burst frames ready: \(shots.count) of \(plan.shots)")
                     if plan.keepsAll {
                         await self.finishAndSave(shots, adjustments: adjustments, setup: setup,
-                                                 success: "Saved all \(shots.count) of \(plan.shots)")
+                                                 success: "Saved all \(shots.count) of \(plan.shots)", crop: crop)
                         return
                     }
                     self.show("Picking the sharpest…")
@@ -3723,7 +3741,7 @@ final class CameraModel: NSObject, ObservableObject {
                     }.value
                     let kept = Array(ranked.prefix(plan.keep))
                     await self.finishAndSave(kept, adjustments: adjustments, setup: setup,
-                                             success: "Saved sharpest \(kept.count) of \(plan.shots)")
+                                             success: "Saved sharpest \(kept.count) of \(plan.shots)", crop: crop)
                 }
             case .single:
                 let rawWanted = rawEnabled
@@ -3747,7 +3765,7 @@ final class CameraModel: NSObject, ObservableObject {
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
                     await self.finishAndSave([shot], adjustments: adjustments, setup: setup, success: shot.moved
-                                             ? "Moved during the shot – may be blurred" : success)
+                                             ? "Moved during the shot – may be blurred" : success, crop: crop)
                 }
             }
         } catch is HeavyRunCancelled {
@@ -3770,6 +3788,8 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         CaptureDiagnostics.mark("stack start")
+        // Photos' aspect ratio as at the press: the combined photo is cropped when it is saved (AspectRatioCapture.swift).
+        let stackCrop = aspectCropAtPress("stack")
         warningMonitor.checkStorage()
         let held = await holdCameraSettings()
         CaptureDiagnostics.mark("settings held")
@@ -3809,9 +3829,9 @@ final class CameraModel: NSObject, ObservableObject {
         let records0 = recordSetupInPhotos ? withData.map {
             setupRecord(mode: .stack, shot: $0, framesTaken: Self.stackCount, trigger: trigger)
         } : []
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?) in
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?) in
             let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil) }
+            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil, nil) }
             // Dark frames (build 5) subtracted when shutter, ISO and size match.
             let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
             // The Lucky measure inside the eyepiece circle (brightness-normalised; research review recommendation 8),
@@ -3831,12 +3851,14 @@ final class CameraModel: NSObject, ObservableObject {
             // A frame that does not line up is replaced by the next sharpest (plan B6); matches off the drift line
             // through the others are left out.
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, times: stackTimes, context: context)
-            else { return (nil, 0, 0, nil, nil) }
+            else { return (nil, 0, 0, nil, nil, nil) }
             CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
             for r in result.records { CaptureDiagnostics.mark("stack align \(r.line)") }
             CaptureDiagnostics.mark("stack align summary: fine window \(result.windowPlacement); times \(stackTimes.count == images.count ? "photo times" : "order taken"); \(FrameAlignment.Record.psrMargin(result.records))")
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            // The whole picture, for a Repeat timelapse (photos only are cropped to the aspect ratio).
+            let native = data
             // One place, before saving: every save path gets the stamped bytes.
             var setupProblem: String?
             // The reference frame's location (PhotoTools.encode keeps its EXIF GPS) and setup record.
@@ -3849,7 +3871,7 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 var photo = CapturedPhoto(processed: encoded, raw: nil)
                 photo.geo = withData[result.reference].geo
-                let stamped = Self.stampSetup([photo], records: records)
+                let stamped = Self.stampSetup([photo], records: records, crop: stackCrop)
                 data = stamped.shots[0].processed
                 setupProblem = stamped.problems.first
             }
@@ -3857,7 +3879,7 @@ final class CameraModel: NSObject, ObservableObject {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (data, result.used, Self.stackCount - result.used, setupProblem, withData[result.reference].geo)
+            return (data, result.used, Self.stackCount - result.used, setupProblem, withData[result.reference].geo, native)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -3873,7 +3895,7 @@ final class CameraModel: NSObject, ObservableObject {
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
-            collectTimelapseFrame(data)
+            collectTimelapseFrame(outcome.native ?? data)
             // The stack keeps its sharpest (stackCount - 3) frames; fewer than half of those lining up is worth saying.
             let intended = Self.stackCount - 3
             let few = FewFramesLinedUp.isFew(used: outcome.used, intended: intended)
@@ -3964,7 +3986,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// like Burst (sharpness, halved if the picture moved enough to blur the frame), the sharpest kept.
     @MainActor
     private func runHighSpeedBurst(plan: BurstSettings, adjustments: PictureSettings, setup: SetupRecord?,
-                                   geo: CaptureGeo?) async throws {
+                                   geo: CaptureGeo?, crop: AspectCrop?) async throws {
         let count = plan.shots
         let started = Date()
         let frames = await frameCollector.collect(count: count, timeout: 1 + Double(count) / 15, on: frameQueue)
@@ -3996,13 +4018,14 @@ final class CameraModel: NSObject, ObservableObject {
             let kept = plan.keepsAll ? ranked : Array(ranked.prefix(plan.keep))
             let success: LocalizedStringResource = plan.keepsAll ? "Saved all \(kept.count) of \(frames.count) (high speed)"
                 : "Saved sharpest \(kept.count) of \(frames.count) (high speed)"
-            await self.finishAndSave(kept, adjustments: adjustments, setup: setup, success: success)
+            await self.finishAndSave(kept, adjustments: adjustments, setup: setup, success: success, crop: crop)
         }
     }
 
     /// Pre-capture (build 4): the kept frames from before the press, all saved, oldest first.
     @MainActor
-    private func savePreCapture(_ frames: [KeptFrame], adjustments: PictureSettings, setup: SetupRecord?, geo: CaptureGeo?) async {
+    private func savePreCapture(_ frames: [KeptFrame], adjustments: PictureSettings, setup: SetupRecord?, geo: CaptureGeo?,
+                                crop: AspectCrop?) async {
         let context = processingContext
         let shots = await Task.detached(priority: .userInitiated) { frames.compactMap { FrameSaving.photo($0, context: context, geo: geo) } }.value
         if shots.count < frames.count {
@@ -4010,7 +4033,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         guard !shots.isEmpty else { return }
         await finishAndSave(shots, adjustments: adjustments, setup: setup,
-                            success: "Saved \(shots.count) photos from before the press", timelapse: false)
+                            success: "Saved \(shots.count) photos from before the press", timelapse: false, crop: crop)
     }
 
     /// Runs a taken photo's adjusting and saving behind the shutter, after any saves queued
@@ -4050,8 +4073,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
     @MainActor
     private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, setup: SetupRecord?,
-                               success: LocalizedStringResource, timelapse: Bool = true) async {
+                               success: LocalizedStringResource, timelapse: Bool = true, crop: AspectCrop? = nil) async {
         let settings = adjustments
+        // A Repeat timelapse or star trail takes the whole picture: with adjustments and a crop it is encoded once more.
+        let wantsWhole = timelapse && isRepeating && (trailRun != nil || repeatRunSettings.timelapse)
         CaptureDiagnostics.mark("adjusting \(shots.count) photo(s) with picture \(settings.logText)")
         let context = processingContext
         let sink = reviewSink
@@ -4065,33 +4090,39 @@ final class CameraModel: NSObject, ObservableObject {
                              keptCount: base.mode.numbersKept ? shots.count : nil)
             }
         } ?? []
-        let (outcome, best, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
+        let (outcome, native, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
             var output = shots
+            // Adjusted and cropped in one encoding when both apply (AspectRatioCapture.swift); the timelapse keeps the
+            // whole picture (photos only are cropped to the aspect ratio).
+            var native: Data?
             if !settings.isNeutral {
                 for i in output.indices {
-                    if let processed = output[i].processed,
-                       let adjusted = PhotoTools.adjusted(processed, settings: settings, context: context) {
-                        output[i].processed = adjusted
+                    if let processed = output[i].processed {
+                        let done = Self.adjustAndCrop(processed, settings: settings, crop: crop, context: context,
+                                                      wholeToo: i == 0 && wantsWhole)
+                        if let adjusted = done.adjusted { output[i].processed = adjusted }
+                        if i == 0 { native = done.native ?? done.adjusted }
+                        if let applied = done.applied { output[i].aspectApplied = applied }
                     }
                 }
             }
-            // One place, before saving: every save path gets the stamped bytes.
+            if native == nil { native = output.first?.processed }
+            // One place, before saving: every save path gets the stamped bytes (cropped there when not done above).
             var problems: [String] = []
-            (output, problems) = Self.stampSetup(output, records: records)
-            let best = output.first?.processed
-            if let best, let review = PhotoTools.reviewPayload(best, context: context) {
+            (output, problems) = Self.stampSetup(output, records: records, crop: crop)
+            if let best = output.first?.processed, let review = PhotoTools.reviewPayload(best, context: context) {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output, capture: capture), best, problems.first)
+            return (await PhotoLibrary.save(output, capture: capture), native, problems.first)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
             warningMonitor.saveFailed("Photo not saved – \(Self.shownReason(outcome))")
         } else {
-            if let best, timelapse {
+            if let native, timelapse {
                 // Burst: the sharpest of the kept photos; Single: the photo. Not pre-capture frames.
-                collectTimelapseFrame(best)
+                collectTimelapseFrame(native)
             }
             if let problem = setupProblem { show("\(success) – setup not recorded: \(problem)") } else { show(success) }
         }
@@ -4456,7 +4487,9 @@ final class CameraModel: NSObject, ObservableObject {
             levelPitch: remoteLevelPitch,
             tipMean: tipLight?.mean,
             tipClipped: tipLight?.clipped,
-            customExposureSupported: customExposureSupported
+            customExposureSupported: customExposureSupported,
+            aspectRatio: usableAspectRatio.rawValue,
+            aspectCrop: aspectMaskNow?.sent
         )
     }
 
@@ -4588,6 +4621,7 @@ final class CameraModel: NSObject, ObservableObject {
                 MainActor.assumeIsolated { removeDarkFrames() }
             }
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
+        case .setAspectRatio(let raw): setAspectRatio(raw: raw, source: source)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)

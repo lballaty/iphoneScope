@@ -19,6 +19,8 @@
 //               the drift arrow at the bottom middle of the photo
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): the picture drawn into a layer (E21), decoded off the main thread
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): the camera phone's aspect-ratio mask over the picture (AspectMaskView.swift)
 //
 
 import SwiftUI
@@ -55,6 +57,8 @@ struct RemotePreview: View {
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
+    /// The camera phone's photo crop (RemoteState.aspectCrop): the part a photo leaves out is shaded (AspectMaskView.swift).
+    var aspectCrop: [Double]? = nil
 
     @State private var tapMark: CGPoint?
     /// Where the finger came down, for the hold (SwiftUI's long press gives no location).
@@ -114,6 +118,10 @@ struct RemotePreview: View {
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
                         .allowsHitTesting(false)
+                }
+                // The camera phone's photo aspect ratio, as on its own screen (nil: whole picture, Video, loupe on).
+                if image != nil, loupeArea == nil {
+                    AspectMaskOverlay(crop: aspectCrop, pictureRect: rect, phone: "remote")
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 if image != nil, let tipInputs {

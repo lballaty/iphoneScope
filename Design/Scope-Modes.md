@@ -5,6 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 **Created:** 2026-12-29
 **Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): section 11, the photos' aspect ratio is a per-mode camera setting
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): section 11, each mode its own settings and No scope photos like the Camera app's (Photo default, per-shot quality, logs)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb): section 13, the level line and tilt in Scope too. Before that (feat/scopeui): section 12, the switch's green outline and the front/back tilt under the level line. Before that (feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
 
@@ -207,6 +208,7 @@ Operator, 2026-12-30 (iPhone 13, build 12): "the image when I use no scope is no
 - **A deliberate profile wins:** loading a configuration (of either mode) sets everything it holds, as before; the per-mode restore stands aside for it.
 - **Selected configuration:** entering a mode shows its own remembered one if it still exists there, otherwise none — never the other mode's.
 - Per-phone screen options (grid, timer, warnings, theme, night) stay shared, as before.
+- Photos' aspect ratio (2026-12-30, `Design/Aspect-Ratio.md`) is one of the camera settings, so each mode keeps its own (`aspectRatio` inside `cameraSettings` / `cameraSettings.noScope`, absent = 4:3) and configurations carry it; the Photo default is 4:3. Eyepiece square is offered in Scope only; arriving in No scope it is used as 1:1 and logged.
 
 **Quality per shot.** `PhotoQuality.prioritization` decides: `.quality` unless the person's Fast shutter, a Burst frame or an overlapped capture asks for `.speed`; nothing with Bayer RAW (iOS refuses it). Apple: `.quality` = "photo quality is most important, even at the expense of shot-to-shot time"; `.speed` = "speed of photo delivery is most important, even at the expense of quality" (`AVCapturePhotoOutput.QualityPrioritization`); a shot cannot ask above `maxPhotoQualityPrioritization`, which is `.quality` at start and is set again after every camera swap. Zero shutter lag and responsive capture stay on (Apple's Camera uses them; they change when the frame is taken and let processing overlap, not the processing asked for). Fast capture prioritization stays on: per WWDC23 "Create a more responsive camera experience" it only eases processing while photos are taken in quick succession, as the Camera app does; the per-shot line records it so a rapid series can be told apart. Burst, the high-speed burst and pre-capture are lower quality by design and are not part of No scope's default.
 

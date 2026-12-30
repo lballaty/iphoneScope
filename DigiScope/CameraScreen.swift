@@ -54,6 +54,8 @@
 //               "Focus manual 0.83" / "Focus auto" puts it back with a tap
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): the photos' aspect-ratio mask over the live picture (AspectMaskView.swift)
 //
 
 import AVKit
@@ -657,6 +659,12 @@ struct CameraScreen: View {
                         .frame(width: r.width, height: r.height)
                         .position(x: r.midX, y: r.midY)
                         .allowsHitTesting(false)
+                }
+                // Photos' aspect ratio (AspectMaskView.swift): what a photo leaves out is shaded, the picture keeps its
+                // size; not while the loupe magnifies, nor in Video (aspectMaskNow is nil there).
+                if !loupe && !camera.screenDark {
+                    AspectMaskOverlay(crop: camera.aspectMaskNow?.sent, pictureRect: LoupeView.pictureRect(in: previewSize),
+                                      phone: "camera phone")
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
                 // never magnified by the loupe.

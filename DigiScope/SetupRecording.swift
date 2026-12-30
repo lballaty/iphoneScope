@@ -13,6 +13,8 @@
 //               Build 5 Astro results (Lucky, long stack, star trails), with a read-back self-check
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the Scope / No scope mode and the lens in the record (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos cropped to the aspect ratio before the record is written; ratio and rectangle in it
 //
 
 import AVFoundation
@@ -89,12 +91,19 @@ extension CameraModel {
     /// failed) and one problem line per failure. RAW files are not stamped (ImageIO cannot write DNG, and the
     /// RAW is kept exactly as the camera made it): their records are in the processed photo saved with them,
     /// and the Photos item's location is set for both.
-    static func stampSetup(_ shots: [CapturedPhoto], records: [SetupRecord]) -> (shots: [CapturedPhoto], problems: [String]) {
-        var out = shots
+    /// `crop`: the photos' aspect ratio as at the press (AspectRatioCapture.swift): each processed photo not yet cropped
+    /// is cropped here, before its record is written, and the record gets the ratio and the rectangle. RAW stays whole.
+    static func stampSetup(_ shots: [CapturedPhoto], records: [SetupRecord], crop: AspectCrop? = nil) -> (shots: [CapturedPhoto], problems: [String]) {
+        var out = cropForAspect(shots, crop: crop)
         var problems: [String] = []
         let settings = TransferSettings.load()
         for i in out.indices {
             var record = i < records.count ? records[i] : nil
+            if let applied = out[i].aspectApplied {
+                record?.aspectRatio = applied.ratio
+                record?.cropRect = applied.rect
+                record?.cropSource = applied.source
+            }
             // Each item's name is decided here, once, and written into its caption and record, so the camera phone
             // and the remote (which reads it back from the photo) save it under the same name (2026-12-17).
             // Without a record ("Record setup in photos" off) the mode comes from the camera's shooting mode.
@@ -129,11 +138,12 @@ extension CameraModel {
     /// when "Record location and direction" is off), off the main thread. Reads the record back and logs a
     /// SELF-CHECK line ("<label> SELF-CHECK PASS: setup record in the photo (mode …)"). Returns the photo to save
     /// (unstamped if stamping failed, never lost) and the problem to show, if any.
-    func stampCombined(_ data: Data, record: SetupRecord?, geo: CaptureGeo?, label: String) async -> (photo: CapturedPhoto, problem: String?) {
+    func stampCombined(_ data: Data, record: SetupRecord?, geo: CaptureGeo?, label: String,
+                       crop: AspectCrop? = nil) async -> (photo: CapturedPhoto, problem: String?) {
         var photo = CapturedPhoto(processed: data, raw: nil)
         photo.geo = geo
         let records = record.map { [$0] } ?? []
-        let stamped = await Task.detached(priority: .userInitiated) { Self.stampSetup([photo], records: records) }.value
+        let stamped = await Task.detached(priority: .userInitiated) { Self.stampSetup([photo], records: records, crop: crop) }.value
         let out = stamped.shots[0]
         if let record, let bytes = out.processed, stamped.problems.isEmpty {
             let back = SetupRecord.readFields(from: bytes).fields

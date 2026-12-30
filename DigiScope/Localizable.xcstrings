@@ -2626,6 +2626,28 @@
         }
       }
     },
+    "Aspect ratio" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poměr stran"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seitenverhältnis"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Proporção"
+          }
+        }
+      }
+    },
     "Assistants" : {
       "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope.",
       "localizations" : {
@@ -7132,6 +7154,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ocular"
+          }
+        }
+      }
+    },
+    "Eyepiece square" : {
+      "comment" : "Photos' aspect ratio: a square around the eyepiece's round picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Čtverec okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Okular-Quadrat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quadrado da ocular"
           }
         }
       }
@@ -14605,6 +14650,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografias desativadas neste %@"
+          }
+        }
+      }
+    },
+    "Photos only: video and timelapse keep the whole picture." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen pro fotky: video a časosběr mají celý záběr."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur Fotos: Video und Zeitraffer behalten das ganze Bild."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Só fotografias: o vídeo e o timelapse mantêm a imagem inteira."
           }
         }
       }
@@ -25778,6 +25845,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "fotografia 1 de 3"
+          }
+        }
+      }
+    },
+    "photos %@" : {
+      "comment" : "Configuration summary: photos' aspect ratio, e.g. photos 16:9",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fotky %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "fotografias %@"
           }
         }
       }

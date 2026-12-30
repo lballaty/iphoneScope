@@ -22,6 +22,8 @@
 //              targets shown as "Whole picture" / "Small bright object" with a hint each; "mode Lucky (whole picture)"
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopemode): the E23 scenes' names; Action shown as Birds in flight in Scope; the mode names (ScopeMode)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/aspectratio): AspectRatio.shownName; "photos 16:9" in a configuration's summary
 //
 import Foundation
 
@@ -204,7 +206,18 @@ extension SavedCameraSettings {
                      : String(localized: "fast shutter off", comment: "Configuration summary"))
         parts.append(shutterLimit == nil ? String(localized: "shutter limit Any", comment: "Configuration summary: slowest auto shutter, no limit")
                      : String(localized: "shutter limit \(ShutterLimit.label(shutterLimit))", comment: "Configuration summary: slowest auto shutter"))
+        if aspectRatio != nil {
+            parts.append(String(localized: "photos \(AspectRatio.from(aspectRatio).shownName)", comment: "Configuration summary: photos' aspect ratio, e.g. photos 16:9"))
+        }
         return parts.joined(separator: ", ")
+    }
+}
+
+extension AspectRatio {
+    /// On screen: the ratio as numbers ("16:9", the same in every language), or "Eyepiece square" in the phone's language.
+    var shownName: String {
+        self == .eyepieceSquare ? String(localized: "Eyepiece square", comment: "Photos' aspect ratio: a square around the eyepiece's round picture")
+                                : rawValue
     }
 }
 
