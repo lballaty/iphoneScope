@@ -41,6 +41,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/focusstreamrate): each received live picture's 48 x 64 grey copy (PictureThumbnail) goes to the rate
 //               requester, so a changing picture (focusing the scope by hand) keeps the full rate
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): RemoteState.levelPitch (No scope's front/back tilt beside the level line)
 //
 
 import CryptoKit
@@ -356,6 +358,9 @@ struct RemoteState: Codable, Equatable {
     /// No scope's level line: the camera phone's roll (degrees, 0 upright and level, ±90 sideways; 0.5° steps with
     /// hysteresis, sent at most twice a second and only while this remote shows the picture); nil in Scope.
     var levelTilt: Double? = nil
+    /// No scope's front/back tilt (ScopePitch): the camera's elevation (degrees, + up; 0.5° steps), sent with levelTilt;
+    /// nil in Scope and from an older build (the remote then shows the level line alone).
+    var levelPitch: Double? = nil
     // Optional for compatibility with camera phones that only send ISO.
     var tipMean: Double? = nil
     var tipClipped: Double? = nil

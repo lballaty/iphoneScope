@@ -4,8 +4,8 @@
 **Description:** The fixed Czech words and the form of address for every justScope surface (iPhone, iPad and Mac string catalogs, Android `values-cs`, the browser remote's `T.cs`, the Android manual). Reviewers and new texts follow this list; a term changes here first and then everywhere at once. The wider three-language background is in `Design/Translation-Glossary.md`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): Scope / No scope (Dalekohled / Bez dalekohledu, Dalek. / Bez), lens names, level line (vodováha). Before that (E30): Lucky targets Celý obraz / Malý jasný objekt. Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): front/back tilt (náklon vpřed a vzad, nahoru / dolů, Vodorovně). Before that (feat/scopemode): Scope / No scope (Dalekohled / Bez dalekohledu, Dalek. / Bez), lens names, level line (vodováha). Before that (E30): Lucky targets Celý obraz / Malý jasný objekt. Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -105,6 +105,7 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | Scope / No scope (the mode switch, E23) | Dalekohled / Bez dalekohledu; short "Dalek." / "Bez" | Operator may revise (E23 Q6). "Režim nepřepnut během …" when a switch is refused. |
 | lens (the phone's ultra wide, main, telephoto) | objektiv: ultraširoký, širokoúhlý (hlavní), teleobjektiv | "Objektiv: …" on the Zoom tab. |
 | level line (No scope) | vodováha | |
+| front/back tilt (No scope, under the level line) | náklon vpřed a vzad; "4,5° nahoru" / "4,5° dolů", "Vodorovně" | The camera's up/down angle. "Kamera míří …" for VoiceOver/TalkBack. |
 | timer | časovač | |
 | frame (one image of a burst/stack) | snímek | |
 | photo | fotka | "snímek" when it means one frame of a sequence. |

@@ -4,8 +4,8 @@
 **Description:** Colour themes for the iPhone and Android apps and the Android browser remote: four ready-made themes and up to five of the user's own, with a readability guard. Source of truth for both implementations.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): Night dim text #E0564A; the guard covers every text pair the screens draw; how the screens draw the roles
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): the derived "good" colour (green outline of the Scope / No scope part that is on, a level reading). Before that (themes-everywhere): Night dim text #E0564A; the guard covers every text pair the screens draw; how the screens draw the roles
 
 Operator, 2026-12-25: "the blue on dark background is hard to see and read so adjust it to better contrast" (done: action colour #7CB4FF on both phones, iPhone `c6ddd6d` + `2f9cacc`, Android `24084fb`), then "it might be nice to make these colors configurable and create configurable themes - say having 2-5 configurable themes might be good", then "yes go ahead".
 
@@ -45,6 +45,7 @@ The live picture and photos are never tinted, except by Night (see below), which
 - **Marks on the picture** (focus tap box, loupe box and frame, grid): On for the tap and loupe marks, Text for the grid.
 - **Shutter**: ring and button in Text, video and stop in Error, blocked in Dim text.
 - **Steadiness dot**: still Text, settling Warning, shaking Error.
+- **Good** (2026-12-30, not a role a theme sets; worked out from the theme, `ThemeGood` / Android `good`): the outline of the Scope / No scope part that is on (operator: "a green line") and a level reading (the level line and the front/back tilt within 1°). #30D158 on a dark theme, #1E7B34 on a light one (5.3:1 on white), the theme's On colour in Night and wherever the green stands out less than 3:1 (WCAG's minimum for a control's outline) against the theme's panel or background. Checked by `ThemesCheck` and Android `ThemesTest`.
 - **Night**: under the red filter the screens draw with Night's roles (whatever theme comes back when Night is off), so a light theme never turns into a bright red screen.
 - Rename, duplicate, delete (with confirmation); the chosen theme can't be deleted while in use.
 

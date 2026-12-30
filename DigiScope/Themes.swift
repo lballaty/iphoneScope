@@ -11,6 +11,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): Night dim text #E0564A; the guard covers every text pair the screens draw (eleven);
 //               ink on a filled role (black or white); chips over the picture (ThemeLook.chipOpacity)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): ThemeGood (the green outline of the Scope / No scope part that is on, and a level reading)
 //
 
 import Foundation
@@ -182,6 +184,27 @@ enum ThemeCatalog {
     static let readyMade = [standard, highContrast, daylight, night]
 
     static func readyMade(id: String) -> ThemeDefinition? { readyMade.first { $0.id == id } }
+}
+
+/// "Good": the outline of the part of a two-way choice that is on (Scope / No scope, operator 2026-12-30: "highlight
+/// the outline of the button that is on with a green line so it is clear that one is active") and a level reading (the
+/// level line and the front/back tilt within 1°). Worked out from the theme, the same on Android (Themes.kt): green on a
+/// dark theme, a darker green on a light one, and the theme's On colour in Night (green would turn dark under the red
+/// night filter) or wherever the green would not stand out (under 3:1, WCAG's minimum for a control's outline, against
+/// the theme's panel or background, e.g. a user's own green theme).
+enum ThemeGood {
+    static let onDark = ThemeColor("#30D158")
+    static let onLight = ThemeColor("#1E7B34")
+    /// WCAG 2.1 1.4.11: a control's outline or a graphic must reach 3:1 against what is next to it.
+    static let minimum = 3.0
+
+    static func color(_ theme: ThemeDefinition) -> ThemeColor {
+        let r = theme.roles
+        if theme.isNight { return r.on }
+        let green = theme.isLight ? onLight : onDark
+        let stands = ThemeColor.contrast(green, r.panel) >= minimum && ThemeColor.contrast(green, r.background) >= minimum
+        return stands ? green : r.on
+    }
 }
 
 /// The readability guard: every pair the screens draw as text must reach 4.5:1 (WCAG AA). The design's five pairs, and

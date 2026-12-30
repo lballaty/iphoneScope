@@ -71,6 +71,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus at infinity at start, on switching into Scope, on resume and after a
 //               session restart unless the profile chose it (ScopeFocusCamera.swift); a tap at infinity sets exposure only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): the front/back tilt (levelPitch, ScopePitch) beside the level line, and its remote copy
 //
 
 import AVFoundation
@@ -588,7 +590,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// The same for the remote, at most every ScopeLevel.remoteInterval and only while a remote shows the picture, so it
     /// is not in every state packet (review 2026-12-29).
     @Published private(set) var remoteLevelTilt: Double?
+    /// The front/back tilt beside the level line (ScopePitch, operator 2026-12-30): the camera's elevation in 0.5° steps,
+    /// from the same reading and only while the level line is worked out; the remote's copy with the roll's.
+    @Published private(set) var levelPitch: Double?
+    @Published private(set) var remoteLevelPitch: Double?
     private var levelRoll: Double?
+    private var levelPitchShown: Double?
     private var remoteLevelAt = Date.distantPast
     /// This phone's level line switch (CameraScreen keeps it in step with its setting). Main.
     var levelLineOn = UserDefaults.standard.object(forKey: ScopeAids.levelIndicatorKey) as? Bool ?? true
@@ -4357,6 +4364,7 @@ final class CameraModel: NSObject, ObservableObject {
             minZoom: Double(minZoom),
             activeLens: activeLens.rawValue,
             levelTilt: remoteLevelTilt,
+            levelPitch: remoteLevelPitch,
             tipMean: tipLight?.mean,
             tipClipped: tipLight?.clipped
         )
@@ -5255,18 +5263,28 @@ extension CameraModel {
         let remote = scopeMode == .noScope && hasRemotePreview && remoteWatching
         guard local || remote, let roll = motionMonitor.rollDeg else {
             levelRoll = nil
+            levelPitchShown = nil
             if levelTilt != nil { levelTilt = nil }
             if remoteLevelTilt != nil { remoteLevelTilt = nil }
+            if levelPitch != nil { levelPitch = nil }
+            if remoteLevelPitch != nil { remoteLevelPitch = nil }
             return
         }
         let next = ScopeLevel.updated(levelRoll, rollDeg: roll)
         levelRoll = next
+        let nextPitch = motionMonitor.pitchDeg.map { ScopePitch.updated(levelPitchShown, pitchDeg: $0) }
+        levelPitchShown = nextPitch
         let shown: Double? = local ? next : nil
         if levelTilt != shown { levelTilt = shown }
+        let shownPitch: Double? = local ? nextPitch : nil
+        if levelPitch != shownPitch { levelPitch = shownPitch }
         if !remote {
             if remoteLevelTilt != nil { remoteLevelTilt = nil }
-        } else if remoteLevelTilt != next, now.timeIntervalSince(remoteLevelAt) >= ScopeLevel.remoteInterval {
+            if remoteLevelPitch != nil { remoteLevelPitch = nil }
+        } else if remoteLevelTilt != next || remoteLevelPitch != nextPitch,
+                  now.timeIntervalSince(remoteLevelAt) >= ScopeLevel.remoteInterval {
             remoteLevelTilt = next
+            remoteLevelPitch = nextPitch
             remoteLevelAt = now
         }
     }

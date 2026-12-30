@@ -363,6 +363,28 @@
         }
       }
     },
+    "%@° down" : {
+      "comment" : "Front/back tilt under the level line (No scope): the camera points this many degrees down",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@° dolů"
+          }
+        }
+      }
+    },
+    "%@° up" : {
+      "comment" : "Front/back tilt under the level line (No scope): the camera points this many degrees up",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@° nahoru"
+          }
+        }
+      }
+    },
     "%lld" : {
       "shouldTranslate" : false
     },
@@ -3758,6 +3780,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhony s kamerou poblíž"
+          }
+        }
+      }
+    },
+    "Camera pointing %@° down" : {
+      "comment" : "VoiceOver: No scope's front/back tilt, degrees down",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera míří %@° dolů"
+          }
+        }
+      }
+    },
+    "Camera pointing %@° up" : {
+      "comment" : "VoiceOver: No scope's front/back tilt, degrees up",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera míří %@° nahoru"
+          }
+        }
+      }
+    },
+    "Camera pointing level" : {
+      "comment" : "VoiceOver: No scope's front/back tilt, the camera points level",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera míří vodorovně"
           }
         }
       }
@@ -8434,6 +8489,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Direção do telescópio em %lld fotografias, da câmara do telefone em %lld"
+          }
+        }
+      }
+    },
+    "Front/back tilt" : {
+      "comment" : "⋯ menu switch (No scope mode): under the level line, how far the camera points up or down",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Náklon vpřed a vzad"
           }
         }
       }
@@ -25713,6 +25779,24 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "imagem neutra"
+          }
+        }
+      }
+    },
+    "pitch.level" : {
+      "comment" : "Front/back tilt under the level line (No scope): the camera points level (Czech: Vodorovně)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vodorovně"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Level"
           }
         }
       }

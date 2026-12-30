@@ -14,6 +14,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every role as a style for every screen (ThemeStyle: .themeText, .themeDim,
 //               .themePanel, .themeOn, .themeInk(on:), .themeChip …), ThemedForm / ThemedList for sheets
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): .themeGood (ThemeGood: the Scope / No scope outline, a level reading)
 //
 
 import SwiftUI
@@ -233,7 +235,7 @@ extension ThemeDefinition {
 /// `.foregroundStyle(.themeText)`, `.background(.themePanel)`, `.fill(.themeOn)`, `.foregroundStyle(.themeInk(on: .on))`.
 /// No fixed colours on the screens (Tools/Themes/FixedColourCheck): the live picture and photos are never tinted.
 struct ThemeStyle: ShapeStyle {
-    enum Kind: Hashable { case role(ThemeRoles.Role), ink(ThemeRoles.Role), chip }
+    enum Kind: Hashable { case role(ThemeRoles.Role), ink(ThemeRoles.Role), chip, good }
     let kind: Kind
 
     func resolve(in environment: EnvironmentValues) -> Color {
@@ -242,6 +244,7 @@ struct ThemeStyle: ShapeStyle {
         case .role(let r): return t.color(r)
         case .ink(let r): return t.ink(on: r)
         case .chip: return t.chip
+        case .good: return ThemeGood.color(t).color
         }
     }
 }
@@ -259,6 +262,8 @@ extension ShapeStyle where Self == ThemeStyle {
     static func themeInk(on role: ThemeRoles.Role) -> ThemeStyle { ThemeStyle(kind: .ink(role)) }
     /// A chip, label or badge over the live picture or a photo (Panel at ThemeLook.chipOpacity; Text on it).
     static var themeChip: ThemeStyle { ThemeStyle(kind: .chip) }
+    /// Green (ThemeGood): the outline of the part of a two-way choice that is on, and a level reading.
+    static var themeGood: ThemeStyle { ThemeStyle(kind: .good) }
 }
 
 extension View {

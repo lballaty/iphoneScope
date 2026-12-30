@@ -13,6 +13,8 @@
 //               themes-everywhere): every ready-made theme (Night's dim text now #E0564A) passes all eleven text pairs,
 //               each printed with its ratio; black-or-white ink on On, Action, Warning and Error; text on a chip over a
 //               black and a white picture
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/scopeui): ThemeGood (the green outline of the Scope / No scope part that is on) per theme, 3:1
 //
 
 import Foundation
@@ -141,6 +143,19 @@ check(!o4.changed, "the same theme: no change, no message")
 var ghost = mine; ghost.id = "custom-ghost"
 check(ThemeCarry.load(configNight: false, carried: ghost, night: false, library: l2).chosenID == "daylight", "a carried theme deleted since is ignored")
 check(ThemeCarry.load(configNight: false, carried: ThemeCatalog.night, night: false, library: l2).night == false, "carried Night is ignored; the configuration's night mode decides")
+
+// "Good" (operator 2026-12-30: the Scope / No scope part that is on outlined in green; a level reading)
+check(ThemeGood.color(ThemeCatalog.standard).hex == "#30D158", "good: green on Standard")
+check(ThemeGood.color(ThemeCatalog.highContrast).hex == "#30D158", "good: green on High contrast")
+check(ThemeGood.color(ThemeCatalog.daylight).hex == "#1E7B34", "good: darker green on Daylight")
+check(ThemeGood.color(ThemeCatalog.night) == ThemeCatalog.night.roles.on, "good: Night uses its On colour (no green under the red filter)")
+for t in ThemeCatalog.readyMade {
+    let g = ThemeGood.color(t)
+    let worst = min(ThemeColor.contrast(g, t.roles.panel), ThemeColor.contrast(g, t.roles.background))
+    check(worst >= ThemeGood.minimum, "good: \(t.id) \(g.hex) stands out \((worst * 10).rounded(.down) / 10):1 (needs 3)")
+}
+var greenTheme = ThemeCatalog.standard; greenTheme.id = "custom-green"; greenTheme.roles.panel = ThemeColor("#30C050")
+check(ThemeGood.color(greenTheme) == greenTheme.roles.on, "good: a green panel falls back to the theme's On colour")
 
 print(failures == 0 ? "ThemesCheck: all passed" : "ThemesCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
