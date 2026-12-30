@@ -81,6 +81,17 @@
     <string name="exposure_now">Nyní %1$s · ISO %2$d</string>
 
     <string name="send_diagnostics">Odeslat diagnostiku</string>
+    <string name="kept_logs_row">Záznamy problémů (%1$d) – odeslat či smazat</string>
+    <plurals name="kept_logs_title">
+        <item quantity="one">Uložen %1$d záznam problému</item>
+        <item quantity="few">Uloženy %1$d záznamy problémů</item>
+        <item quantity="many">Uloženo %1$d záznamu problémů</item>
+        <item quantity="other">Uloženo %1$d záznamů problémů</item>
+    </plurals>
+    <string name="kept_logs_explain">justScope uložil záznam z doby, kdy se něco pokazilo, aby se nepřepsal. Odešlete ho přes Odeslat diagnostiku, nebo ho smažte. Bez vašeho souhlasu se nic nesmaže.</string>
+    <string name="kept_logs_keep">Ponechat</string>
+    <string name="kept_logs_after_send">Smazat uložené záznamy problémů?</string>
+    <string name="kept_logs_after_send_explain">Byly přiložené k tomu, co jste právě sdíleli. Pokud jste nic neodeslali, ponechte je.</string>
     <string name="warn_hot">Telefon je horký – vylepšený náhled vypnut kvůli chlazení; fotky se dál vylepšují</string>
     <string name="warn_too_hot">Telefon je příliš horký – kamera se může zastavit. Vylepšený náhled vypnut</string>
     <string name="warn_battery">Baterie %1$d %%</string>

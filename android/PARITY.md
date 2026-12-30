@@ -4,8 +4,8 @@
 **Description:** Every user-facing feature of the iPhone app's camera phone (reference: branch `release/build6`; section 0: what `feat/photonaming` added after it), whether the Android app has it, and for anything not there or not identical: why. Kept current with every Android change.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, scopemodeandroid: E23 Scope / No scope, section 0c; before that luckynames E30 and morecardoverlay)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger: longer log, kept problem logs, battery in the log, section 0d; before that scopemodeandroid E23, luckynames E30 and morecardoverlay)
 
 Operator rule (2026-12-24): *as much parity as we can with the current iPhone build; if a feature is missing it must be added, and if it cannot be, the reason must be understood and documented.*
 
@@ -70,6 +70,22 @@ Branch `feat/scopemodeandroid`. Design: `justScope-release-plan/designs/E23-Scop
 | A user's own "Portrait" / "Landscape" from before the ids is never tagged as an E23 scene (`taggedByName`: the seven older ids) | `ReadyMade.TAGGED_BY_NAME`, the same seven ids, in `withReadyMadeIds` | **Same** |
 
 Not yet checked on a real phone (no device in this round): the lens buttons and switching on the Pixel and the Galaxy S21 FE, the lens change times, whether the S21 FE's logical camera reaches its ultra wide by zoom at all, the level's direction on a real accelerometer.
+
+## 0d. Longer log, kept problem logs, battery in the log (iPhone `feat/loglonger`, build 12)
+
+Branch `feat/loglonger`. After the 29 Dec field session the iPhone 13's log held only its last 43 minutes; the operator then asked that logs around anything out of the ordinary are kept until they are sent or the user deletes them (2026-12-30).
+
+| iPhone (feat/loglonger) | Android | Status |
+|---|---|---|
+| **Three log parts of 3 MB** (`LogRotation.swift`): app-log.jsonl → .1 → .2, about 9 MB; "log: filling fast" when a part fills in under 80 min; View the log and Send diagnostics read all three, oldest first | `LogRotation.kt` (the same names, sizes and warning; event `log.filling_fast`), `DiagnosticsLog.kt`, `LogScreen.kt`; JVM `DiagnosticsLogRotationTest` | **Same** |
+| **Motion lines coalesced** (`LogCoalescer.swift`: "picture second" and per-jump lines test-mode only, "picture 10 s" summary, shake dot changes logged once held 1 s, "shake 10 s") | Android never logged once-a-second picture lines or shake dot changes, so there is nothing to coalesce | **Not needed** |
+| **Send diagnostics zip** (iOS zips the package folder) | One `justscope-logs.zip` (`LogZip` in `LogRotation.kt`): the three parts oldest first and `kept/<snapshot>/…`, beside the camera report and note.txt; `diagnostics.send` logs `logBytes` and `zipBytes` | **Same** (the camera report and note stay separate files, as before) |
+| **Anomaly table** (`LogAnomaly.swift`: one table of expectations, each with its signal, range, time and reason; per-expectation cooldown) | `LogAnomaly.kt`, the same kinds as far as Android has signals: `error` (ERROR lines but self-checks and `logs.*`), `save-failed` (`error` with a `*_NOT_SAVED` or `VIDEO_START_FAILED` code, `video.record_failed`, `timelapse.record_failed`), `thermal` (`battery.heat` or `device.battery` thermal status ≥ 3, severe), `camera-failed` (`camera.disconnected`), `self-check` (`*self_check*` with result FAIL/FAILED), `user-report` (`diagnostics.note_screen` or `feedback.screen` shown), `live-picture-slow` (`picture.slow`), `link-drops` (3 × `remote.connection_ended` in 10 min), `battery-fast` (`device.battery` falls 10 % within 15 min, not while charging). Each hit logs `logs.anomaly`. JVM `LogAnomalyTest` | **Differs**: no Android signal yet for the iPhone's crash found at the next launch, MetricKit reports, memory warnings, the remote's asked rate with an aid on, delivered vs asked rate, slow saves, no location fix for a shot, the focus aid far from its best, the lens not following the slider, and picture detail collapsed (Android logs none of these lines) |
+| **Kept problem logs** (`KeptLogs.swift`): on an anomaly a snapshot in `kept/<UTC stamp>-<reason>/` (previous + live part, reasons.txt, 10 min of aftermath in app-log.after.jsonl; joins within the window, at most 30 min); never rotated away; 30 MB cap, at the cap no new snapshot and nothing deleted; deletion only with the user's yes | `KeptLogs.kt` (the same folder layout, window, cap and Confirmation token); logs `logs.kept`, `logs.kept_joined`, `logs.kept_closed`, `logs.kept_at_cap` (once per launch), `logs.kept_sent`, `logs.kept_deleted`, `logs.kept_waiting` at start. No snapshots in test launches (`LaunchFlags.testLaunch`; the hits are still logged). JVM `KeptLogsTest` | **Same** |
+| **⋯ "Problem logs kept (N) – send or delete"** next to Send diagnostics, Send diagnostics / Delete / Keep; after a send that included them "Delete the kept problem logs now?" | ⋯ → About and diagnostics → `menu-kept` (only while N > 0; `kept-dialog`, `kept-send`, `kept-delete`, `kept-keep`), English and Czech; after the share sheet, when the app is back on screen, `kept-after-send` Delete / Keep (`logs.kept_after_send`) | **Differs**: Android's share sheet does not report whether anything was sent, so the question comes on every return from a share that included kept logs |
+| **Battery in the log** (iOS: "device: battery N%, state" on every level iOS reports, low power mode and thermal state on change) | `BatteryLog.kt`: `device.battery` at start and on every 5 % step, charging, battery saver or thermal change (percent, charging, powerSave, thermal, line) | **Same** (Android had no battery level lines before) |
+
+Not yet checked on a real phone: a snapshot after a real anomaly (e.g. a failed save), the menu row at 320 dp in Czech, the question after returning from Gmail / WhatsApp, the zip opened by the recipient, and `device.battery` steps on the Pixel and the Galaxy S21 FE.
 
 ## 1. Settings and ready-made configurations
 
@@ -165,6 +181,8 @@ Not yet checked on a real phone (no device in this round): the lens buttons and 
 | German | Not needed now (operator) |
 
 ## 7. Change log
+
+- 2026-12-30 (loglonger): three log parts of 3 MB, one zip for Send diagnostics, the anomaly table, kept problem logs with the ⋯ row and the delete question, battery in the log (section 0d).
 
 - 2026-12-29 (geofix): location, the same rule on both phones (Design/Capture-Location-And-Direction.md section 7): a cached fix over 2 min old or worse than 50 m no longer stops the fresh fix at start (a two-hour-old one did, so the first photo lost its position); the status says recording only when a photo would carry the fix; a photo prefers 50 m, else the best fix up to 100 m at the end of its 1.5 s wait (accuracy in EXIF), else none; nothing worse than 100 m in any mode; `location.shot_fix` and the new `location.written` say what was written. Tests: ShotLocationPolicyTest.
 - 2026-12-29 (scopemodeandroid, review fixes, MERGE AFTER FIX): no switch (and no configuration load) while photos are being saved or the trigger is armed, each refusal in the iPhone's words; mode and lens carried from the press into each photo; RAW only at 1× with a No scope message; level line along the real horizon sideways (whole roll, hysteresis, own state, sensor off when unseen); old user presets never tagged as E23 scenes by name; No scope below 1× only with an ultra wide; lens-lock log rate-limited; 320 dp top bar takes a second row (switch and Settings). Tests: ScopeModeTest additions.
