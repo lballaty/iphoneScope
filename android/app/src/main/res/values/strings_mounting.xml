@@ -13,8 +13,10 @@
     <string name="mounting_button">Mounting mode</string>
     <string name="mounting_button_hint">Turns the shutter off while you put the phone on the scope</string>
     <string name="mounting_finish_assistant">Finish the scope focus assistant before mounting</string>
-    <string name="side_buttons_shutter">Side buttons take a photo</string>
-    <!-- J6 (Design/Volume-Hold-Lock.md): a short press of volume up still takes the photo. -->
-    <string name="volume_hold_lock">Hold volume up to lock focus and exposure</string>
+    <!-- Shoot → More… "Side buttons": Off / Photo / Photo + hold lock (J6, Design/Volume-Hold-Lock.md: a short press of
+         volume up still takes the photo; a 0.5 s hold locks focus and exposure). One row so the card fits 320 dp. -->
+    <string name="side_buttons">Side buttons</string>
+    <string name="side_buttons_photo">Photo</string>
+    <string name="side_buttons_photo_lock">Photo + hold lock</string>
     <string name="volume_hold_unlocked">Focus and exposure unlocked</string>
 </resources>

@@ -7,6 +7,8 @@
 //              up is the secondary action and the tracker is used.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 merge): the Shoot → More… "Side buttons" row (SideButtonsChoice, sideButtonsPicker)
 //
 
 import Foundation
@@ -17,6 +19,13 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
 }
 
 check("hold is 0.5 s, as every hold", VolumeHold.holdSeconds == 0.5)
+// Shoot → More… "Side buttons" row (build 13 merge): Off / Photo / Photo + hold lock and back.
+check("side buttons: Off / Photo / Photo + hold lock",
+      SideButtonsChoice.index(sideButtons: false, volumeHold: true) == 0 && SideButtonsChoice.index(sideButtons: true, volumeHold: false) == 1
+        && SideButtonsChoice.index(sideButtons: true, volumeHold: true) == 2)
+check("side buttons Off keeps the hold setting", SideButtonsChoice.settings(0, volumeHoldNow: true) == (false, true))
+check("side buttons round trip", (0...2).allSatisfy { i in
+    let s = SideButtonsChoice.settings(i, volumeHoldNow: true); return SideButtonsChoice.index(sideButtons: s.sideButtons, volumeHold: s.volumeHold) == i })
 check("armed with the setting on", VolumeHold.armsHold(enabled: true, mounting: false))
 check("setting off: press as before", !VolumeHold.armsHold(enabled: false, mounting: false))
 check("mounting: press as before", !VolumeHold.armsHold(enabled: true, mounting: true))
@@ -48,7 +57,7 @@ if CommandLine.arguments.count > 1 {
     check("the tracker is used", screen.contains("volumeHoldTracker.began(") && screen.contains("volumeHoldTracker.ended("))
     check("the setting is read", screen.contains("@AppStorage(VolumeHold.enabledKey)"))
     let panel = (try? String(contentsOf: dir.appendingPathComponent("ControlPanel.swift"), encoding: .utf8)) ?? ""
-    check("the switch is in Shoot → More…", panel.contains("\"volumeHoldToggle\""))
+    check("the Side buttons row is in Shoot → More…", panel.contains("\"sideButtonsPicker\"") && panel.contains("SideButtonsChoice.index("))
     // Rules and their Android copy agree on the hold (VolumeHold.kt HOLD_MS).
     let kt = dir.deletingLastPathComponent().appendingPathComponent("android/app/src/main/java/com/searchingfool/justscope/VolumeHold.kt")
     let android = (try? String(contentsOf: kt, encoding: .utf8)) ?? ""

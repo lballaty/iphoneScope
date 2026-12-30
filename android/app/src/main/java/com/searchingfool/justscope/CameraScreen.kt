@@ -1807,13 +1807,22 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             }
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
             Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
-            // Off: the volume keys change the volume again (for a clamp that presses them; Design/Mounting-Mode.md).
-            val sideButtons by c.sideButtons.collectAsStateWithLifecycle()
-            Toggle(stringResource(R.string.side_buttons_shutter), sideButtons, "side-buttons") { c.setSideButtons(!sideButtons, "screen") }
-            // J6: a short press of volume up stays the shutter; a 500 ms hold locks or unlocks focus and exposure.
-            if (sideButtons) {
-                val volumeHold by c.volumeHold.collectAsStateWithLifecycle()
-                Toggle(stringResource(R.string.volume_hold_lock), volumeHold, "volume-hold") { c.setVolumeHold(!volumeHold, "screen") }
+        }
+        // Side buttons as one choice row: Off / Photo / Photo + hold lock. Off: the volume keys change the volume again
+        // (for a clamp that presses them; Design/Mounting-Mode.md). J6: with "Photo + hold lock" a short press of volume
+        // up stays the shutter and a 500 ms hold locks or unlocks focus and exposure. One row instead of two switches:
+        // the two switches pushed Aspect ratio under the card's footer at 320 dp in English and Czech (layout matrix
+        // AND-CARD-SHOOT-MORE, build 13 merge). Scrolls sideways if it does not fit beside its label.
+        val sideButtons by c.sideButtons.collectAsStateWithLifecycle()
+        val volumeHold by c.volumeHold.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.side_buttons), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            Choice(listOf(stringResource(R.string.off), stringResource(R.string.side_buttons_photo), stringResource(R.string.side_buttons_photo_lock)),
+                SideButtonsChoice.index(sideButtons, volumeHold), "side-buttons", compact = true) { i ->
+                val (on, hold) = SideButtonsChoice.settings(i, volumeHold)
+                if (on != sideButtons) c.setSideButtons(on, "screen")
+                if (hold != volumeHold) c.setVolumeHold(hold, "screen")
             }
         }
         // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).

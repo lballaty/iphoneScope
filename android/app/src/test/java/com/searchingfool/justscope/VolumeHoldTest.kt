@@ -44,6 +44,20 @@ class VolumeHoldTest {
         assertEquals(VolumeHold.Step.UNLOCK, VolumeHold.toggle(holdLockOn = true))
     }
 
+    /** Shoot → More… "Side buttons" row: Off / Photo / Photo + hold lock map onto the two settings and back. */
+    @Test fun sideButtonsChoiceRoundTrips() {
+        assertEquals(0, SideButtonsChoice.index(sideButtons = false, volumeHold = true))
+        assertEquals(1, SideButtonsChoice.index(sideButtons = true, volumeHold = false))
+        assertEquals(2, SideButtonsChoice.index(sideButtons = true, volumeHold = true))
+        assertEquals(false to true, SideButtonsChoice.settings(0, volumeHoldNow = true))   // Off keeps the hold for later
+        assertEquals(true to false, SideButtonsChoice.settings(1, volumeHoldNow = true))
+        assertEquals(true to true, SideButtonsChoice.settings(2, volumeHoldNow = false))
+        for (i in 0..2) {
+            val (on, hold) = SideButtonsChoice.settings(i, volumeHoldNow = true)
+            assertEquals(i, SideButtonsChoice.index(on, hold))
+        }
+    }
+
     @Test fun logLineMatchesTheIphone() =
         assertEquals("side button: volume up released after 123 ms [VOLUME_HOLD] – shutter", VolumeHold.logLine("released", 123L, "shutter"))
 }

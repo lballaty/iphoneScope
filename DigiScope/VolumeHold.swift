@@ -8,6 +8,8 @@
 //              (VolumeHold.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 merge): SideButtonsChoice, Shoot → More…'s one "Side buttons" row (Off / Photo / Photo + hold lock)
 //
 
 import Foundation
@@ -62,5 +64,23 @@ enum VolumeHold {
     /// The always-on log line, with the press's length in milliseconds.
     static func logLine(_ what: String, heldSeconds: Double, outcome: String) -> String {
         "side button: volume up \(what) after \(Int((heldSeconds * 1000).rounded())) ms [VOLUME_HOLD] – \(outcome)"
+    }
+}
+
+/// Shoot → More… "Side buttons": Off / Photo / Photo + hold lock, one row for the two settings ("Side buttons take a
+/// photo" and VolumeHold.enabledKey); build 13 layout fix after J6 (two switches did not fit the More… card at 320 pt on
+/// Android). The same as Android's SideButtonsChoice.
+enum SideButtonsChoice {
+    static func index(sideButtons: Bool, volumeHold: Bool) -> Int {
+        !sideButtons ? 0 : (!volumeHold ? 1 : 2)
+    }
+
+    /// The two settings for a choice; Off keeps the hold setting as it was, for when the buttons come back on.
+    static func settings(_ index: Int, volumeHoldNow: Bool) -> (sideButtons: Bool, volumeHold: Bool) {
+        switch index {
+        case 0: return (false, volumeHoldNow)
+        case 1: return (true, false)
+        default: return (true, true)
+        }
     }
 }

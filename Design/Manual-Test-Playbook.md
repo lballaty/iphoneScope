@@ -516,7 +516,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   3. Hold volume up for about a second. Expect: no photo; the yellow **AE/AF LOCK** label appears after half a second.
   4. Hold volume up again. Expect: no photo; the label goes and "Focus and exposure unlocked" shows.
   5. Press volume down briefly. Expect: a photo, as before.
-  6. In Shoot → More…, turn off **Hold volume up to lock focus and exposure**, then hold volume up. Expect: one photo, no lock. Turn it back on.
+  6. In Shoot → More…, set **Side buttons** to **Photo**, then hold volume up. Expect: one photo, no lock. Set it back to **Photo + hold lock**.
   7. Send diagnostics. Expect: each press logged with its length in ms ([VOLUME_HOLD]).
 
 - [ ] **G4. Timer** (camera phone, remote)

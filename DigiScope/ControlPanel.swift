@@ -1308,21 +1308,30 @@ struct ControlPanel: View {
             }
             .disabled(state.isRecording)
             // Camera phone only: off for a mount whose clamp presses the volume buttons (2026-12-26).
+            // One "Side buttons" row: Off / Photo / Photo + hold lock (J6: a short press of volume up stays the shutter;
+            // a 0.5 s hold locks or unlocks focus and exposure). One row instead of two switches, as on Android, where the
+            // two switches pushed Aspect ratio under the More… card's footer at 320 dp (build 13 merge).
             if let sideButtons {
-                Toggle(isOn: sideButtons) {
-                    Text("Side buttons take a photo")
+                StableMenu(key: "side-buttons \(sideButtons.wrappedValue) \(volumeHold)") {
+                    Picker(selection: Binding(
+                        get: { SideButtonsChoice.index(sideButtons: sideButtons.wrappedValue, volumeHold: volumeHold) },
+                        set: { i in
+                            let next = SideButtonsChoice.settings(i, volumeHoldNow: volumeHold)
+                            if next.sideButtons != sideButtons.wrappedValue { sideButtons.wrappedValue = next.sideButtons }
+                            if next.volumeHold != volumeHold { volumeHold = next.volumeHold }
+                        })) {
+                        Text("Off", comment: "Side buttons: they do not take photos").tag(0)
+                        Text("Photo", comment: "Side buttons: a press takes the photo").tag(1)
+                        Text("Photo + hold lock",
+                             comment: "Side buttons: a press takes the photo; holding volume up 0.5 s toggles the AE/AF lock").tag(2)
+                    } label: {
+                        Text("Side buttons", comment: "Shoot → More… row: what the volume buttons do")
+                    }
+                    .accessibilityIdentifier("sideButtonsPicker")
                 }
-                .accessibilityIdentifier("sideButtonsToggle")
-                // J6: a short press of volume up stays the shutter; a 0.5 s hold locks or unlocks focus and exposure.
-                if sideButtons.wrappedValue {
-                    Toggle(isOn: $volumeHold) {
-                        Text("Hold volume up to lock focus and exposure",
-                             comment: "Shoot → More… switch: holding the volume-up button 0.5 s toggles the AE/AF lock; a short press still takes the photo")
-                    }
-                    .accessibilityIdentifier("volumeHoldToggle")
-                    .onChange(of: volumeHold) { _, on in
-                        CaptureDiagnostics.mark("volume up hold to lock: \(on ? "on" : "off (volume up is only the shutter)") (camera phone) [VOLUME_HOLD]")
-                    }
+                .stable()
+                .onChange(of: volumeHold) { _, on in
+                    CaptureDiagnostics.mark("volume up hold to lock: \(on ? "on" : "off (volume up is only the shutter)") (camera phone) [VOLUME_HOLD]")
                 }
             }
             Text(shootNote)

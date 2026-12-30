@@ -13,7 +13,8 @@
     <string name="mounting_button">Režim upevnění</string>
     <string name="mounting_button_hint">Vypne spoušť, zatímco telefon upevňujete na dalekohled</string>
     <string name="mounting_finish_assistant">Před upevněním dokončete asistenta ostření dalekohledu</string>
-    <string name="side_buttons_shutter">Fotit bočními tlačítky</string>
-    <string name="volume_hold_lock">Podržením tlačítka zesílení zamknout ostření a expozici</string>
+    <string name="side_buttons">Boční tlačítka</string>
+    <string name="side_buttons_photo">Fotka</string>
+    <string name="side_buttons_photo_lock">Fotka + zámek</string>
     <string name="volume_hold_unlocked">Ostření a expozice odemčeny</string>
 </resources>

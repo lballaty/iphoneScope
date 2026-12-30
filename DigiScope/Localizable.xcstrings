@@ -9221,25 +9221,25 @@
         }
       }
     },
-    "Hold volume up to lock focus and exposure" : {
-      "comment" : "Shoot → More… switch: holding the volume-up button 0.5 s toggles the AE/AF lock; a short press still takes the photo",
+    "Photo + hold lock" : {
+      "comment" : "Side buttons: a press takes the photo; holding volume up 0.5 s toggles the AE/AF lock",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Podržením tlačítka zesílení zamknout ostření a expozici"
+            "value" : "Fotka + zámek"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Lauter-Taste halten: Fokus und Belichtung sperren"
+            "value" : "Foto + Halten sperrt"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Manter volume + para bloquear foco e exposição"
+            "value" : "Foto + manter bloqueia"
           }
         }
       }
@@ -20102,24 +20102,25 @@
         }
       }
     },
-    "Side buttons take a photo" : {
+    "Side buttons" : {
+      "comment" : "Shoot → More… row: what the volume buttons do",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fotit bočními tlačítky"
+            "value" : "Boční tlačítka"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Seitentasten lösen aus"
+            "value" : "Seitentasten"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Botões laterais tiram fotos"
+            "value" : "Botões laterais"
           }
         }
       }

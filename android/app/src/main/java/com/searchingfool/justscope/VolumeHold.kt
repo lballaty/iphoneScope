@@ -7,6 +7,9 @@
 //              volume down is unchanged (photo on the key down). Pure Kotlin, JVM-tested (VolumeHoldTest).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J6)
 // Created: 2026-12-30
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 merge): SideButtonsChoice, the Shoot More… card's one "Side buttons" row (Off / Photo / Photo +
+//               hold lock) in place of two switches, which pushed Aspect ratio under the card's footer at 320 dp
 //
 
 package com.searchingfool.justscope
@@ -41,4 +44,23 @@ object VolumeHold {
     /** The always-on log line, with the press's length. */
     fun logLine(what: String, heldMs: Long, outcome: String): String =
         "side button: volume up $what after $heldMs ms [VOLUME_HOLD] – $outcome"
+}
+
+/**
+ * Shoot → More… "Side buttons": Off / Photo / Photo + hold lock, one choice row for the two settings
+ * (sideButtonsShutter and [VolumeHold.PREF_KEY]; build 13 layout fix after J6: two switches did not fit the card at 320 dp).
+ */
+object SideButtonsChoice {
+    fun index(sideButtons: Boolean, volumeHold: Boolean): Int = when {
+        !sideButtons -> 0
+        !volumeHold -> 1
+        else -> 2
+    }
+
+    /** (side buttons on, hold lock on) for a choice; Off keeps the hold setting as it was, for when they come back on. */
+    fun settings(index: Int, volumeHoldNow: Boolean): Pair<Boolean, Boolean> = when (index) {
+        0 -> false to volumeHoldNow
+        1 -> true to false
+        else -> true to true
+    }
 }
