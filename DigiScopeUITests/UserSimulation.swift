@@ -30,6 +30,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): LINK_PREFER_CAMERA: the remote pins the bench's camera and a "bench camera" step
 //               fails if it drives another
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a6f9e1a7a0e84436a, J14): shutterLimitPicker is a menu now, not a row of segments
 //
 
 import XCTest
@@ -767,7 +769,7 @@ struct SeededRandom {
 extension XCUIApplication {
     /// The app's rows of choices (FitSegments, Build 7): XCUITest sees them as groups, not segmented controls, so they
     /// are found by the identifier their Picker had. Segments are buttons with the selected trait, as before.
-    static let segmentRowIDs = ["panelTabs", "tapActionPicker", "exposureModePicker", "shutterLimitPicker", "colourViewPicker",
+    static let segmentRowIDs = ["panelTabs", "tapActionPicker", "exposureModePicker", "colourViewPicker",
                                 "hazePicker", "whiteBalancePicker", "triggerPicker", "luckyTargetPicker", "modePicker",
                                 "timerPicker", "destinationPicker"]
 

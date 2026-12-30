@@ -8,6 +8,9 @@
   Created: 2026-12-30
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                 feat/fsdragfix): notes under the readout (the 1/15 s cap, brightest, darkest)
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a6f9e1a7a0e84436a): the 1/15 s cap note removed (slow shutter J3 lifts the cap; its notes are
+                in strings_slow_shutter.xml)
 -->
 <resources>
     <!-- Readout while dragging up or down: the exposure compensation, for example "EV +0.7". -->
@@ -15,8 +18,6 @@
     <!-- Readout while dragging sideways: shutter speed with its unit ("1/500 s") and the ISO following it. -->
     <string name="fs_drag_shutter_iso">%1$s · ISO %2$d</string>
     <string name="fs_drag_no_shutter">This camera can\'t set the shutter speed</string>
-    <!-- Note under the readout: the drag stops at 1/15 s (longer exposures make the live picture a slide show). -->
-    <string name="fs_drag_cap_note">Slowest while dragging, so the live picture keeps moving</string>
     <!-- Note under the readout: manual exposure at the highest ISO and slowest shutter / lowest ISO and fastest shutter. -->
     <string name="fs_drag_brightest">Brightest this drag can go</string>
     <string name="fs_drag_darkest">Darkest this drag can go</string>
