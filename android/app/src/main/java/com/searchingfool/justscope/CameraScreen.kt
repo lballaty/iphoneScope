@@ -55,6 +55,8 @@
 //               forms: their outline) and TalkBack "selected"; the level's front/back tilt readout beside its degrees
 //               ("4.5° up" / "4.5° down" / "Level", th.good within 1°) with its ⋯ switch "Front/back tilt" after Level;
 //               the level line's level colour is th.good
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.kt)
 
 package com.searchingfool.justscope
 
@@ -863,6 +865,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
     val tapGuard = remember { PinchTapGuard() }
+    // Full-screen drags (FullScreenGestures.kt): their readout, texts and whether they are on now.
+    val dragReadout = remember { FullScreenDragReadout() }
+    val currentDragTexts by rememberUpdatedState(rememberFullScreenDragTexts())
+    val fsDrags = s.fullScreen && !ui.mounting && !screenOff
+    val currentFsDrags by rememberUpdatedState(fsDrags)
     // Flip picture (FlipMode.kt, E13): the preview and the overlay canvas get the same scale transform, so they agree;
     // taps on the canvas come back through it, so the camera point needs no mapping.
     val flip = c.flip.collectAsStateWithLifecycle().value
@@ -901,6 +908,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 .graphicsLayer { scaleX = flip.scaleX; scaleY = flip.scaleY }
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
                 .pinchControls(c, tapGuard) { currentUi }
+                // Full screen: one finger up/down for exposure, sideways for shutter speed (FullScreenGestures.kt).
+                .fullScreenDrags(c, enabled = { currentFsDrags }, ui = { currentUi }, readout = dragReadout, texts = { currentDragTexts })
                 // Hold (0.5 s, one finger, not moving): focus and expose there and lock both, "AE/AF LOCK" (as Apple's
                 // Camera). After the pinch, which cancels it; before the tap and loupe drag, which it then stops.
                 .onSizeChanged { pictureSize = it }
@@ -1038,6 +1047,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
             TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
+            // The full-screen drags' readout and one-time tip (FullScreenGestures.kt).
+            FullScreenDragOverlay(dragReadout, fsDrags, tipsEnabled, Modifier.align(Alignment.TopCenter))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))

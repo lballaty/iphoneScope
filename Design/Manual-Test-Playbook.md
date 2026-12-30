@@ -4,8 +4,8 @@
 **Description:** A hands-on checklist of every user-facing feature of justScope as it is in the code on 2026-12-17 (branch feat/photonaming): camera phone, remote iPhone, remote iPad and Mac. Walk through it and tick each item off. Items that a device test also covers are marked "(also automated: …)".
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
-**Last Updated:** 2026-12-29
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): G15 Lucky targets Whole picture / Small bright object. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated:** 2026-12-30
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures): F3b full-screen drags for brightness and shutter speed. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, E30): G15 Lucky targets Whole picture / Small bright object. Before that, Claude Opus 5.5 (iphonescope lead-f11abb worker, morecardoverlay): E4b, the More card slides out over the picture, which keeps its size. Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -430,6 +430,15 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   3. Pinch them together slowly.
   4. Start a two-finger pinch, then add a third finger.
   - Expect: spreading focuses farther and pinching focuses nearer, in fine steps; the Focus slider follows. Adding the third finger switches from zoom to focus. While the scope focus assistant runs, a three-finger pinch does nothing (the assistant holds the lens). On the iPad, check that iPadOS does not show its copy/paste bar for the three-finger pinch.
+
+- [ ] **F3b. Full screen: drag for brightness and shutter speed** (camera phone, iPhone/iPad/Mac remote, Android)
+  1. Open full screen. The first time, a tip says to drag up or down for brightness and sideways for shutter speed.
+  2. Put one finger in the middle of the picture and drag slowly up, then down.
+  3. Lift, then drag slowly to the right, then to the left.
+  4. Tap the picture with two fingers.
+  5. Turn the loupe on and drag on the picture; then drag in the strip above or below the picture (iPhone).
+  6. Pinch with two fingers, tap to focus, and hold the picture.
+  - Expect: up makes the picture brighter and a large "EV +0.3 … +3.0" shows; down darker. Sideways shows "1/500 s · ISO 400": right is a faster shutter with a higher ISO, the brightness about the same until ISO reaches its limit. The readout fades about a second after lifting. The two-finger tap sets exposure back to automatic. With the loupe on, a drag on the picture moves the loupe; in the strip it sets exposure. Pinch, tap and hold work as before; a drag that starts at a screen edge or on the full-screen buttons does nothing. In No scope on an iPhone 13, sideways may say "Shutter limit 1/500" (that camera takes no fixed shutter speed). The log has one "full-screen … drag began" and one "… ended: from → to" line per drag.
 
 - [ ] **F4. Eyepiece ring: Fit to eyepiece and metering on the picture only** (camera phone on the scope, remote)
   1. Without the scope: use the app indoors for a few minutes, then tap **Fit to eyepiece** in the Zoom tab.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_fullscreen.xml
+  Description: English strings for the full-screen drags on the live picture (FullScreenGestures.kt; the iPhone's
+               FullScreenGestures.swift): the readouts and the one-time tip. Czech in values-cs/strings_fullscreen.xml
+               (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
+  Created: 2026-12-30
+-->
+<resources>
+    <!-- Readout while dragging up or down: the exposure compensation, for example "EV +0.7". -->
+    <string name="fs_drag_ev">EV %1$s</string>
+    <!-- Readout while dragging sideways: shutter speed with its unit ("1/500 s") and the ISO following it. -->
+    <string name="fs_drag_shutter_iso">%1$s · ISO %2$d</string>
+    <string name="fs_drag_no_shutter">This camera can\'t set the shutter speed</string>
+    <string name="fs_drag_tip">Tip: drag up or down for brightness, sideways for shutter speed. Tap with two fingers to go back to auto.</string>
+</resources>
