@@ -411,6 +411,27 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld dB" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld dB"
+          }
+        }
+      }
+    },
+    "%lld fps" : {
+      "comment" : "Frames per second",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld sn./s"
+          }
+        }
+      }
+    },
     "%lld frames" : {
       "comment" : "Configuration summary: Stack frame count",
       "localizations" : {
@@ -454,6 +475,23 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%lld imagens"
+          }
+        }
+      }
+    },
+    "%lld h %lld min" : {
+      "comment" : "Hours and minutes of video that fit",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h %lld min"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld h %2$lld min"
           }
         }
       }
@@ -547,7 +585,7 @@
       }
     },
     "%lld min" : {
-      "comment" : "A duration in minutes\nRepeat: stop after this many minutes",
+      "comment" : "A duration in minutes\nMinutes of video that fit\nRepeat: stop after this many minutes",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -1463,6 +1501,16 @@
         }
       }
     },
+    "A scope on a tripod mostly hears wind and handling. Sound asks for the microphone the first time." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled na stativu nahraje hlavně vítr a manipulaci. Při prvním zapnutí zvuku se aplikace zeptá na mikrofon."
+          }
+        }
+      }
+    },
     "A tap on the picture sets" : {
       "localizations" : {
         "cs" : {
@@ -1701,6 +1749,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Acerca de"
+          }
+        }
+      }
+    },
+    "About %lld MB a minute" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asi %lld MB za minutu"
           }
         }
       }
@@ -2283,6 +2341,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Permitir Fotografias neste %@"
+          }
+        }
+      }
+    },
+    "Allow the microphone in Settings to record sound" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro nahrávání zvuku povolte mikrofon v Nastavení"
           }
         }
       }
@@ -4255,6 +4323,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Escolher várias"
+          }
+        }
+      }
+    },
+    "Cinematic" : {
+      "comment" : "Video stabilisation: strongest (iOS Cinematic)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmová"
           }
         }
       }
@@ -6399,6 +6478,16 @@
         }
       }
     },
+    "Duration" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délka"
+          }
+        }
+      }
+    },
     "EV" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -7179,6 +7268,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Exposição em automático"
+          }
+        }
+      }
+    },
+    "Exposure stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expozice zůstává při nahrávání, jak je nastavena"
           }
         }
       }
@@ -8273,6 +8372,16 @@
         }
       }
     },
+    "Focus stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaostření zůstává při nahrávání, jak je nastaveno"
+          }
+        }
+      }
+    },
     "Focus ∞" : {
       "comment" : "Scope focus indicator (camera phone and remote): focus away from infinity in Scope mode; a tap puts it back",
       "localizations" : {
@@ -8357,6 +8466,44 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapomenout"
+          }
+        }
+      }
+    },
+    "Frame" : {
+      "comment" : "Review video viewer: the scrubber's VoiceOver name",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek"
+          }
+        }
+      }
+    },
+    "Frame %lld of %lld · %@" : {
+      "comment" : "Review video viewer: which frame is shown, of how many, and its time (minutes:seconds.hundredths)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek %1$lld z %2$lld · %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Frame %1$lld of %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Frame rate" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímková frekvence"
           }
         }
       }
@@ -11361,6 +11508,16 @@
         }
       }
     },
+    "Microphone" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon"
+          }
+        }
+      }
+    },
     "Minus 1" : {
       "localizations" : {
         "cs" : {
@@ -12431,6 +12588,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Seguinte"
+          }
+        }
+      }
+    },
+    "Next frame" : {
+      "comment" : "Review video viewer: one frame forward",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Další snímek"
           }
         }
       }
@@ -13663,7 +13831,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off",
+      "comment" : "Bright view: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nVideo stabilisation: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -13681,6 +13849,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Desl."
+          }
+        }
+      }
+    },
+    "Off suits a scope on a tripod. Standard and Cinematic smooth a hand-held phone; they crop a little and add delay." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyp. se hodí pro dalekohled na stativu. Standardní a Filmová vyhladí telefon v ruce; trochu oříznou obraz a přidají zpoždění."
           }
         }
       }
@@ -14057,6 +14235,17 @@
         }
       }
     },
+    "Pause" : {
+      "comment" : "Review video viewer: pause playback",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozastavit"
+          }
+        }
+      }
+    },
     "Peaking" : {
       "localizations" : {
         "cs" : {
@@ -14134,6 +14323,16 @@
         }
       }
     },
+    "Phone hot: the video may drop frames – try 1080p 30 fps" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je horký: video může vynechávat snímky – zkuste 1080p 30 sn./s"
+          }
+        }
+      }
+    },
     "Phone too hot – camera may stop. Enhanced view off; photos still enhanced" : {
       "localizations" : {
         "cs" : {
@@ -14175,6 +14374,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "iPhone demasiado quente – iniciar mesmo assim?"
+          }
+        }
+      }
+    },
+    "Phone too hot: iOS may stop the video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je příliš horký: iOS může video zastavit"
+          }
+        }
+      }
+    },
+    "Phone warm: 4K, 60 fps or Cinematic may stop – 1080p 30 fps is cooler" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon se zahřívá: 4K, 60 sn./s nebo Filmová se mohou zastavit – 1080p 30 sn./s hřeje méně"
           }
         }
       }
@@ -14287,6 +14506,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia de %@ píxeis, data desconhecida"
+          }
+        }
+      }
+    },
+    "Photo or video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka nebo video"
           }
         }
       }
@@ -15258,6 +15487,17 @@
         }
       }
     },
+    "Play" : {
+      "comment" : "Review video viewer: start playback",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přehrát"
+          }
+        }
+      }
+    },
     "Plug in the Mac's power adapter." : {
       "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
       "localizations" : {
@@ -15549,6 +15789,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Anterior"
+          }
+        }
+      }
+    },
+    "Previous frame" : {
+      "comment" : "Review video viewer: one frame back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předchozí snímek"
           }
         }
       }
@@ -16901,6 +17152,26 @@
         }
       }
     },
+    "Resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozlišení"
+          }
+        }
+      }
+    },
+    "Resolution and frame rate (fps)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozlišení a snímková frekvence (sn./s)"
+          }
+        }
+      }
+    },
     "Resume" : {
       "comment" : "Button: let assistants use justScope again after Stop.",
       "localizations" : {
@@ -17084,6 +17355,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Direita"
+          }
+        }
+      }
+    },
+    "Room for about %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Místo zhruba na %@"
           }
         }
       }
@@ -17421,6 +17702,17 @@
         }
       }
     },
+    "Save this frame as a photo" : {
+      "comment" : "Review video viewer: saves the frame shown as a new photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit snímek jako fotku"
+          }
+        }
+      }
+    },
     "Saved %@" : {
       "localizations" : {
         "cs" : {
@@ -17701,6 +17993,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Guardadas todas as %1$lld de %2$lld (rápido)"
+          }
+        }
+      }
+    },
+    "Saved as a photo" : {
+      "comment" : "Review video viewer: the frame was saved as a new photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo jako fotka"
           }
         }
       }
@@ -19629,6 +19932,22 @@
         }
       }
     },
+    "Shutter 1/%lld s for %lld fps video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Závěrka 1/%lld s pro video %lld sn./s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shutter 1/%1$lld s for %2$lld fps video"
+          }
+        }
+      }
+    },
     "Shutter Timing" : {
       "localizations" : {
         "cs" : {
@@ -19873,6 +20192,26 @@
         }
       }
     },
+    "Sound level" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hlasitost zvuku"
+          }
+        }
+      }
+    },
+    "Stabilisation" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabilizace"
+          }
+        }
+      }
+    },
     "Stabilize video" : {
       "localizations" : {
         "cs" : {
@@ -20085,7 +20424,7 @@
       }
     },
     "Standard" : {
-      "comment" : "Theme name",
+      "comment" : "Theme name\nVideo stabilisation: standard",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -20499,6 +20838,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Parar com bateria"
+          }
+        }
+      }
+    },
+    "Stop first, then switch between photo and video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejdřív zastavte, pak přepněte mezi fotkou a videem"
           }
         }
       }
@@ -21486,6 +21835,17 @@
         }
       }
     },
+    "The frame couldn't be saved (log ref %@)." : {
+      "comment" : "Review video viewer: saving the frame failed; the ref matches the log line",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek se nepodařilo uložit (ref. protokolu %@)."
+          }
+        }
+      }
+    },
     "The justScope albums are empty." : {
       "localizations" : {
         "cs" : {
@@ -21785,6 +22145,26 @@
         }
       }
     },
+    "The video couldn't be opened." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video se nepodařilo otevřít."
+          }
+        }
+      }
+    },
+    "The video is the middle 16:9 part of the picture; the rest is shaded while you film." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video je prostřední část obrazu 16:9; zbytek je při natáčení ztmavený."
+          }
+        }
+      }
+    },
     "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
       "localizations" : {
         "cs" : {
@@ -21916,6 +22296,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "This camera keeps auto exposure: brightness stays"
+          }
+        }
+      }
+    },
+    "This camera records %@ at %lld fps, stabilisation %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát nahrává %@ při %lld sn./s, stabilizace %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This camera records %1$@ at %2$lld fps, stabilisation %3$@"
           }
         }
       }
@@ -23318,6 +23714,17 @@
         }
       }
     },
+    "Video %lld" : {
+      "comment" : "VoiceOver: a video in the review grid",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %lld"
+          }
+        }
+      }
+    },
     "Video could not start: %@" : {
       "localizations" : {
         "cs" : {
@@ -23358,6 +23765,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo não guardado – %@"
+          }
+        }
+      }
+    },
+    "Video settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení videa"
+          }
+        }
+      }
+    },
+    "Video settings can't change while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení videa nelze při nahrávání měnit"
           }
         }
       }
@@ -24006,6 +24433,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Equilíbrio de brancos (manual)"
+          }
+        }
+      }
+    },
+    "White balance stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyvážení bílé zůstává při nahrávání, jak je nastaveno"
           }
         }
       }
@@ -26712,6 +27149,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "malý jasný objekt"
+          }
+        }
+      }
+    },
+    "sound off" : {
+      "comment" : "Video settings summary: no sound",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bez zvuku"
+          }
+        }
+      }
+    },
+    "sound on" : {
+      "comment" : "Video settings summary: with sound",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "se zvukem"
           }
         }
       }
