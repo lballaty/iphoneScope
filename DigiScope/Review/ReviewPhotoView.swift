@@ -19,6 +19,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               review-swipe): swipe left or right on the fitted photo for the next or previous one (ReviewSwipe), the
 //               photo following the finger; VoiceOver three-finger swipe does the same; every swipe logged
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): a video opens in the frame viewer (ReviewVideoView, E11); no 100 % or
+//               Edit for a video; Info shows "Video" and its length
 //
 import MapKit
 import Photos
@@ -42,10 +45,18 @@ struct ReviewPhotoView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
+    /// Videos have no 100 % and no editor (their frames are saved as photos instead, ReviewVideoView).
+    private var isVideo: Bool { asset?.mediaType == .video }
 
     var body: some View {
         Group {
-            if let asset {
+            if let asset, asset.mediaType == .video {
+                // A video: the frame viewer (E11), a new one for each video; previous/next, flag, reject, info and
+                // delete stay in the bar below. No swipe or hold on the picture: the scrubber and buttons drive it.
+                ReviewVideoView(library: library, asset: asset)
+                    .id(asset.localIdentifier)
+                    .safeAreaInset(edge: .bottom) { actions(asset) }
+            } else if let asset {
                 ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
                     // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
                     // the finger scrolls the photo, so no hold there; Info shows the same at any time.
@@ -88,8 +99,9 @@ struct ReviewPhotoView: View {
                 }
                 .accessibilityIdentifier("review.zoom100")
                 .keyboardShortcut("z", modifiers: [])
+                .disabled(isVideo)
                 Button("Edit") { editing = true }
-                    .disabled(asset == nil)
+                    .disabled(asset == nil || isVideo)
                     .accessibilityIdentifier("review.edit")
                     .reviewKey(.edit)
             }
@@ -128,8 +140,8 @@ struct ReviewPhotoView: View {
             reject: { library.setRejected(asset, !rejected) },
             rejected: rejected,
             compare: index < count - 1 ? compareWithNext.map { f in { f(index) } } : nil,
-            edit: { editing = true },
-            revert: { confirmRevert = true })
+            edit: isVideo ? nil : { editing = true },
+            revert: isVideo ? nil : { confirmRevert = true })
     }
 
     private func shownTitle(_ asset: PHAsset) -> String {
@@ -349,9 +361,10 @@ struct ReviewInfoView: View {
         NavigationStack {
             ThemedList {
                 if let info {
-                    Section("Photo") {
+                    Section(asset.mediaType == .video ? "Video" : "Photo") {
                         row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard) ?? "–")
                         row("Size", "\(info.pixelWidth) × \(info.pixelHeight) px")
+                        if asset.mediaType == .video { row("Duration", VideoFrameRecord.durationText(asset.duration)) }
                         row("Edited", info.isEdited ? String(localized: "Yes") : String(localized: "No"), id: "review.info.edited")
                     }
                     Section("Setup record") {

@@ -34,6 +34,8 @@
 //               assistants-off-by-default): ⋯ → "Assistants… (Off)" while off; the one-time Assistants tip on the Mac
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the session log's Scope mode column (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): videos in the grid with a camera mark and their length (E11)
 //
 
 import Photos
@@ -47,7 +49,7 @@ struct ReviewRootView: View {
     /// Remote: today's quick sharpness check of the last photo (ReviewView), kept in every mode.
     var quickCheck: AnyView? = nil
 
-    @StateObject private var library = ReviewPhotoLibrary()
+    @StateObject private var library = ReviewPhotoLibrary(includesVideos: true)
     @ObservedObject private var index = ReviewPhotoIndex.shared
     @ObservedObject private var justTaken = JustTakenCheck.shared
     @ObservedObject private var connector = ConnectorCenter.shared
@@ -621,7 +623,10 @@ struct ReviewRootView: View {
 
     /// VoiceOver label of a grid cell, in the phone's language.
     private func shownCellLabel(_ index: Int, _ asset: PHAsset) -> String {
-        var parts = [String(localized: "Photo \(index + 1)", comment: "VoiceOver: a photo in the review grid")]
+        var parts = [asset.mediaType == .video
+                     ? String(localized: "Video \(index + 1)", comment: "VoiceOver: a video in the review grid")
+                     : String(localized: "Photo \(index + 1)", comment: "VoiceOver: a photo in the review grid")]
+        if asset.mediaType == .video { parts.append(VideoFrameRecord.durationText(asset.duration)) }
         if let d = asset.creationDate { parts.append(d.formatted(date: .abbreviated, time: .shortened)) }
         if asset.isFavorite { parts.append(String(localized: "flagged", comment: "VoiceOver: photo state in review")) }
         if library.isRejected(asset) { parts.append(String(localized: "rejected", comment: "VoiceOver: photo state in review")) }
@@ -746,6 +751,21 @@ struct ReviewThumbnail: View {
                 }
             }
             .overlay { if selected { RoundedRectangle(cornerRadius: 2).stroke(.themeAction, lineWidth: 3) } }
+            // A video: a camera mark and its length, bottom-left (E11; the thumbnail is its poster frame).
+            .overlay(alignment: .bottomLeading) {
+                if asset.mediaType == .video {
+                    HStack(spacing: 3) {
+                        Image(systemName: "video.fill")
+                        Text(verbatim: VideoFrameRecord.durationText(asset.duration)).monospacedDigit()
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.themeText)
+                    .padding(.horizontal, 4).padding(.vertical, 2)
+                    .background(.themeChip, in: Capsule())
+                    .padding(3)
+                    .accessibilityHidden(true)
+                }
+            }
             .task(id: asset.localIdentifier) {
                 let side = 180 * scale
                 let options = PHImageRequestOptions()

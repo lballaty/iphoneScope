@@ -12,6 +12,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-25
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): justScope's videos indexed from their QuickTime setup record (E11)
 //
 
 import Foundation
@@ -124,7 +126,13 @@ final class ReviewPhotoIndex: ObservableObject {
                 let ids = Array(self.queue.prefix(Self.batchSize))
                 self.queue.removeFirst(ids.count)
                 let jobs = ids.compactMap { id in self.assetsByID[id].map { ($0, self.appIDs.contains(id)) } }
-                let read = await Task.detached(priority: .utility) { jobs.map { Self.read($0.0, isApp: $0.1) } }.value
+                let read = await Task.detached(priority: .utility) { () -> [ReviewIndexEntry] in
+                    var out: [ReviewIndexEntry] = []
+                    for (asset, isApp) in jobs {
+                        out.append(asset.mediaType == .video ? await Self.readVideo(asset, isApp: isApp) : Self.read(asset, isApp: isApp))
+                    }
+                    return out
+                }.value
                 guard !Task.isCancelled else { break }
                 self.entries = ReviewIndexMerge.merged(self.entries, read)
                 self.runRead += read.count
@@ -169,5 +177,25 @@ final class ReviewPhotoIndex: ObservableObject {
             return ReviewIndexEntry.make(id: asset.localIdentifier, modified: asset.modificationDate, fileName: fileName,
                                          caption: caption, fields: fields, framingFields: framing, edited: edited, hasRaw: hasRaw)
         }
+    }
+
+    /// One video's entry (any thread): justScope's videos carry the setup record as QuickTime metadata
+    /// (VideoSetupRecord); others get an entry from their name alone, as photos do.
+    nonisolated static func readVideo(_ asset: PHAsset, isApp: Bool) async -> ReviewIndexEntry {
+        let resources = PHAssetResource.assetResources(for: asset)
+        let fileName = resources.first { $0.type == .video }?.originalFilename ?? resources.first?.originalFilename
+        let edited = resources.contains { $0.type == .adjustmentData }
+        let ours = isApp || (fileName.map { $0.hasPrefix("justScope_") || $0.hasPrefix("TEST_justScope_") } ?? false)
+        var record = VideoSetupRecord()
+        if ours {
+            if let av = await ReviewPhotoLibrary.avAsset(for: asset, purpose: "the photo index") {
+                record = await VideoSetupRecord.read(av)
+            } else {
+                ReviewLog.mark("index: video \(ReviewLog.ref(asset)) not readable; listed without its setup record", level: .warning)
+            }
+        }
+        return ReviewIndexEntry.make(id: asset.localIdentifier, modified: asset.modificationDate, fileName: fileName,
+                                     caption: record.caption, fields: record.fields, framingFields: record.framingFields,
+                                     edited: edited, hasRaw: false)
     }
 }
