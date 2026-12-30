@@ -2906,6 +2906,29 @@
         }
       }
     },
+    "Autofocus range" : {
+      "comment" : "No scope: limit autofocus to near or far subjects",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozsah automatického ostření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autofokus-Bereich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Intervalo da focagem automática"
+          }
+        }
+      }
+    },
     "Automatic (%@ or less)" : {
       "comment" : "Field power saver setting: on by itself on battery at or below this charge, or in Low Power Mode",
       "localizations" : {
@@ -7320,6 +7343,51 @@
         }
       }
     },
+    "Far" : {
+      "comment" : "Autofocus range: distant subjects only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daleko"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fern"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Longe"
+          }
+        }
+      }
+    },
+    "Far keeps autofocus off branches in front of a bird. The iPhone takes it as a hint." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daleko nedovolí ostření skočit na větve před ptákem. iPhone to bere jako doporučení."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fern hält den Autofokus von Ästen vor einem Vogel fern. Das iPhone nimmt es als Hinweis."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Longe impede a focagem de saltar para ramos à frente de uma ave. O iPhone toma-o como sugestão."
+          }
+        }
+      }
+    },
     "Fast shutter" : {
       "localizations" : {
         "cs" : {
@@ -8695,6 +8763,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Náklon vpřed a vzad"
+          }
+        }
+      }
+    },
+    "Full" : {
+      "comment" : "Autofocus range: no limit",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celý"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voll"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Total"
           }
         }
       }
@@ -11138,6 +11229,139 @@
         }
       }
     },
+    "Macro" : {
+      "comment" : "No scope: close-up switch (the ultra wide lens at close focus, or the main lens at its closest focus)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro"
+          }
+        }
+      }
+    },
+    "Macro is for No scope – switch to No scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro je jen v režimu Bez dalekohledu – přepněte na Bez dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro gibt es nur ohne Spektiv – auf Ohne Spektiv umschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro é só para Sem telescópio – mude para Sem telescópio"
+          }
+        }
+      }
+    },
+    "Macro not changed while taking pictures – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro nezměněno během focení – zkuste to potom"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro während der Aufnahme nicht geändert – danach erneut versuchen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro não alterado durante a captura – tente depois"
+          }
+        }
+      }
+    },
+    "Macro uses Near while it is on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapnuté Makro používá Blízko."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro nutzt Nah, solange es an ist."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Macro usa Perto enquanto está ligado."
+          }
+        }
+      }
+    },
+    "Macro uses the ultra wide lens at close focus, cropped to the 1x picture." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro používá ultraširoký objektiv zaostřený zblízka, oříznutý na záběr 1×."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro nutzt das Ultraweitwinkel mit Nahfokus, auf das 1×-Bild zugeschnitten."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Macro usa a lente ultra grande angular com focagem próxima, recortada para a imagem 1×."
+          }
+        }
+      }
+    },
+    "Macro: closest focus of the main lens (this phone has no macro lens)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro: nejbližší ostření hlavního objektivu (tento telefon nemá makro objektiv)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro: nächster Fokus des Hauptobjektivs (dieses Telefon hat kein Makroobjektiv)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro: focagem mais próxima da lente principal (este telefone não tem lente macro)"
+          }
+        }
+      }
+    },
     "Magnification" : {
       "comment" : "Framing field",
       "localizations" : {
@@ -12409,6 +12633,29 @@
         }
       }
     },
+    "Near" : {
+      "comment" : "Autofocus range: close subjects only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blízko"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nah"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Perto"
+          }
+        }
+      }
+    },
     "Near here" : {
       "localizations" : {
         "cs" : {
@@ -13662,6 +13909,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Agora não"
+          }
+        }
+      }
+    },
+    "Not offered by this camera: autofocus searches the full range." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tato kamera to nenabízí: ostření hledá v celém rozsahu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Kamera bietet das nicht an: der Autofokus sucht im ganzen Bereich."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta câmara não o oferece: a focagem procura em todo o intervalo."
           }
         }
       }
@@ -27941,7 +28210,8 @@
             "value" : "≤ %@"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "≤ Max" : {
       "comment" : "ISO Auto's ceiling: up to the camera's highest ISO",

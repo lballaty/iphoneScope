@@ -63,6 +63,8 @@
 //               Scope only (showsFitToEyepiece / showsScopeFocusAssistant, also the camera's self-check)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): Shoot → More… → Aspect ratio (photos only; Eyepiece square in Scope)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): No scope's Macro button (Focus tab) and Autofocus range (its More…)
 //
 
 import SwiftUI
@@ -726,6 +728,36 @@ struct ControlPanel: View {
                             identifier: "tapActionPicker")
             }
         }
+        // The autofocus range and what Macro does on this camera phone (J16/J17): No scope only.
+        if let macro = state.macro, ScopeMode.from(state.scopeMode) == .noScope {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Autofocus range", comment: "No scope: limit autofocus to near or far subjects").font(.caption).foregroundStyle(.themeDim)
+                FitSegments(title: "Autofocus range", selection: ControlProbe.binding("Focus range", scope: probeScope, Binding(
+                    get: { FocusRange.from(macro.focusRange) }, set: { send(.setFocusRange($0.rawValue)) })),
+                            segments: [FitSegment(value: FocusRange.full, label: LocalizedStringResource("Full", comment: "Autofocus range: no limit")),
+                                       FitSegment(value: FocusRange.near, label: LocalizedStringResource("Near", comment: "Autofocus range: close subjects only")),
+                                       FitSegment(value: FocusRange.far, label: LocalizedStringResource("Far", comment: "Autofocus range: distant subjects only"))],
+                            identifier: "focusRangePicker")
+                Group {
+                    if !macro.focusRangeSupported {
+                        Text("Not offered by this camera: autofocus searches the full range.")
+                    } else if macro.on {
+                        Text("Macro uses Near while it is on.")
+                    } else {
+                        Text("Far keeps autofocus off branches in front of a bird. The iPhone takes it as a hint.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(macro.plan == MacroRules.Plan.ultraWide.rawValue
+                     ? LocalizedStringResource("Macro uses the ultra wide lens at close focus, cropped to the 1x picture.")
+                     : LocalizedStringResource("Macro: closest focus of the main lens (this phone has no macro lens)"))
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
         Text("Peaking outlines the sharpest edges in red, on this screen only; photos are not changed.")
             .font(.caption)
             .foregroundStyle(.themeDim)
@@ -749,6 +781,20 @@ struct ControlPanel: View {
                 .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
                 // Counted as drawn for the camera's E23 self-check (not the invisible sizing copies).
                 .scopeAidOnScreen(.scopeFocusAssistant, counted: !sizingCopy && !active)
+            }
+            // Macro (J16, Design/Macro.md): No scope only, in the assistant's place. Hidden for a camera phone on an older
+            // build (no macro in its state).
+            if !active, let macro = state.macro, ScopeMode.from(state.scopeMode) == .noScope {
+                Button(action: ControlProbe.action("Macro", scope: probeScope) { send(.setMacro(!macro.on)) }) {
+                    Label(String(localized: "Macro", comment: "No scope: close-up switch (the ultra wide lens at close focus, or the main lens at its closest focus)"),
+                          systemImage: "camera.macro")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.bordered)
+                .nightAwareTint(role: macro.on ? .on : nil)
+                .fixedSize()
+                .accessibilityIdentifier("macroButton")
+                .accessibilityValue(macro.on ? Text("On") : Text("Off"))
             }
             if !active {
                 // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained

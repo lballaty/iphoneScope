@@ -16,6 +16,8 @@
 //               feat/aspectratio): aspectRatio (photos' aspect ratio; nil = 4:3)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J14): isoAuto and isoCeiling; the summary shows shutters slower than 1 s
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): macro and focusRange (No scope; saved per mode and in configurations)
 //
 
 import Foundation
@@ -81,6 +83,10 @@ struct SavedCameraSettings: Codable, Equatable {
     var isoAuto: Bool?
     /// ISO Auto's ceiling; nil = 1600 (the default), 0 = Max.
     var isoCeiling: Double?
+    /// Macro on (J16, Design/Macro.md; No scope only, Scope never applies it); nil = off.
+    var macro: Bool?
+    /// Autofocus range limit (J17, Design/Focus-Range-Limit.md): FocusRange raw value; nil = full (no limit).
+    var focusRange: String?
 
     /// Scope's key (and every existing user's settings); No scope has its own (ScopeModeSettings.cameraKey).
     static let key = ScopeModeSettings.cameraKey(.scope)
@@ -164,6 +170,8 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append("fast shutter \(fastShutter == true ? "on" : "off")")
         parts.append("shutter limit \(ShutterLimit.label(shutterLimit))")
         parts.append("aspect \(AspectRatio.from(aspectRatio).recordName)")
+        if macro == true { parts.append("macro on") }
+        if FocusRange.from(focusRange) != .full { parts.append("focus range \(FocusRange.from(focusRange).rawValue)") }
         return parts.joined(separator: ", ")
     }
 }

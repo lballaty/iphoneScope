@@ -27,6 +27,8 @@
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J14): setISOAuto and setISOCeiling refused while mounting
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): setMacro and setFocusRange refused while mounting
 //
 
 import Foundation
@@ -178,6 +180,8 @@ enum MountingRules {
         "setAspectRatio",
         // ISO Auto and its ceiling (J14, Design/Shutter-Priority.md): exposure settings, set after Done like manual exposure.
         "setISOAuto", "setISOCeiling",
+        // Macro and the autofocus range (J16/J17, Design/Macro.md): lens and focus settings, set after Done.
+        "setMacro", "setFocusRange",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").
