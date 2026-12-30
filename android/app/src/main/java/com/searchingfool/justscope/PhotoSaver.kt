@@ -5,6 +5,10 @@
 //              broken photo behind. Returns the saved item's URI or throws; the caller logs and shows errors.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos' aspect ratio, cropped on the upright picture when saved (JPEG 95, camera EXIF
+//               copied with the new pixel size, the setup record written after); the crop made per photo for its setup
+//               record (cropOf); a whole-picture copy for a Repeat timelapse; a crop that fails saves the photo whole
 
 package com.searchingfool.justscope
 
@@ -24,7 +28,11 @@ import android.provider.MediaStore
 import java.io.IOException
 
 object PhotoSaver {
-    /** EXIF details kept when a photo is re-encoded (camera, time, exposure, lens). Orientation is applied instead. */
+    /**
+     * EXIF details kept when a photo is re-encoded (camera, time, exposure, lens, and any position the camera wrote).
+     * Orientation is applied instead; the pixel size is the new picture's. The app's own location, direction and setup
+     * record are written after the save (writeMetadata), so a cropped photo gets them too.
+     */
     private val KEPT_TAGS = listOf(
         ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL,
         ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
@@ -32,24 +40,112 @@ object PhotoSaver {
         ExifInterface.TAG_ISO_SPEED_RATINGS,ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
         ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH,
         ExifInterface.TAG_APERTURE_VALUE, ExifInterface.TAG_SHUTTER_SPEED_VALUE, ExifInterface.TAG_DIGITAL_ZOOM_RATIO,
+        // feat/aspectratio: a cropped photo keeps everything else the camera recorded too.
+        ExifInterface.TAG_OFFSET_TIME_DIGITIZED, ExifInterface.TAG_SUBSEC_TIME, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+        ExifInterface.TAG_LENS_MAKE, ExifInterface.TAG_LENS_MODEL, ExifInterface.TAG_LENS_SPECIFICATION,
+        ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_EXPOSURE_PROGRAM, ExifInterface.TAG_EXPOSURE_MODE,
+        ExifInterface.TAG_SCENE_CAPTURE_TYPE, ExifInterface.TAG_LIGHT_SOURCE, ExifInterface.TAG_COLOR_SPACE,
+        ExifInterface.TAG_BRIGHTNESS_VALUE, ExifInterface.TAG_MAX_APERTURE_VALUE,
+        ExifInterface.TAG_GPS_VERSION_ID, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_ALTITUDE,
+        ExifInterface.TAG_GPS_ALTITUDE_REF, ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_IMG_DIRECTION, ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
     )
 
     /**
-     * Turns the camera's JPEG into the saved photo: upright, cropped to the centre 1/[softwareZoom] (cameras with no
-     * zoom of their own), with the picture adjustments applied; camera details kept. Returns [jpeg] unchanged when
-     * there is nothing to do.
+     * Copies the camera details of [exif] onto the re-encoded JPEG file [path] ([width] x [height] px, upright): the kept
+     * tags, orientation normal, the new pixel size and the app as the software. (Checked on a phone: ExifInterface
+     * cannot write on the JVM test classpath, where android.util.Pair is a stub.)
      */
-    fun process(cacheDir: File, jpeg: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
-        if (softwareZoom <= 1.01f && adjust.isNeutral) return jpeg
+    fun copyMetadata(exif: ExifInterface, path: String, width: Int, height: Int, software: String) {
+        val outExif = ExifInterface(path)
+        KEPT_TAGS.forEach { t -> exif.getAttribute(t)?.let { outExif.setAttribute(t, it) } }
+        outExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        outExif.setAttribute(ExifInterface.TAG_SOFTWARE, software)
+        outExif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+        outExif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
+        outExif.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, width.toString())
+        outExif.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, height.toString())
+        outExif.saveAttributes()
+    }
+
+    // ---- photos' aspect ratio (AspectRatio.kt, feat/aspectratio) ------------------------------------------------------
+
+    /**
+     * What a crop did to one photo, for its setup record (aspectRatio, cropRect, cropSource) and a Repeat timelapse
+     * ([native]: the whole picture, at most 1920 px, when the caller asked for it).
+     */
+    class CropDone(val crop: AspectCrop, val rect: PhotoRect, val photoW: Int, val photoH: Int, val native: File?)
+
+    /** Crops made, by their output bytes (weak: identity keys, dropped with the bytes) until saveJpeg names the photo. */
+    private val doneByBytes = java.util.WeakHashMap<ByteArray, CropDone>()
+    /** Crops of the photos saved lately, by URI (the setup record is written right after the save; 64 kept). */
+    private val doneByUri = object : LinkedHashMap<String, CropDone>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CropDone>?) = size > 64
+    }
+
+    /** The crop made for the saved photo [uri], or null when it was saved whole. */
+    fun cropOf(uri: Uri): CropDone? = synchronized(doneByUri) { doneByUri[uri.toString()] }
+
+    /** The longest side of a timelapse's whole-picture copy (the timelapse is never larger). */
+    private const val NATIVE_LONG = 1920
+
+    /**
+     * Crops the upright [bmp] to [crop] (photos' aspect ratio, taken at the press). Returns the cropped picture ([bmp]
+     * recycled) or [bmp] itself when nothing is cropped or the crop fails (logged: the photo is saved whole, never lost).
+     * [nativeTo]: also write the whole picture there, at most 1920 px (a Repeat timelapse keeps the whole picture).
+     */
+    private fun cropped(bmp: Bitmap, crop: AspectCrop?, nativeTo: File?): Pair<Bitmap, CropDone?> {
+        if (crop == null || crop.isWhole) return bmp to null
+        return try {
+            val native = nativeTo?.let { f -> writeNative(bmp, f); f }
+            val r = crop.photoRect(bmp.width, bmp.height)
+            if (r.width == bmp.width && r.height == bmp.height) return bmp to null
+            val out = Bitmap.createBitmap(bmp, r.x, r.y, r.width, r.height)
+            val done = CropDone(crop, r, bmp.width, bmp.height, native)
+            DiagnosticsLog.info("aspect_ratio.crop", mapOf("code" to "ASPECT_CROP", "ratio" to crop.ratio.recordName,
+                "cropRect" to AspectCrop.rectText(r), "cropSource" to crop.source, "photo" to "${bmp.width}x${bmp.height}",
+                "clamped" to crop.clamped, "timelapseCopy" to (native != null),
+                "line" to AspectRatioLog.cropped(crop, bmp.width, bmp.height, r)))
+            if (out !== bmp) bmp.recycle()
+            out to done
+        } catch (e: Throwable) {   // OutOfMemoryError included: the photo is saved whole
+            val why = e.message ?: e.javaClass.simpleName
+            DiagnosticsLog.warn("aspect_ratio.crop_failed", mapOf("code" to "ASPECT_CROP", "ratio" to crop.ratio.recordName,
+                "exception" to e.javaClass.simpleName, "message" to why, "line" to AspectRatioLog.failed(crop, why)))
+            bmp to null
+        }
+    }
+
+    /** The whole upright picture at most [NATIVE_LONG] px, JPEG 90, for a Repeat timelapse. */
+    private fun writeNative(bmp: Bitmap, f: File) {
+        val s = minOf(1f, NATIVE_LONG.toFloat() / maxOf(bmp.width, bmp.height))
+        val small = if (s < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(1), (bmp.height * s).toInt().coerceAtLeast(1), true) else bmp
+        try {
+            f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        } finally {
+            if (small !== bmp) small.recycle()
+        }
+    }
+
+    /**
+     * Turns the camera's JPEG into the saved photo: upright, cropped to the centre 1/[softwareZoom] (cameras with no
+     * zoom of their own), with the picture adjustments applied, cropped to photos' aspect ratio [crop] (taken at the
+     * press); camera details kept. Returns [jpeg] unchanged when there is nothing to do. [nativeTo]: see [cropped].
+     */
+    fun process(cacheDir: File, jpeg: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float,
+                crop: AspectCrop? = null, nativeTo: File? = null): ByteArray {
+        if (softwareZoom <= 1.01f && adjust.isNeutral && (crop == null || crop.isWhole)) return jpeg
         val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IOException("could not read the photo")
-        return processBitmap(cacheDir, src, jpeg, softwareZoom, adjust, darkLevel)
+        return processBitmap(cacheDir, src, jpeg, softwareZoom, adjust, darkLevel, crop, nativeTo)
     }
 
     /**
      * Same as [process] for a picture already decoded or built (a stack): [src] in the camera's layout, [exifFrom]
      * the JPEG whose orientation and camera details apply. [src] is recycled.
      */
-    fun processBitmap(cacheDir: File, src: Bitmap, exifFrom: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
+    fun processBitmap(cacheDir: File, src: Bitmap, exifFrom: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float,
+                      crop: AspectCrop? = null, nativeTo: File? = null): ByteArray {
         val exif = ExifInterface(ByteArrayInputStream(exifFrom))
         val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         val z = softwareZoom.coerceAtLeast(1f)
@@ -73,17 +169,20 @@ object PhotoSaver {
             bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             bmp.setPixels(px, 0, bw, 0, 0, bw, bh)
         }
-        // Encode, then copy the camera details onto the new file.
+        // Photos' aspect ratio: last, on the upright adjusted picture (the live picture's space), so the timelapse's
+        // whole-picture copy looks like the photos and the adjustments see the same picture as without a crop.
+        val (afterCrop, cropDone) = cropped(bmp, crop, nativeTo)
+        bmp = afterCrop
+        // Encode (95: AspectCrop.ENCODE_QUALITY), then copy the camera details onto the new file.
         val tmp = File.createTempFile("justscope-", ".jpg", cacheDir)
         try {
-            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            val outW = bmp.width; val outH = bmp.height
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, AspectCrop.ENCODE_QUALITY, it) }
             bmp.recycle()
-            val outExif = ExifInterface(tmp.absolutePath)
-            KEPT_TAGS.forEach { t -> exif.getAttribute(t)?.let { outExif.setAttribute(t, it) } }
-            outExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            outExif.setAttribute(ExifInterface.TAG_SOFTWARE, "justScope Android ${BuildConfig.VERSION_NAME}")
-            outExif.saveAttributes()
-            return tmp.readBytes()
+            copyMetadata(exif, tmp.absolutePath, outW, outH, "justScope Android ${BuildConfig.VERSION_NAME}")
+            val out = tmp.readBytes()
+            if (cropDone != null) synchronized(doneByBytes) { doneByBytes[out] = cropDone }
+            return out
         } finally {
             tmp.delete()
         }
@@ -201,6 +300,8 @@ object PhotoSaver {
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
+            // Photos' aspect ratio: the crop made for these bytes now belongs to this photo (its setup record).
+            synchronized(doneByBytes) { doneByBytes.remove(bytes) }?.let { d -> synchronized(doneByUri) { doneByUri[uri.toString()] = d } }
             return uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

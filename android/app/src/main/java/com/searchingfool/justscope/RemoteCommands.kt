@@ -16,6 +16,8 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): the shutter hold's preset list from the page (hold "presets" with result and row)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): {"cmd":"aspectRatio","value":"16:9"} (photos' aspect ratio, AspectRatio.kt raw values)
 
 package com.searchingfool.justscope
 
@@ -144,6 +146,9 @@ sealed class RemoteCommand {
                        /** The Field power saver setting (build 11): Off / Automatic / Always on. */
                        val powerMode: FieldPowerMode? = null) : RemoteCommand()
 
+    /** Photos' aspect ratio (AspectRatio.kt): "4:3", "3:2", "16:9", "1:1", "eyepiece" (Scope; 1:1 in No scope). */
+    data class SetAspectRatio(val ratio: AspectRatio) : RemoteCommand()
+
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
         is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
@@ -156,6 +161,7 @@ sealed class RemoteCommand {
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
+        is SetAspectRatio -> "aspectRatio"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -200,6 +206,8 @@ sealed class RemoteCommand {
                     CameraMode.NO_SCOPE.key -> CameraMode.NO_SCOPE
                     else -> bad("value", "\"scope\" or \"noScope\" needed")
                 })
+                "aspectRatio" -> SetAspectRatio(AspectRatio.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "not one of the aspect ratios"))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())

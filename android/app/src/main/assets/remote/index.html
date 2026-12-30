@@ -68,6 +68,10 @@
                 the Scope / No scope part that is on has a 2 px green outline (operator 2026-12-30: "highlight the outline
                 of the button that is on with a green line so it is clear that one is active"; --good from the phone's
                 theme, ThemeGood: the On colour in Night) and aria-pressed true, the other false
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/aspectratio): More… → Aspect ratio (4:3, 3:2, 16:9, 1:1, Eyepiece square in Scope only; command
+                aspectRatio, state aspectRatio) with the "photos only" note; the picture dims what a photo will not keep
+                (state aspectCrop, the phone's own rectangle; not with this page's loupe, none in Video)
 -->
 <html lang="en">
 <head>
@@ -457,6 +461,8 @@
           <div class="row"><button id="oRaw" data-t="raw"></button><span class="note" id="rawNote"></span></div>
           <div class="row"><button id="oStab" data-t="stabilize"></button><button id="oFast" data-t="fastShutter"></button><button id="oHigh" data-t="highSpeed"></button></div>
           <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
+          <div class="row" id="aspectRow"><label data-t="aspectRatio"></label><span class="seg" id="aspectSeg"></span></div>
+          <div class="note" id="aspectNote" data-t="aspectNote"></div>
         </div>
         <div class="card">
           <h3 data-t="screen"></h3>
@@ -594,6 +600,7 @@ const T = {
     luckyHint: { MOON: "Moon, landscape, large subjects", PLANET: "Planet, distant light" }, stackFrames: "Stack frames",
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
+    aspectRatio: "Aspect ratio", aspectEyepiece: "Eyepiece square", aspectNote: "Photos only: video and timelapse keep the whole picture.",
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
@@ -673,6 +680,7 @@ const T = {
     luckyHint: { MOON: "Měsíc, krajina, velké objekty", PLANET: "Planeta, vzdálené světlo" }, stackFrames: "Snímky skládání",
     burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
+    aspectRatio: "Poměr stran", aspectEyepiece: "Čtverec okuláru", aspectNote: "Jen fotky: video a časosběr zůstávají celé.",
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
     powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
@@ -1007,6 +1015,16 @@ function drawOverlay() {
     for (let i = 1; i < 3; i++) { g.moveTo(r.width * i / 3, 0); g.lineTo(r.width * i / 3, r.height); g.moveTo(0, r.height * i / 3); g.lineTo(r.width, r.height * i / 3); }
     g.stroke(); g.globalAlpha = 1;
   }
+  // Photos' aspect ratio: what a photo will not keep is dimmed (state.aspectCrop: [x, y, width, height] of the upright
+  // picture, the phone's own rectangle; null at 4:3 and in Video). The picture shown is the photo's (in-app zoom
+  // included) while this page's loupe is off; with the loupe on, no mask.
+  const ac = state && !(state.loupe && state.loupe.on) && Array.isArray(state.aspectCrop) && state.aspectCrop.length === 4 ? state.aspectCrop : null;
+  if (ac) {
+    const W = r.width, H = r.height, x = ac[0] * W, y = ac[1] * H, w = ac[2] * W, h = ac[3] * H;
+    g.fillStyle = `rgba(${cssVar("--bgrgb")},.6)`;
+    g.fillRect(0, 0, W, y); g.fillRect(0, y + h, W, H - y - h); g.fillRect(0, y, x, h); g.fillRect(x + w, y, W - x - w, h);
+    g.strokeStyle = cssVar("--text"); g.globalAlpha = .45; g.lineWidth = 1.5; g.strokeRect(x, y, w, h); g.globalAlpha = 1;
+  }
   if (tapMark && Date.now() - tapMark.at < 2500) {
     // Where the click was in the whole picture, drawn in the frame now shown.
     const R = tapMark.region, px = R[0] + tapMark.u * (R[2] - R[0]), py = R[1] + tapMark.v * (R[3] - R[1]);
@@ -1040,6 +1058,9 @@ $("loupeBtn").addEventListener("click", () => { if (!state) return; cmd({ cmd: "
 // ---- choices ----
 const MODES = ["SINGLE", "BURST", "STACK", "VIDEO", "LUCKY"], TIMERS = [0, 2, 5, -1], SENS = ["OFF", "LOW", "MED", "HIGH"];
 const EVERY = [1, 2, 5, 10, 30, 60, 300, 900], SHOTS = [0, 10, 30, 100, 300], MINUTES = [0, 10, 30, 60, 120], BATTERY = [0, 10, 20, 30, 50];
+// Photos' aspect ratios, the phone's raw values (AspectRatio.kt); the choice row is rebuilt when the mode or language changes.
+const ASPECTS = ["4:3", "3:2", "16:9", "1:1", "eyepiece"];
+let aspectKey = "";
 function seg(id, values, label, onPick) {
   const e = $(id); e.textContent = "";
   values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
@@ -1641,6 +1662,18 @@ function renderRound2(s) {
   if (!dragging.has("bKeep")) $("bKeepVal").textContent = keepText(sh.burstKeep);
   on("oRaw", sh.raw); $("oRaw").disabled = !sh.rawAvailable && !sh.raw; $("rawNote").textContent = sh.rawAvailable ? "" : t().rawUnavailable;
   on("oStab", sh.videoStabilization); on("oFast", sh.fastShutter); on("oHigh", sh.highSpeedBurst);
+  // Photos' aspect ratio (the phone's AspectRatio.kt): Eyepiece square in Scope only; a phone without it sends no
+  // aspectRatio and the row stays hidden.
+  const hasAspect = typeof s.aspectRatio === "string";
+  $("aspectRow").style.display = hasAspect ? "" : "none"; $("aspectNote").style.display = hasAspect ? "" : "none";
+  if (hasAspect) {
+    const ratios = ASPECTS.filter(r => r !== "eyepiece" || s.scopeMode !== "noScope"), key = lang + ratios.join();
+    if (aspectKey !== key) {
+      aspectKey = key;
+      seg("aspectSeg", ratios, r => r === "eyepiece" ? t().aspectEyepiece : r, r => cmd({ cmd: "aspectRatio", value: r }));
+    }
+    mark("aspectSeg", s.aspectRatio);
+  }
   const op = s.options;
   on("oWarn", op.exposureWarnings); on("oNight", op.nightMode); on("oScreenOff", op.screenOff); mark("brightSeg", op.brightView);
   // Field power saver: the screen shows dark while it darkens it; Bright view is hidden while it is on (as the iPhone).

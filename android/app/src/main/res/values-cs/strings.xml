@@ -408,4 +408,8 @@
     <string name="scope_focus_manual">Ostření ruční %1$s</string>
     <string name="scope_focus_auto">Ostření auto</string>
     <string name="scope_focus_back">Zpět na ostření na nekonečno</string>
+    <!-- Poměr stran fotek (AspectRatio.kt, feat/aspectratio 2026-12-30): karta Další… na kartě Snímání. -->
+    <string name="aspect_ratio">Poměr stran</string>
+    <string name="aspect_eyepiece">Čtverec okuláru</string>
+    <string name="aspect_note">Jen fotky: video a časosběr zůstávají celé.</string>
 </resources>

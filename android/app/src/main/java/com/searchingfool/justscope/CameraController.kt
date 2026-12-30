@@ -43,6 +43,13 @@
 //               feat/scopeui): the level's front/back tilt (operator 2026-12-30): levelPitch next to levelRoll (cleared when
 //               the level stops), its own switch "Front/back tilt" (levelPitchOn, key levelPitch, on by default) and pitchDeg
 //               in level.state
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos' aspect ratio (AspectRatio.kt; operator 2026-12-30 "we need to be able to change
+//               the aspect ratio too"): setAspectRatio (Eyepiece square in No scope used as 1:1, logged), the crop taken at
+//               each press (shotCrop; a Repeat series keeps its first press's), applied to every saved photo (Single,
+//               Burst, Stack, Lucky, long stack, pre-capture, high-speed burst, the remote's seen frame), never to RAW,
+//               video or a timelapse (a Repeat timelapse gets whole-picture copies); aspectRatio / cropRect / cropSource
+//               in the setup record; the live mask (aspectMask)
 
 package com.searchingfool.justscope
 
@@ -201,6 +208,11 @@ data class CameraUiState(
     val mounting: Boolean = false,
     /** The drift arrow's reading (DriftArrow.kt), or null while no steady drift is measured. */
     val driftArrow: DriftArrowReading? = null,
+    /**
+     * Photos' aspect ratio as the live picture shows it (AspectRatio.kt): the part a photo keeps, in the upright picture
+     * (the area outside is dimmed); null at 4:3 and in Video mode.
+     */
+    val aspectMask: AspectCrop? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -299,6 +311,8 @@ class CameraController(private val context: Context) {
     @Volatile private var shotFlip: FlipMode = FlipMode.OFF
     /** E23: the mode and lens at the last press, carried with each photo of that shot (review 2026-12-29: read at save time). */
     @Volatile private var shotScope: ShotScope = ShotScope(CameraMode.SCOPE, LensKind.WIDE)
+    /** Photos' aspect ratio at the last press (null: the whole picture), carried with each photo of that shot. */
+    @Volatile private var shotCrop: AspectCrop? = null
 
     /** The mode and lens now (pressed into a shot at takePhoto). */
     private fun scopeNow(): ShotScope {
@@ -369,6 +383,7 @@ class CameraController(private val context: Context) {
         val shown = profile?.applyTo(caps) ?: caps
         val clamped = clampSettings(_state.value.settings, shown)
         _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
+        refreshAspectMask()
         DiagnosticsLog.info("camera.open", capsDetails(caps))
         if (profile != null) DiagnosticsLog.info("camera.profile_applied", capsDetails(shown) + mapOf("profile" to profile.name))
         // E23: the camera as each mode uses it, the scenes per mode (they need this phone's lenses; offered once), then
@@ -787,6 +802,16 @@ class CameraController(private val context: Context) {
             else if (fromConfiguration) ScopeModeSettings.Source.CONFIGURATION
             else ScopeModeSettings.onEntry(next.cameraMode, next, ScopeModeStore.kept(context, next.cameraMode)).let { (s, src) -> next = s; src }
         if (caps != null) next = clampSettings(next, caps)
+        // Photos' aspect ratio: Eyepiece square is Scope's only; arriving in No scope (a configuration saved in Scope, a
+        // remote) it is used as 1:1, logged.
+        val aspectAskedBy = aspectSource ?: if (modeSource == "preset") "configuration" else modeSource ?: if (modeSwitch) "mode switch" else "settings"
+        val usableRatio = AspectRatio.usable(next.aspectRatio, next.cameraMode.key)
+        if (usableRatio != next.aspectRatio) {
+            DiagnosticsLog.info("aspect_ratio.change", mapOf("code" to "ASPECT_RATIO", "asked" to next.aspectRatio.recordName,
+                "used" to usableRatio.recordName, "mode" to next.cameraMode.key, "source" to aspectAskedBy,
+                "line" to AspectRatioLog.substituted(next.aspectRatio, usableRatio, next.cameraMode.key, aspectAskedBy)))
+            next = next.copy(aspectRatio = usableRatio)
+        }
         // E23: in No scope the lens (zoom) is locked while a run is going on, so it never jumps lens mid-run. Mounting
         // sets 1x itself after stopping the run.
         if (next.zoom != before.zoom && next.cameraMode == before.cameraMode && !mountingFlag &&
@@ -829,6 +854,15 @@ class CameraController(private val context: Context) {
         }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
+        if (next.aspectRatio != before.aspectRatio) {
+            DiagnosticsLog.info("aspect_ratio.change", mapOf("code" to "ASPECT_RATIO", "from" to before.aspectRatio.recordName,
+                "to" to next.aspectRatio.recordName, "mode" to next.cameraMode.key, "source" to aspectAskedBy,
+                "line" to AspectRatioLog.changed(before.aspectRatio, next.aspectRatio, aspectAskedBy,
+                    if (next.shootMode == ShootMode.VIDEO) "Video mode: applies to photos only" else "")))
+        }
+        // The live mask follows the ratio, the mode (Video hides it) and the zoom (Eyepiece square's circle).
+        if (next.aspectRatio != before.aspectRatio || next.shootMode != before.shootMode || next.zoom != before.zoom ||
+            next.cameraMode != before.cameraMode) refreshAspectMask()
         // Scope focus moved off infinity (slider, −/+, Auto, a remote): one line, by the user or by the rule's profile.
         if (next.cameraMode == CameraMode.SCOPE && before.cameraMode == CameraMode.SCOPE && !mountingFlag &&
             scopeAtInfinity(before) && !scopeAtInfinity(next)) {
@@ -1306,6 +1340,26 @@ class CameraController(private val context: Context) {
     private class RepeatRunState(val plan: RepeatPlan, val startMs: Long) {
         var taken = 0
         val uris: MutableList<android.net.Uri> = java.util.Collections.synchronizedList(ArrayList())
+        /** The timelapse's frames: each photo, or its whole-picture copy when the photo was cropped (feat/aspectratio). */
+        val frames: MutableList<android.net.Uri> = java.util.Collections.synchronizedList(ArrayList())
+        /** Photos' aspect ratio of the whole series, taken at its first press (so star trails see photos of one size). */
+        @Volatile var crop: AspectCrop? = null
+        @Volatile var cropTaken = false
+        val copies = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /** A saved photo of the series ([flip]: its Flip picture, given to the whole-picture copy too). */
+        fun add(uri: android.net.Uri, flip: FlipMode) {
+            uris.add(uri)
+            val whole = PhotoSaver.cropOf(uri)?.native?.takeIf { it.isFile }
+            if (whole != null && flip != FlipMode.OFF) try {
+                val e = androidx.exifinterface.media.ExifInterface(whole.absolutePath)
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, flip.composeExif(1).toString())
+                e.saveAttributes()
+            } catch (ex: Exception) {
+                DiagnosticsLog.warn("aspect_ratio.timelapse_flip_failed", mapOf("exception" to ex.javaClass.simpleName, "message" to ex.message))
+            }
+            frames.add(whole?.let { android.net.Uri.fromFile(it) } ?: uri)
+        }
     }
     @Volatile private var repeatRun: RepeatRunState? = null
 
@@ -1354,9 +1408,15 @@ class CameraController(private val context: Context) {
         // Queued behind the series' own saves on the save thread, so every photo is in the list by then.
         saver.execute {
             // Star trails: the series lightened into one more photo; with a timelapse, its frames are the trail so far.
-            val trailFrames = if (run.plan.trails) makeStarTrails(run.uris.toList(), run.plan.timelapse, run.taken, trailGeo) else null
+            // Its photos are already cropped to the series' aspect ratio (one crop for the series), so the trail is too.
+            val trailFrames = if (run.plan.trails) makeStarTrails(run.uris.toList(), run.plan.timelapse, run.taken, trailGeo, run.crop) else null
             if (!run.plan.timelapse) return@execute
-            val photos = trailFrames ?: run.uris.toList()
+            // The timelapse keeps the whole picture: photos cropped to the aspect ratio give their whole-picture copies.
+            val photos = trailFrames ?: run.frames.toList()
+            val wholeCopies = run.frames.count { it.scheme == "file" }
+            if (wholeCopies > 0) DiagnosticsLog.info("aspect_ratio.timelapse", mapOf("code" to "ASPECT_CROP", "frames" to photos.size,
+                "wholeCopies" to wholeCopies, "ratio" to run.crop?.ratio?.recordName,
+                "line" to "aspect ratio: timelapse from the whole picture, $wholeCopies of ${photos.size} frames from copies of cropped photos [ASPECT_CROP]"))
             if (photos.size < 2) {
                 DiagnosticsLog.warn("timelapse.skipped", mapOf("photos" to photos.size))
                 return@execute
@@ -1380,6 +1440,8 @@ class CameraController(private val context: Context) {
                 fail("TIMELAPSE_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
             } finally {
                 trailFrames?.forEach { it.path?.let { p -> java.io.File(p).delete() } }
+                // The whole-picture copies (temporary files in the app's cache, made for this timelapse only).
+                run.frames.filter { it.scheme == "file" }.forEach { it.path?.let { p -> java.io.File(p).delete() } }
             }
         }
     }
@@ -1389,7 +1451,8 @@ class CameraController(private val context: Context) {
      * record and location). With [snapshots], also writes the trail so far after each photo (at most 1920 px, upright)
      * as the timelapse's frames and returns them (temporary files); else returns null.
      */
-    private fun makeStarTrails(photos: List<android.net.Uri>, snapshots: Boolean, shots: Int, g: CaptureGeo?): List<android.net.Uri>? {
+    private fun makeStarTrails(photos: List<android.net.Uri>, snapshots: Boolean, shots: Int, g: CaptureGeo?,
+                               crop: AspectCrop? = null): List<android.net.Uri>? {
         val t0 = SystemClock.elapsedRealtime()
         val trail = TrailBuilder()
         val frames = ArrayList<android.net.Uri>()
@@ -1432,7 +1495,9 @@ class CameraController(private val context: Context) {
             val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, firstBytes, 1f, Adjustments(0, 0, 0, 0, 0), 0f)
             val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, _state.value.settings.shootMode) + ".jpg", shotFlip)
             recordSetup(uri, _state.value.settings.shootMode, g, "justScope Star trails of ${trail.added} photos",
-                mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
+                mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true) +
+                    // Made of photos cropped to the series' aspect ratio (each photo's own record has its crop rectangle).
+                    (crop?.takeIf { !it.isWhole }?.let { mapOf("aspectRatio" to it.ratio.recordName, "cropSource" to it.source) } ?: emptyMap()))
             DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
                 "ms" to SystemClock.elapsedRealtime() - t0))
             _state.update { it.copy(message = qty(R.plurals.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
@@ -2063,6 +2128,11 @@ class CameraController(private val context: Context) {
         shotGeo = snapshotGeo("photo")
         shotFlip = _flip.value
         shotScope = scopeNow()
+        // Photos' aspect ratio at the press (never read at save time); a Repeat series keeps its first press's, so its
+        // photos are all one size (star trails) and a moving eyepiece circle does not shift the series' crop.
+        val series = repeatRun
+        shotCrop = if (series == null) aspectCropAtPress(mode.name.lowercase(java.util.Locale.US))
+            else { if (!series.cropTaken) { series.crop = aspectCropAtPress("repeat series"); series.cropTaken = true }; series.crop }
         if (mode == ShootMode.LUCKY) { startLucky(); return }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
@@ -2201,14 +2271,16 @@ class CameraController(private val context: Context) {
         val g = shotGeo
         val flip = shotFlip
         val sc = shotScope
+        val crop = shotCrop?.forLiveFrames
+        val whole = timelapseCopyFor(run, crop)
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
                 val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
                     if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
-                val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark, flip)
+                val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark, flip, crop, whole)
                 saved.forEach { recordSetup(it, ShootMode.BURST, g, scope = sc) }
-                saved.firstOrNull()?.let { run?.uris?.add(it) }
+                saved.firstOrNull()?.let { run?.add(it, flip) }
                 DiagnosticsLog.info("burst.high_speed_saved", mapOf("frames" to frames.size, "size" to "${frames[0].w}x${frames[0].h}",
                     "spanMs" to frames.last().atMs - frames.first().atMs))
                 _state.update { it.copy(message = str(R.string.burst_saved), photosSaved = it.photosSaved + 1,
@@ -2231,11 +2303,13 @@ class CameraController(private val context: Context) {
         val g = shotGeo
         val flip = shotFlip
         val sc = shotScope
+        // Frames from the live picture: saved upright whatever the hold (AspectCrop.forLiveFrames).
+        val crop = shotCrop?.forLiveFrames
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 frames.forEach { f ->
-                    val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
+                    val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
                     val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
                     recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 }
@@ -2271,12 +2345,13 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = snapshotGeo("photo")
         val flip = _flip.value   // the remote's click is this photo's press
+        val crop = aspectCropAtPress("remote seen frame")?.forLiveFrames
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 // Named like every other photo (PhotoNaming, iPhone pattern), with "_remote" for the frame seen.
                 val stamp = PhotoNaming.next(context, ui.settings.shootMode)
-                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg", flip)
                 recordSetup(uri, ui.settings.shootMode, g)
                 DiagnosticsLog.info("remote.seen_frame_saved", base + mapOf("exact" to pick.exact, "offsetMs" to pick.offsetMs,
@@ -2309,6 +2384,8 @@ class CameraController(private val context: Context) {
         val g = shotGeo
         val flip = shotFlip
         val sc = shotScope
+        val crop = shotCrop
+        val whole = timelapseCopyFor(run, crop)
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -2317,8 +2394,8 @@ class CameraController(private val context: Context) {
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip) else null
-                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip)
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole) else null
+                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
                 if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
@@ -2326,7 +2403,7 @@ class CameraController(private val context: Context) {
                 saved.forEach { recordSetup(it, mode, g, scope = sc) }
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 val last = saved.firstOrNull()
-                last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
+                last?.let { run?.add(it, flip) }   // a series' timelapse uses each shot's best photo (its whole picture)
                 _state.update { it.copy(message = when {
                         few -> qty(R.plurals.stack_saved_few, stacked!!.used)
                         mode == ShootMode.STACK -> str(R.string.stack_saved)
@@ -2366,15 +2443,17 @@ class CameraController(private val context: Context) {
         val g = shotGeo
         val flip = shotFlip
         val sc = shotScope
+        val crop = shotCrop
+        val whole = timelapseCopyFor(run, crop)
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
+                val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, out, name, flip)
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
-                run?.uris?.add(uri)
+                run?.add(uri, flip)
                 recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
@@ -2600,6 +2679,8 @@ class CameraController(private val context: Context) {
             val info = if (ring == null || screen == null) null else EyepieceRing.Info(
                 EyepieceRing.fitZoom(ring, caps.zoomMax.toDouble()), screen.first, screen.second, ringWatch.bias)
             _state.update { it.copy(eyepieceRing = info) }
+            // Eyepiece square's live mask follows the circle.
+            if (out.publishedChanged) refreshAspectMask()
         }
         // The hint the Zoom tab shows, logged with the screen offset each time it changes (follow-up B, as the iPhone).
         val hintSide = screen?.let { EyepieceRing.side(it.first, it.second) }
@@ -2639,6 +2720,69 @@ class CameraController(private val context: Context) {
             "eyepiece ring: Fit to eyepiece, zoom %.2f → %.2f (circle off-centre %+.2f,%+.2f)%s", zoom, target, r.offsetX, r.offsetY,
             if (target >= caps.zoomMax) "; limited by the maximum zoom" else ""), "keptFromZoom" to ringKeeper.kept?.zoomSeen))
         updateSettings { it.copy(zoom = target.toFloat()) }
+    }
+
+    // ---- Photos' aspect ratio (AspectRatio.kt, feat/aspectratio) -------------------------------------------
+
+    /** Who asked for the aspect ratio change in progress (setAspectRatio), for the log line. */
+    @Volatile private var aspectSource: String? = null
+
+    /**
+     * Photos' aspect ratio from the Shoot tab's More… card ("screen") or a remote ("remote"): saved with the mode's
+     * camera settings; Eyepiece square in No scope is used as 1:1 (updateSettings logs it). The camera is not touched.
+     */
+    fun setAspectRatio(ratio: AspectRatio, source: String) {
+        aspectSource = source
+        try { updateSettings { it.copy(aspectRatio = ratio) } } finally { aspectSource = null }
+    }
+
+    /**
+     * The eyepiece circle in the upright picture a photo is saved from, at the zoom now (AspectRing: the zoom-1 ring
+     * mapped to the camera's zoom, turned upright, scaled by the in-app zoom), or null when no circle is seen.
+     */
+    private fun aspectRing(s: CameraSettings, caps: CameraCaps?): PictureCircle? {
+        val r1 = publishedRing ?: return null
+        if (caps == null) return null
+        val software = caps.zoomKind == ZoomKind.SOFTWARE
+        return AspectRing.inPicture(r1, if (software) 1.0 else s.zoom.toDouble(), if (software) s.zoom.toDouble() else 1.0,
+            caps.sensorOrientation)
+    }
+
+    /** The crop a photo taken now gets and the circle it was placed on; null for the whole picture (4:3, Video mode). */
+    private fun aspectCropNow(s: CameraSettings = _state.value.settings): Pair<AspectCrop, PictureCircle?>? {
+        if (s.shootMode == ShootMode.VIDEO) return null
+        val ratio = AspectRatio.usable(s.aspectRatio, s.cameraMode.key)
+        if (ratio == AspectRatio.STANDARD) return null
+        val ring = if (ratio == AspectRatio.EYEPIECE_SQUARE) aspectRing(s, _state.value.caps) else null
+        return AspectCrop.plan(ratio, AspectCrop.FRAME_ASPECT, ring?.centreX, ring?.centreY, ring?.radius) to ring
+    }
+
+    /** At a press: the crop this shot's photos get (taken now, never at save time), logged with the circle used. */
+    private fun aspectCropAtPress(shot: String): AspectCrop? {
+        val (crop, ring) = aspectCropNow() ?: return null
+        DiagnosticsLog.info("aspect_ratio.press", mapOf("code" to "ASPECT_CROP", "ratio" to crop.ratio.recordName,
+            "cropSource" to crop.source, "crop" to crop.sent.joinToString(","), "ring" to ring?.text, "clamped" to crop.clamped,
+            "shot" to shot, "line" to "aspect ratio: ${crop.ratio.recordName} taken at the press for $shot (" + when (crop.source) {
+                "ring" -> "around the eyepiece circle ${ring?.text}" + if (crop.clamped) ", clamped to the frame" else ""
+                "centre" -> "no eyepiece circle seen, frame centre"
+                else -> "centred"
+            } + ") [ASPECT_CROP]"))
+        return crop
+    }
+
+    /** The live picture's mask (state aspectMask), when the ratio, mode, zoom or the eyepiece circle change. */
+    private fun refreshAspectMask() {
+        val mask = aspectCropNow()?.first
+        if (mask != _state.value.aspectMask) _state.update { it.copy(aspectMask = mask) }
+    }
+
+    /**
+     * Where a Repeat timelapse's whole-picture copy of this shot's photo goes (null: none needed: no series, no
+     * timelapse, star trails make the timelapse's frames, or the photo is not cropped).
+     */
+    private fun timelapseCopyFor(run: RepeatRunState?, crop: AspectCrop?): java.io.File? {
+        if (run == null || crop == null || crop.isWhole || !run.plan.timelapse || run.plan.trails) return null
+        return java.io.File(context.cacheDir, "timelapse-whole-${run.startMs}-${run.copies.incrementAndGet()}.jpg")
     }
 
     // ---- Focus number (loupe) and scope focus helper ---------------------------------------------------
@@ -2947,6 +3091,9 @@ class CameraController(private val context: Context) {
         val flip = shotFlip
         val sc = shotScope
         val repeat = repeatRun
+        // Photos' aspect ratio at the press: only the combined photo is cropped (frames from the live picture).
+        val crop = shotCrop?.forLiveFrames
+        val whole = timelapseCopyFor(repeat, crop)
         val configuration = _setups.value.configInUse
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1, message = str(R.string.lucky_lining_up, kept.size, run.measured)) }
         saver.execute {
@@ -2974,7 +3121,7 @@ class CameraController(private val context: Context) {
                 if (out.brightnessOk) DiagnosticsLog.info("lucky.self_check_brightness", details)
                 else DiagnosticsLog.warn("lucky.self_check_brightness", details)
                 val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, caps.sensorOrientation, context.cacheDir),
-                    swZoom, adjust, dark)
+                    swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.LUCKY) + ".jpg", flip)
                 val record = LuckyImaging.Record(run.target, out.result.used.size, run.measured, (state.exposureNs ?: 0L) / 1e9,
                     (state.iso ?: 0).toFloat(), state.zoom.toDouble(),
@@ -2982,7 +3129,7 @@ class CameraController(private val context: Context) {
                     configuration = configuration, takenMillis = state.takenMillis)
                 recordSetup(uri, ShootMode.LUCKY, g, record.text, mapOf("target" to run.target.label,
                     "framesTaken" to run.measured, "framesUsed" to out.result.used.size), scope = sc)
-                repeat?.uris?.add(uri)
+                repeat?.add(uri, flip)
                 DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
                     "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
                 // Fewer than half of the sharpest frames kept lined up: the view moved (iPhone FewFramesLinedUp).
@@ -3174,6 +3321,9 @@ class CameraController(private val context: Context) {
         val flip = shotFlip
         val sc = shotScope
         val repeat = repeatRun
+        // Photos' aspect ratio at the press: only the combined photo is cropped.
+        val crop = shotCrop
+        val whole = timelapseCopyFor(repeat, crop)
         stackExec.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
@@ -3204,14 +3354,14 @@ class CameraController(private val context: Context) {
                 val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
-                val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark)
+                val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
                 val record = "justScope Long stack $combined of ${run.taken} frames" +
                     (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
                     ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""
                 recordSetup(uri, ShootMode.STACK, g, record, mapOf("framesTaken" to run.taken, "framesUsed" to combined,
                     "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed), scope = sc)
-                repeat?.uris?.add(uri)
+                repeat?.add(uri, flip)
                 DiagnosticsLog.info("longstack.saved", mapOf("uri" to uri.toString(), "combined" to combined, "taken" to run.taken,
                     "bytes" to jpeg.size, "ms" to SystemClock.elapsedRealtime() - t0))
                 _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1, photosSaved = it.photosSaved + 1, lastPhoto = uri,
@@ -3749,6 +3899,12 @@ class CameraController(private val context: Context) {
             // E23: the mode and the lens at the press (design section 5). The shared record names: "scopeMode" Scope / No scope, "lens" ultra wide / wide / telephoto.
             put("scopeMode", scope.mode.logName)
             put("lens", scope.lens.recordName)
+            // Photos' aspect ratio (the shared record names, as the iPhone): only when this photo was cropped.
+            PhotoSaver.cropOf(uri)?.let { d ->
+                put("aspectRatio", d.crop.ratio.recordName)
+                put("cropRect", AspectCrop.rectText(d.rect))
+                put("cropSource", d.crop.source)
+            }
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
@@ -4143,6 +4299,7 @@ class CameraController(private val context: Context) {
             val fresh = { ringWatch = RingWatch(); ringKeeper = RingKeeper() }
             analysisHandler?.post(fresh) ?: fresh()
             _state.update { it.copy(eyepieceRing = null) }
+            refreshAspectMask()
             handler?.post { updateRepeating() }
         }
         // Into Scope: focus at infinity (a preset's own load applies its focus itself).

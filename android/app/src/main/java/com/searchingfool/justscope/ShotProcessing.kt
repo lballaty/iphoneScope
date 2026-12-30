@@ -15,6 +15,9 @@
 //              Every step is logged with its numbers (scores, shifts, frames used, time).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): photos' aspect ratio taken at the press, applied to the saved photos only (Burst's
+//               kept photos, Stack's combined photo)
 
 package com.searchingfool.justscope
 
@@ -36,7 +39,8 @@ object ShotProcessing {
     private const val BAND = 128
 
     fun saveBurst(context: Context, frames: List<CapturedFrame>, settings: BurstSettings, swZoom: Float,
-                  adjust: Adjustments, dark: Float, flip: FlipMode): List<Uri> {
+                  adjust: Adjustments, dark: Float, flip: FlipMode, crop: AspectCrop? = null,
+                  nativeTo: java.io.File? = null): List<Uri> {
         val t0 = SystemClock.elapsedRealtime()
         val scored = frames.mapIndexed { i, f ->
             val (g, w, h) = PhotoSaver.decodeGrey(f.jpeg, 8)
@@ -46,8 +50,10 @@ object ShotProcessing {
         DiagnosticsLog.info("burst.ranked", mapOf("shots" to frames.size, "keep" to keep.joinToString(),
             "scores" to scored.joinToString { "%.0f/%.3f".format(it.sharpness, it.rotation) }))
         // Each kept photo gets its own number, sharpest first (as the iPhone names each burst photo).
-        val uris = keep.map { i ->
-            val out = PhotoSaver.process(context.cacheDir, frames[i].jpeg, swZoom, adjust, dark)
+        // Photos' aspect ratio (taken at the press): each kept photo cropped; the whole-picture copy for a Repeat
+        // timelapse from the sharpest (the one the series' timelapse uses).
+        val uris = keep.mapIndexed { n, i ->
+            val out = PhotoSaver.process(context.cacheDir, frames[i].jpeg, swZoom, adjust, dark, crop, if (n == 0) nativeTo else null)
             PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.BURST) + ".jpg", flip)
         }
         DiagnosticsLog.info("burst.saved", mapOf("saved" to uris.size, "ms" to SystemClock.elapsedRealtime() - t0))
@@ -59,7 +65,8 @@ object ShotProcessing {
      * when they match (same size, shutter within 5 %, ISO within 10 %), as the iPhone's Stack does. Logged either way.
      */
     fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
-                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f, flip: FlipMode = FlipMode.OFF): StackSaved {
+                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f, flip: FlipMode = FlipMode.OFF,
+                  crop: AspectCrop? = null, nativeTo: java.io.File? = null): StackSaved {
         val t0 = SystemClock.elapsedRealtime()
         // Small grey copies (1/8) of every photo: the eyepiece circle and the first, whole-photo shift.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
@@ -143,7 +150,8 @@ object ShotProcessing {
             out.setPixels(band, 0, a.w, 0, y, a.w, rows)
             y += rows
         }
-        val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark)
+        // Photos' aspect ratio (taken at the press): only the combined photo is cropped; the frames were lined up whole.
+        val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark, crop, nativeTo)
         val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
         DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "intended" to kept.size,
             "ms" to SystemClock.elapsedRealtime() - t0))

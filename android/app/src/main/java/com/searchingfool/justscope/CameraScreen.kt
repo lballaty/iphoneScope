@@ -57,6 +57,9 @@
 //               the level line's level colour is th.good
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): full screen: drag up/down for exposure, sideways for shutter speed (FullScreenGestures.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/aspectratio): Aspect ratio in the Shoot tab's More… card (Eyepiece square in Scope only, "photos only"
+//               note); the live picture dims what a photo will not keep (not in Video, not with the loupe)
 
 package com.searchingfool.justscope
 
@@ -157,6 +160,22 @@ private val Dim: Color @Composable @androidx.compose.runtime.ReadOnlyComposable 
 private const val HANDLE_ROW_DP = 18f
 
 private val TAB_LABELS = listOf(R.string.tab_focus, R.string.tab_exposure, R.string.tab_colour, R.string.tab_zoom, R.string.tab_shoot)
+
+/**
+ * Photos' aspect ratio over the live picture (AspectRatio.kt): the four bands outside [crop] dimmed and a thin line on
+ * its edge. [crop] is in the canvas's own fractions (the photo's picture).
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAspectMask(crop: AspectCrop, dim: Color, edge: Color) {
+    val w = size.width; val h = size.height
+    val l = (crop.x * w).toFloat(); val t = (crop.y * h).toFloat()
+    val r = ((crop.x + crop.width) * w).toFloat(); val b = ((crop.y + crop.height) * h).toFloat()
+    fun sz(x: Float, y: Float) = androidx.compose.ui.geometry.Size(x, y)
+    if (t > 0f) drawRect(dim, Offset(0f, 0f), sz(w, t))
+    if (b < h) drawRect(dim, Offset(0f, b), sz(w, h - b))
+    if (l > 0f) drawRect(dim, Offset(0f, t), sz(l, b - t))
+    if (r < w) drawRect(dim, Offset(r, t), sz(w - r, b - t))
+    drawRect(edge, Offset(l, t), sz(r - l, b - t), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+}
 
 /** The current view onto the camera picture: in-app zoom (cameras without their own) times the loupe. */
 private fun pictureView(ui: CameraUiState): PictureView {
@@ -903,6 +922,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             )
             // Grid and the tapped-spot square in the theme's colours (the picture itself is never tinted).
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
+            // Photos' aspect ratio: the theme's background over what a photo will not keep (dark in every ready-made theme).
+            val maskColour = th.background.copy(alpha = 0.6f)
             Canvas(Modifier.fillMaxSize()
                 // Flip picture: the overlays and the touches share the preview's flip (taps arrive un-flipped).
                 .graphicsLayer { scaleX = flip.scaleX; scaleY = flip.scaleY }
@@ -946,6 +967,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 if (s.exposureWarnings) ui.frameStats?.let { drawBlown(it.blownMask, view) }
                 if (s.peaking) { val m = ui.peakMask; val a = ui.peakArea; if (m != null && a != null) drawPeaking(m, a, view) }
                 if (s.grid) drawGrid(gridColour)
+                // Photos' aspect ratio: the area outside the part a photo keeps is dimmed (the picture keeps its size).
+                // The canvas is the photo's picture (in-app zoom included); not in Video mode (no mask then) nor while
+                // the loupe magnifies.
+                if (!s.loupe) ui.aspectMask?.let { drawAspectMask(it, maskColour, gridColour) }
                 ui.tapPoint?.let { (u, v) -> drawTapSquare(u, v, view, tapColour) }
             }
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
@@ -1614,7 +1639,7 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
         modifier = modifier.background(th.action, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
 }
 
-/** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
+/** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization, pre-capture, photos' aspect ratio. */
 @Composable
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
                       onHelp: (String) -> Unit, limitDp: Float, coveredDp: Float, onDismiss: (String) -> Unit) {
@@ -1709,6 +1734,18 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
         }
+        // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
+        // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.
+        Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        val ratios = AspectRatio.offered(s.cameraMode.key)
+        val eyepieceWord = stringResource(R.string.aspect_eyepiece)
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Choice(ratios.map { if (it == AspectRatio.EYEPIECE_SQUARE) eyepieceWord else it.raw },
+                ratios.indexOf(AspectRatio.usable(s.aspectRatio, s.cameraMode.key)).coerceAtLeast(0), "aspect-ratio", compact = true) { i ->
+                c.setAspectRatio(ratios[i], "screen")
+            }
+        }
+        Note(stringResource(R.string.aspect_note))
     }
 }
 
