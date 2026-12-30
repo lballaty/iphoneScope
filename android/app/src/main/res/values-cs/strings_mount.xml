@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_mount.xml
+  Description: Czech strings for the mount in the presets (release plan J4, Design/Mount-In-Presets.md); terms in
+               Design/Czech-Glossary.md (uchycení; Dalekohled as the Scope mode's name).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J4)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="mount_label">Uchycení:</string>
+    <string name="mount_scope">Dalekohled</string>
+    <string name="mount_tripod">Stativ</string>
+    <string name="mount_handheld">Z ruky</string>
+    <string name="mount_adapter">Adaptér</string>
+</resources>

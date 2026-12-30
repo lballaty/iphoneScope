@@ -1333,6 +1333,18 @@ final class CameraModel: NSObject, ObservableObject {
         offerActionConfigurationOnce()
         offerNightConfigurationsOnce()
         offerScopeModeScenesOnce()
+        // J4: every configuration gets its mount once (after the offers, so the new scenes get theirs too); then the
+        // current mount (MountRules.swift, Design/Mount-In-Presets.md).
+        var mounted = setups
+        if let line = mounted.migrateMounts() {
+            CaptureDiagnostics.mark(line)
+            setups = mounted   // saved by the property's didSet
+            let ok = SetupLibrary.load() == mounted
+            CaptureDiagnostics.mark(ok ? "mount: migration SELF-CHECK PASS [MOUNT_MIGRATION]: mounts saved and read back"
+                                       : "mount: migration SELF-CHECK FAIL [MOUNT_MIGRATION]: saved lists read back different",
+                                    level: ok ? .info : .error)
+        }
+        CaptureDiagnostics.mark(MountLog.launch(stored: setups.currentMount, current: currentMount, mode: scopeMode))
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
         savedSettings = SavedCameraSettings.load(scopeMode) ?? currentSettings()

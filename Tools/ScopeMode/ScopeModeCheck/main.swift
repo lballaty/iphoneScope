@@ -342,7 +342,8 @@ check("Camera Control reinstalled after a swap, in user zoom", model.contains("s
 check("self-check reads what is drawn", model.contains("ScopeAidsOnScreen.count(.fitToEyepiece) > 0")
       && panel.contains(".scopeAidOnScreen(.fitToEyepiece, counted: !sizingCopy)")
       && panel.contains(".scopeAidOnScreen(.scopeFocusAssistant,"))
-check("E23 fields Optional with nil defaults (old files and packets read)", setups.contains("    var mode: String? = nil\n    /// Scope only") && setups.contains("    var focusChosen: Bool? = nil\n}")
+check("E23 fields Optional with nil defaults (old files and packets read)", setups.contains("    var mode: String? = nil\n    /// Scope only") && setups.contains("    var focusChosen: Bool? = nil\n")
+      && setups.contains("    var mount: String? = nil\n}")   // J4's mount follows focusChosen, also Optional
       && setups.contains("var scopeModes: Int?") && link.contains("var activeLens: String? = nil") && link.contains("var levelTilt: Double? = nil"))
 check("the remote sends setScopeMode only to a camera phone that has modes",
       remoteScreen.contains("if let raw = link.remoteState?.scopeMode, link.connectedPeer != nil {"))

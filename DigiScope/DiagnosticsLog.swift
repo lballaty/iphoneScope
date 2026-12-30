@@ -794,6 +794,7 @@ extension SetupAction {
             return "calibrateAim \(bearing.map { "bearing \(SetupRecord.number($0))°" } ?? "level") elevation \(SetupRecord.number(elevation))°"
         case .clearAimCalibration: return "clearAimCalibration"
         case .pinConfiguration(let name, let pinned): return "pinConfiguration \(q(name)) \(pinned)"
+        case .setConfigurationMount(let name, let mount): return "setConfigurationMount \(q(name)) \(mount)"
         }
     }
 }

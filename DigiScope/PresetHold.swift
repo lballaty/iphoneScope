@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the list holds the camera phone's current mode's presets (E23, SetupsState.presets) and
 //               opens by itself after mounting on the phone whose Done ended it (Q9, PresetListRequest)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J4): the heading names the current mount (its presets first); the list line logs each row's mount
 //
 
 import SwiftUI
@@ -40,11 +42,20 @@ struct PresetListView: View {
         let items = presets.setups.presets
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Presets", comment: "Shutter hold: the list of pinned, ready-made and recent configurations")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.themeDim)
-                    .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 6) {
+                    Text("Presets", comment: "Shutter hold: the list of pinned, ready-made and recent configurations")
+                    // J4: the current mount, whose presets come first (from a camera phone that sends it).
+                    if let mount = Mount.from(presets.setups.mount) {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                        Text(mount.shownName).lineLimit(1).minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("presets.mount")
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.themeDim)
+                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 if items.isEmpty {
                     Text("No saved configurations yet.")
                         .font(.footnote)
@@ -131,8 +142,15 @@ struct PresetListView: View {
     /// The always-on line when the list opens: what it offers, in order, with why.
     static func shownLine(_ presets: ShutterPresets) -> String {
         let items = presets.setups.presets
-        let rows = items.map { "\(CaptureDiagnostics.userText($0.name)) (\($0.source.rawValue))" }.joined(separator: ", ")
-        return "list shown on the \(presets.phone): \(items.count) [\(rows)]\(presets.allSettings == nil ? "" : " + All settings…")"
+        let setups = presets.setups
+        let rows = items.map { item in
+            "\(CaptureDiagnostics.userText(item.name)) (\(item.source.rawValue)\(setups.mount(of: item.name).map { ", \($0.rawValue)" } ?? ""))"
+        }.joined(separator: ", ")
+        // J4: the current mount, and how many rows are its own (shown first).
+        let mountText = Mount.from(setups.mount).map { m in
+            "; " + MountLog.list(current: m, first: items.filter { setups.mount(of: $0.name) == m }.count, of: items.count)
+        } ?? ""
+        return "list shown on the \(presets.phone): \(items.count) [\(rows)]\(presets.allSettings == nil ? "" : " + All settings…")\(mountText)"
     }
 }
 

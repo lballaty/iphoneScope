@@ -17,6 +17,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): a plain-words note under Calibrate aim… pointing to ⋯ → Calibrate scope level
 //               feat/aspectratio): "Aspect ratio" in the changed list
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J4): each configuration's mount row ("Mount:" and its mode's two mounts)
 
 package com.searchingfool.justscope
 
@@ -80,6 +82,15 @@ fun fieldLabel(name: String): String = when (name) {
 /** A mode's name in the phone's language (E23: Scope / No scope, Czech Dalekohled / Bez dalekohledu). */
 @Composable
 fun modeName(mode: CameraMode): String = stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope else R.string.mode_no_scope)
+
+/** J4: a mount's name on screen. */
+@Composable
+fun mountName(m: Mount): String = stringResource(when (m) {
+    Mount.SCOPE -> R.string.mount_scope
+    Mount.TRIPOD -> R.string.mount_tripod
+    Mount.HANDHELD -> R.string.mount_handheld
+    Mount.ADAPTER -> R.string.mount_adapter
+})
 
 /** Setting keys grouped into the names the user knows from the tabs. */
 @Composable
@@ -205,6 +216,16 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                     SheetButton(stringResource(R.string.save), "config-save-$i") { dialog = SetupDialog.ConfirmSaveHere(name) }
                     SheetButton(stringResource(R.string.rename), "config-rename-$i") { dialog = SetupDialog.RenameConfig(name) }
                     SheetButton(stringResource(R.string.delete), "config-delete-$i") { dialog = SetupDialog.ConfirmDeleteConfig(name) }
+                }
+                // J4: its mount, the configuration's mode's two (loading it sets the current mount; MountRules).
+                val mount = m.mountOf(name)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("config-mount-$i")) {
+                    Text(stringResource(R.string.mount_label), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                    Mount.EDITOR_ORDER.filter { it.mode == mount.mode }.forEach { choice ->
+                        SheetButton((if (choice == mount) "✓ " else "") + mountName(choice), "config-mount-$i-${choice.key}") {
+                            if (choice != mount) c.setConfigMount(name, choice)
+                        }
+                    }
                 }
             }
           }

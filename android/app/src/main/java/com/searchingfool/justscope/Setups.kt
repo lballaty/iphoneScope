@@ -30,6 +30,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): a configuration stores photos' aspect ratio only when not 4:3; none loads 4:3; the
 //               changes list gets "aspectRatio" when the current ratio differs
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               J4): each configuration's "mount" (never "changed", never in the settings), the current mount, its
+//               migration ("mounts": 1), the hold list's current mount first (Mount.kt)
 
 package com.searchingfool.justscope
 
@@ -130,7 +133,36 @@ data class SetupsModel(
     val scenesAdded: Boolean = false,
     /** Scope focus at infinity: the one-time migration (ScopeFocusRule.migrate, file key "scopeFocus": 1) has run. */
     val scopeFocusMigrated: Boolean = false,
+    /** J4: the current mount (Mount key), set when a configuration loads; null = the mode's default. A Scope / No scope
+     *  switch leaves it as it is (MountRules.current reads a mount of the other mode as the mode's default). */
+    val mount: String? = null,
+    /** J4: the one-time migration that wrote every configuration's mount has run (file key "mounts": 1). */
+    val mountsTagged: Boolean = false,
 ) {
+    /** J4: a configuration's mount (its "mount", else from its ready-made id or its mode). */
+    fun mountOf(name: String): Mount = MountRules.effective(configs[name]?.get(Mount.KEY), modeOf(name), readyMade[name])
+
+    /** J4: the current mount in [mode]. */
+    fun currentMount(mode: CameraMode): Mount = MountRules.current(mount, mode)
+
+    /** J4: the one-time migration; null when it has run, otherwise the model and the counts. */
+    fun withMounts(): Pair<SetupsModel, MountRules.Counts>? {
+        if (mountsTagged) return null
+        val names = configs.keys.toList()
+        val (mounts, counts) = MountRules.migrated(names.map { MountRules.Entry(configs[it]?.get(Mount.KEY), modeOf(it), readyMade[it]) })
+        val next = LinkedHashMap<String, Map<String, Any>>()
+        names.forEachIndexed { i, n -> next[n] = configs.getValue(n) + (Mount.KEY to mounts[i].key) }
+        return Pair(copy(configs = next, mountsTagged = true), counts)
+    }
+
+    /** J4: the editor's choice; null when the configuration is missing or [m] is not a mount of its mode. The configuration
+     *  in use passes its new mount to the current one. */
+    fun withConfigMount(name: String, m: Mount): SetupsModel? {
+        val c = configs[name] ?: return null
+        if (m.mode != modeOf(name)) return null
+        return copy(configs = configs + (name to (c + (Mount.KEY to m.key))), mount = if (configInUse == name) m.key else mount)
+    }
+
     /** The mode a configuration belongs to (its "cameraMode"; Scope when missing or unknown). */
     fun modeOf(name: String): CameraMode = CameraMode.of(configs[name]?.get(CameraMode.SETTINGS_KEY))
 
@@ -141,7 +173,11 @@ data class SetupsModel(
     fun quickList(mode: CameraMode): List<QuickSettings.Item> = QuickSettings.list(pinned, recent, configsOf(mode))
 
     /** The shutter hold's preset list in [mode] (QuickSettings.presets: pinned, ready-made, recent; ten at most; that mode's only). */
-    fun presetList(mode: CameraMode): List<QuickSettings.Preset> = QuickSettings.presets(pinned, recent, configsOf(mode), readyMade)
+    fun presetList(mode: CameraMode): List<QuickSettings.Preset> {
+        // J4: the current mount's presets first.
+        val names = configsOf(mode)
+        return MountRules.presets(pinned, recent, names, readyMade, names.associateWith { mountOf(it) }, currentMount(mode))
+    }
 
     /**
      * The one-time E23 migration (design section 5): every configuration without a mode gets "cameraMode": "scope"
@@ -226,7 +262,8 @@ data class SetupsModel(
          * an aspect ratio (saved at 4:3, or before it existed) loads 4:3.
          */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) + config.filterKeys { it !in PER_PHONE })
+            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) +
+                config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
 
         /**
          * Keys whose values differ between the current settings and a configuration. Photos' aspect ratio is compared
@@ -239,7 +276,9 @@ data class SetupsModel(
                 else a?.toString() == b?.toString()
             // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
             // Nor is focusChosen (how it was saved, ScopeFocusRule).
-            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && !same(now[k], config[k]) }
+            // Nor is its mount (J4: a property of the configuration, set as the current mount when it loads).
+            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && k != Mount.KEY &&
+                !same(now[k], config[k]) }
             val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
             return (if (aspectDiffers) keys + AspectRatio.KEY else keys).sorted()
         }
@@ -393,10 +432,15 @@ data class SetupsModel(
             readyMade = readyMade + (ACTION to "action"))
 
     /** [focusChosen]: saved in Scope with the focus not at infinity (ScopeFocusRule.focusChosenOnSave); it then wins at start. */
+    /** J4: a new configuration records the current mount; one saved over keeps its own mount when it fits the mode it is
+     *  now saved in, else the current mount. */
     fun saveNew(name: String, s: CameraSettings, focusChosen: Boolean = false) =
-        copy(configs = configs + (name to withChosen(configOf(s), focusChosen)), configInUse = name)
-    fun saveHere(name: String, s: CameraSettings, focusChosen: Boolean = false) =
-        copy(configs = configs + (name to withChosen(configOf(s), focusChosen)), configInUse = name)
+        copy(configs = configs + (name to (withChosen(configOf(s), focusChosen) + (Mount.KEY to currentMount(s.cameraMode).key))),
+            configInUse = name)
+    fun saveHere(name: String, s: CameraSettings, focusChosen: Boolean = false): SetupsModel {
+        val kept = Mount.of(configs[name]?.get(Mount.KEY))?.takeIf { it.mode == s.cameraMode } ?: currentMount(s.cameraMode)
+        return copy(configs = configs + (name to (withChosen(configOf(s), focusChosen) + (Mount.KEY to kept.key))), configInUse = name)
+    }
     private fun withChosen(c: Map<String, Any>, chosen: Boolean) = if (chosen) c + (ScopeFocusRule.CHOSEN_KEY to true) else c
 
     /** The one-time Scope focus migration (ScopeFocusRule.migrate); null when it has run. */
@@ -461,6 +505,9 @@ data class SetupsModel(
         if (modesTagged) put("scopeModes", 1)
         put("scopeModeScenesOffered", scenesAdded)
         if (scopeFocusMigrated) put(ScopeFocusRule.MIGRATION_KEY, ScopeFocusRule.MIGRATION_VERSION)
+        // J4: the current mount and the migration (the iPhone's names: "currentMount", "mounts": 1).
+        mount?.let { put("currentMount", it) }
+        if (mountsTagged) put("mounts", MountRules.MIGRATION_VERSION)
     }
 }
 
@@ -514,7 +561,18 @@ object SetupsStore {
             modesTagged = o.optInt("scopeModes", 0) >= 1,
             scenesAdded = o.optBoolean("scopeModeScenesOffered", false),
             // Optional: files saved before Scope focus at infinity have none; migrateScopeFocus runs it.
-            scopeFocusMigrated = o.optInt(ScopeFocusRule.MIGRATION_KEY, 0) >= ScopeFocusRule.MIGRATION_VERSION)
+            scopeFocusMigrated = o.optInt(ScopeFocusRule.MIGRATION_KEY, 0) >= ScopeFocusRule.MIGRATION_VERSION,
+            // Optional: files saved before J4 have neither; migrateMounts runs it.
+            mount = o.optString("currentMount").takeIf { !o.isNull("currentMount") && it.isNotEmpty() },
+            mountsTagged = o.optInt("mounts", 0) >= MountRules.MIGRATION_VERSION)
+    }
+
+    /** J4: every configuration's mount, once (SetupsModel.withMounts), logged with the counts. The caller saves the result. */
+    fun migrateMounts(m: SetupsModel): SetupsModel {
+        val (next, counts) = m.withMounts() ?: return m
+        DiagnosticsLog.info("mount.migration", mapOf("code" to "MOUNT_MIGRATION", "fromMode" to counts.fromMode,
+            "fromReadyMade" to counts.fromReadyMade, "kept" to counts.kept, "line" to MountLog.migration(counts)))
+        return next
     }
 
     /**

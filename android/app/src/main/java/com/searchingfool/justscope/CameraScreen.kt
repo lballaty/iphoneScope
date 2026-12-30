@@ -2198,9 +2198,11 @@ private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen:
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     DropdownMenu(expanded = expanded, onDismissRequest = { onClose(false) },
         modifier = Modifier.widthIn(max = 280.dp).semantics { testTagsAsResourceId = true }.testTag("presets-menu")) {
-        Text(stringResource(R.string.presets_title_mode, stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope else R.string.mode_no_scope)),
-            color = th.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() })
+        // J4: and the current mount, whose presets come first.
+        Text(stringResource(R.string.presets_title_mode, stringResource(if (mode == CameraMode.SCOPE) R.string.mode_scope else R.string.mode_no_scope)) +
+            " · " + mountName(setups.currentMount(mode)),
+            color = th.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() }.testTag("presets-title"))
         if (presets.isEmpty()) Text(stringResource(R.string.presets_none), color = th.dim, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("presets-none"))
         presets.forEachIndexed { i, p ->

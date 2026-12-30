@@ -1194,8 +1194,12 @@ class CameraController(private val context: Context) {
         val list = m.presetList(cameraMode)
         val rows = list.joinToString(",") { p -> m.readyMade[p.name]?.let { "${p.source.logName}($it)" }
             ?: "${m.configs.keys.indexOf(p.name)}:${p.source.logName}" }
+        // J4: the current mount, whose presets come first.
+        val mount = m.currentMount(cameraMode)
         DiagnosticsLog.info(PressHold.PRESETS.event, mapOf("result" to result, "row" to row, "count" to list.size,
-            "list" to rows, "source" to source, "mode" to cameraMode.logName))
+            "list" to rows, "source" to source, "mode" to cameraMode.logName, "mount" to mount.key,
+            "mounts" to list.joinToString(",") { m.mountOf(it.name).key },
+            "line" to MountLog.list(mount, list.count { m.mountOf(it.name) == mount }, list.size)))
     }
 
     /** The last-photo hold menu's actions (LastPhotoActions.kt), shared by the thumbnail and the browser remote. */
@@ -3516,7 +3520,10 @@ class CameraController(private val context: Context) {
     // once (logged with counts); a focus the user saved in their own configuration stays (ScopeFocusRule.migrate).
     private val _setups = MutableStateFlow(SetupsStore.migrateModes(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context)))
         .let { migrateScopeFocusAtStart(it) }
-        .withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
+        .withActionOnce(_state.value.settings)
+        // J4: every configuration's mount written once (logged with counts); scenes offered later read theirs by id.
+        .let { SetupsStore.migrateMounts(it) }
+        .also { SetupsStore.save(context, it) })
 
     private fun migrateScopeFocusAtStart(m: SetupsModel): SetupsModel {
         val before = _state.value.settings
@@ -3552,6 +3559,8 @@ class CameraController(private val context: Context) {
                 "mode" to cameraMode.key, "zoom" to _state.value.settings.zoom,
                 "scopeConfigs" to m.configsOf(CameraMode.SCOPE).size, "noScopeConfigs" to m.configsOf(CameraMode.NO_SCOPE).size,
                 "noScopeFramings" to m.framings.count { it.mode == CameraMode.NO_SCOPE }, "framings" to m.framings.size))
+            DiagnosticsLog.info("mount.launch", mapOf("code" to "MOUNT_LAUNCH", "mount" to m.currentMount(cameraMode).key,
+                "line" to MountLog.launch(m.mount, m.currentMount(cameraMode), cameraMode)))
         }
         // Each mode's own settings and selected configuration (ScopeModeSettings): No scope left before this build starts
         // from the Photo default once.
@@ -3667,10 +3676,15 @@ class CameraController(private val context: Context) {
         // turned the screen red with nothing saying why or how to undo it).
         val nightAfter = _state.value.settings.nightMode
         val night = if (nightAfter != nightBefore) nightAfter else null
+        // J4: loading a configuration sets the current mount (its mode was set above).
+        val mountWas = _setups.value.currentMount(before.cameraMode)
+        val mount = _setups.value.mountOf(name)
+        DiagnosticsLog.info("mount.set", mapOf("code" to "MOUNT_SET", "mount" to mount.key, "was" to mountWas.key,
+            "line" to MountLog.loaded(configLogName(name) ?: "?", mount, mountWas, _state.value.settings.cameraMode)))
         changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
             "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"),
             "theme" to if (carry.changed) _themes.value.logName(themeInUse()) else "unchanged",
-            "mode" to (modeSwitched?.let { "switched to ${it.logName}" } ?: "unchanged"))) { it.loaded(name) }
+            "mode" to (modeSwitched?.let { "switched to ${it.logName}" } ?: "unchanged"))) { it.loaded(name).copy(mount = mount.key) }
         val shown = shownConfigName(name)
         _state.update { it.copy(message = when {
             modeSwitched != null -> str(if (modeSwitched == CameraMode.NO_SCOPE) R.string.config_loaded_no_scope else R.string.config_loaded_scope, shown)
@@ -3717,8 +3731,31 @@ class CameraController(private val context: Context) {
     fun saveConfigNew(name: String) {
         if (readyMadeNameTaken(name, null, "setups.save_new_refused")) return
         changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings, scopeFocusChosenNow()) }
+        logMountSaved(name)
     }
-    fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings, scopeFocusChosenNow()) }
+    fun saveConfigHere(name: String) {
+        changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings, scopeFocusChosenNow()) }
+        logMountSaved(name)
+    }
+
+    private fun logMountSaved(name: String) {
+        val m = _setups.value.mountOf(name)
+        DiagnosticsLog.info("mount.saved", mapOf("code" to "MOUNT_SAVED", "mount" to m.key, "line" to MountLog.saved(configLogName(name) ?: "?", m)))
+    }
+
+    /** J4: the editor's mount for a configuration (a mount of its own mode only), logged with the values. */
+    fun setConfigMount(name: String, mount: Mount) {
+        val m = _setups.value
+        val was = m.mountOf(name)
+        val next = m.withConfigMount(name, mount)
+        if (next == null) {
+            DiagnosticsLog.warn("mount.edit_refused", mapOf("code" to "MOUNT_EDIT", "mount" to mount.key,
+                "line" to MountLog.refused(configLogName(name) ?: "?", mount.key, if (m.configs.containsKey(name)) "not a ${m.modeOf(name).key} mount" else "not found")))
+            return
+        }
+        changeSetups("mount.edit", mapOf("code" to "MOUNT_EDIT", "mount" to mount.key, "was" to was.key,
+            "line" to MountLog.edited(configLogName(name) ?: "?", mount, was))) { next }
+    }
 
     /** A deliberate save in Scope records the focus only when it is not at infinity (ScopeFocusRule.focusChosenOnSave). */
     private fun scopeFocusChosenNow(): Boolean {
