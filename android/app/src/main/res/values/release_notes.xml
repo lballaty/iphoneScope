@@ -12,6 +12,7 @@
 -->
 <resources>
     <string-array name="release_versions" translatable="false">
+        <item>1.1.0</item>
         <item>1.0.0</item>
         <item>0.3.0</item>
         <item>0.2.1</item>
@@ -19,12 +20,29 @@
         <item>0.1.0</item>
     </string-array>
     <array name="release_notes_ids" translatable="false">
+        <item>@array/release_1_1_0</item>
         <item>@array/release_1_0_0</item>
         <item>@array/release_0_3_0</item>
         <item>@array/release_0_2_1</item>
         <item>@array/release_0_2_0</item>
         <item>@array/release_0_1_0</item>
     </array>
+
+    <string-array name="release_1_1_0">
+        <item>Scope and No scope: switch at the top of the screen, or on the computer page. Scope works as before, with the main lens and the scope aids. No scope is for the phone on its own: the Zoom tab has the phone\'s lens buttons, the lens stays the same during a run, and Fit to eyepiece and Scope focus assistant are hidden. Photos taken in No scope say so in their caption.</item>
+        <item>In No scope, a line across the picture shows when the phone is held level (⋯ → Screen and power → Level), and the drift arrow is off unless you turn it on there.</item>
+        <item>Each mode has its own presets: configurations and framings remember the mode they were saved in, and holding the shutter lists the current mode\'s. Loading one from the other mode switches mode first and says so. When you finish mounting mode, the current mode\'s presets open so you can pick one.</item>
+        <item>New ready-made configurations: Meteors (1-second photos one after another for an hour, so a shooting star lands in one of them) and Aurora (a photo every 2 seconds for half an hour, made into a timelapse); Birds and wildlife and Landscape for Scope; Night, Action, Landscape, Portrait, Close-up, Backlit, Meteors and Aurora for No scope. Action is now called Birds in flight.</item>
+        <item>Flip picture (⋯ → Screen and power): Off, Mirror (left–right) for a star diagonal, Upside down, or Turned round for a scope without a diagonal. The live picture, the computer page and the saved photos all follow it. Photos keep the camera\'s own pixels, so any photo editor can turn them back.</item>
+        <item>The motion trigger (Armed) no longer takes photos when the whole view drifts in a scope without tracking, or when the light changes slowly. A bird or a plane crossing the view still sets it off.</item>
+        <item>The More… cards on the Colour and Shoot tabs slide up over the bottom of the screen instead of shrinking the live picture.</item>
+        <item>Lucky\'s targets are now Whole picture (Moon, landscape, large subjects) and Small bright object (planet, distant light). Messages and captions no longer name the Moon, for example \"Saved Lucky: best 20 of 200\".</item>
+        <item>Lucky and Stack line up the frames using only the picture inside the eyepiece circle, so a subject drifting across the view still lines up.</item>
+        <item>Photo location: a photo gets a position accurate to 50 m when there is one. If none arrives in time, the best position within 100 m is written together with its accuracy, and anything less accurate is left out. An old saved position no longer stops the app from finding a fresh one for the first photo.</item>
+        <item>Tips: a small \"!\" at the top right of the picture offers a short tip when one applies, such as trying Stack when it is dark, making the picture darker when part of it is pure white, or using the Steady timer when the picture shakes. Tap it to read the tip, with Don\'t show this tip and OK. ⋯ → Screen and power → Tips turns them all off.</item>
+        <item>Review: press and hold to choose photos, then Share → Session log for a table (CSV file) and a short summary of their times, places, directions and setups.</item>
+        <item>In About, the line \"justScope · SearchingFool Publishing\" opens the publisher\'s page with its other apps.</item>
+    </string-array>
 
     <string-array name="release_1_0_0">
         <item>First version on Google Play.</item>

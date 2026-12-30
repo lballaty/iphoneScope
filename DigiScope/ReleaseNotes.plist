@@ -6,6 +6,29 @@
         <key>version</key>
         <string>1.1.0</string>
         <key>build</key>
+        <string>12</string>
+        <key>changes</key>
+        <array>
+            <string>Scope and No scope: switch at the start of the top bar, on the phone, the iPad remote or the Mac remote. Scope works as before, with the main lens and the scope aids. No scope is for the phone on its own: the Zoom tab has lens buttons (0.5× where the phone has an ultra wide lens, 1× and the telephoto), the lens changes between photos but never during a run, and Fit to eyepiece and Scope focus assistant are hidden. Photos taken in No scope say so in their caption, so Review's search finds them.</string>
+            <string>In No scope, a level line across the picture shows when the phone is held level (three-dot menu → Screen and power → Level line), and the drift arrow is off unless you turn it on there.</string>
+            <string>Each mode has its own presets: configurations and framings remember the mode they were saved in, and holding the shutter lists the current mode's. Loading one from the other mode switches mode first and says so. When you finish mounting mode, the current mode's presets open so you can pick one.</string>
+            <string>New ready-made configurations: Meteors (1-second photos one after another for an hour, so a shooting star lands in one of them) and Aurora (a photo every 2 seconds for half an hour, made into a timelapse); Birds and wildlife and Landscape for Scope; Night, Action, Landscape, Portrait, Close-up, Backlit, Meteors and Aurora for No scope. Action is now called Birds in flight.</string>
+            <string>Flip picture (three-dot menu → Screen and power): Off, Mirror (left–right) for a star diagonal, Upside down, or Turned round for a scope without a diagonal. The live picture, the remote's picture and the saved photos all follow it. Photos keep the camera's own pixels, so any photo editor can turn them back.</string>
+            <string>The motion trigger (Armed) no longer takes photos when the whole view drifts in a scope without tracking, or when the light changes slowly. A bird or a plane crossing the view still sets it off.</string>
+            <string>On iPhone 16 and later, the Camera Control button works justScope without touching the screen: a light press shows Zoom and Focus, sliding along the button changes them, and a full press takes the photo. In mounting mode, Zoom and Focus are off.</string>
+            <string>The More… cards on the Colour, Shoot and Focus tabs no longer shrink the live picture. On the iPhone they slide up over the bottom of the screen; close one with Done, a tap outside it or a swipe down.</string>
+            <string>Lucky's targets are now Whole picture (Moon, landscape, large subjects) and Small bright object (planet, distant light). Messages and captions no longer name the Moon, for example "Saved Lucky: best 20 of 200".</string>
+            <string>Lucky and Stack line up the frames using only the picture inside the eyepiece circle, so a subject drifting across the view still lines up.</string>
+            <string>Photo location: a photo gets a position accurate to 50 m when there is one. If none arrives in time, the best position within 100 m is written together with its accuracy, and anything less accurate is left out.</string>
+            <string>Tips: a small "!" at the top right of the picture offers a short tip when one applies, such as trying Stack when it is dark, making the picture darker when part of it is pure white, or using the Steady timer when the picture shakes. Tap it to read the tip, with Don't show this tip and OK. Three-dot menu → Screen and power → Tips turns them all off.</string>
+            <string>Review: choose photos, then Share → Session log for a table (CSV file) and a short summary of their times, places, directions and setups.</string>
+            <string>In About, "by SearchingFool Publishing" opens the publisher's page with its other apps.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.1.0</string>
+        <key>build</key>
         <string>11</string>
         <key>changes</key>
         <array>

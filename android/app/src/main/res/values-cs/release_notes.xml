@@ -7,6 +7,22 @@
   Created: 2026-12-25
 -->
 <resources>
+    <string-array name="release_1_1_0">
+        <item>Dalekohled a Bez dalekohledu: přepínač je nahoře na obrazovce i na stránce na počítači. Dalekohled funguje jako dosud, s hlavním objektivem a pomůckami pro dalekohled. Bez dalekohledu je pro samotný telefon: karta Zoom má tlačítka objektivů telefonu, během série se objektiv nemění a Přizpůsobit okuláru a Ostření dalekohledu jsou skryté. Fotky pořízené bez dalekohledu to mají v popisku.</item>
+        <item>Bez dalekohledu ukazuje čára přes obraz, kdy telefon držíte rovně (⋯ → Displej a napájení → Vodováha), a šipka pohybu je vypnutá, dokud ji tam nezapnete.</item>
+        <item>Každý režim má vlastní předvolby: konfigurace a sestavy si pamatují režim, ve kterém byly uložené, a podržení spouště ukáže předvolby aktuálního režimu. Načtení předvolby z druhého režimu nejdřív přepne režim a řekne to. Po ukončení režimu upevnění se otevřou předvolby aktuálního režimu, abyste si mohli vybrat.</item>
+        <item>Nové připravené konfigurace: Meteory (1sekundové fotky jedna za druhou po dobu hodiny, aby meteor padl aspoň do jedné) a Polární záře (fotka každé 2 sekundy po půl hodiny, složená do časosběru); Ptáci a zvířata a Krajina pro Dalekohled; Noc, Akce, Krajina, Portrét, Zblízka, Protisvětlo, Meteory a Polární záře pro Bez dalekohledu. Akce se teď jmenuje Ptáci v letu.</item>
+        <item>Otočit obraz (⋯ → Displej a napájení): Vyp., Zrcadlit (vlevo–vpravo) pro zenitové zrcátko, Vzhůru nohama nebo Otočit o půl otáčky pro dalekohled bez zenitového zrcátka. Řídí se jím živý obraz, stránka na počítači i uložené fotky. Fotky si ponechají původní pixely z kamery, takže je jakýkoli editor fotek umí otočit zpět.</item>
+        <item>Spoušť pohybem (Aktivní) už nefotí, když se celý záběr posouvá v dalekohledu bez pointace nebo když se pomalu mění světlo. Pták nebo letadlo, které proletí záběrem, ji dál spustí.</item>
+        <item>Karty Více… na kartách Barva a Focení se vysunou přes spodek obrazovky místo toho, aby zmenšily živý obraz.</item>
+        <item>Cíle režimu Lucky jsou teď Celý obraz (Měsíc, krajina, velké objekty) a Malý jasný objekt (planeta, vzdálené světlo). Zprávy a popisky už nejmenují Měsíc, například „Lucky uloženo: nejlepší snímky 20 z 200“.</item>
+        <item>Lucky a Skládání srovnávají snímky jen podle obrazu uvnitř okraje okuláru, takže se srovná i objekt, který se posouvá záběrem.</item>
+        <item>Poloha ve fotkách: fotka dostane polohu s přesností 50 m, pokud je k dispozici. Když včas nepřijde, zapíše se nejlepší poloha do 100 m spolu s její přesností a cokoli méně přesného se vynechá. Stará uložená poloha už nebrání tomu, aby aplikace pro první fotku zjistila novou.</item>
+        <item>Tipy: malý „!“ vpravo nahoře na obrazu nabídne krátký tip, když se hodí, třeba zkusit Skládání, když je tma, ztmavit obraz, když je jeho část úplně bílá, nebo použít časovač Klid, když se obraz třese. Klepnutím si tip přečtete, s volbami Tento tip už neukazovat a OK. ⋯ → Displej a napájení → Tipy je vypne všechny.</item>
+        <item>Kontrola: podržením prstu vyberte fotky, pak Sdílet → Záznam relace pro tabulku (soubor CSV) a krátký přehled jejich časů, míst, směrů a nastavení.</item>
+        <item>V O aplikaci otevře řádek „justScope · SearchingFool Publishing“ stránku vydavatele s jeho dalšími aplikacemi.</item>
+    </string-array>
+
     <string-array name="release_1_0_0">
         <item>První verze na Google Play.</item>
         <item>Poslat zpětnou vazbu (nabídka ⋯ a O aplikaci): napište nám návrh nebo problém, vedle Odeslat diagnostiku.</item>
