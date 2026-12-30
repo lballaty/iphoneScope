@@ -45,6 +45,8 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopeui): ScopePitchCheck (No scope front/back tilt) and TransferReminderRuleCheck (when the Photos are saved on reminder shows)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures): FullScreenGestureCheck (full-screen drags for exposure and shutter speed)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal): ScopePitchCheck also builds CaptureGeo.swift and its sources (the scope's elevation after the quick level calibration)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -75,7 +77,7 @@ CHECKS=(
   "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
-  "FullScreenGestures/FullScreenGestureCheck|$D/FullScreenGestureRules.swift|$D"
+  "FullScreenGestures/FullScreenGestureCheck|$D/FullScreenGestureRules.swift $D/ExposureResponseSummary.swift|$D"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
   "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"

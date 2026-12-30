@@ -28,6 +28,11 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
 // Created: 2026-12-30
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/fsdragfix): operator 16:50 "super slow to react and unreliable ... shutter speed doesn't work at all".
+//               Each drag's end line now carries the finger's track (moves, range, travel at the lift, the anchor's place,
+//               the longest gap between touches and the main-thread lag) and the commands sent; manual up/down goes on
+//               with the shutter at ISO's limit; drags stop at 1/15 s with a note under the readout saying why.
 //
 
 import QuartzCore
@@ -39,11 +44,14 @@ import UIKit.UIGestureRecognizerSubclass
 @MainActor
 final class FullScreenGestureReadout: ObservableObject {
     @Published private(set) var text: String?
+    /// A smaller line under the value: why the drag goes no further (the 1/15 s cap, the brightest/darkest end).
+    @Published private(set) var note: String?
     private var hideTask: Task<Void, Never>?
 
-    func show(_ value: String) {
+    func show(_ value: String, note newNote: String? = nil) {
         hideTask?.cancel()
         if text != value { text = value }
+        if note != newNote { note = newNote }
     }
 
     /// Fades after FullScreenGestureRules.readoutSeconds.
@@ -53,6 +61,7 @@ final class FullScreenGestureReadout: ObservableObject {
             try? await Task.sleep(for: .seconds(FullScreenGestureRules.readoutSeconds))
             guard !Task.isCancelled else { return }
             self?.text = nil
+            self?.note = nil
         }
     }
 }
@@ -116,9 +125,9 @@ struct FullScreenExposureGestures: UIViewRepresentable {
 
         private enum Plan {
             case bias(start: Double)
-            case iso(start: Double, duration: Double, minISO: Double, maxISO: Double)
-            case shutter(stops: [Double], startIndex: Int, product: Double, minISO: Double, maxISO: Double)
-            case shutterLimit(stops: [Double], startIndex: Int)
+            case iso(start: Double, duration: Double, minISO: Double, maxISO: Double, minDuration: Double, maxDuration: Double)
+            case shutter(stops: [Double], startIndex: Int, product: Double, minISO: Double, maxISO: Double, maxDuration: Double)
+            case shutterLimit(stops: [Double], startIndex: Int, maxDuration: Double)
             case none(String)
         }
 
@@ -126,6 +135,25 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         private var plan: Plan = .none("not started")
         private var fromText = ""
         private var lastText: String?
+        /// Why the value goes no further, for the drag's end line (nil: not at an end).
+        private var lastNote: String?
+        /// Commands sent in this drag (log).
+        private var sends = 0
+        private var beganAt: CFTimeInterval = 0
+        private var firstSendMs: Double?
+
+        /// The readout's note at the drag's 1/15 s cap.
+        static var capNote: String {
+            String(localized: "Slowest while dragging, so the live picture keeps moving",
+                   comment: "Full-screen drag readout note: the drag stops at 1/15 s, longer exposures make the live picture a slide show")
+        }
+
+        private func send(_ command: RemoteCommand) {
+            sends += 1
+            if firstSendMs == nil { firstSendMs = (CACurrentMediaTime() - beganAt) * 1000 }
+            parent.send(command)
+        }
+
         private var throttle = GestureThrottle<RemoteCommand>(perSecond: Rules.maxSendsPerSecond)
         private var flushScheduled = false
         /// The shutter limit before the first drag that changed it (put back by the two-finger tap).
@@ -175,7 +203,8 @@ struct FullScreenExposureGestures: UIViewRepresentable {
                 apply(r.translation, final: false)
             case .ended, .cancelled:
                 apply(r.translation, final: true)
-                finish(cancelled: r.state == .cancelled)
+                finish(cancelled: r.state == .cancelled,
+                       track: r.track.text + String(format: ", translation used %.0f,%.0f", r.translation.x, r.translation.y))
             default:
                 break
             }
@@ -184,6 +213,10 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         private func begin(_ r: OneFingerDragRecognizer) {
             axis = r.axis
             lastText = nil
+            lastNote = nil
+            sends = 0
+            firstSendMs = nil
+            beganAt = CACurrentMediaTime()
             throttle = GestureThrottle(perSecond: Rules.maxSendsPerSecond)
             let axis = r.axis ?? .vertical
             guard let s = parent.current() else {
@@ -199,19 +232,26 @@ struct FullScreenExposureGestures: UIViewRepresentable {
                     plan = .bias(start: Double(s.exposureBias))
                     fromText = "EV \(Rules.evText(Double(s.exposureBias)))"
                 case .iso:
-                    plan = .iso(start: Double(s.iso), duration: s.exposureDuration, minISO: Double(s.minISO), maxISO: Double(s.maxISO))
-                    fromText = "ISO \(Int(s.iso.rounded())) at \(Rules.shutterText(s.exposureDuration)) s (manual exposure)"
+                    plan = .iso(start: Double(s.iso), duration: s.exposureDuration, minISO: Double(s.minISO), maxISO: Double(s.maxISO),
+                                minDuration: s.minDuration, maxDuration: s.maxDuration)
+                    fromText = "\(Rules.shutterText(s.exposureDuration)) s ISO \(Int(s.iso.rounded())) (manual exposure)"
                 }
             } else {
-                let stops = Rules.allowedStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: s.captureMode == .video)
+                let video = s.captureMode == .video
                 switch Rules.shutterPath(customExposureSupported: s.customExposureSupported, shutterLimitAvailable: s.fastShooting != nil) {
                 case .manual:
+                    let stops = Rules.dragStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: video, current: s.exposureDuration)
                     plan = .shutter(stops: stops, startIndex: Rules.nearestIndex(s.exposureDuration, in: stops),
-                                    product: s.exposureDuration * Double(s.iso), minISO: Double(s.minISO), maxISO: Double(s.maxISO))
+                                    product: s.exposureDuration * Double(s.iso), minISO: Double(s.minISO), maxISO: Double(s.maxISO),
+                                    maxDuration: s.maxDuration)
                     fromText = "\(Rules.shutterText(s.exposureDuration)) s ISO \(Int(s.iso.rounded()))\(s.isManualExposure ? "" : " (auto)")"
                 case .shutterLimit:
                     let limit = s.fastShooting?.shutterLimit
-                    plan = .shutterLimit(stops: stops, startIndex: Rules.nearestIndex(limit ?? s.exposureDuration, in: stops))
+                    // The same 1/15 s cap: in dim light auto exposure goes right up to the limit (camera default: 1/15 s).
+                    let stops = Rules.dragStops(minDuration: s.minDuration, maxDuration: s.maxDuration, video: video,
+                                                current: limit ?? Rules.dragSlowest)
+                    plan = .shutterLimit(stops: stops, startIndex: Rules.nearestIndex(limit ?? s.exposureDuration, in: stops),
+                                         maxDuration: s.maxDuration)
                     fromText = "shutter limit \(limit.map(Rules.shutterText) ?? "Any") (this camera takes no custom exposure)"
                     if limitBeforeDrags == nil { limitBeforeDrags = .some(limit) }
                 case .unavailable:
@@ -236,6 +276,8 @@ struct FullScreenExposureGestures: UIViewRepresentable {
         private func apply(_ t: CGPoint, final: Bool) {
             let command: RemoteCommand
             let shown: String
+            var note: String?
+            lastNote = nil
             switch plan {
             case .none:
                 return
@@ -244,31 +286,55 @@ struct FullScreenExposureGestures: UIViewRepresentable {
                 command = .setExposureBias(Float(value))
                 lastText = "EV \(Rules.evText(value))"
                 shown = String(localized: "EV \(Rules.evText(value))")
-            case .iso(let start, let duration, let lo, let hi):
-                let ev = Rules.bias(start: 0, dy: Double(t.y), range: -8...8)
-                let value = Rules.iso(start: start, evDelta: ev, minISO: lo, maxISO: hi)
-                command = .setManualExposure(duration: nil, iso: Float(value))
-                lastText = "ISO \(Int(value.rounded()))"
-                shown = String(localized: "\(Rules.shutterText(duration)) s · ISO \(Int(value.rounded()))",
+            case .iso(let start, let duration, let lo, let hi, let minDuration, let maxDuration):
+                let ev = Rules.bias(start: 0, dy: Double(t.y), range: -16...16)
+                let m = Rules.manualBrightness(startISO: start, startDuration: duration, evDelta: ev, minISO: lo, maxISO: hi,
+                                               minDuration: minDuration, maxDuration: maxDuration)
+                command = .setManualExposure(duration: m.duration, iso: Float(m.iso))
+                lastText = "\(Rules.shutterText(m.duration)) s ISO \(Int(m.iso.rounded()))"
+                shown = String(localized: "\(Rules.shutterText(m.duration)) s · ISO \(Int(m.iso.rounded()))",
                                comment: "Full-screen drag readout: shutter speed (for example 1/500) and ISO")
-            case .shutter(let stops, let startIndex, let product, let lo, let hi):
-                let d = stops[Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)]
+                if m.limit == "brightest" {
+                    let capped = Rules.atDragCap(m.duration, maxDuration: maxDuration)
+                    note = capped ? Self.capNote : String(localized: "Brightest this drag can go",
+                                                          comment: "Full-screen drag readout note: manual exposure at the highest ISO and slowest shutter")
+                    lastNote = capped ? "at the drag's slowest 1/15 s and the highest ISO" : "brightest"
+                } else if m.limit == "darkest" {
+                    note = String(localized: "Darkest this drag can go",
+                                  comment: "Full-screen drag readout note: manual exposure at the lowest ISO and fastest shutter")
+                    lastNote = "darkest"
+                }
+            case .shutter(let stops, let startIndex, let product, let lo, let hi, let maxDuration):
+                let i = Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)
+                let d = stops[i]
                 let iso = Rules.isoFollowing(duration: d, exposureProduct: product, minISO: lo, maxISO: hi)
                 command = .setManualExposure(duration: d, iso: Float(iso))
                 lastText = "\(Rules.shutterText(d)) s ISO \(Int(iso.rounded()))"
                 shown = String(localized: "\(Rules.shutterText(d)) s · ISO \(Int(iso.rounded()))",
                                comment: "Full-screen drag readout: shutter speed (for example 1/500) and ISO")
-            case .shutterLimit(let stops, let startIndex):
-                let d = stops[Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)]
+                if i == stops.count - 1, Rules.atDragCap(d, maxDuration: maxDuration) {
+                    note = Self.capNote
+                    lastNote = "capped at the drag's slowest 1/15 s"
+                }
+            case .shutterLimit(let stops, let startIndex, let maxDuration):
+                let i = Rules.shutterIndex(startIndex: startIndex, dx: Double(t.x), count: stops.count)
+                let d = stops[i]
                 command = .setShutterLimit(d)
                 lastText = "shutter limit \(Rules.shutterText(d))"
                 shown = String(localized: "Shutter limit \(Rules.shutterText(d))",
                                comment: "Full-screen sideways drag readout where the camera takes no custom exposure: the longest auto shutter, for example 1/500")
+                if i == stops.count - 1, Rules.atDragCap(d, maxDuration: maxDuration) {
+                    note = Self.capNote
+                    lastNote = "capped at the drag's slowest 1/15 s"
+                } else {
+                    note = String(localized: "This camera keeps auto exposure: brightness stays",
+                                  comment: "Full-screen sideways drag readout note where the camera takes no custom exposure: the drag sets only the longest auto shutter")
+                }
             }
-            parent.readout.show(shown)
+            parent.readout.show(shown, note: note)
             let now = CACurrentMediaTime()
-            if let out = throttle.offer(command, now: now) { parent.send(out) }
-            if final, let out = throttle.finish(now: now) { parent.send(out) }
+            if let out = throttle.offer(command, now: now) { send(out) }
+            if final, let out = throttle.finish(now: now) { send(out) }
             scheduleFlush()
         }
 
@@ -279,19 +345,24 @@ struct FullScreenExposureGestures: UIViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, due - CACurrentMediaTime())) { [weak self] in
                 guard let self else { return }
                 self.flushScheduled = false
-                if let out = self.throttle.due(now: CACurrentMediaTime()) { self.parent.send(out) }
+                if let out = self.throttle.due(now: CACurrentMediaTime()) { self.send(out) }
                 self.scheduleFlush()
             }
         }
 
-        private func finish(cancelled: Bool) {
+        private func finish(cancelled: Bool, track: String) {
             defer { axis = nil; plan = .none("ended"); parent.readout.hideSoon() }
             guard let axis else { return }
             if case .none(let why) = plan {
                 log("touch: full-screen \(axis == .vertical ? "up/down" : "sideways") drag ended: nothing set, \(why) (\(parent.phone))")
                 return
             }
-            log(Rules.endedLine(axis: axis, from: fromText, to: lastText, phone: parent.phone) + (cancelled ? " [cancelled by the system]" : ""))
+            // The value at the lift comes from the finger's position at the lift ("translation used" = "at lift"); a
+            // value that differs from the largest travel means the finger came back (the trace's "moved" is the largest).
+            log(Rules.endedLine(axis: axis, from: fromText, to: lastText, phone: parent.phone)
+                + (lastNote.map { " (\($0))" } ?? "") + (cancelled ? " [cancelled by the system]" : "")
+                + String(format: "; %d command%@ sent, first %.0f ms after the drag began; ", sends, sends == 1 ? "" : "s", firstSendMs ?? -1)
+                + track)
         }
 
         // MARK: Two-finger tap: back to auto
@@ -329,10 +400,49 @@ final class OneFingerDragRecognizer: UIGestureRecognizer {
     /// Movement since the finger came down, in the anchor's points (down and right positive).
     private(set) var translation: CGPoint = .zero
 
+    /// Diagnostics of the drag (always on, one line at the end): how the finger's track and the anchor behaved.
+    struct Track {
+        var moves = 0
+        var startWindow: CGPoint = .zero
+        var lastWindow: CGPoint = .zero
+        var anchorStart: CGRect = .null
+        var anchorEnd: CGRect = .null
+        var minT = CGPoint(x: CGFloat.infinity, y: .infinity)
+        var maxT = CGPoint(x: -CGFloat.infinity, y: -.infinity)
+        var maxGapMs = 0.0
+        var maxLagMs = 0.0
+        var lastTime: TimeInterval = 0
+        var endTranslation: CGPoint?
+        var anchorLost = false
+
+        var text: String {
+            String(format: "track: %d moves, dx %.0f…%.0f dy %.0f…%.0f pt, window Δ %.0f,%.0f pt, at lift %@, anchor %@%@, max gap %.0f ms, max lag %.0f ms",
+                   moves, minT.x.isFinite ? minT.x : 0, maxT.x.isFinite ? maxT.x : 0, minT.y.isFinite ? minT.y : 0,
+                   maxT.y.isFinite ? maxT.y : 0, lastWindow.x - startWindow.x, lastWindow.y - startWindow.y,
+                   endTranslation.map { String(format: "%.0f,%.0f", $0.x, $0.y) } ?? "–",
+                   anchorStart == anchorEnd ? "steady" : "moved \(anchorStart.integral) → \(anchorEnd.integral)",
+                   anchorLost ? " (anchor gone)" : "", maxGapMs, maxLagMs)
+        }
+    }
+    private(set) var track = Track()
+
+    private func note(_ t: UITouch, _ event: UIEvent) {
+        track.lastWindow = t.location(in: nil)
+        if track.lastTime > 0 { track.maxGapMs = max(track.maxGapMs, (t.timestamp - track.lastTime) * 1000) }
+        track.lastTime = t.timestamp
+        track.maxLagMs = max(track.maxLagMs, (CACurrentMediaTime() - event.timestamp) * 1000)
+        if anchor == nil { track.anchorLost = true }
+        if let anchor, anchor.window != nil { track.anchorEnd = anchor.convert(anchor.bounds, to: nil) }
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         if touch == nil, touches.count == 1, let t = touches.first {
             touch = t
             start = t.location(in: anchor)
+            track = Track()
+            track.startWindow = t.location(in: nil)
+            if let anchor { track.anchorStart = anchor.convert(anchor.bounds, to: nil) }
+            note(t, event)
             return
         }
         // A second finger: a pinch, not a drag.
@@ -341,8 +451,12 @@ final class OneFingerDragRecognizer: UIGestureRecognizer {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch, touches.contains(touch) else { return }
+        note(touch, event)
         let p = touch.location(in: anchor)
         translation = CGPoint(x: p.x - start.x, y: p.y - start.y)
+        track.moves += 1
+        track.minT = CGPoint(x: min(track.minT.x, translation.x), y: min(track.minT.y, translation.y))
+        track.maxT = CGPoint(x: max(track.maxT.x, translation.x), y: max(track.maxT.y, translation.y))
         if state == .possible {
             guard let a = FullScreenGestureRules.axis(dx: translation.x, dy: translation.y) else { return }
             axis = a
@@ -354,11 +468,15 @@ final class OneFingerDragRecognizer: UIGestureRecognizer {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch, touches.contains(touch) else { return }
+        note(touch, event)
+        let p = touch.location(in: anchor)
+        track.endTranslation = CGPoint(x: p.x - start.x, y: p.y - start.y)
         state = (state == .began || state == .changed) ? .ended : .failed
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch, touches.contains(touch) else { return }
+        note(touch, event)
         state = (state == .began || state == .changed) ? .cancelled : .failed
     }
 
@@ -377,17 +495,27 @@ struct FullScreenGestureReadoutView: View {
     var body: some View {
         if let text = readout.text {
             // Already translated by the gesture (numbers and units).
-            Text(verbatim: text)
-                .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .foregroundStyle(.themeText)
-                .background(.themeChip, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityIdentifier("fullScreen.gestureReadout")
-                .photoOverlay("full-screen drag readout", userOpened: true)
-                .transition(.opacity)
-                .allowsHitTesting(false)
+            VStack(spacing: 2) {
+                Text(verbatim: text)
+                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityIdentifier("fullScreen.gestureReadout")
+                if let note = readout.note {
+                    Text(verbatim: note)
+                        .font(.footnote.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("fullScreen.gestureReadoutNote")
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .foregroundStyle(.themeText)
+            .background(.themeChip, in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .contain)
+            .photoOverlay("full-screen drag readout", userOpened: true)
+            .transition(.opacity)
+            .allowsHitTesting(false)
         }
     }
 }

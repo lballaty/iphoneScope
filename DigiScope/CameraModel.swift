@@ -82,6 +82,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): in Scope with a scope calibration the front/back tilt is the scope's elevation
 //               (levelPitchCalibrated, remoteLevelPitchCalibrated; logged once per change)
+//               feat/fsdragfix): exposure commands traced (ExposureResponse.swift): the camera's frame confirmation and
+//               how fast the exposure settles, one [EXPOSURE_RESPONSE] line per burst
 //
 
 import AVFoundation
@@ -865,6 +867,18 @@ final class CameraModel: NSObject, ObservableObject {
     var darkCauseShown: String?
     /// Latest live-picture brightness (0–1) from the picture checks, for the exposure lines (any thread).
     let liveLuma = OSAllocatedUnfairLock<Double?>(initialState: nil)
+    /// How fast the camera answers exposure commands (ExposureResponse.swift; one log line per burst).
+    let exposureResponse = ExposureResponseTracer()
+
+    /// Notes an exposure command for the response line; returns the time it was sent (for the completion handler).
+    @discardableResult
+    func traceExposureCommand(_ kind: String) -> CFTimeInterval {
+        let sent = CACurrentMediaTime()
+        if exposureResponse.command(kind) {
+            sessionQueue.async { self.exposureResponse.attach(self.device) }
+        }
+        return sent
+    }
     /// Exposure-against-meter check (ExposureProbe.swift): last check, and since when a manual or locked
     /// exposure has been far below the meter (main).
     var exposureCheckAt = Date.distantPast
@@ -2554,6 +2568,7 @@ final class CameraModel: NSObject, ObservableObject {
         endAEAFLock("manual exposure")
         exposureDuration = dur
         iso = isoValue
+        let sent = traceExposureCommand("manual")
         withDevice { d in
             guard d.isExposureModeSupported(.custom) else { return }
             // Clamped again to the camera in use now (E23 review: after a Scope / No scope swap the main-side ranges can
@@ -2566,7 +2581,7 @@ final class CameraModel: NSObject, ObservableObject {
                                                1 / max(dur, 1e-9), isoValue, 1 / max(safeDur, 1e-9), safeISO), level: .warning)
             }
             d.setExposureModeCustom(duration: CMTime(seconds: safeDur, preferredTimescale: 1_000_000),
-                                    iso: safeISO, completionHandler: nil)
+                                    iso: safeISO) { [exposureResponse = self.exposureResponse] _ in exposureResponse.applied(sentAt: sent) }
         }
     }
 
@@ -2584,9 +2599,10 @@ final class CameraModel: NSObject, ObservableObject {
         exposureBias = bias
         // The person's EV plus the eyepiece ring's metering correction (0 without a ring).
         let total = bias + ringBias
-        withDevice { d in
+        let sent = traceExposureCommand("compensation")
+        withDevice { [exposureResponse] d in
             let value = max(d.minExposureTargetBias, min(d.maxExposureTargetBias, total))
-            d.setExposureTargetBias(value, completionHandler: nil)
+            d.setExposureTargetBias(value) { _ in exposureResponse.applied(sentAt: sent) }
         }
     }
 
@@ -4543,7 +4559,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setTapAction(let action): setTapAction(action)
         case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
         case .setFastShutter(let on): setFastShutter(on)
-        case .setShutterLimit(let limit): setShutterLimit(limit)
+        case .setShutterLimit(let limit): traceExposureCommand("shutter limit"); setShutterLimit(limit)
         case .setPreCapture(let seconds): setPreCapture(seconds)
         case .setHighSpeedBurst(let enabled): setHighSpeedBurst(enabled)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5)); noteScopeFocusByUser(nil)

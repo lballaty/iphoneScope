@@ -5,10 +5,15 @@
                placeholders as values/strings_fullscreen.xml; wording as the iPhone's Localizable.xcstrings.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fullscreengestures)
   Created: 2026-12-30
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                feat/fsdragfix): notes under the readout (the 1/15 s cap, brightest, darkest)
 -->
 <resources>
     <string name="fs_drag_ev">EV %1$s</string>
     <string name="fs_drag_shutter_iso">%1$s · ISO %2$d</string>
     <string name="fs_drag_no_shutter">Tento fotoaparát neumí nastavit rychlost závěrky</string>
+    <string name="fs_drag_cap_note">Nejdelší čas při tažení, aby živý obraz zůstal plynulý</string>
+    <string name="fs_drag_brightest">Nejsvětlejší, kam tažení dosáhne</string>
+    <string name="fs_drag_darkest">Nejtmavší, kam tažení dosáhne</string>
     <string name="fs_drag_tip">Tip: tažením nahoru nebo dolů změníte jas, do stran rychlost závěrky. Klepnutím dvěma prsty vrátíte automatiku.</string>
 </resources>
