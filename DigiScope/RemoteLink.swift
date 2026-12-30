@@ -175,6 +175,12 @@ enum RemoteCommand: Codable, Equatable {
     /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
     /// to a camera phone whose state has aspectRatio (an older one cannot read it).
     case setAspectRatio(String)
+    /// Video settings (Design/Video-Settings.md): resolution, frame rate, sound, microphone, stabilisation. Sent only to a
+    /// camera phone whose state has videoSettings (an older one cannot read it); refused while recording and mounting.
+    case setVideoSettings(VideoSettings)
+    /// The Photo / Video switch: true = Video mode, false = the photo mode used last. Sent only to a camera phone whose
+    /// state has videoSettings.
+    case setPhotoVideo(Bool)
 }
 
 extension RemoteState {
@@ -383,6 +389,14 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// Video settings (Design/Video-Settings.md) and the camera phone's choices for them; the sound level while recording
+    /// with sound (dBFS, 2 dB steps). Nil from an older build: no Photo / Video switch and no Video settings row there.
+    var videoSettings: VideoSettings? = nil
+    var videoOffered: VideoOffered? = nil
+    var audioLevel: Double? = nil
+    /// The 16:9 video's part of the upright live picture in Video mode ([x, y, width, height], 0...1), dimmed outside
+    /// like the photos' aspect mask. Nil outside Video mode and from an older build.
+    var videoCrop: [Double]? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

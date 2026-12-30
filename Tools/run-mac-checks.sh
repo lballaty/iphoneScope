@@ -111,6 +111,7 @@ CHECKS=(
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
+  "ReviewMeasurements/VideoFrameCheck|$D/Review/VideoFrameRecord.swift $D/VideoSettings.swift $D/Review/ReviewFilter.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift|"
 )

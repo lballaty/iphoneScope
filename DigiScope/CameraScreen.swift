@@ -667,7 +667,9 @@ struct CameraScreen: View {
                 // Photos' aspect ratio (AspectMaskView.swift): what a photo leaves out is shaded, the picture keeps its
                 // size; not while the loupe magnifies, nor in Video (aspectMaskNow is nil there).
                 if !loupe && !camera.screenDark {
-                    AspectMaskOverlay(crop: camera.aspectMaskNow?.sent, pictureRect: LoupeView.pictureRect(in: previewSize),
+                    // In Video mode the 16:9 video's part (Design/Video-Settings.md) is shaded the same way.
+                    AspectMaskOverlay(crop: camera.aspectMaskNow?.sent ?? (camera.captureMode == .video ? camera.videoCrop : nil),
+                                      pictureRect: LoupeView.pictureRect(in: previewSize),
                                       phone: "camera phone")
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
@@ -677,6 +679,14 @@ struct CameraScreen: View {
                                   bottomInset: fullScreen ? 96 : 8,
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
                                   phone: "camera phone")
+                // Photo / Video switch (Design/Video-Settings.md): bottom left of the photo; not in full screen, under the
+                // loupe, with the screen off or while mounting.
+                let switchRect = LoupeView.pictureRect(in: previewSize)
+                let switchHidden = fullScreen || loupe || camera.screenDark || camera.mounting.isOn || localScopeFocus != nil
+                if !switchHidden, case let snap = camera.snapshot, PhotoVideoSwitch.shown(snap, pictureRect: switchRect, hidden: false) {
+                    PhotoVideoSwitch(state: snap, phone: "camera phone") { camera.handle($0) }
+                        .position(PhotoVideoSwitch.centre(in: switchRect))
+                }
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
                     LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil,

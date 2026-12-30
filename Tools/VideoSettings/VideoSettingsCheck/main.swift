@@ -139,6 +139,33 @@ check("step back from 0 stays 0", VideoFrameStep.step(0, by: -1, frameCount: 150
 check("step past the end stays on the last", VideoFrameStep.step(149, by: 1, frameCount: 150) == 149)
 check("log text", VideoFrameStep.logText(frame: 12, of: 150, fps: 30) == "frame 13 of 150 · 0:00.40", VideoFrameStep.logText(frame: 12, of: 150, fps: 30))
 
+// Manual settings held while recording.
+func hold(_ kind: String, manual: Bool = false, locked: Bool = false, wbAuto: Bool = true, focus: Bool = false) -> VideoRecordingHold.Held? {
+    VideoRecordingHold.refusal(kind: kind, manualExposure: manual, exposureLocked: locked, whiteBalanceAuto: wbAuto, focusLocked: focus)
+}
+check("auto exposure refused with manual exposure", hold("autoExposure", manual: true) == .exposure)
+check("auto exposure allowed when already auto", hold("autoExposure") == nil)
+check("unlocking AE refused, locking allowed", hold("toggleExposureLock", locked: true) == .exposure && hold("toggleExposureLock") == nil)
+check("auto white balance refused when set by hand", hold("autoWhiteBalance", wbAuto: false) == .whiteBalance)
+check("tap on the picture refused with locked focus", hold("focusAt", focus: true) == .focus)
+check("tap on the picture refused with manual exposure", hold("focusAt", manual: true) == .exposure)
+check("tap on the picture allowed when all is automatic", hold("focusAt") == nil)
+check("manual value changes allowed", hold("setManualExposure", manual: true) == nil && hold("setLensPosition", focus: true) == nil
+      && hold("setWhiteBalance", wbAuto: false) == nil)
+check("refusal log line", VideoRecordingHold.logLine(.exposure, kind: "autoExposure", source: "remote").contains("[VIDEO_EXPOSURE]"))
+
+// What the remote is told.
+if let o = VideoOffered.make(settings: VideoSettings(resolution: .uhd4k, fps: 60, sound: true), scopeMode: "scope", candidates: iphone,
+                             hevc: true, microphones: [.init(id: "built-in", name: "iPhone Microphone")], freeBytes: 10_000_000_000) {
+    check("offered: used is 4K 30 after the fallback", o.used?.resolution == .uhd4k && o.used?.fps == 30, "\(String(describing: o.used))")
+    check("offered: 4K frame rates", o.frameRates == [24, 25, 30])
+    check("offered: one microphone = no choice", o.microphones.isEmpty)
+    check("offered: minutes fit", (o.minutesFit ?? 0) > 30 && (o.minutesFit ?? 0) < 60, "\(String(describing: o.minutesFit)) at \(o.megabytesPerMinute) MB/min")
+} else { check("offered made", false) }
+check("level fill: -50 dBFS empty, 0 full", AudioLevelRule.fill(dBFS: -50) == 0 && AudioLevelRule.fill(dBFS: 0) == 1)
+check("level bands", AudioLevelRule.band(dBFS: -20) == .normal && AudioLevelRule.band(dBFS: -6) == .loud && AudioLevelRule.band(dBFS: -1) == .clipping)
+check("level quantised to 2 dB", AudioLevelRule.quantised(-31.2) == -32 && AudioLevelRule.quantised(-80) == -50)
+
 // Stored values.
 let stored = VideoSettings(resolution: .uhd4k, fps: 25, sound: true, stabilization: .cinematic, microphone: "usb-1")
 check("round trip", VideoSettings.load(stored.stored) == stored)

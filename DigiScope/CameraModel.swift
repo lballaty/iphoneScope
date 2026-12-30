@@ -180,7 +180,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// A focus reading is on screen (frameQueue), so closing the loupe clears it once.
     private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
-    @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    /// Now the video settings' stabilisation in effect (not Off), kept for configurations and older remotes.
+    @Published var stabilizeVideo: Bool = CameraModel.loadVideoSettings()
+        .effectiveStabilization(scopeMode: UserDefaults.standard.string(forKey: ScopeMode.key)) != .off
     /// Photos' aspect ratio (AspectRatio.swift, AspectRatioCapture.swift): photos are cropped when saved; saved with the
     /// mode's camera settings and in configurations. Set through setAspectRatio.
     @Published var aspectRatio: AspectRatio = .standard
@@ -194,6 +196,29 @@ final class CameraModel: NSObject, ObservableObject {
     // Video recording
     @Published var isRecording = false
     @Published var recordingSeconds = 0
+    /// Video settings (VideoSettings.swift, Design/Video-Settings.md), kept between launches; set through setVideoSettings.
+    @Published private(set) var videoSettings: VideoSettings = CameraModel.loadVideoSettings()
+    /// The camera's choices for them and what a recording gets (nil until the camera is running).
+    @Published private(set) var videoOffered: VideoOffered?
+    /// Sound level while recording with sound (dBFS, 2 dB steps); nil otherwise.
+    @Published private(set) var audioLevel: Double?
+    /// The 16:9 video's part of the upright live picture in Video mode ([x, y, w, h], 0...1); nil otherwise.
+    @Published private(set) var videoCrop: [Double]?
+    /// The format a recording uses now (main copy; set after the camera applied it).
+    private(set) var videoChoice: VideoFormatChoice?
+    /// The camera has a video format applied (sessionQueue).
+    private var videoFormatActive = false
+    let videoAudio = VideoAudio()
+    /// The photo mode the Photo / Video switch goes back to.
+    private var lastPhotoMode: CaptureMode = CaptureMode(rawValue: UserDefaults.standard.string(forKey: "lastPhotoMode") ?? "") ?? .single
+    /// The heat advice last shown for video (so it is said once per step up).
+    private var videoHeatShown: VideoFormatRules.HeatAdvice?
+    /// Thermal state at the recording's start, for its finished line.
+    private var recordingThermalStart = "nominal"
+    /// The last finished video file's facts line (VideoRecorder.fileFacts) and a count of finished files (main), for
+    /// the video settings device test.
+    private(set) var lastVideoFileFacts = ""
+    private(set) var videoFilesFinished = 0
     // Scene-motion trigger
     @Published var motionTrigger: MotionSensitivity = .off
     @Published var isArmed = false
@@ -438,6 +463,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
     /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
     func applyCameraFrameCap(reason: String, force: Bool = false) {
+        // Video mode: the video's own frame rate, exactly, and never the power saver's cap (Design/Video-Settings.md).
+        if captureMode == .video, let fps = videoChoice?.fps {
+            appliedFrameCap = nil
+            withDevice { d in Self.setFrameRate(d, fps: fps, reason: "Video mode, \(reason)") }
+            return
+        }
         let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording,
                                                 still: sceneStill)
         guard force || cap != appliedFrameCap else { return }
@@ -536,6 +567,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// QuickTime items (setup record) for the recording being started (set on main before the writer
     /// is made on recordingQueue).
     private var recordingMetadata: [AVMetadataItem] = []
+    /// The video settings' plan for the recording being started (set on main like recordingMetadata; nil: the old
+    /// whole-frame recording).
+    private var recordingPlan: VideoRecorder.Plan?
     @Published var setups = SetupLibrary.load() {
         didSet { if setups != oldValue { setups.save() } }
     }
@@ -1255,6 +1289,7 @@ final class CameraModel: NSObject, ObservableObject {
             settingsTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
+            videoSettingsTestAfterRestore()
             geoCheckAfterStart()
             // Mounting mode on when the app was closed, or turned on before the camera ran: set the camera now.
             mountingAfterRestore()
@@ -1707,6 +1742,11 @@ final class CameraModel: NSObject, ObservableObject {
             prepareCapture()
             warmUpProcessing()
             applyVideoStabilization()
+            // Video settings: the camera's choices for the panel and remotes, and the video format if it starts in Video mode.
+            DispatchQueue.main.async {
+                self.startAudioLevels()
+                self.applyVideoFormat(reason: "camera started")
+            }
             applyFlip(FlipMode.current, reason: "camera started")
             // Losing the camera (call, another app, background) ends and saves a recording.
             interruptionObserver = NotificationCenter.default.addObserver(
@@ -1748,8 +1788,9 @@ final class CameraModel: NSObject, ObservableObject {
                 },
                 NotificationCenter.default.addObserver(
                     forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
-                ) { _ in
+                ) { [weak self] _ in
                     CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
+                    MainActor.assumeIsolated { self?.checkVideoHeat(reason: "thermal state changed") }
                 },
             ]
             CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
@@ -2728,9 +2769,272 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setCaptureMode(_ mode: CaptureMode) {
         guard !isRecording, !isRepeating else { return }
+        let was = captureMode
         captureMode = mode
         diagModeUnder = nil
-        applyVideoStabilization()
+        if mode != .video {
+            lastPhotoMode = mode
+            UserDefaults.standard.set(mode.rawValue, forKey: "lastPhotoMode")
+        }
+        // Into or out of Video mode: the camera's format follows (Design/Video-Settings.md).
+        if (was == .video) != (mode == .video) {
+            applyVideoFormat(reason: mode == .video ? "Video mode" : "\(mode.rawValue) mode")
+        } else {
+            applyVideoStabilization()
+        }
+    }
+
+    /// The Photo / Video switch: Video mode, or back to the photo mode used last.
+    func setPhotoVideo(_ video: Bool, source: String) {
+        let target: CaptureMode = video ? .video : lastPhotoMode
+        CaptureDiagnostics.mark("photo/video switch [PHOTO_VIDEO]: \(video ? "Video" : "Photo") -> \(target.rawValue) mode (was \(captureMode.rawValue)), from the \(source)")
+        guard target != captureMode else { return }
+        if isRecording || isRepeating {
+            show("Stop first, then switch between photo and video")
+            return
+        }
+        setCaptureMode(target)
+    }
+
+    // MARK: - Video settings (Design/Video-Settings.md)
+
+    /// Stored settings; an existing user's "Stabilize video" turned off becomes Off (left on, the old default, the mode
+    /// default).
+    private static func loadVideoSettings() -> VideoSettings {
+        if let data = UserDefaults.standard.data(forKey: VideoSettings.key) { return VideoSettings.load(data) }
+        var s = VideoSettings()
+        if UserDefaults.standard.object(forKey: stabilizeKey) as? Bool == false { s.stabilization = .off }
+        return s
+    }
+
+    func setVideoSettings(_ new: VideoSettings, source: String) {
+        guard new != videoSettings else { return }
+        if isRecording {
+            CaptureDiagnostics.mark("video settings [VIDEO_SETTINGS]: change refused while recording, from the \(source)", level: .warning)
+            show("Video settings can't change while recording")
+            return
+        }
+        if new.sound && !videoSettings.sound {
+            // The microphone is asked for only now, when someone wants sound.
+            Task { @MainActor in
+                let allowed = await VideoAudio.requestPermission()
+                CaptureDiagnostics.mark("video audio [VIDEO_AUDIO]: microphone access \(allowed ? "granted" : "refused")")
+                if !allowed {
+                    self.show("Allow the microphone in Settings to record sound")
+                    return
+                }
+                self.storeVideoSettings(new, source: source)
+            }
+            return
+        }
+        storeVideoSettings(new, source: source)
+    }
+
+    private func storeVideoSettings(_ new: VideoSettings, source: String) {
+        videoSettings = new
+        UserDefaults.standard.set(new.stored, forKey: VideoSettings.key)
+        stabilizeVideo = new.effectiveStabilization(scopeMode: scopeMode.rawValue) != .off
+        CaptureDiagnostics.mark("video settings [VIDEO_SETTINGS]: \(new.logText(scopeMode: scopeMode.rawValue)), from the \(source)")
+        applyVideoFormat(reason: "video settings changed")
+    }
+
+    /// The camera's formats as the rules see them (session queue or any; reads only).
+    nonisolated static func videoCandidates(_ d: AVCaptureDevice) -> [VideoFormatCandidate] {
+        d.formats.enumerated().compactMap { i, f in
+            let sub = CMFormatDescriptionGetMediaSubType(f.formatDescription)
+            // 8-bit YUV only (not 10-bit HDR or ProRes): what the live-frame pipeline reads.
+            guard sub == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || sub == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else { return nil }
+            let dims = f.formatDescription.dimensions
+            let ranges = f.videoSupportedFrameRateRanges
+            guard let top = ranges.map(\.maxFrameRate).max(), let bottom = ranges.map(\.minFrameRate).min() else { return nil }
+            var stab: Set<VideoStabilization> = []
+            if f.isVideoStabilizationModeSupported(.standard) { stab.insert(.standard) }
+            if f.isVideoStabilizationModeSupported(.cinematic) { stab.insert(.cinematic) }
+            return VideoFormatCandidate(index: i, width: Int(dims.width), height: Int(dims.height), minFPS: bottom, maxFPS: top,
+                                        stabilization: stab, binned: f.isVideoBinned,
+                                        fullRange: sub == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        }
+    }
+
+    /// The running camera's formats as the rules see them (the device test; a device's format list never changes).
+    var cameraFormatsForTest: [VideoFormatCandidate] { device.map(Self.videoCandidates) ?? [] }
+
+    /// Exactly `fps` frames a second (device locked).
+    nonisolated static func setFrameRate(_ d: AVCaptureDevice, fps: Int, reason: String) {
+        let fits = d.activeFormat.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(fps) + 0.01 && Double(fps) - 0.01 <= $0.maxFrameRate }
+        guard fits else {
+            CaptureDiagnostics.mark("video frame rate \(fps) fps not possible on this format (\(reason))", level: .warning)
+            return
+        }
+        let frame = CMTime(value: 1, timescale: CMTimeScale(fps))
+        // A custom exposure longer than the new frame would be refused: shorten it first.
+        if d.exposureMode == .custom, d.isExposureModeSupported(.custom), d.exposureDuration.seconds > frame.seconds + 1e-9 {
+            d.setExposureModeCustom(duration: frame, iso: max(d.activeFormat.minISO, min(d.activeFormat.maxISO, d.iso)), completionHandler: nil)
+        }
+        if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
+            d.activeVideoMaxFrameDuration = frame
+        }
+        d.activeVideoMinFrameDuration = frame
+        d.activeVideoMaxFrameDuration = frame
+        CaptureDiagnostics.mark("camera frame rate: video \(fps) fps exactly (\(reason))")
+    }
+
+    /// What the person set on the camera, carried over a format change (which resets the device's exposure, white
+    /// balance and focus).
+    private struct CarriedCamera {
+        var exposureMode: AVCaptureDevice.ExposureMode
+        var duration: CMTime
+        var iso: Float
+        var bias: Float
+        var whiteBalanceMode: AVCaptureDevice.WhiteBalanceMode
+        var gains: AVCaptureDevice.WhiteBalanceGains
+        var focusMode: AVCaptureDevice.FocusMode
+        var lens: Float
+        var zoom: CGFloat
+    }
+
+    nonisolated private static func carry(_ d: AVCaptureDevice) -> CarriedCamera {
+        CarriedCamera(exposureMode: d.exposureMode, duration: d.exposureDuration, iso: d.iso, bias: d.exposureTargetBias,
+                      whiteBalanceMode: d.whiteBalanceMode, gains: d.deviceWhiteBalanceGains, focusMode: d.focusMode,
+                      lens: d.lensPosition, zoom: d.videoZoomFactor)
+    }
+
+    /// Puts the carried settings back on the new format (device locked); the shutter no longer than one frame at
+    /// `fps`. Returns what was done, for the log.
+    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?) -> String {
+        var parts: [String] = []
+        d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, c.zoom))
+        if c.focusMode == .locked, d.isLockingFocusWithCustomLensPositionSupported {
+            d.setFocusModeLocked(lensPosition: c.lens, completionHandler: nil)
+            parts.append(String(format: "focus locked %.2f", c.lens))
+        } else if d.isFocusModeSupported(c.focusMode) {
+            d.focusMode = c.focusMode
+        }
+        let f = d.activeFormat
+        if c.exposureMode == .custom || c.exposureMode == .locked, d.isExposureModeSupported(.custom) {
+            var seconds = max(f.minExposureDuration.seconds, min(f.maxExposureDuration.seconds, c.duration.seconds))
+            if let fps, let shorter = VideoFormatRules.shutterForRecording(seconds, fps: fps) { seconds = shorter }
+            let iso = max(f.minISO, min(f.maxISO, c.iso))
+            d.setExposureModeCustom(duration: CMTime(seconds: seconds, preferredTimescale: 1_000_000), iso: iso, completionHandler: nil)
+            parts.append(String(format: "%@ 1/%.0f s ISO %.0f", c.exposureMode == .custom ? "manual" : "locked (held as set)", 1 / max(seconds, 1e-9), iso))
+        } else if d.isExposureModeSupported(c.exposureMode) {
+            d.exposureMode = c.exposureMode
+            d.setExposureTargetBias(max(d.minExposureTargetBias, min(d.maxExposureTargetBias, c.bias)), completionHandler: nil)
+        }
+        if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
+            let g = WhiteBalanceGainLimits.clamp(red: c.gains.redGain, green: c.gains.greenGain, blue: c.gains.blueGain, maxGain: d.maxWhiteBalanceGain)
+            d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
+            parts.append("white balance locked")
+        } else if d.isWhiteBalanceModeSupported(c.whiteBalanceMode) {
+            d.whiteBalanceMode = c.whiteBalanceMode
+        }
+        return parts.isEmpty ? "all automatic" : parts.joined(separator: ", ")
+    }
+
+    /// Puts the camera on the video format for the settings in Video mode, or back on the photo format outside it,
+    /// carrying over what the person set (exposure, white balance, focus, zoom). Main.
+    func applyVideoFormat(reason: String) {
+        let video = captureMode == .video, settings = videoSettings, scope = scopeMode.rawValue
+        sessionQueue.async {
+            guard let d = self.device else { return }
+            let candidates = Self.videoCandidates(d)
+            let microphones = VideoAudio.microphones()
+            let free = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+            let hevc = true
+            let offered = VideoOffered.make(settings: settings, scopeMode: scope, candidates: candidates, hevc: hevc,
+                                            microphones: microphones, freeBytes: free)
+            var choice: VideoFormatChoice?
+            if video {
+                guard let made = VideoFormatRules.choose(settings, scopeMode: scope, candidates: candidates) else {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: none usable on \(d.localizedName) (\(candidates.count) 4:3/16:9 YUV formats); the photo format records", level: .error)
+                    DispatchQueue.main.async { self.videoOffered = offered; self.videoChoice = nil; self.videoCrop = nil }
+                    return
+                }
+                choice = made
+                let carried = Self.carry(d)
+                let format = d.formats[made.candidate.index]
+                self.session.beginConfiguration()
+                do {
+                    try d.lockForConfiguration()
+                    if d.activeFormat != format { d.activeFormat = format }
+                    Self.setFrameRate(d, fps: made.fps, reason: reason)
+                    let restored = self.restore(carried, on: d, fps: made.fps)
+                    d.unlockForConfiguration()
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera settings carried over: \(restored)")
+                } catch {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera could not be set: \(error.localizedDescription)", level: .error)
+                }
+                if let largest = format.supportedMaxPhotoDimensions.last { self.photoOutput.maxPhotoDimensions = largest }
+                CaptureDiagnostics.mark(self.videoAudio.attach(settings.sound, session: self.session, microphone: settings.microphone))
+                self.session.commitConfiguration()
+                self.videoFormatActive = true
+                CaptureDiagnostics.mark(VideoFormatRules.logLine(made, codec: "HEVC", hevc: hevc, sound: settings.sound && self.videoAudio.isAttached) + " (\(reason))")
+            } else if self.videoFormatActive {
+                let carried = Self.carry(d)
+                self.session.beginConfiguration()
+                self.videoAudio.attach(false, session: self.session, microphone: nil)
+                if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }
+                do {
+                    try d.lockForConfiguration()
+                    d.activeVideoMinFrameDuration = .invalid
+                    d.activeVideoMaxFrameDuration = .invalid
+                    let restored = self.restore(carried, on: d, fps: nil)
+                    d.unlockForConfiguration()
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: back to the photo format \(d.activeFormat.formatDescription.dimensions.width)x\(d.activeFormat.formatDescription.dimensions.height), camera settings carried over: \(restored) (\(reason))")
+                } catch {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: photo format could not be restored: \(error.localizedDescription)", level: .error)
+                }
+                if let largest = d.activeFormat.supportedMaxPhotoDimensions.last { self.photoOutput.maxPhotoDimensions = largest }
+                self.session.commitConfiguration()
+                self.videoFormatActive = false
+            }
+            let crop = choice.map { c -> [Double] in
+                let m = VideoFormatRules.uprightMask(frameWidth: c.candidate.width, frameHeight: c.candidate.height)
+                return [m.x, m.y, m.width, m.height]
+            }
+            DispatchQueue.main.async {
+                self.videoOffered = offered
+                self.videoChoice = choice
+                self.videoCrop = crop
+                self.stabilizeVideo = settings.effectiveStabilization(scopeMode: scope) != .off
+                self.applyVideoStabilization()
+                self.applyFlip(FlipMode.current, reason: "video format")
+                self.applyCameraFrameCap(reason: reason, force: true)
+            }
+        }
+    }
+
+    /// The level meter and the recorder's sound (main, once at start).
+    private func startAudioLevels() {
+        videoAudio.onLevel = { [weak self] level in
+            let q = AudioLevelRule.quantised(level)
+            DispatchQueue.main.async {
+                guard let self, self.isRecording, self.videoSettings.sound else {
+                    if self?.audioLevel != nil { self?.audioLevel = nil }
+                    return
+                }
+                if self.audioLevel != q { self.audioLevel = q }
+            }
+        }
+    }
+
+    /// Heat before iOS throttles (Design/Video-Settings.md): said once per step up, logged with the settings. Main.
+    func checkVideoHeat(reason: String) {
+        guard captureMode == .video else { videoHeatShown = nil; return }
+        let state = ProcessInfo.processInfo.thermalState.rawValue
+        let s = videoChoice.map { (r: $0.resolution, fps: $0.fps, stab: $0.stabilization) }
+            ?? (r: videoSettings.resolution, fps: videoSettings.fps, stab: videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue))
+        let advice = VideoFormatRules.heatAdvice(thermalState: state, resolution: s.r, fps: s.fps, stabilization: s.stab)
+        defer { videoHeatShown = advice }
+        guard let advice, advice != videoHeatShown else { return }
+        let lighter = VideoFormatRules.lighter(videoSettings)
+        CaptureDiagnostics.mark("video heat [VIDEO_HEAT]: thermal \(Self.thermalName(ProcessInfo.processInfo.thermalState)) with \(s.r.rawValue) \(s.fps) fps \(s.stab.rawValue): \(advice.rawValue)\(isRecording ? " while recording" : "") (lighter: \(lighter.resolution.rawValue) \(lighter.fps) fps) (\(reason))",
+                                level: .warning)
+        switch advice {
+        case .warmHeavy: show("Phone warm: 4K, 60 fps or Cinematic may stop – 1080p 30 fps is cooler")
+        case .hot: show("Phone hot: the video may drop frames – try 1080p 30 fps")
+        case .critical: show("Phone too hot: iOS may stop the video")
+        }
     }
 
     /// The flip a photo gets at this capture angle (nil: portrait, as the coordinator's default), logged when it differs
@@ -2767,10 +3071,18 @@ final class CameraModel: NSObject, ObservableObject {
         luckyTarget = target
     }
 
+    /// The older on/off switch (configurations, older remotes): Standard or Off in the video settings; nothing changes
+    /// when the stabilisation in effect is already on or off as asked (so Scope's mode default is not overwritten).
     func setStabilizeVideo(_ on: Bool) {
-        stabilizeVideo = on
         UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
-        applyVideoStabilization()
+        let effective = videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue)
+        guard (effective != .off) != on else {
+            stabilizeVideo = on
+            return
+        }
+        var s = videoSettings
+        s.stabilization = on ? .standard : .off
+        setVideoSettings(s, source: commandSource)
     }
 
     /// Flip picture (E13, FlipMode.swift). The preview view, the live frames and the photos all change together.
@@ -2827,17 +3139,20 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Video stabilization on the live frames, only in video mode (it adds a little delay and crops).
     private func applyVideoStabilization() {
-        let wanted = captureMode == .video && stabilizeVideo
+        // The format's choice (a stabilisation the format lacks has already fallen back); Off outside Video mode.
+        let wanted: VideoStabilization = captureMode == .video
+            ? (videoChoice?.stabilization ?? videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue)) : .off
         sessionQueue.async {
             guard let connection = self.videoOutput.connection(with: .video) else { return }
-            let mode: AVCaptureVideoStabilizationMode = wanted && connection.isVideoStabilizationSupported ? .standard : .off
-            if wanted && !connection.isVideoStabilizationSupported {
+            var mode: AVCaptureVideoStabilizationMode = wanted == .cinematic ? .cinematic : wanted == .standard ? .standard : .off
+            if mode != .off && !connection.isVideoStabilizationSupported {
                 self.log.error("Video stabilization not supported on this camera format")
+                mode = .off
             }
             if connection.preferredVideoStabilizationMode != mode {
                 connection.preferredVideoStabilizationMode = mode
             }
-            CaptureDiagnostics.mark("video stabilization \(mode == .off ? "off" : "standard")")
+            CaptureDiagnostics.mark("video stabilization \(wanted.rawValue) asked, connection \(mode == .off ? "off" : mode == .cinematic ? "cinematic" : "standard")")
         }
     }
 
@@ -2949,6 +3264,7 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.beginCapture("video", detail: "limit \(maxSeconds.map { "\($0) s" } ?? "none")")
         CaptureDiagnostics.mark("recording start")
         recordingStopFlag.withLock { $0 = false }
+        prepareVideoRecording()
         frameQueue.async {
             self.recordingPicture = settings
             self.frameStats = FrameStats()
@@ -2993,6 +3309,56 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// The recording's size, rate, bitrate and sound from the video settings; the manual settings it holds; heat;
+    /// the microphone's buffers to the writer (main, at start; Design/Video-Settings.md).
+    private func prepareVideoRecording() {
+        recordingThermalStart = Self.thermalName(ProcessInfo.processInfo.thermalState)
+        guard let c = videoChoice else {
+            recordingPlan = nil
+            CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: no video format applied; recording the live frames as they are", level: .warning)
+            return
+        }
+        let sound = videoSettings.sound && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let rate = VideoFormatRules.bitrate(width: c.resolution.width, height: c.resolution.height, fps: c.fps, hevc: true)
+        recordingPlan = VideoRecorder.Plan(width: c.resolution.width, height: c.resolution.height, fps: c.fps, bitrate: rate, sound: sound)
+        // A manual shutter longer than a frame cannot be: one frame long, said once.
+        if isManualExposure, let shorter = VideoFormatRules.shutterForRecording(exposureDuration, fps: c.fps) {
+            setManualExposure(duration: shorter, iso: nil)
+            show("Shutter 1/\(c.fps) s for \(c.fps) fps video")
+        }
+        let exposure = isManualExposure ? String(format: "manual 1/%.0f s ISO %.0f", 1 / max(exposureDuration, 1e-9), iso)
+            : isExposureLocked ? "locked" : "automatic"
+        let wb = whiteBalance == .auto ? "automatic" : whiteBalance == .locked ? "locked" : "manual \(Int(temperature)) K"
+        let focus = isFocusLocked ? String(format: "locked %.2f", lensPosition) : "automatic"
+        CaptureDiagnostics.mark("video exposure held [VIDEO_EXPOSURE]: exposure \(exposure), white balance \(wb), focus \(focus); automatics are not switched back on while recording")
+        CaptureDiagnostics.mark(String(format: "video recording plan: %dx%d %d fps, %.1f Mb/s, sound %@, thermal %@",
+                                       c.resolution.width, c.resolution.height, c.fps, Double(rate) / 1_000_000,
+                                       sound ? "on" : "off", recordingThermalStart))
+        checkVideoHeat(reason: "recording start")
+        if sound {
+            videoAudio.setSink { [weak self] buffer in
+                guard let self else { return }
+                self.recordingQueue.async { self.recorder?.appendAudio(buffer) }
+            }
+        }
+    }
+
+    /// While recording, a command handing exposure, white balance or focus back to the automatics is refused when the
+    /// person set it by hand (VideoRecordingHold). Logged and said.
+    func refusedWhileRecording(_ command: RemoteCommand, source: String) -> Bool {
+        guard isRecording else { return false }
+        let kind = MountingRules.kind(ofLogText: command.logText)
+        guard let held = VideoRecordingHold.refusal(kind: kind, manualExposure: isManualExposure, exposureLocked: isExposureLocked,
+                                                    whiteBalanceAuto: whiteBalance == .auto, focusLocked: isFocusLocked) else { return false }
+        CaptureDiagnostics.mark(VideoRecordingHold.logLine(held, kind: kind, source: source), level: .warning)
+        switch held {
+        case .exposure: show("Exposure stays as set while recording")
+        case .whiteBalance: show("White balance stays as set while recording")
+        case .focus: show("Focus stays as set while recording")
+        }
+        return true
+    }
+
     /// Stops recording, finishes the file and saves it to Photos (any thread; safe to call when not recording).
     func stopRecording() {
         guard Thread.isMainThread else {
@@ -3035,9 +3401,16 @@ final class CameraModel: NSObject, ObservableObject {
         recordingFinished = true
         self.recorder = nil
         let encodeMean = recordingWork.frames > 0 ? recordingWork.total / Double(recordingWork.frames) * 1000 : 0
-        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
+        videoAudio.setSink(nil)
+        let thermalEnd = Self.thermalName(ProcessInfo.processInfo.thermalState)
+        let droppedAll = recorder.framesDropped + skippedFrames
+        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted), passed through \(recorder.framesPassedThrough)"
             + String(format: ", encode mean %.1f ms, slowest %.1f ms (frame %d), writer set-up %.1f ms",
                      encodeMean, recordingSlowest.ms, recordingSlowest.frame, recordingWriterSetupMs)
+            + String(format: ", dropped in all %d (%.1f %% of %d fps), %dx%d, audio buffers %d (dropped %d), thermal %@ -> %@",
+                     droppedAll, VideoFormatRules.droppedPercent(dropped: droppedAll, seconds: recorder.duration, fps: recorder.fps),
+                     recorder.fps, recorder.width, recorder.height, recorder.audioBuffers, recorder.audioDropped,
+                     recordingThermalStart, thermalEnd)
         log.info("Video finished: \(stats, privacy: .public); \(frameSummary, privacy: .public)")
         CaptureDiagnostics.mark("recording finished: \(stats); \(frameSummary)")
         if recorder.adjustmentsDisabled {
@@ -3053,6 +3426,13 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("recording file written", capture: capture)
                 CaptureDiagnostics.keepCopy(of: url)
                 Task {
+                    // What the file really holds (size, fps, bitrate, sound), read back before it goes to Photos.
+                    let facts = await VideoRecorder.fileFacts(url)
+                    CaptureDiagnostics.mark(facts, capture: capture)
+                    await MainActor.run {
+                        self.lastVideoFileFacts = facts
+                        self.videoFilesFinished += 1
+                    }
                     let error = await PhotoLibrary.saveVideo(url, capture: capture, geo: geo)
                     CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")", capture: capture)
                     if let capture {
@@ -3091,9 +3471,9 @@ final class CameraModel: NSObject, ObservableObject {
             // Back camera frames are landscape; rotate 90° for the portrait app.
             let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
                                          transform: CGAffineTransform(rotationAngle: .pi / 2),
-                                         metadata: recordingMetadata)
+                                         metadata: recordingMetadata, plan: recordingPlan)
             recorder = made
-            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), made \(when)")
+            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), crop \(Int(made.sourceCrop.width))x\(Int(made.sourceCrop.height)) at \(Int(made.sourceCrop.minX)),\(Int(made.sourceCrop.minY)), \(made.fps) fps, bitrate \(made.bitrate.map { String(format: "%.1f Mb/s", Double($0) / 1_000_000) } ?? "encoder's choice"), audio \(made.hasAudio ? "AAC" : "none"), made \(when)")
             return true
         } catch {
             frameQueue.async { self.recordingActive = false }
@@ -3122,7 +3502,7 @@ final class CameraModel: NSObject, ObservableObject {
                                when: "on the first frame") else { return }
         }
         let context = recordingContext
-        recorder?.append(pixelBuffer, time: time, context: context,
+        recorder?.append(pixelBuffer, time: time, context: context, frameInterval: 1 / Double(max(1, recorder?.fps ?? 30)),
                          adjust: settings.isNeutral ? nil : { image in
                              // Haze's black levels are measured twice a second, not every frame:
                              // the read-back is the slow part, and the scene's haze changes slowly.
@@ -4514,7 +4894,11 @@ final class CameraModel: NSObject, ObservableObject {
             tipClipped: tipLight?.clipped,
             customExposureSupported: customExposureSupported,
             aspectRatio: usableAspectRatio.rawValue,
-            aspectCrop: aspectMaskNow?.sent
+            aspectCrop: aspectMaskNow?.sent,
+            videoSettings: videoSettings,
+            videoOffered: videoOffered,
+            audioLevel: isRecording && videoSettings.sound ? audioLevel : nil,
+            videoCrop: captureMode == .video ? videoCrop : nil
         )
     }
 
@@ -4548,7 +4932,11 @@ final class CameraModel: NSObject, ObservableObject {
         if refusedWhileMounting(command) { return }
         // No scope: the scope's own aids are not carried out (ScopeModeRules; logged and said).
         if refusedInScopeMode(command, source: source) { return }
+        // Recording: what the person set by hand stays (VideoRecordingHold; logged and said).
+        if refusedWhileRecording(command, source: source) { return }
         switch command {
+        case .setVideoSettings(let settings): setVideoSettings(settings, source: source)
+        case .setPhotoVideo(let video): setPhotoVideo(video, source: source)
         case .setMounting(let on): setMounting(on, source: source)
         case .setScopeMode(let raw): setScopeMode(raw: raw, source: source)
         case .shutter(let delay): shutter(delay: delay)
@@ -5656,6 +6044,8 @@ extension CameraModel {
                 self.prepareCapture()
                 self.applyVideoStabilization()
                 self.applyFlip(FlipMode.current, reason: "camera switched (\(mode.rawValue))")
+                // The new camera starts on the photo format; Video mode puts its own video format on it (below).
+                self.videoFormatActive = false
             }
             let info = Self.lensInfo(of: next)
             self.sessionLensInfo = info
@@ -5681,6 +6071,8 @@ extension CameraModel {
                 // The new camera is in: the mode is saved now (a failed swap saved nothing).
                 UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)
                 self.lensInfo = info
+                // Video settings for this camera and mode (its formats, the mode's default stabilisation).
+                DispatchQueue.main.async { self.applyVideoFormat(reason: "camera switched (\(mode.rawValue))") }
                 self.minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
                 self.maxZoom = maxUser
                 self.activeLens = active

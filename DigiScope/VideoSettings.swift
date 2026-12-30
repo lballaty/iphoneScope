@@ -376,6 +376,87 @@ enum VideoFormatRules {
     }
 }
 
+// MARK: - Manual settings held while recording
+
+/// While recording, what the person set by hand stays: a command that would hand exposure, white balance or focus back
+/// to the camera's automatics is refused. Changing the manual value itself is allowed (the person's own choice).
+enum VideoRecordingHold {
+    enum Held: String, Equatable { case exposure, whiteBalance, focus }
+
+    /// `kind`: the command's case name (RemoteCommand log text up to "("). nil = allowed.
+    static func refusal(kind: String, manualExposure: Bool, exposureLocked: Bool, whiteBalanceAuto: Bool,
+                        focusLocked: Bool) -> Held? {
+        let exposureHeld = manualExposure || exposureLocked
+        switch kind {
+        case "autoExposure": return exposureHeld ? .exposure : nil
+        case "toggleExposureLock": return exposureLocked ? .exposure : nil
+        case "autoWhiteBalance": return whiteBalanceAuto ? nil : .whiteBalance
+        case "unlock", "autoFocusOnly": return focusLocked ? .focus : exposureHeld && kind == "unlock" ? .exposure : nil
+        // A tap or hold on the picture focuses and meters there.
+        case "focusAt", "lockAEAFAt", "focusAndLockCentre":
+            return focusLocked ? .focus : exposureHeld ? .exposure : nil
+        default: return nil
+        }
+    }
+
+    static func logLine(_ held: Held, kind: String, source: String) -> String {
+        "video exposure held [VIDEO_EXPOSURE]: \(kind) refused while recording (\(held.rawValue) set by hand), from the \(source)"
+    }
+}
+
+// MARK: - What the camera phone tells its remotes
+
+/// A microphone that can be chosen (the phone's own is "built-in").
+struct VideoMicrophone: Codable, Equatable, Hashable {
+    var id: String
+    var name: String
+}
+
+/// The camera phone's choices for the settings sheet, on both phones: what can be chosen now and what a recording
+/// with the current settings gets.
+struct VideoOffered: Codable, Equatable {
+    var resolutions: [VideoResolution]
+    /// Frame rates offered at the settings' resolution.
+    var frameRates: [Int]
+    /// Stabilisation offered at the settings' resolution and frame rate.
+    var stabilization: [VideoStabilization]
+    /// Microphones when more than one is attached (empty: only the phone's own, no choice shown).
+    var microphones: [VideoMicrophone]
+    /// What a recording gets after fallbacks (resolution, fps, stabilisation).
+    var used: VideoSettings?
+    /// About this many megabytes a minute, and whole minutes that fit in the free storage (nil: unknown).
+    var megabytesPerMinute: Double
+    var minutesFit: Int?
+
+    /// Built from the camera's formats (nil: no usable format).
+    static func make(settings: VideoSettings, scopeMode: String?, candidates: [VideoFormatCandidate], hevc: Bool,
+                     microphones: [VideoMicrophone], freeBytes: Int64?) -> VideoOffered? {
+        guard let choice = VideoFormatRules.choose(settings, scopeMode: scopeMode, candidates: candidates) else { return nil }
+        var used = settings
+        used.resolution = choice.resolution
+        used.fps = choice.fps
+        used.stabilization = choice.stabilization
+        let rate = VideoFormatRules.bitrate(width: choice.resolution.width, height: choice.resolution.height, fps: choice.fps, hevc: hevc)
+        return VideoOffered(resolutions: VideoFormatRules.offeredResolutions(candidates),
+                            frameRates: VideoFormatRules.offeredFrameRates(candidates, resolution: choice.resolution),
+                            stabilization: VideoFormatRules.offeredStabilization(candidates, resolution: choice.resolution, fps: choice.fps),
+                            microphones: microphones.count > 1 ? microphones : [],
+                            used: used,
+                            megabytesPerMinute: VideoFormatRules.megabytesPerMinute(videoBitrate: rate, sound: settings.sound),
+                            minutesFit: freeBytes.map { VideoFormatRules.minutesThatFit(freeBytes: $0, videoBitrate: rate, sound: settings.sound) })
+    }
+}
+
+/// The sound level bar: dBFS to a 0...1 fill and a colour band (green, amber above −12, red above −3).
+enum AudioLevelRule {
+    static let floor = -50.0
+    static func fill(dBFS: Double) -> Double { max(0, min(1, (dBFS - floor) / -floor)) }
+    enum Band: String { case normal, loud, clipping }
+    static func band(dBFS: Double) -> Band { dBFS > -3 ? .clipping : dBFS > -12 ? .loud : .normal }
+    /// Sent to the remote in 2 dB steps, so the state changes only when the bar visibly moves.
+    static func quantised(_ dBFS: Double) -> Double { (max(floor, min(0, dBFS)) / 2).rounded() * 2 }
+}
+
 // MARK: - Review: frame by frame
 
 enum VideoFrameStep {

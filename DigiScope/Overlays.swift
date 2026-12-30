@@ -119,6 +119,10 @@ struct PictureStatusRow: View {
         ShakeDot(level: state.shake)
         if state.isRecording {
             RecordingLabel(seconds: state.recordingSeconds)
+            // Sound level while recording with sound (Design/Video-Settings.md).
+            if let level = state.audioLevel {
+                AudioLevelBar(dBFS: level)
+            }
         }
         if state.isArmed {
             // PAUSED while the phone or the whole picture is moving: the trigger ignores

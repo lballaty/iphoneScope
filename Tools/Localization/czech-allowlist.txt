@@ -25,3 +25,4 @@ same-as-english	● REC %@	REC is the universal recording indicator, as in Czech
 same-as-english	1 km	Review filter radius: a number and the SI unit km, written the same in Czech.
 same-as-english	10 km	As above.
 same-as-english	Text	Theme colour role: "text" is the Czech word too.
+same-as-english	%lld dB	Sound level for VoiceOver: a number and the unit dB, written the same in Czech.

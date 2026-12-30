@@ -174,6 +174,8 @@ enum MountingRules {
         "setScopeMode",
         // Photos' aspect ratio (Design/Aspect-Ratio.md): a capture setting, set after Done like the others.
         "setAspectRatio",
+        // Video settings and the Photo / Video switch (Design/Video-Settings.md): capture settings, after Done.
+        "setVideoSettings", "setPhotoVideo",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").
