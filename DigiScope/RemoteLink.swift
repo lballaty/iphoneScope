@@ -38,6 +38,9 @@
 //               the remote confirms its own pairing at once (the camera's Allow decides); first use pairs with the only camera in view; -diagPairingPreview
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/batterypackage): the live picture in its own store (E21), decoded once off the main thread; setStreamRate and acknowledgements paced to the asked rate
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/focusstreamrate): each received live picture's 48 x 64 grey copy (PictureThumbnail) goes to the rate
+//               requester, so a changing picture (focusing the scope by hand) keeps the full rate
 //
 
 import CryptoKit
@@ -1257,6 +1260,9 @@ extension RemoteLink: MCSessionDelegate {
             if analyseNow, let cg = picture.image.cgImage {
                 analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
             }
+            // Is the picture changing (the scope's knob turned, the view moved)? A 48 x 64 grey copy, made here off the
+            // main thread, keeps the full rate while someone focuses by hand (feat/focusstreamrate, StreamRate.decide).
+            let activity = picture.image.cgImage.flatMap(PictureThumbnail.signature(of:))
             DispatchQueue.main.async {
                 // Cleared since this picture arrived (stop, disconnect): not shown (review 2026-12-27).
                 guard self.frameGeneration.withLock({ $0 }) == generation else {
@@ -1266,6 +1272,7 @@ extension RemoteLink: MCSessionDelegate {
                 self.live.publish(picture.image, decodeSeconds: picture.seconds)
                 if !self.hasFrame { self.hasFrame = true }
                 if let analysis, self.exposureAnalysisEnabled { self.live.setExposure(analysis) }
+                if let activity { self.streamRater.notePicture(activity.signature, seconds: activity.seconds) }
             }
             return
         case .review:

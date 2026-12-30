@@ -57,6 +57,10 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): the Scope / No scope switch mirrors the camera phone's mode (E23); No scope's drift arrow
 //               switch (off by default) and level line
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/focusstreamrate): peaking shown, tab and full-screen changes tell the live-picture rate requester
+//               (peaking keeps the full rate; a local touch counts as use); ⋯ → Screen and power → "Save battery:
+//               slower live picture when idle" (IdleSlowdown, operator 2026-12-30)
 //
 
 import SwiftUI
@@ -352,6 +356,10 @@ struct RemoteScreen: View {
             syncPeaking()
         }
         .onChange(of: nightMode) { _, _ in syncPeaking() }
+        // Touches that send nothing to the camera phone still mean someone is at the remote (field log 2026-12-29: tab
+        // changes and full screen did not count, the picture fell to 4 then 1 a second meanwhile).
+        .onChange(of: panelTab) { _, tab in link.streamRater.noteLocalTouch("tab \(tab)") }
+        .onChange(of: fullScreenChoice) { _, on in link.streamRater.noteLocalTouch("full screen \(on ? "on" : "off")") }
         .onAppear {
             if peaking { CaptureDiagnostics.mark("peaking on (remote, restored at launch)") }
             syncPeaking()
@@ -587,6 +595,8 @@ struct RemoteScreen: View {
         let rim = nightMode
         link.live.peaking = peaking ? { [remotePeaking] picture in remotePeaking.frame(picture, rim: rim) } : nil
         remotePeaking.onMarks = { [weak live = link.live] marks in live?.setPeakMarks(marks) }
+        // Peaking shown: someone is focusing, so the full live rate however long since a touch (feat/focusstreamrate).
+        link.streamRater.setPeakingShown(peaking)
     }
 
     /// Use the camera's grid readings. Older peers can still use the remote's optional histogram.
@@ -903,6 +913,11 @@ struct RemoteScreen: View {
                                screen.append(.toggle(String(localized: "Light remote (older phones)",
                                                             comment: "Remote ⋯ menu, Screen and power: fewer live pictures a second for an older remote phone"),
                                                      isOn: Binding(get: { LightRemote.isOn }, set: { LightRemote.set($0) })))
+                               // Operator 2026-12-30: the live-picture slowdown can be turned off (always the full rate).
+                               screen.append(.toggle(String(localized: "Save battery: slower live picture when idle",
+                                                            comment: "Remote ⋯ menu, Screen and power: on (default), the remote asks for fewer live pictures while nobody uses it and the picture is still; off, always the full rate"),
+                                                     isOn: Binding(get: { IdleSlowdown.isOn },
+                                                                   set: { IdleSlowdown.set($0); link.streamRater.idleSlowdownChanged() })))
                                if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
                                if screenOff != nil, connected {
                                    rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),

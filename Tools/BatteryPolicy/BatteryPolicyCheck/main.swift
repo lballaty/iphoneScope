@@ -13,6 +13,10 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               geofix): a photo's accuracy (50 m preferred, up to 100 m on timeout, worse left out, truthful logs) and
 //               the status's usable-fix rule
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/focusstreamrate): focusing by hand keeps the full rate (overlays, 20 s touch hold, a changing
+//               picture up to 10 min after a touch), PictureActivity (noise, defocus, shake, slow turn, size change), and
+//               the regression for the field report of 2026-12-29: 3 min without a touch while focusing ⇒ 12 a second
 //
 
 import Foundation
@@ -142,6 +146,138 @@ gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 30, light: f
 gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 121, light: false) == 1, "2 min without a touch: 1")
 gate(StreamRate.requested(screenOn: true, inUse: true, sinceTouch: 0, light: true) == 4, "Light remote caps at 4 even while used")
 gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 200, light: true) == 1, "Light remote idle still drops to 1")
+
+print("== Focusing by hand (field report 2026-12-29, feat/focusstreamrate)")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 15, light: false) == 12, "within 20 s of a touch: 12 (was 5 s)")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 21, light: false) == 4, "21 s after a touch, picture still: 4")
+gate(StreamRate.decide(screenOn: true, inUse: false, sinceTouch: 180, sincePictureChange: 1, light: false)
+        == StreamRate.Decision(rate: 12, why: .pictureChanging), "no touch for 3 min, picture changing: 12, why: the picture is changing")
+gate(StreamRate.decide(screenOn: true, inUse: true, sinceTouch: 3600, light: false) == StreamRate.Decision(rate: 12, why: .overlay),
+     "peaking, loupe or focus helper shown, an hour without a touch: 12")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 180, sincePictureChange: 30, light: false) == 4,
+     "picture changed 30 s ago, no touch for 3 min: 4 (not 1: someone was there 30 s ago)")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 300, sincePictureChange: 150, light: false) == 1,
+     "no touch for 5 min and no change for 2.5 min: 1")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 601, sincePictureChange: 0.5, light: false) == 1,
+     "10 min without a touch: a picture shaking in the wind no longer keeps the rate up (1)")
+gate(StreamRate.requested(screenOn: false, inUse: true, sinceTouch: 0, sincePictureChange: 0, light: false) == 0,
+     "nothing on screen: 0 whatever the picture does")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 180, sincePictureChange: 1, light: true) == 4,
+     "Light remote while the picture changes: its full rate (4)")
+gate(StreamRate.Why.pictureChanging.text.contains("focusing") && StreamRate.Why.overlay.text.contains("peaking"),
+     "the log names the new reasons")
+
+print("== Operator's rules (2026-12-30): overlays never drop, and the slowdown can be switched off")
+// Peaking, the focus assistant or the loupe on: 12 at every idle step, whatever the picture does.
+var overlayNeverDrops = true
+for t in stride(from: 0.0, through: 7200, by: 7) {
+    for change in [0.0, 30, 500, Double.infinity] {
+        let d = StreamRate.decide(screenOn: true, inUse: true, sinceTouch: t, sincePictureChange: change, light: false)
+        if d.rate != 12 || d.why != .overlay { overlayNeverDrops = false }
+    }
+}
+gate(overlayNeverDrops, "peaking, assistant or loupe on: 12 for 2 hours without a touch, still or changing picture")
+gate(StreamRate.decide(screenOn: true, inUse: true, sinceTouch: 3600, slowWhenIdle: false, light: false).why == .overlay,
+     "overlay shown with the switch off: still 12 (the overlay named in the log)")
+var switchOff = true
+for t in stride(from: 0.0, through: 7200, by: 7) {
+    if StreamRate.decide(screenOn: true, inUse: false, sinceTouch: t, sincePictureChange: .infinity, slowWhenIdle: false, light: false)
+        != StreamRate.Decision(rate: 12, why: .slowdownOff) { switchOff = false }
+}
+gate(switchOff, "\"slower live picture when idle\" off: 12 always (2 hours without a touch, still picture)")
+gate(StreamRate.requested(screenOn: false, inUse: false, sinceTouch: 0, slowWhenIdle: false, light: false) == 0,
+     "switch off, but the app in the background or Review open: 0")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 300, slowWhenIdle: true, light: false) == 1,
+     "switch on (the default): the ladder as before (1 after 5 min still and untouched)")
+gate(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: 300, light: false) == 1, "the default is on")
+
+/// A textured test picture (48 x 64 grey), blurred by `blur` (box radius) and shifted right by `shift` pixels.
+func testPicture(blur: Int, shift: Int = 0, noise: Int = 0, seed: UInt64 = 7) -> [UInt8] {
+    let w = PictureActivity.width, h = PictureActivity.height
+    var base = [Double](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w {
+        let xs = x - shift
+        // Edges at several scales: a bird-ish blob, branches, a horizon.
+        let v = 90.0 + 60 * sin(Double(xs) * 0.9) * cos(Double(y) * 0.7) + (xs > 20 && xs < 30 && y > 25 && y < 40 ? 70 : 0)
+            + (y > 50 ? -40 : 0)
+        base[y * w + x] = v
+    } }
+    var out = [UInt8](repeating: 0, count: w * h)
+    var rng = seed
+    for y in 0..<h { for x in 0..<w {
+        var sum = 0.0, n = 0.0
+        for dy in -blur...blur { for dx in -blur...blur {
+            let yy = min(max(y + dy, 0), h - 1), xx = min(max(x + dx, 0), w - 1)
+            sum += base[yy * w + xx]; n += 1
+        } }
+        rng = rng &* 6364136223846793005 &+ 1442695040888963407
+        let jitter = noise == 0 ? 0 : Int((rng >> 33) % UInt64(2 * noise + 1)) - noise
+        out[y * w + x] = UInt8(min(max(Int(sum / n) + jitter, 0), 255))
+    } }
+    return out
+}
+func sig(_ g: [UInt8], size: (Int, Int) = (720, 960)) -> PictureActivity.Signature {
+    PictureActivity.signature(grey: g, sourceWidth: size.0, sourceHeight: size.1)!
+}
+
+print("== Is the live picture changing? (PictureActivity)")
+var act = PictureActivity()
+gate(!act.feed(sig(testPicture(blur: 1)), at: at(0)), "the first picture is the reference, not a change")
+var noisy = false
+for i in 1...40 { noisy = act.feed(sig(testPicture(blur: 1, noise: 2, seed: UInt64(i))), at: at(Double(i))) || noisy }
+gate(!noisy && act.sinceChange(at: at(41)) == .infinity, "a still picture with JPEG-size noise (±2 levels) never counts as changing")
+gate(act.feed(sig(testPicture(blur: 3)), at: at(42)), "focus turned (sharp → blurred): a change")
+gate(act.sinceChange(at: at(45)) == 3, "seconds since the change")
+let sharpE = PictureActivity.edgeEnergy(testPicture(blur: 1), width: PictureActivity.width, height: PictureActivity.height)
+let blurE = PictureActivity.edgeEnergy(testPicture(blur: 3), width: PictureActivity.width, height: PictureActivity.height)
+gate(blurE < sharpE * 0.8, String(format: "edge energy falls with defocus (%.1f → %.1f)", sharpE, blurE))
+var wind = PictureActivity()
+_ = wind.feed(sig(testPicture(blur: 1)), at: at(0))
+gate(wind.feed(sig(testPicture(blur: 1, shift: 2)), at: at(1)), "the view shaken 2 pixels sideways (wind): a change")
+// A slow turn of the knob: each step alone is under the limits, together they count (compared with the reference).
+var slow = PictureActivity()
+_ = slow.feed(sig(testPicture(blur: 0)), at: at(0))
+var steps: [Bool] = []
+let slowA = testPicture(blur: 0), slowB = testPicture(blur: 2)
+let blurSteps: [[UInt8]] = (0...64).map { k in
+    // Mix sharp and blurred in 64ths: a defocus step too small to count alone.
+    zip(slowA, slowB).map { UInt8((Int($0) * (64 - k) + Int($1) * k) / 64) }
+}
+let oneStep = PictureActivity.difference(sig(blurSteps[0]), sig(blurSteps[1]))
+for (i, g) in blurSteps.enumerated().dropFirst() { steps.append(slow.feed(sig(g), at: at(Double(i) / 12))) }
+gate(oneStep.mean <= PictureActivity.meanChangeLimit && oneStep.sharpness <= PictureActivity.sharpnessChangeLimit
+     && steps.contains(true), String(format: "a slow turn at 12 a second (each step %.1f levels, %.1f%% sharpness) adds up to a change",
+                                    oneStep.mean, oneStep.sharpness * 100))
+var resized = PictureActivity()
+_ = resized.feed(sig(testPicture(blur: 1), size: (720, 960)), at: at(0))
+gate(!resized.feed(sig(testPicture(blur: 3), size: (480, 640)), at: at(1)), "a different picture size starts afresh (not a change)")
+gate(PictureActivity.signature(grey: [1, 2, 3], sourceWidth: 1, sourceHeight: 1) == nil, "a copy of the wrong size is refused")
+var blank = PictureActivity()
+_ = blank.feed(sig([UInt8](repeating: 120, count: PictureActivity.width * PictureActivity.height)), at: at(0))
+gate(!blank.feed(sig(testPicture(blur: 6, noise: 1).map { _ in UInt8(121) }), at: at(1)), "a blank sky one level brighter: not a change")
+
+/// The regression that would have caught the field defect: no touch for 3 minutes while the operator turns the scope's
+/// knob (the picture's sharpness keeps changing, one picture a second at the slowest rate) ⇒ the full rate throughout
+/// after the first change is seen. Build 12 asked for 4, then 1.
+var field = PictureActivity()
+var rates: [Double] = []
+var blurNow = 0
+for second in 0...180 {
+    if second % 2 == 0 { blurNow = (blurNow + 1) % 4 }   // the knob turned back and forth
+    let t = Double(second) + 5                           // the last touch was 5 s before
+    _ = field.feed(sig(testPicture(blur: blurNow, noise: 2, seed: UInt64(second))), at: at(t))
+    rates.append(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: t, sincePictureChange: field.sinceChange(at: at(t)), light: false))
+}
+gate(rates.allSatisfy { $0 == 12 }, String(format: "REGRESSION: 3 min without a touch while focusing by hand: 12 a second throughout (lowest %.0f)",
+                                           rates.min() ?? -1))
+var unattended = PictureActivity()
+var restRates: [Double] = []
+for second in 0...300 {
+    let t = Double(second) + 5
+    _ = unattended.feed(sig(testPicture(blur: 1, noise: 2, seed: UInt64(second))), at: at(t))
+    restRates.append(StreamRate.requested(screenOn: true, inUse: false, sinceTouch: t, sincePictureChange: unattended.sinceChange(at: at(t)), light: false))
+}
+gate(restRates.last == 1, "a still picture and nobody touching: down to 1 after 2 min, as before")
 
 gate(StreamRate.ackDelay(requested: 12, sinceLastAck: 0.01) == 0, "acknowledgement at 12: at once (build 11)")
 gate(abs((StreamRate.ackDelay(requested: 4, sinceLastAck: 0.05) ?? -1) - 0.2) < 1e-9, "acknowledgement at 4: a picture 0.05 s after the last waits 0.2 s")

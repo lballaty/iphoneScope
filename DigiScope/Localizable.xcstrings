@@ -16781,6 +16781,29 @@
         }
       }
     },
+    "Save battery: slower live picture when idle" : {
+      "comment" : "Remote ⋯ menu, Screen and power: on (default), the remote asks for fewer live pictures while nobody uses it and the picture is still; off, always the full rate",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šetřit baterii: pomalejší živý obraz při nečinnosti"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Akku sparen: langsameres Livebild im Leerlauf"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poupar bateria: imagem ao vivo mais lenta em inatividade"
+          }
+        }
+      }
+    },
     "Save current settings as a new configuration" : {
       "localizations" : {
         "cs" : {

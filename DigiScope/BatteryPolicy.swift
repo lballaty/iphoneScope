@@ -11,7 +11,12 @@
 //              - StreamRate: the live-picture rate the remote asks for (12 a second while it is used, 4 idle, 1 after
 //                2 min idle, 0 with its screen off or the app in the background), capped by a light remote (E6) and,
 //                on the camera, by heat, camera pressure and the power saver; 0 while a Lucky or Stack run takes its
-//                frames.
+//                frames. Since feat/focusstreamrate (2026-12-30) "used" also means: peaking, the loupe (and its focus
+//                aid) or the focus helper shown, a touch in the last 20 s, or the picture itself changing in the last
+//                20 s (PictureActivity), the last only up to 10 min after a touch. See "Focusing by hand" below.
+//              - PictureActivity: is the live picture changing (the scope's knob turned, the view moved)? Compares a
+//                48 x 64 grey copy of each received picture with the last one that counted as a change: the mean
+//                difference (movement, shake) and the edge energy (sharpness, the usual gradient focus measure).
 //              - StaticScene: the picture and the phone both still (and nobody touching) for 10 s, so the power saver
 //                may take the camera from 15 to 10 frames a second.
 //              - HeavyRunCooldown: a pause before the next Lucky or Stack run while the phone is hot.
@@ -24,6 +29,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              geofix): photo accuracy rule (50 m preferred, best up to 100 m at the end of the wait, worse left out:
 //              decideShotFix) and fixUsableNow for the status, the same as Android
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/focusstreamrate): StreamRate keeps the full rate while someone focuses the scope by hand (field
+//              report 2026-12-29, "impossible to focus the scope"): overlays, a 20 s touch hold, PictureActivity
 //
 
 import Foundation
@@ -233,28 +241,91 @@ struct LocationPlan: Equatable {
 // MARK: - Live-picture rate
 
 enum StreamRate {
-    /// While the remote is used (touch, loupe, focus helper, sliders), and for this long after a touch.
+    // Focusing by hand (feat/focusstreamrate, field report 2026-12-29). The battery package asked for 12 a second only
+    // within 5 s of a command sent from the remote, so while the operator turned the SCOPE's focus knob and watched the
+    // iPad (no touch on the remote at all) the picture fell to 4, then 1 a second, in wind that shook it: "impossible to
+    // focus the scope". Judging focus needs a fluid picture; a person adjusting a control by eye relies on continuous
+    // visual feedback, and at 1-4 updates a second each turn of the knob overshoots before its result is seen. So
+    // "someone is looking" is now read from what is cheap and honest on the remote:
+    //   1. A focus overlay shown on this remote (peaking, the loupe with its focus aid, the focus helper running):
+    //      always the full rate, however long since a touch.
+    //   2. A touch in the last 20 s (was 5 s). In the field log (iPad, 13:47-14:15 UTC) 28 of the 43 returns from 4 to
+    //      12 came within 20 s of the previous touch: the person was still there, between two touches.
+    //   3. The picture itself changed in the last 20 s (PictureActivity: knob turned, view moved or shaken): the scope's
+    //      knob is the only focus control while digiscoping (the lens is locked), and the picture is the only witness
+    //      of it the remote has. Counted only up to 10 min after the last touch, so a remote left lying on the table
+    //      next to a scope shaking in the wind (the remote keeps its screen on) still falls back to 1 a second.
+    // Otherwise as before: 4 a second, 1 after 2 min without a touch or a change, 0 with nothing on screen. The cost of
+    // the picture check is one 48 x 64 grey copy per received picture (a fraction of a millisecond, logged), against
+    // decoding the picture itself; the camera side needs no change, it honours whatever is asked.
+    // The operator's rules on top (2026-12-30: "if peaking is on or if the assistant is on or if the loupe is on this
+    // should not trigger, also there should be a way to disable it by the user"): an overlay always wins over every
+    // idle step, and the remote's switch "Save battery: slower live picture when idle" (on by default) turned off asks
+    // for the full rate always; nothing on screen (background, Review) still asks for none either way. Light remote
+    // (E6, an older phone's own switch) still caps the rate at its 4: that is the phone's full rate, not an idle step.
+
+    /// While the remote is used (overlays, touch, a changing picture).
     static let active = 12.0
-    static let activeHold: TimeInterval = 5
-    /// Nobody touching: framing and aiming still work.
+    /// For this long after a touch.
+    static let activeHold: TimeInterval = 20
+    /// For this long after the picture last changed (PictureActivity).
+    static let pictureHold: TimeInterval = 20
+    /// A changing picture counts only this long after the last touch (an unattended remote next to a shaking scope).
+    static let pictureWatchLimit: TimeInterval = 600
+    /// Nobody touching and the picture still: framing and aiming still work.
     static let idle = 4.0
-    /// Nobody has touched the remote for this long.
+    /// Nobody has touched the remote, and the picture has not changed, for this long.
     static let longIdleAfter: TimeInterval = 120
     static let longIdle = 1.0
 
-    /// The rate the remote asks for (pictures a second; 0 = none).
+    /// Why a rate was asked for; `text` is the reason in the log line "live picture: asking the camera phone for …".
+    enum Why: Equatable {
+        case screenOff, overlay, slowdownOff, touched, pictureChanging, idle, longIdle
+        var text: String {
+            switch self {
+            case .screenOff: return "nothing on screen"
+            case .overlay: return "focus aid, peaking, loupe or focus helper shown"
+            case .slowdownOff: return "slower live picture when idle is off"
+            case .touched: return "the remote was used"
+            case .pictureChanging: return "the picture is changing: focusing or aiming"
+            case .idle: return "idle"
+            case .longIdle: return "no touch and a still picture for 2 min"
+            }
+        }
+    }
+
+    struct Decision: Equatable {
+        let rate: Double
+        let why: Why
+    }
+
+    /// The rate the remote asks for (pictures a second; 0 = none), and why.
     /// - Parameters:
-    ///   - screenOn: the remote's app is active and its screen is on.
-    ///   - inUse: the loupe, the focus helper or a drag is going on now.
+    ///   - screenOn: the remote's app is active, its screen is on and the live picture is not covered.
+    ///   - inUse: a focus overlay is shown (peaking, the loupe and its focus aid, the focus helper) or a drag goes on.
     ///   - sinceTouch: seconds since the person last touched the remote.
-    ///   - light: Light remote (E6) is on: never more than LightRemote's cap.
-    static func requested(screenOn: Bool, inUse: Bool, sinceTouch: TimeInterval, light: Bool, lightCap: Double = 4) -> Double {
-        guard screenOn else { return 0 }
-        let wanted: Double
-        if inUse || sinceTouch < activeHold { wanted = active }
-        else if sinceTouch >= longIdleAfter { wanted = longIdle }
-        else { wanted = idle }
-        return light ? min(wanted, lightCap) : wanted
+    ///   - sincePictureChange: seconds since the received picture last changed (PictureActivity; infinity: never).
+    ///   - slowWhenIdle: the remote's switch "Save battery: slower live picture when idle" (false: always the full rate).
+    ///   - light: Light remote (E6) is on: never more than LightRemote's cap (an older phone's "full rate").
+    static func decide(screenOn: Bool, inUse: Bool, sinceTouch: TimeInterval, sincePictureChange: TimeInterval = .infinity,
+                       slowWhenIdle: Bool = true, light: Bool, lightCap: Double = 4) -> Decision {
+        guard screenOn else { return Decision(rate: 0, why: .screenOff) }
+        let picture = sinceTouch < pictureWatchLimit ? sincePictureChange : .infinity
+        let wanted: Decision
+        if inUse { wanted = Decision(rate: active, why: .overlay) }
+        else if !slowWhenIdle { wanted = Decision(rate: active, why: .slowdownOff) }
+        else if sinceTouch < activeHold { wanted = Decision(rate: active, why: .touched) }
+        else if picture < pictureHold { wanted = Decision(rate: active, why: .pictureChanging) }
+        else if min(sinceTouch, picture) >= longIdleAfter { wanted = Decision(rate: longIdle, why: .longIdle) }
+        else { wanted = Decision(rate: idle, why: .idle) }
+        return light ? Decision(rate: min(wanted.rate, lightCap), why: wanted.why) : wanted
+    }
+
+    /// The rate alone (see `decide`).
+    static func requested(screenOn: Bool, inUse: Bool, sinceTouch: TimeInterval, sincePictureChange: TimeInterval = .infinity,
+                          slowWhenIdle: Bool = true, light: Bool, lightCap: Double = 4) -> Double {
+        decide(screenOn: screenOn, inUse: inUse, sinceTouch: sinceTouch, sincePictureChange: sincePictureChange,
+               slowWhenIdle: slowWhenIdle, light: light, lightCap: lightCap).rate
     }
 
     /// The rate the camera sends at: the remote's request (nil: an older remote that asks for nothing, so the camera's
@@ -289,6 +360,98 @@ enum StreamRate {
         guard requested > 0 else { return nil }
         guard requested < active, sinceLastAck.isFinite, sinceLastAck >= 0 else { return 0 }
         return max(0, 1 / requested - sinceLastAck)
+    }
+}
+
+// MARK: - Is the live picture changing? (remote side, feat/focusstreamrate)
+
+/// Whether the remote's live picture is changing: the scope's focus knob turned (sharpness), the view moved or shaken
+/// (content). Each received picture becomes a 48 x 64 grey copy (box-averaged, so JPEG and sensor noise mostly cancel)
+/// and is compared with the last copy that counted as a change, not with the previous picture: a slow turn of the knob
+/// adds up until it counts, at 12 or at 1 picture a second alike, while noise around a still picture never does.
+/// Two measures, either is enough:
+///   - mean absolute difference of the grey levels (0-255): movement, shake, a bird in the view;
+///   - relative change of the edge energy (mean |dx| + |dy|, the gradient focus measure of the Tenengrad family,
+///     Pertuz et al. 2013, "Analysis of focus measure operators for shape-from-focus"): defocus spreads edges, so it
+///     drops; it hardly changes the mean grey level, which is why the first measure alone misses focusing.
+/// A change of the picture's size (the stream's quality steps, the loupe) starts afresh without counting as a change.
+struct PictureActivity {
+    static let width = 48
+    static let height = 64
+    /// Mean grey-level difference (0-255) that counts as the picture moving.
+    static let meanChangeLimit: Float = 2.0
+    /// Relative edge-energy change that counts as the sharpness changing (4 %).
+    static let sharpnessChangeLimit: Float = 0.04
+    /// Edge energy below this is treated as this (a blank sky has almost none; a relative change of nothing is noise).
+    static let energyFloor: Float = 1.0
+
+    struct Signature: Equatable {
+        let grey: [UInt8]
+        let energy: Float
+        /// The received picture's size in pixels; a different size starts afresh.
+        let sourceWidth: Int
+        let sourceHeight: Int
+    }
+
+    /// The signature of a `width` x `height` grey copy (nil if the size is wrong).
+    static func signature(grey: [UInt8], sourceWidth: Int, sourceHeight: Int) -> Signature? {
+        guard grey.count == width * height else { return nil }
+        return Signature(grey: grey, energy: edgeEnergy(grey, width: width, height: height),
+                         sourceWidth: sourceWidth, sourceHeight: sourceHeight)
+    }
+
+    /// Mean of |dx| + |dy| over the grey copy.
+    static func edgeEnergy(_ g: [UInt8], width w: Int, height h: Int) -> Float {
+        guard w > 1, h > 1, g.count == w * h else { return 0 }
+        var sum = 0
+        for y in 0..<(h - 1) {
+            let row = y * w
+            for x in 0..<(w - 1) {
+                let p = Int(g[row + x])
+                sum += abs(Int(g[row + x + 1]) - p) + abs(Int(g[row + w + x]) - p)
+            }
+        }
+        return Float(sum) / Float((w - 1) * (h - 1))
+    }
+
+    /// The two measures between two signatures: mean grey difference and relative edge-energy change.
+    static func difference(_ a: Signature, _ b: Signature) -> (mean: Float, sharpness: Float) {
+        guard a.grey.count == b.grey.count, !a.grey.isEmpty else { return (0, 0) }
+        var sum = 0
+        for i in 0..<a.grey.count { sum += abs(Int(a.grey[i]) - Int(b.grey[i])) }
+        let mean = Float(sum) / Float(a.grey.count)
+        let sharpness = abs(b.energy - a.energy) / max(a.energy, energyFloor)
+        return (mean, sharpness)
+    }
+
+    private(set) var reference: Signature?
+    private(set) var lastChange: Date?
+    /// The measures of the last picture against the reference (for the log).
+    private(set) var lastDifference: (mean: Float, sharpness: Float) = (0, 0)
+
+    /// One received picture; true when it counts as a change.
+    mutating func feed(_ s: Signature, at now: Date) -> Bool {
+        guard let ref = reference, ref.sourceWidth == s.sourceWidth, ref.sourceHeight == s.sourceHeight else {
+            reference = s
+            return false
+        }
+        let d = Self.difference(ref, s)
+        lastDifference = d
+        guard d.mean > Self.meanChangeLimit || d.sharpness > Self.sharpnessChangeLimit else { return false }
+        reference = s
+        lastChange = now
+        return true
+    }
+
+    /// Seconds since the picture last changed (infinity: not since the start).
+    func sinceChange(at now: Date) -> TimeInterval {
+        lastChange.map { now.timeIntervalSince($0) } ?? .infinity
+    }
+
+    mutating func reset() {
+        reference = nil
+        lastChange = nil
+        lastDifference = (0, 0)
     }
 }
 

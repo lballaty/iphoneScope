@@ -23,6 +23,7 @@
             <string>Tips: a small "!" at the top right of the picture offers a short tip when one applies, such as trying Stack when it is dark, making the picture darker when part of it is pure white, or using the Steady timer when the picture shakes. Tap it to read the tip, with Don't show this tip and OK. Three-dot menu → Screen and power → Tips turns them all off.</string>
             <string>Review: choose photos, then Share → Session log for a table (CSV file) and a short summary of their times, places, directions and setups.</string>
             <string>In About, "by SearchingFool Publishing" opens the publisher's page with its other apps.</string>
+            <string>The remote keeps the full live picture while you focus the scope by hand (it sees the picture changing), and always while peaking, the loupe or the focus helper is on. To always get the full rate, turn off three-dot menu → Screen and power → Save battery: slower live picture when idle.</string>
         </array>
     </dict>
     <dict>
