@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): both screen switches timed ([MOUNTING_SWITCH_TIME]); who first asked is kept
 //               across launches instead of being wrapped again at each one
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): the settings before mounting saved under the current mode's key (ScopeModeSettings)
 //
 
 import Foundation
@@ -138,7 +140,7 @@ extension CameraModel {
         // Written as the user's settings now, so a launch after the app is closed while mounting gets them back.
         let full = currentSettings()
         if full != savedSettings {
-            full.save()
+            full.save(scopeMode)
             savedSettings = full
             CaptureDiagnostics.mark("settings saved: \(full.summary) (before mounting mode)")
         }

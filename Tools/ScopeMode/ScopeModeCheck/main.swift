@@ -13,12 +13,16 @@
 //              screens stop consulting the rule.
 //              Build: xcrun swiftc -o /tmp/ScopeModeCheck Tools/ScopeMode/ScopeModeCheck/main.swift DigiScope/ScopeMode.swift \
 //                     DigiScope/QuickSettings.swift DigiScope/ReadyMadeConfigurations.swift DigiScope/MountingMode.swift \
-//                     DigiScope/ScopeFocusRule.swift
+//                     DigiScope/ScopeFocusRule.swift DigiScope/ScopeModeSettings.swift
 //              Run:   /tmp/ScopeModeCheck DigiScope      (run by Tools/run-mac-checks.sh). Exit 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 // Created: 2026-12-29
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus at infinity rule, presets, migration, log lines and source scan
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): each mode its own settings (keys, sources, a simulated switch round trip, the Photo
+//               default, the selected configuration), the per-shot quality rule, the log lines, and a source scan that
+//               FAILS when a path goes back to one shared set or a No scope Single stops asking for .quality
 //
 
 import Foundation
@@ -419,12 +423,13 @@ let focusCamera = source("ScopeFocusCamera.swift"), night = source("NightSetups.
 let scenes = source("ScopeScenes.swift"), overlays = source("Overlays.swift"), strings = source("Localizable.xcstrings")
 check("focus: camera start puts the rule's lens in the restore", model.contains("let scopeFocusStart = scopeFocusAdjust(&s)")
       && model.contains("scopeFocusApplied(scopeFocusStart, .start, lensWas: lensWas)"))
-check("focus: start with nothing saved", model.contains("using defaults\")\n            applyScopeFocus(.start)"))
+check("focus: start with nothing saved", model.contains("event: \"launch\", summary: \"defaults\"))\n            applyScopeFocus(.start)"))
 check("focus: switching into Scope", model.contains("mode == .scope ? self.scopeFocusAdjust(&carry) : nil")
       && model.contains("self.scopeFocusApplied(scopeFocusSwitch, .modeSwitch, lensWas: lensWas)"))
 check("focus: resume", model.contains("applyScopeFocus(.resume)"))
 check("focus: session restart", model.contains("self.applyScopeFocus(.restart)"))
-check("focus: the migration before the restore", model.contains("focusLibrary.migrateScopeFocus(last: &lastSaved, lastMode: scopeMode)"))
+// Scope's last settings are always Scope's own since 2026-12-30 (ScopeModeSettings), whichever mode the camera starts in.
+check("focus: the migration before the restore", model.contains("focusLibrary.migrateScopeFocus(last: &scopeSaved, lastMode: .scope)"))
 check("focus: a tap at infinity sets exposure only", model.contains("if scopeTapSetsExposureOnly() {"))
 check("focus: user changes logged", model.contains("noteScopeFocusByUser(value); setLensPosition(value)")
       && model.contains("noteScopeFocusByUser(1); focusAtInfinity()") && model.contains("autoFocusOnly(); noteScopeFocusByUser(nil)"))
@@ -471,6 +476,142 @@ do {
           "unguarded: \(unguardedWB.joined(separator: ", "))")
     check("source: every custom lens position checks the camera supports it", unguardedFocus.isEmpty,
           "unguarded: \(unguardedFocus.joined(separator: ", "))")
+}
+
+// MARK: - Each mode its own settings; No scope photos like the Camera app's (operator 2026-12-30)
+// "the image when I use no scope is not good - in fact it is much worse than when I use the standard iphone camera",
+// "I see now it was automatically set to action": one shared last-settings set carried Scope's Action into No scope.
+
+check("keys: Scope keeps the existing ones (no existing user loses anything)",
+      ScopeModeSettings.cameraKey(.scope) == "cameraSettings" && ScopeModeSettings.pictureKey(.scope) == "pictureSettings")
+check("keys: No scope has its own", ScopeModeSettings.cameraKey(.noScope) == "cameraSettings.noScope"
+      && ScopeModeSettings.pictureKey(.noScope) == "pictureSettings.noScope")
+check("keys: the two modes never share a key", Set(ScopeMode.allCases.flatMap {
+    [ScopeModeSettings.cameraKey($0), ScopeModeSettings.pictureKey($0), ScopeModeSettings.selectedKey($0)] }).count == 6)
+check("selected keys", ScopeModeSettings.selectedKey(.scope) == "scopeMode.selected.scope"
+      && ScopeModeSettings.selectedKey(.noScope) == "scopeMode.selected.noScope")
+
+// Where a mode's settings come from.
+check("first time in No scope: the Photo default", ScopeModeSettings.source(for: .noScope, hasSaved: false) == .photoDefault)
+check("No scope again: its own last settings", ScopeModeSettings.source(for: .noScope, hasSaved: true) == .saved)
+check("Scope: its own last settings (every existing user)", ScopeModeSettings.source(for: .scope, hasSaved: true) == .saved)
+check("Scope with nothing saved: the app's defaults, never No scope's", ScopeModeSettings.source(for: .scope, hasSaved: false) == .appDefault)
+check("a deliberate profile wins over both", ScopeModeSettings.source(for: .noScope, hasSaved: false, loadingConfiguration: true) == .configuration
+      && ScopeModeSettings.source(for: .scope, hasSaved: true, loadingConfiguration: true) == .configuration)
+
+// A simulated phone: two keys, a switch saves the mode being left and loads the one entered (CameraModel.setScopeMode).
+do {
+    var store: [String: ScopeModeSettings.PhotoDefault] = [:]
+    var action = ScopeModeSettings.PhotoDefault()
+    action.captureMode = "Burst"; action.fastShutter = true; action.shutterLimit = 0.001; action.preCaptureSeconds = 1
+    action.highSpeedBurst = true; action.whiteBalanceAuto = false; action.zoom = 2; action.focusLocked = true
+    action.tapSetsFocusAndExposure = false; action.pictureNeutral = false
+    var current = action                                       // in Scope with Action's settings
+    func enter(_ mode: ScopeMode, leaving: ScopeMode) -> ScopeModeSettings.Source {
+        store[ScopeModeSettings.cameraKey(leaving)] = current
+        let saved = store[ScopeModeSettings.cameraKey(mode)]
+        let src = ScopeModeSettings.source(for: mode, hasSaved: saved != nil)
+        current = saved ?? (mode == .noScope ? ScopeModeSettings.photo : ScopeModeSettings.PhotoDefault())
+        return src
+    }
+    check("switch Scope (Action) -> No scope: Photo default, nothing of Action's", enter(.noScope, leaving: .scope) == .photoDefault
+          && current == ScopeModeSettings.photo && ScopeModeSettings.differences(fromPhoto: current).isEmpty)
+    current.zoom = 0.5                                          // the person picks the ultra wide in No scope
+    check("back to Scope: Action's settings exactly as left", enter(.scope, leaving: .noScope) == .saved && current == action)
+    check("No scope again: its own 0.5x kept, Scope's not leaked", enter(.noScope, leaving: .scope) == .saved
+          && current.zoom == 0.5 && current.captureMode == "Single" && !current.fastShutter && current.shutterLimit == nil)
+    check("the Action values carried before are named as differences", Set(ScopeModeSettings.differences(fromPhoto: action)).isSuperset(of:
+          ["mode Burst", "fast shutter", "shutter limit", "pre-capture", "high-speed burst", "white balance not auto", "zoom 2.00",
+           "focus locked", "tap", "picture adjusted"]))
+}
+
+// The Photo default itself (as the iPhone's Camera app).
+let photo = ScopeModeSettings.photo
+check("Photo default: 1x (main lens, no digital crop)", photo.zoom == 1)
+check("Photo default: continuous autofocus, tap = focus + exposure", !photo.focusLocked && photo.tapSetsFocusAndExposure)
+check("Photo default: auto exposure, not locked, EV 0, no shutter cap", photo.autoExposure && !photo.exposureLocked
+      && photo.exposureBias == 0 && photo.shutterLimit == nil)
+check("Photo default: auto white balance", photo.whiteBalanceAuto)
+check("Photo default: Single with quality (no fast shutter), no pre-capture, no high-speed burst",
+      photo.captureMode == "Single" && !photo.fastShutter && photo.preCaptureSeconds == 0 && !photo.highSpeedBurst)
+check("Photo default: no RAW, no motion trigger", !photo.raw && photo.motionTrigger == "Off" && !photo.armed)
+check("Photo default: no picture adjustments (photo saved as the camera made it)", photo.pictureNeutral)
+
+// The selected configuration per mode.
+let lists: [(name: String, mode: ScopeMode)] = [("Action", .scope), ("Moon", .scope), ("Portrait", .noScope)]
+check("entering No scope: Scope's Action is never shown selected",
+      ScopeModeSettings.selectedOnEntry(remembered: "Action", existing: lists, mode: .noScope) == nil)
+check("entering a mode: its remembered configuration comes back",
+      ScopeModeSettings.selectedOnEntry(remembered: "Portrait", existing: lists, mode: .noScope) == "Portrait"
+      && ScopeModeSettings.selectedOnEntry(remembered: "Action", existing: lists, mode: .scope) == "Action")
+check("a remembered configuration since deleted: none",
+      ScopeModeSettings.selectedOnEntry(remembered: "Birds", existing: lists, mode: .scope) == nil)
+
+// Quality per shot.
+check("No scope Single (Photo default): quality",
+      PhotoQuality.prioritization(fast: photo.fastShutter, overlapped: false, raw: photo.raw) == .quality)
+check("Fast shutter or a burst frame: speed", PhotoQuality.prioritization(fast: true, overlapped: false, raw: false) == .speed)
+check("another capture in flight: speed", PhotoQuality.prioritization(fast: false, overlapped: true, raw: false) == .speed)
+check("RAW: none (iOS refuses a prioritization with Bayer RAW)", PhotoQuality.prioritization(fast: true, overlapped: true, raw: true) == .none)
+check("diagnostics switch: speed", PhotoQuality.prioritization(fast: false, overlapped: false, raw: false, speedDiagnostics: true) == .speed)
+check("why: words for each", PhotoQuality.why(fast: false, overlapped: false, raw: false, speedDiagnostics: false) == "full processing"
+      && PhotoQuality.why(fast: true, overlapped: false, raw: false, speedDiagnostics: false) == "fast shutter or burst frame")
+
+// Log lines (Android writes the same words and codes).
+check("log: entering No scope the first time",
+      ScopeModeSettingsLog.entered(.noScope, source: .photoDefault, event: "switch", summary: "zoom 1.00", notPhoto: [])
+      == "scope mode: settings [SCOPE_MODE_SETTINGS] mode=noScope from=Photo default at=switch: zoom 1.00 (= Photo default)")
+check("log: No scope differing from the Photo default",
+      ScopeModeSettingsLog.entered(.noScope, source: .saved, event: "launch", summary: "s", notPhoto: ["zoom 0.50", "RAW"])
+      == "scope mode: settings [SCOPE_MODE_SETTINGS] mode=noScope from=its last settings at=launch: s (differs from Photo default: zoom 0.50, RAW)")
+check("log: Scope says nothing about the Photo default",
+      ScopeModeSettingsLog.entered(.scope, source: .saved, event: "switch", summary: "s", notPhoto: ["mode Burst"])
+      == "scope mode: settings [SCOPE_MODE_SETTINGS] mode=scope from=its last settings at=switch: s")
+check("log: kept", ScopeModeSettingsLog.kept(.scope, summary: "s") == "scope mode: settings kept [SCOPE_MODE_SETTINGS] mode=scope: s")
+check("log: selected", ScopeModeSettingsLog.selected(.noScope, name: nil, was: "‹text 1›")
+      == "scope mode: selected configuration [SCOPE_MODE_SETTINGS] mode=noScope now=none was=‹text 1›")
+let qLine = PhotoQuality.line(id: 20, mode: .noScope, kind: "single", asked: .quality, maxQuality: "quality", codec: "hvc1",
+                              width: 4032, height: 3024, zeroShutterLag: true, responsive: true, fastPrioritization: true,
+                              constituentDelivery: false, lensSwitching: "automatic", lens: "wide", zoom: 1, deviceZoom: 2,
+                              shutter: 1.0 / 60, iso: 100, pictureNeutral: true, why: "full processing")
+check("log: PHOTO_QUALITY per shot", qLine.hasPrefix("photo quality [PHOTO_QUALITY] capture=20 mode=noScope kind=single prioritization=quality (max quality, full processing) codec=hvc1 size=4032x3024")
+      && qLine.contains("constituents=no lensSwitching=automatic lens=wide zoom=1.00 deviceZoom=2.00 shutter=1/60 ISO=100 picture=as the camera made it"), qLine)
+
+// The app's source uses all of this (fails when a path goes back to one shared set, or a No scope single to speed).
+do {
+    let model = source("CameraModel.swift"), saved = source("SavedCameraSettings.swift"), mounting = source("MountingCapture.swift")
+    let mountTest = source("MountingSelfTest.swift"), persist = source("SettingsPersistenceTest.swift")
+    check("source: settings saved under the current mode's key", model.contains("now.save(scopeMode)") && !model.contains("now.save()"))
+    check("source: SavedCameraSettings has no mode-less load or save", !saved.contains("static func load() ->") && !saved.contains("func save() {")
+          && saved.contains("ScopeModeSettings.cameraKey(mode)"))
+    check("source: start restores the mode's own settings, the Photo default the first time in No scope",
+          model.contains("SavedCameraSettings.load(.noScope)") && model.contains("SavedCameraSettings.photoDefault")
+          && model.contains("event: \"launch\""))
+    check("source: a switch saves the mode being left and loads the one entered",
+          model.contains("leaving.save(from)") && model.contains("SavedCameraSettings.load(mode)")
+          && model.contains("self.applySavedSettings(carry, resetOthers: true)") && model.contains("self.setPicture(Self.loadPicture(mode))"))
+    check("source: a switch does not carry the old mode's settings", !model.contains("carrySettings: carrySettings ? currentSettings() : nil"))
+    check("source: picture adjustments per mode", model.contains("ScopeModeSettings.pictureKey(scopeMode)")
+          && model.contains("ScopeModeSettings.pictureKey(mode)") && !model.contains("forKey: Self.pictureKey"))
+    check("source: selected configuration per mode at launch and switch", model.contains("selectConfigurationForMode(scopeMode, event: \"launch\")")
+          && model.contains("self.selectConfigurationForMode(mode, event: \"switch\")"))
+    check("source: Photo default built from ScopeModeSettings.photo", saved.contains("let p = ScopeModeSettings.photo")
+          && saved.contains("s.fastShutter = nil") && saved.contains("s.shutterLimit = p.shutterLimit") && saved.contains("s.preCaptureSeconds = nil")
+          && saved.contains("s.whiteBalance = .auto") && saved.contains("s.tapAction = nil"))
+    check("source: mounting saves under the mode's key", mounting.contains("full.save(scopeMode)") && mountTest.contains("original.save(scopeMode)"))
+    check("source: the settings test backs up No scope's keys", persist.contains("\"cameraSettings.noScope\", \"pictureSettings.noScope\""))
+    // Quality: the per-shot rule decides; .quality is set for it; the ceiling is .quality at start and after a swap.
+    check("source: photo settings take PhotoQuality's rule", model.contains("switch PhotoQuality.prioritization(fast: fast, overlapped: false")
+          && model.contains("case .quality: settings.photoQualityPrioritization = .quality"))
+    check("source: no other place sets a shot's prioritization", model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 3)
+    check("source: quality ceiling at start and after a camera swap", model.components(separatedBy: "maxPhotoQualityPrioritization = .quality").count == 3)
+    check("source: a Single takes the person's fast shutter only (Photo default: off => quality)",
+          model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)"))
+    check("source: PHOTO_QUALITY logged per shot and for the output", model.contains("CaptureDiagnostics.mark(PhotoQuality.line(")
+          && model.contains("photo output [PHOTO_QUALITY]"))
+    check("source: constituent photos never forced", !model.contains("isVirtualDeviceConstituentPhotoDeliveryEnabled = true"))
+    check("source: session preset .photo, no forced active format", model.contains("session.sessionPreset = .photo")
+          && !model.contains("activeFormat = "))
 }
 
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")

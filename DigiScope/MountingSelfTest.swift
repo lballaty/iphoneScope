@@ -14,6 +14,8 @@
 //              Photos: none may be taken (CaptureDiagnostics.capturesStarted and shotsTaken unchanged).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 // Created: 2026-12-26
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): the phone's own settings put back under the current mode's key (ScopeModeSettings)
 //
 
 import Foundation
@@ -128,7 +130,7 @@ extension CameraModel {
 
         // 6. The phone's own settings as before the test (the device suite also puts the found state back).
         applySavedSettings(original, resetOthers: true)
-        original.save()
+        original.save(scopeMode)
         savedSettings = original
         holdSettingsSave()
         CaptureDiagnostics.mark("mounting test: the phone's own settings put back: \(original.summary)")

@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode)
 **Created:** 2026-12-29
 **Last Updated:** 2026-12-30
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): section 11, each mode its own settings and No scope photos like the Camera app's (Photo default, per-shot quality, logs)
 
 ## Why
 
@@ -126,6 +126,8 @@ The new camera's lenses are set at once (so a preset's 0.5× is not clamped), bu
 | `SCOPE_FOCUS_CHECK` | `scope focus: at infinity [SCOPE_FOCUS_CHECK] lens 1.0000 after 1 s (camera start)`; WARN: `scope focus: WARN not at infinity [SCOPE_FOCUS_CHECK] lens 0.8314 after 1 s (camera start)` |
 | `SCOPE_FOCUS_TAP` | `scope focus: tap sets exposure only [SCOPE_FOCUS_TAP] focus stays at infinity` |
 | `SCOPE_FOCUS_MIGRATION` | `scope focus: migration [SCOPE_FOCUS_MIGRATION] v1 – configurations: 2 ready-made and 1 own set to infinity, 1 own kept (chosen), 3 no scope unchanged; last settings: 0.8314 -> infinity` |
+| `SCOPE_MODE_SETTINGS` | `scope mode: settings kept [SCOPE_MODE_SETTINGS] mode=scope: …`; `scope mode: settings [SCOPE_MODE_SETTINGS] mode=noScope from=Photo default at=switch: zoom 1.00, … (= Photo default)`; `scope mode: selected configuration [SCOPE_MODE_SETTINGS] mode=noScope now=none was=‹text 1›` (section 11) |
+| `PHOTO_QUALITY` | `photo quality [PHOTO_QUALITY] capture=20 mode=noScope kind=single prioritization=quality (max quality, full processing) codec=hvc1 size=4032x3024 zsl=yes responsive=yes fastPrioritization=yes constituents=no lensSwitching=automatic lens=wide zoom=1.00 deviceZoom=2.00 shutter=1/60 ISO=100 picture=as the camera made it`; at start and after a swap `photo output [PHOTO_QUALITY] …` (section 11) |
 | `SCOPE_FOCUS_SELF_CHECK` | `scope focus: SELF-CHECK PASS [SCOPE_FOCUS_SELF_CHECK] mode=scope want=infinity lens=1.0000 locked=yes tap=exposure` |
 
 The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ultra wide` / `wide` / `telephoto`); its caption names "No scope" (Scope captions stay as before). The session log CSV gets a last column "Scope mode".
@@ -140,6 +142,7 @@ The photo's setup record gets `scopeMode` (`Scope` / `No scope`) and `lens` (`ul
 
 - `Tools/ScopeMode/ScopeModeCheck` (Mac): mode values and unknown ones, the aids per mode, when a switch is refused, the migration and its counts, preset filtering and headings, the lens buttons, user zoom and device zoom, the camera choice, the lens lock rule, the scenes per mode, the log lines; and a source scan that fails when the Zoom tab, the Focus tab, the camera or the remote stops consulting the mode.
 - `ScopeModeCheck` also: the refusal reasons (photos in flight, armed trigger), RAW per mode, the level line's hysteresis and sideways angle, old saves and older builds (mirror types declared like the app's, plus a scan that every E23 field is Optional with a nil default; the app's own types need UIKit and AVFoundation and cannot build on the Mac), ready-made ids by name (a user's own "Portrait" is never tagged), and a scan for each review fix.
+- `ScopeModeCheck` also (section 11): the keys per mode, where a mode's settings come from, a simulated Scope (Action) → No scope → Scope round trip, the Photo default, the selected configuration per mode, the per-shot quality rule, the log lines, and a scan that fails when a path goes back to one shared set or a No scope Single stops asking for `.quality`.
 - `MountingModeCheck`: `setScopeMode` is refused while mounting (an explicit check, besides its scan that every command is listed).
 - `ReadyMadeCheck`: the 17 ready-made ids and their Czech. The presets per mode are checked in `ScopeModeCheck` with `QuickSettings.presets` itself; `QuickSettingsCheck` is unchanged.
 - The in-app self-check (`SCOPE_MODE_SELF_CHECK`) reads what is drawn: the Fit to eyepiece and scope focus assistant buttons count themselves while on screen (`ScopeAidsOnScreen`), a second after each switch, together with the frame queue's ring search and the camera in use.
@@ -179,3 +182,36 @@ The active configuration is the one being loaded, otherwise the selected one whe
 - **Migration** (once, `setupLibrary.scopeFocus = 1`, before the start's restore): each Scope configuration — a ready-made one becomes focus ∞ and tap = exposure only; the user's own with a locked lens below 0.99 stays and is marked `focusChosen`; the user's own on autofocus or at ∞ becomes focus ∞. No scope ones are untouched. The last settings in Scope move to ∞. Logged with counts (`SCOPE_FOCUS_MIGRATION`).
 - **Logs and self-check**: each apply logs `SCOPE_FOCUS_INFINITY` (or `SCOPE_FOCUS_MANUAL` for a profile's focus) with the lens found; a second later the camera is read back: `SCOPE_FOCUS_CHECK` (WARN when the lens has not reached 0.99) and `SCOPE_FOCUS_SELF_CHECK`, the same shape as `SCOPE_MODE_SELF_CHECK`. User focus commands in Scope log `SCOPE_FOCUS_MANUAL` (at most once a second while a slider moves) or "back to infinity".
 - **Device checks still needed**: that lens position 1.0 (iPhone 13) and 0 diopters (Pixel) is actually sharp through the scope on a distant subject; the WARN line never appears at start, resume and switch; the strip chip fits at 320 pt next to the other chips.
+
+## 11. Each mode its own settings; No scope photos like the Camera app's (2026-12-30)
+
+Operator, 2026-12-30 (iPhone 13, build 12): "the image when I use no scope is not good - in fact it is much worse than when I use the standard iphone camera", and "I see now it was automatically set to action".
+
+**Causes (from the iPhone 13 log, 08:40–08:49 UTC):**
+
+1. One shared set of last settings (`cameraSettings`), one set of picture adjustments (`pictureSettings`) and one selected configuration served both modes. Scope's Action settings (Burst 15 keep 3, fast shutter, 1/1000 s shutter limit, pre-capture 1 s, high-speed burst, manual white balance 4469 K, zoom 2×, AE lock, Shadows 1 / Highlights 4) were restored in No scope, and "Action" stayed selected.
+2. So a No scope Single was taken with speed priority ("single: fast shutter (speed)", "asks for processing: speed"), at 1/1000 s and ISO 7616 (the shutter cap), at 5.56× on a phone with no telephoto (digital crop of the wide lens), and re-encoded by the app with the picture adjustments; 9 live-frame "pre-capture" photos were saved with it. Each one alone makes a photo worse than the Camera app's.
+3. Not a cause: the session preset is `.photo` with the camera's own format (4032×3024, HEIC), `maxPhotoQualityPrioritization` is `.quality`, constituent photo delivery is off and the virtual camera switches lenses automatically between photos.
+
+**The rule** (`DigiScope/ScopeModeSettings.swift`, Android `ScopeModeSettings.kt`; checked by `ScopeModeCheck` and `ScopeModeSettingsTest`):
+
+| Stored per mode | Scope (existing keys) | No scope |
+|---|---|---|
+| Last camera settings | `cameraSettings` | `cameraSettings.noScope` |
+| Picture adjustments | `pictureSettings` | `pictureSettings.noScope` |
+| Selected configuration | `scopeMode.selected.scope` | `scopeMode.selected.noScope` |
+
+- **Leaving** a mode saves its settings under its own key and remembers its selected configuration. **Entering** a mode (switch or launch) puts back its own; the first time in No scope (no key yet) it is the **Photo default**. Nothing is saved while the camera swaps. Every existing user's settings stay Scope's, so nothing is lost; a phone left in No scope with Scope's values starts No scope once from the Photo default.
+- **Photo default** (as the iPhone's Camera app): 1× (the main lens, its whole sensor), continuous autofocus with tap = focus + exposure, auto exposure without a shutter cap or lock, EV 0, auto white balance, Single, Fast shutter off (quality), no pre-capture, no high-speed burst, no RAW, no motion trigger, Haze off and no Detail, Contrast, Shadows, Highlights or edge protection (the photo is saved as the camera made it, never re-encoded).
+- **A deliberate profile wins:** loading a configuration (of either mode) sets everything it holds, as before; the per-mode restore stands aside for it.
+- **Selected configuration:** entering a mode shows its own remembered one if it still exists there, otherwise none — never the other mode's.
+- Per-phone screen options (grid, timer, warnings, theme, night) stay shared, as before.
+
+**Quality per shot.** `PhotoQuality.prioritization` decides: `.quality` unless the person's Fast shutter, a Burst frame or an overlapped capture asks for `.speed`; nothing with Bayer RAW (iOS refuses it). Apple: `.quality` = "photo quality is most important, even at the expense of shot-to-shot time"; `.speed` = "speed of photo delivery is most important, even at the expense of quality" (`AVCapturePhotoOutput.QualityPrioritization`); a shot cannot ask above `maxPhotoQualityPrioritization`, which is `.quality` at start and is set again after every camera swap. Zero shutter lag and responsive capture stay on (Apple's Camera uses them; they change when the frame is taken and let processing overlap, not the processing asked for). Fast capture prioritization stays on: per WWDC23 "Create a more responsive camera experience" it only eases processing while photos are taken in quick succession, as the Camera app does; the per-shot line records it so a rapid series can be told apart. Burst, the high-speed burst and pre-capture are lower quality by design and are not part of No scope's default.
+
+**Not changed, and why:** the preview's video stabilization (it changes how the live picture looks, not the photo); the format (the `.photo` preset already gives the camera's default photo format; no format is forced anywhere, which the source scan enforces).
+
+**Logs:** `SCOPE_MODE_SETTINGS` (settings kept, settings entered with where they came from and what differs from the Photo default in No scope, the selected configuration) and `PHOTO_QUALITY` (each camera photo, and the photo output at start and after a swap), see section 6.
+
+**Device comparison still needed:** same scene, same moment, justScope No scope (Photo default, 1×) against Apple's Camera at 1× in daylight and indoors; compare at 100 % (detail, noise, HDR in the sky and shadows); the log's `PHOTO_QUALITY` line must read `prioritization=quality … picture=as the camera made it`.
+

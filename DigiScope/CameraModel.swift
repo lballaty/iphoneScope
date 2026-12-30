@@ -71,6 +71,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): Scope focus at infinity at start, on switching into Scope, on resume and after a
 //               session restart unless the profile chose it (ScopeFocusCamera.swift); a tap at infinity sets exposure only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): each mode keeps its own last settings, picture adjustments and selected configuration
+//               (ScopeModeSettings.swift); No scope starts from the plain Photo default; per-shot PHOTO_QUALITY line; the
+//               photo output's quality ceiling re-asserted after a camera swap
 //
 
 import AVFoundation
@@ -185,6 +189,9 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var batteryPercent: Int?
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
+    /// Whether the picture adjustments are neutral (any queue): the per-shot PHOTO_QUALITY line says whether the photo is
+    /// saved as the camera made it.
+    let pictureNeutralNow = OSAllocatedUnfairLock(initialState: CameraModel.loadPicture().isNeutral)
     // Capture progress
     @Published var countdown: Int?
     @Published var isWaitingForSteady = false
@@ -843,7 +850,6 @@ final class CameraModel: NSObject, ObservableObject {
     var meterWatch = MeterWatch()
     var meterSelfCheckLogged = false
     var liveSlow: (slow: Bool, rate: Double) = (false, 0)
-    private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"
 
     // Video recording. Frames are adjusted and encoded on recordingQueue, so the frame handler
@@ -1173,9 +1179,10 @@ final class CameraModel: NSObject, ObservableObject {
         guard !isCapturing else { return }
         let now = currentSettings()
         guard now != last else { return }
-        now.save()
+        // Under the mode's own key (ScopeModeSettings): No scope never writes over Scope's last settings, or back.
+        now.save(scopeMode)
         savedSettings = now
-        CaptureDiagnostics.mark("settings saved: \(now.summary)")
+        CaptureDiagnostics.mark("settings saved: \(now.summary)\(scopeMode == .noScope ? " (no scope)" : "")")
     }
 
     /// Main, once per launch when the camera is running: puts back the last settings, then
@@ -1209,28 +1216,43 @@ final class CameraModel: NSObject, ObservableObject {
         }
         CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
         // Scope focus (2026-12-30): focus that only came from defaults becomes infinity once, before the restore below,
-        // so a configuration whose focus the user chose already counts at this start.
-        var lastSaved = SavedCameraSettings.load()
+        // so a configuration whose focus the user chose already counts at this start. Scope's last settings are always
+        // Scope's own now (ScopeModeSettings), whichever mode the camera starts in.
+        var scopeSaved = SavedCameraSettings.load(.scope)
         var focusLibrary = setups
-        if let line = focusLibrary.migrateScopeFocus(last: &lastSaved, lastMode: scopeMode) {
+        if let line = focusLibrary.migrateScopeFocus(last: &scopeSaved, lastMode: .scope) {
             CaptureDiagnostics.mark(line)
             setups = focusLibrary   // saved by the property's didSet
-            lastSaved?.save()
+            scopeSaved?.save(.scope)
         }
-        if var s = lastSaved {
+        // Each mode its own last settings (operator 2026-12-30: one shared set carried Scope's Action into No scope);
+        // No scope without its own starts from the plain Photo default.
+        let modeSaved = scopeMode == .scope ? scopeSaved : SavedCameraSettings.load(.noScope)
+        let startSource = ScopeModeSettings.source(for: scopeMode, hasSaved: modeSaved != nil)
+        let startSettings = modeSaved ?? (scopeMode == .noScope ? SavedCameraSettings.photoDefault : nil)
+        if var s = startSettings {
             // Scope: the lens per ScopeFocusRule (infinity unless the selected configuration chose another focus).
             let lensWas = lensPosition
             let scopeFocusStart = scopeFocusAdjust(&s)
             applySavedSettings(s, resetOthers: false)
             scopeFocusApplied(scopeFocusStart, .start, lensWas: lensWas)
+            if scopeMode == .noScope {
+                // Pre-capture and the high-speed burst are kept app-wide (FrameBurstSettings): No scope's own go back on.
+                setPreCapture(s.preCaptureSeconds ?? 0)
+                setHighSpeedBurst(s.highSpeedBurst == true)
+            }
             CaptureDiagnostics.mark("settings restored: \(s.summary)")
+            CaptureDiagnostics.mark(ScopeModeSettingsLog.entered(scopeMode, source: startSource, event: "launch", summary: s.summary,
+                                                                 notPhoto: ScopeModeSettings.differences(fromPhoto: s.asPhotoTerms)))
             if s.raw && !rawSupported {
                 CaptureDiagnostics.mark("settings restored: RAW was on but this camera has no RAW")
             }
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
+            CaptureDiagnostics.mark(ScopeModeSettingsLog.entered(scopeMode, source: startSource, event: "launch", summary: "defaults"))
             applyScopeFocus(.start)
         }
+        selectConfigurationForMode(scopeMode, event: "launch")
         // Saved lists from before ready-made ids get them once (names shown in the phone's language; nothing else
         // changes), before the offers, which add theirs with ids.
         var migrated = setups
@@ -1260,7 +1282,7 @@ final class CameraModel: NSObject, ObservableObject {
         offerScopeModeScenesOnce()
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
-        savedSettings = SavedCameraSettings.load() ?? currentSettings()
+        savedSettings = SavedCameraSettings.load(scopeMode) ?? currentSettings()
         // Nothing is saved while the camera settles: for a moment after start it reports the
         // exposure lock (put back after 1.5 s) and focus lock as off, and saving then lost the
         // user's exposure lock (iPhone 12 settings test, 2026-12-10).
@@ -1599,6 +1621,7 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
             CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled)")
+            CaptureDiagnostics.mark(photoOutputLine(when: "at start (\(startMode.rawValue))", device: device))
             log.info("Photo output: zero shutter lag \(self.photoOutput.isZeroShutterLagEnabled, privacy: .public), responsive \(self.photoOutput.isResponsiveCaptureEnabled, privacy: .public), fast prioritization \(self.photoOutput.isFastCapturePrioritizationEnabled, privacy: .public)")
             if session.canAddOutput(videoOutput) {
                 session.addOutput(videoOutput)
@@ -3065,14 +3088,18 @@ final class CameraModel: NSObject, ObservableObject {
         let value = settings.clamped
         guard value != picture else { return }
         picture = value
+        pictureNeutralNow.withLock { $0 = value.isNeutral }
         frameQueue.async { self.framePicture = value }
+        // Each mode its own adjustments (ScopeModeSettings.pictureKey): Scope's never reach No scope's photos.
         if let data = try? JSONEncoder().encode(value) {
-            UserDefaults.standard.set(data, forKey: Self.pictureKey)
+            UserDefaults.standard.set(data, forKey: ScopeModeSettings.pictureKey(scopeMode))
         }
     }
 
-    private static func loadPicture() -> PictureSettings {
-        guard let data = UserDefaults.standard.data(forKey: pictureKey),
+    /// The adjustments of `mode` (the saved mode at launch); No scope without its own: none (the photo as the camera
+    /// made it, never re-encoded).
+    static func loadPicture(_ mode: ScopeMode = ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key))) -> PictureSettings {
+        guard let data = UserDefaults.standard.data(forKey: ScopeModeSettings.pictureKey(mode)),
               let value = try? JSONDecoder().decode(PictureSettings.self, from: data) else { return PictureSettings() }
         return value.clamped
     }
@@ -4098,11 +4125,41 @@ final class CameraModel: NSObject, ObservableObject {
         settings.flashMode = .off
         // iOS throws "setPhotoQualityPrioritization: Unsupported when capturing RAW" (seen on iPhone 12,
         // iOS 26.6.2, 2026-12-10: crashed every launch via prepareCapture, and any Single + RAW shot).
-        if settings.rawPhotoPixelFormatType == 0 {
-            settings.photoQualityPrioritization = fast || CaptureDiagnostics.singleSpeedPriority ? .speed : .quality
+        // The rule in one place (PhotoQuality, checked on the Mac): .quality unless Fast shutter, a Burst frame or an
+        // overlapped capture asks for speed. No scope's Photo default has Fast shutter off, so its Single photos get the
+        // system's full processing (Deep Fusion / Smart HDR), as the Camera app's.
+        switch PhotoQuality.prioritization(fast: fast, overlapped: false, raw: settings.rawPhotoPixelFormatType != 0,
+                                           speedDiagnostics: CaptureDiagnostics.singleSpeedPriority) {
+        case .quality: settings.photoQualityPrioritization = .quality
+        case .speed: settings.photoQualityPrioritization = .speed
+        case .none: break
         }
         settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
         return settings
+    }
+
+    /// For the PHOTO_QUALITY lines.
+    static func prioritizationName(_ p: AVCapturePhotoOutput.QualityPrioritization) -> String {
+        switch p { case .quality: return "quality"; case .balanced: return "balanced"; default: return "speed" }
+    }
+
+    /// For the PHOTO_QUALITY lines: how the virtual camera switches lenses now.
+    static func lensSwitchingName(_ d: AVCaptureDevice) -> String {
+        guard d.isVirtualDevice else { return "one lens" }
+        switch d.activePrimaryConstituentDeviceSwitchingBehavior {
+        case .auto: return "automatic"
+        case .restricted: return "restricted"
+        case .locked: return "locked"
+        default: return "unsupported"
+        }
+    }
+
+    /// Session queue: the photo output's quality facts, for the log at start and after a camera swap.
+    private func photoOutputLine(when: String, device: AVCaptureDevice) -> String {
+        let o = photoOutput
+        let max = Self.prioritizationName(o.maxPhotoQualityPrioritization)
+        let switching = Self.lensSwitchingName(device)
+        return "photo output [PHOTO_QUALITY] \(when): max prioritization \(max), max photo \(o.maxPhotoDimensions.width)x\(o.maxPhotoDimensions.height), session preset \(session.sessionPreset.rawValue), format \(device.activeFormat.formatDescription.dimensions.width)x\(device.activeFormat.formatDescription.dimensions.height), zero shutter lag \(o.isZeroShutterLagEnabled), responsive \(o.isResponsiveCaptureEnabled), fast prioritization \(o.isFastCapturePrioritizationEnabled), constituent photos \(o.isVirtualDeviceConstituentPhotoDeliveryEnabled), lens switching \(switching), camera \(device.localizedName)"
     }
 
     /// Readies the capture pipeline for the kinds of photo the app takes, so the first press
@@ -4201,6 +4258,30 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")")
                 if overlapped && !fast {
                     CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
+                }
+                // Per shot (2026-12-30, No scope worse than the Camera app): what quality was asked and what shaped it.
+                if let d = self.device {
+                    let isRaw = settings.rawPhotoPixelFormatType != 0
+                    let asked = PhotoQuality.prioritization(fast: fast, overlapped: overlapped, raw: isRaw,
+                                                            speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)
+                    let maxQ = Self.prioritizationName(self.photoOutput.maxPhotoQualityPrioritization)
+                    let switching = Self.lensSwitchingName(d)
+                    let lens = d.isVirtualDevice ? d.activePrimaryConstituent.map { Self.lensKind($0.deviceType).rawValue } ?? "unknown" : "wide"
+                    let codec = (settings.format?[AVVideoCodecKey] as? AVVideoCodecType)?.rawValue ?? (isRaw ? "RAW + processed" : "default")
+                    CaptureDiagnostics.mark(PhotoQuality.line(
+                        // The mode as saved (thread-safe here; saved once its camera is in), the run that asked.
+                        id: id, mode: ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key)),
+                        kind: CaptureDiagnostics.currentCapture ?? "photo", asked: asked, maxQuality: maxQ,
+                        codec: codec, width: Int(settings.maxPhotoDimensions.width), height: Int(settings.maxPhotoDimensions.height),
+                        zeroShutterLag: self.photoOutput.isZeroShutterLagEnabled, responsive: self.photoOutput.isResponsiveCaptureEnabled,
+                        fastPrioritization: self.photoOutput.isFastCapturePrioritizationEnabled,
+                        constituentDelivery: self.photoOutput.isVirtualDeviceConstituentPhotoDeliveryEnabled,
+                        lensSwitching: switching, lens: lens,
+                        zoom: ScopeLens.userZoom(device: Double(d.videoZoomFactor), wideFactor: self.sessionLensInfo.wideFactor),
+                        deviceZoom: Double(d.videoZoomFactor), shutter: d.exposureDuration.seconds, iso: d.iso,
+                        pictureNeutral: self.pictureNeutralNow.withLock { $0 },
+                        why: PhotoQuality.why(fast: fast, overlapped: overlapped, raw: isRaw,
+                                              speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)))
                 }
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
@@ -5322,6 +5403,24 @@ extension CameraModel {
         CaptureDiagnostics.mark(ScopeModeLog.switched(from: from, to: mode, by: source, lens: activeLens, zoom: Double(zoom)))
         // The person's RAW choice in the mode being left, put back when they return (review 2026-12-29).
         UserDefaults.standard.set(rawEnabled, forKey: ScopeModeRules.rawKey(from))
+        // Each mode its own last settings (operator 2026-12-30: Scope's Action carried into No scope made its photos worse
+        // than the Camera app's). The mode being left keeps its own (and its selected configuration); nothing is saved
+        // while the camera swaps (the new mode's settings arrive with the new camera).
+        // Only once the saved settings were put back at start (before that the model holds defaults, not the person's).
+        let leaving = currentSettings()
+        if settingsSaver != nil {
+            leaving.save(from)
+            savedSettings = leaving
+            UserDefaults.standard.set(setups.selectedConfiguration, forKey: ScopeModeSettings.selectedKey(from))
+            CaptureDiagnostics.mark(ScopeModeSettingsLog.kept(from, summary: leaving.summary))
+        }
+        holdSettingsSave()
+        // The new mode's own, or the Photo default the first time in No scope; a configuration loaded right after
+        // (carrySettings false) sets everything itself.
+        let entering = SavedCameraSettings.load(mode)
+        let enterSource = ScopeModeSettings.source(for: mode, hasSaved: entering != nil, loadingConfiguration: !carrySettings)
+        let enter: SavedCameraSettings? = carrySettings
+            ? entering ?? (mode == .noScope ? SavedCameraSettings.photoDefault : SavedCameraSettings()) : nil
         // The new camera's lenses known now (not only once it runs), so a zoom set right after (a configuration's 0.5x)
         // is not clamped to the old camera's range. Saved only once the new camera is in (switchScopeCamera); a failed
         // swap puts all of this back (rollBackScopeMode).
@@ -5331,8 +5430,26 @@ extension CameraModel {
         lensInfo = info
         minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
         applyScopeAids(mode, reason: "switched by \(source)")
-        switchScopeCamera(to: mode, carrySettings: carrySettings ? currentSettings() : nil, rollback: rollback)
+        if !carrySettings {
+            CaptureDiagnostics.mark(ScopeModeSettingsLog.entered(mode, source: enterSource, event: "switch", summary: "set by the configuration"))
+        }
+        switchScopeCamera(to: mode, carrySettings: enter, source: enterSource, rollback: rollback)
         return true
+    }
+
+    /// Main: the configuration shown as selected in `mode`: the current one if it belongs to the mode, else the one
+    /// remembered for the mode (if it still exists there), else none – never the other mode's ("Action" stayed selected
+    /// in No scope, operator 2026-12-30).
+    func selectConfigurationForMode(_ mode: ScopeMode, event: String) {
+        let was = setups.selectedConfiguration
+        let existing = setups.configurations.map { (name: $0.name, mode: ScopeMode.from($0.mode)) }
+        let remembered = UserDefaults.standard.string(forKey: ScopeModeSettings.selectedKey(mode))
+        let now = ScopeModeSettings.selectedOnEntry(remembered: was, existing: existing, mode: mode)
+            ?? ScopeModeSettings.selectedOnEntry(remembered: remembered, existing: existing, mode: mode)
+        guard now != was else { return }
+        setups.selectedConfiguration = now
+        CaptureDiagnostics.mark(ScopeModeSettingsLog.selected(mode, name: now.map { DiagnosticsText.userText($0) },
+                                                              was: was.map { DiagnosticsText.userText($0) }) + " (\(event))")
     }
 
     /// What a failed swap puts back.
@@ -5381,7 +5498,8 @@ extension CameraModel {
 
     /// Session queue: swaps the camera input for the mode's camera (one input, never two cameras at once: design §9),
     /// then puts the zoom (and with `carrySettings` the focus, exposure and white balance) back. Logged with the time.
-    private func switchScopeCamera(to mode: ScopeMode, carrySettings: SavedCameraSettings?, rollback: ScopeModeRollback) {
+    private func switchScopeCamera(to mode: ScopeMode, carrySettings: SavedCameraSettings?, source settingsSource: ScopeModeSettings.Source,
+                                   rollback: ScopeModeRollback) {
         let userZoom = Double(zoom)
         let fail: (String) -> Void = { why in DispatchQueue.main.async { self.rollBackScopeMode(rollback, failed: mode, why: why) } }
         sessionQueue.async {
@@ -5425,7 +5543,11 @@ extension CameraModel {
                 // as install requires).
                 self.cameraControls.install(on: self.session, device: next, model: self,
                                             wideFactor: Self.lensInfo(of: next).wideFactor)
+                // The quality ceiling with the new camera (2026-12-30): .quality lets a shot ask for Deep Fusion / Smart
+                // HDR (Apple, AVCapturePhotoOutput.maxPhotoQualityPrioritization; a shot cannot ask above it).
+                self.photoOutput.maxPhotoQualityPrioritization = .quality
                 self.session.commitConfiguration()
+                CaptureDiagnostics.mark(self.photoOutputLine(when: "after the camera swap (\(mode.rawValue))", device: next))
                 self.rawFormat = self.photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
                 self.device = next
                 self.rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: next, previewLayer: nil)
@@ -5466,14 +5588,23 @@ extension CameraModel {
                 self.rawSupported = raw
                 // The new preview connection starts unrotated and drawing: portrait rotation and a dark screen back.
                 SharedPreview.inputChanged(session: self.session, reason: "camera switched to \(mode.rawValue)")
-                // The zoom (as a user zoom) and the user's focus, exposure and white balance on the new camera; a
-                // configuration loaded right after (carrySettings nil) sets its own.
+                // The new mode's own settings (ScopeModeSettings: its last ones, or the Photo default the first time in
+                // No scope) on the new camera, everything else returned to what they say (resetOthers), and its own
+                // picture adjustments; a configuration loaded right after (carrySettings nil) sets its own.
                 if var carry = carrySettings {
                     // Into Scope: the focus per ScopeFocusRule (infinity unless the profile chose it), in the same move.
                     let lensWas = self.lensPosition
                     let scopeFocusSwitch = mode == .scope ? self.scopeFocusAdjust(&carry) : nil
-                    self.applySavedSettings(carry, resetOthers: false)
+                    self.applySavedSettings(carry, resetOthers: true)
                     if let scopeFocusSwitch { self.scopeFocusApplied(scopeFocusSwitch, .modeSwitch, lensWas: lensWas) }
+                    self.setPicture(Self.loadPicture(mode))
+                    self.selectConfigurationForMode(mode, event: "switch")
+                    // What was put back counts as saved; the first check after the camera settles writes real changes.
+                    self.savedSettings = carry
+                    self.holdSettingsSave()
+                    CaptureDiagnostics.mark(ScopeModeSettingsLog.entered(mode, source: settingsSource, event: "switch", summary: carry.summary,
+                                                                         notPhoto: ScopeModeSettings.differences(fromPhoto: carry.asPhotoTerms))
+                                            + ", picture \(self.picture.logText)")
                 }
                 // RAW: the person's choice for this mode where the camera has RAW; said on screen when it has none.
                 let savedRaw = UserDefaults.standard.object(forKey: ScopeModeRules.rawKey(mode)) as? Bool

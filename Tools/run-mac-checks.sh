@@ -40,6 +40,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb flippreview fork, E13): FlipModeCheck
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode): ScopeModeCheck (E23 Scope / No scope rules, migration, presets per mode, lens choice; source scan)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopefocusinfinity): ScopeModeCheck also builds ScopeFocusRule.swift (Scope focus at infinity)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): ScopeModeCheck also builds ScopeModeSettings.swift (each mode its own settings, No scope photo quality)
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, publisherlink): PublisherLinksCheck (the publisher page address, About's link, and every copy of the address the same)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
@@ -93,7 +94,7 @@ CHECKS=(
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
-  "ScopeMode/ScopeModeCheck|$D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift|$D"
+  "ScopeMode/ScopeModeCheck|$D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift|$D"
   "CameraControl/CameraControlCheck|$D/CameraControlMapping.swift|"
   "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"

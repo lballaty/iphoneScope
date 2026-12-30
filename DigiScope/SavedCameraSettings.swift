@@ -9,6 +9,9 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): lensChoice for the ready-made No scope scenes (E23); zoom is a user zoom (1x = main lens)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): saved per mode (ScopeModeSettings.cameraKey; Scope keeps "cameraSettings"), No scope's
+//               Photo default
 //
 
 import Foundation
@@ -68,17 +71,65 @@ struct SavedCameraSettings: Codable, Equatable {
     /// ("ultraWide", "wide", "telephoto"); loading sets the zoom of that lens there (1x without it). nil: the saved zoom.
     var lensChoice: String?
 
-    static let key = "cameraSettings"
+    /// Scope's key (and every existing user's settings); No scope has its own (ScopeModeSettings.cameraKey).
+    static let key = ScopeModeSettings.cameraKey(.scope)
 
-    static func load() -> SavedCameraSettings? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+    /// The mode's own last settings (operator 2026-12-30: one shared set carried Scope's Action into No scope).
+    static func load(_ mode: ScopeMode) -> SavedCameraSettings? {
+        guard let data = UserDefaults.standard.data(forKey: ScopeModeSettings.cameraKey(mode)) else { return nil }
         return try? JSONDecoder().decode(SavedCameraSettings.self, from: data)
     }
 
-    func save() {
+    func save(_ mode: ScopeMode) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            UserDefaults.standard.set(data, forKey: ScopeModeSettings.cameraKey(mode))
         }
+    }
+
+    /// No scope's plain Photo default, as the iPhone's Camera app (ScopeModeSettings.PhotoDefault): 1x, continuous
+    /// autofocus, auto exposure without a shutter cap, auto white balance, tap = focus + exposure, Single with quality
+    /// priority, no pre-capture, no high-speed burst, no RAW, no motion trigger.
+    static var photoDefault: SavedCameraSettings {
+        let p = ScopeModeSettings.photo
+        var s = SavedCameraSettings()
+        s.zoom = p.zoom
+        s.lockedLensPosition = nil
+        s.manualDuration = nil
+        s.manualISO = nil
+        s.exposureLocked = nil
+        s.exposureBias = p.exposureBias
+        s.whiteBalance = .auto
+        s.raw = p.raw
+        s.captureMode = CaptureMode(rawValue: p.captureMode) ?? .single
+        s.motionTrigger = MotionSensitivity(rawValue: p.motionTrigger) ?? .off
+        s.armed = nil
+        s.tapAction = nil
+        s.fastShutter = nil
+        s.shutterLimit = p.shutterLimit
+        s.preCaptureSeconds = nil
+        s.highSpeedBurst = nil
+        return s
+    }
+
+    /// These settings in the plain terms of the Photo default, to log what differs from it.
+    var asPhotoTerms: ScopeModeSettings.PhotoDefault {
+        var p = ScopeModeSettings.PhotoDefault()
+        p.zoom = zoom
+        p.focusLocked = lockedLensPosition != nil
+        p.autoExposure = manualDuration == nil
+        p.exposureLocked = exposureLocked == true
+        p.exposureBias = exposureBias
+        p.shutterLimit = shutterLimit
+        p.whiteBalanceAuto = whiteBalance == .auto
+        p.tapSetsFocusAndExposure = (tapAction ?? .focusAndExposure) == .focusAndExposure
+        p.captureMode = captureMode.rawValue
+        p.fastShutter = fastShutter == true
+        p.preCaptureSeconds = preCaptureSeconds ?? 0
+        p.highSpeedBurst = highSpeedBurst == true
+        p.raw = raw
+        p.motionTrigger = motionTrigger.rawValue
+        p.armed = armed == true
+        return p
     }
 
     /// One line for the diagnostics log.

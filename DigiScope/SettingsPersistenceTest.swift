@@ -16,6 +16,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopefocusinfinity): in Scope the focus expected back is the ScopeFocusRule's (infinity unless the
 //               selected configuration chose it), not the lens set before the relaunch
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/noscopequality): No scope's own last settings, picture adjustments and selected configurations backed
+//               up and put back too; the picture put back is the current mode's
 //
 
 import Foundation
@@ -29,6 +32,9 @@ extension CameraModel {
     private static let frameBurstKeys = [FrameBurstSettings.preCaptureKey, FrameBurstSettings.highSpeedKey]
     /// Everything the camera phone saves (screen options are saved by the views).
     private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
+                                    // Each mode its own (ScopeModeSettings, 2026-12-30).
+                                    "cameraSettings.noScope", "pictureSettings.noScope",
+                                    "scopeMode.selected.scope", "scopeMode.selected.noScope",
                                     "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark", "recordSetupInPhotos",
                                     // "Record location and direction" (CaptureGeo): backed up and put back like the rest.
                                     "recordLocationInPhotos",
@@ -62,7 +68,7 @@ extension CameraModel {
             return
         }
         // Values loaded at startup were the test's; bring them in line with the restored ones.
-        if let data = backup["pictureSettings"] as? Data,
+        if let data = backup[ScopeModeSettings.pictureKey(scopeMode)] as? Data,
            let p = try? JSONDecoder().decode(PictureSettings.self, from: data) { setPicture(p) } else { setPicture(PictureSettings()) }
         let restoredRepeat = (backup["repeatSettings"] as? Data).flatMap {
             try? JSONDecoder().decode(RepeatSettings.self, from: $0)
