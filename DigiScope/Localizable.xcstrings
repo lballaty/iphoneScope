@@ -9572,6 +9572,29 @@
         }
       }
     },
+    "Light remote: the live picture is 4 a second. For focusing, follow the focus number (it updates at full speed) or look at the camera phone's screen." : {
+      "comment" : "Remote, once per session: Light remote is on while peaking, the loupe or the focus helper is on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šetrný ovladač: živý obraz má 4 snímky za sekundu. Při ostření sledujte číslo ostrosti (mění se v plné rychlosti) nebo displej telefonu s fotoaparátem."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leichte Fernbedienung: Das Livebild hat 4 Bilder pro Sekunde. Folgen Sie beim Fokussieren der Schärfezahl (sie läuft in voller Geschwindigkeit) oder schauen Sie auf den Bildschirm des Kamera-Telefons."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Comando leve: a imagem ao vivo tem 4 imagens por segundo. Para focar, siga o número de foco (atualiza à velocidade máxima) ou olhe para o ecrã do telefone da câmara."
+          }
+        }
+      }
+    },
     "Lining up %lld sharpest of %lld…" : {
       "localizations" : {
         "cs" : {

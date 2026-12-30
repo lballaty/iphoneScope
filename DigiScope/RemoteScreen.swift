@@ -61,6 +61,8 @@
 //               feat/focusstreamrate): peaking shown, tab and full-screen changes tell the live-picture rate requester
 //               (peaking keeps the full rate; a local touch counts as use); ⋯ → Screen and power → "Save battery:
 //               slower live picture when idle" (IdleSlowdown, operator 2026-12-30)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/lightremotehint): the once-per-session Light remote focusing hint over the live picture
 //
 
 import SwiftUI
@@ -636,6 +638,9 @@ struct RemoteScreen: View {
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
+        // Light remote while focusing: once per session, follow the focus number or the camera phone (feat/lightremotehint).
+        .lightRemoteHint(light: LightRemote.isOn, connected: link.connectedPeer != nil, peaking: peaking, loupe: loupe,
+                         focusHelper: state.scopeFocus != nil)
         .overlay(alignment: .top) {
             // Full screen only: one line, small, at the top edge (the camera's messages last 2 s).
             if fullScreen, let text = loupeNotice ?? state.message {

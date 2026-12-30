@@ -10,6 +10,9 @@
 //              when changed, with the memory that chose the default.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, lightremote)
 // Created: 2026-12-27
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              feat/lightremotehint): LightRemoteHint, the once-per-session focusing hint's show rule (peaking, loupe or
+//              focus helper on with Light remote: follow the focus number, which keeps its full pace, or the camera phone)
 //
 
 import Foundation
@@ -57,5 +60,26 @@ enum LightRemote {
         UserDefaults.standard.set(on, forKey: key)
         cached.withLock { $0 = on }
         CaptureDiagnostics.mark("light remote: \(on ? "on" : "off") (switched on the remote; live picture at most \(on ? "\(Int(framesPerSecond))" : "12") a second)")
+    }
+}
+
+/// The focusing hint (feat/lightremotehint, operator 2026-12-30: Light remote keeps its 4 a second even while focusing).
+/// The focus aid's and the focus helper's readings travel in the camera phone's state (sent when they change, at most
+/// 10 times a second, RemoteLink.publish), not with the live pictures, so they keep their full pace on a light remote;
+/// peaking is worked out from the received pictures, so it follows the 4 a second. Once per session, when Light remote
+/// is on and peaking, the loupe or the focus helper is on, the remote says so: follow the focus number or the camera
+/// phone's screen. Dismissable; it also goes by itself after `showSeconds`.
+enum LightRemoteHint {
+    static let showSeconds = 20.0
+
+    /// Whether to show the hint now.
+    static func shouldShow(light: Bool, connected: Bool, peaking: Bool, loupe: Bool, focusHelper: Bool,
+                           shownThisSession: Bool) -> Bool {
+        light && connected && !shownThisSession && (peaking || loupe || focusHelper)
+    }
+
+    /// Which aids are on, for the log ("peaking, loupe").
+    static func aidsText(peaking: Bool, loupe: Bool, focusHelper: Bool) -> String {
+        [peaking ? "peaking" : nil, loupe ? "loupe" : nil, focusHelper ? "focus helper" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 }
