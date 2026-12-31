@@ -15,6 +15,9 @@
 //               worktree-agent-a13a9803975018289, E29): debug extras diagFakeSuggestion / diagSuggestionAnswer (smart
 //               suggestions' device test, the iPhone's -diagFakeSuggestion / -diagSuggestionAnswer); (android-rawgaps):
 //               debug launch switch diagFakeFullResolution (layout checks of the Full choice)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): debug extra diagFakeHold (0 / 90 / 180 / 270, iOS -diagFakeHold); the display's
+//               rotation passed to the camera at start and on every configuration change (D5)
 
 package com.searchingfool.justscope
 
@@ -73,9 +76,13 @@ class MainActivity : ComponentActivity() {
             LaunchFlags.fakeFullResolution = intent?.getBooleanExtra("diagFakeFullResolution", false) == true
             // Build 13 leftovers: a banner stays this long, so the layout matrix can capture it (2.5 s is shorter than a capture).
             LaunchFlags.messageSeconds = intent?.getIntExtra("diagMessageSeconds", 0)?.takeIf { it > 0 }
-            if (LaunchFlags.testLaunch) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting,
+            // Build 13 phone hold: photos as if held this way (device test of sideways photos; iOS -diagFakeHold).
+            LaunchFlags.fakeHold = intent?.takeIf { it.hasExtra("diagFakeHold") }?.getIntExtra("diagFakeHold", 90)
+                ?.takeIf { it in setOf(0, 90, 180, 270) }
+            if (LaunchFlags.testLaunch || LaunchFlags.fakeHold != null) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting,
                 "fakeSuggestion" to LaunchFlags.fakeSuggestion, "suggestionAnswer" to LaunchFlags.fakeSuggestionAnswer,
-                "fakeFullResolution" to LaunchFlags.fakeFullResolution, "messageSeconds" to LaunchFlags.messageSeconds))
+                "fakeFullResolution" to LaunchFlags.fakeFullResolution, "messageSeconds" to LaunchFlags.messageSeconds,
+                "fakeHold" to LaunchFlags.fakeHold))
         }
         controller = CameraController(applicationContext)
         // Intercept before focused views using the public Window callback. Delegate every other
@@ -158,7 +165,22 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         DiagnosticsLog.info("app.foreground")
+        // D5: the display's rotation before the camera opens (a landscape-native tablet shown in portrait: 90 / 270).
+        reportDisplayRotation("resume")
         controller.onResume()
+    }
+
+    /** D5: the activity's configuration changed (a tablet turned, a foldable opened, a window resized). */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reportDisplayRotation("configuration change")
+    }
+
+    /** Passes the display's rotation (as this activity sees it) and the window's size to the camera (PhoneHold, D5). */
+    private fun reportDisplayRotation(why: String) {
+        val rot = PhoneHold.rotationDegrees(display?.rotation ?: 0)
+        val cfg = resources.configuration
+        controller.setDisplayRotation(rot, cfg.screenWidthDp, cfg.screenHeightDp, why)
     }
 
     override fun onPause() {

@@ -101,6 +101,11 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip (SuggestionChip.kt) at the bottom centre
 //               of the picture; ⋯ → Screen and power → Tips and suggestions › (Tips, Suggestions)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): No scope's icons turn with the phone's hold (HoldIcons, turnsWithHold: top bar
+//               icons, AF/AE/WB, the last-photo thumbnail; layout fixed; hold.icons logged); D5: the live preview turned
+//               and un-stretched when the display is rotated from the device's natural orientation (applyPreviewTurn,
+//               hold.preview logged); Aspect ratio Auto (Automaticky) first in Scope's list
 
 package com.searchingfool.justscope
 
@@ -239,6 +244,17 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     val ui by controller.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val caps = ui.caps
+    // Build 13 phone hold (spec item 5): No scope's icons turn with the hold (animated, 250 ms); Scope stays upright.
+    val phoneHold by controller.phoneHold.collectAsStateWithLifecycle()
+    val iconTarget = if (s.cameraMode == CameraMode.NO_SCOPE) PhoneHold.iconTurn(phoneHold) else 0f
+    LaunchedEffect(iconTarget) {
+        DiagnosticsLog.info("hold.icons", mapOf("code" to PhoneHold.CODE, "turnDeg" to iconTarget, "hold" to phoneHold,
+            "mode" to s.cameraMode.logName, "line" to "phone hold: camera screen icons turned ${iconTarget.toInt()}° (hold $phoneHold°, ${s.cameraMode.logName}) [${PhoneHold.CODE}]"))
+        // Animated in the draw phase only (HoldIcons): the screen is not recomposed for each step.
+        androidx.compose.animation.core.animate(HoldIcons.turn.floatValue, iconTarget, animationSpec = androidx.compose.animation.core.tween(250)) { v, _ ->
+            HoldIcons.turn.floatValue = v
+        }
+    }
     // Screen off is kept between launches (as on the iPhone); the field power saver also darkens it while a remote watches.
     val saver by controller.powerSaver.state.collectAsStateWithLifecycle()
     val screenOff = FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching)
@@ -598,7 +614,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
         Box {
             // Hold ⋯: Night ↔ the last non-Night theme (the same as ⋯ → Night).
             Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = th.text,
-                modifier = Modifier.pressAndHold(stringResource(R.string.hold_action_night)) { closeMenu("hold"); c.toggleNightMode("screen") }
+                modifier = Modifier.turnsWithHold().pressAndHold(stringResource(R.string.hold_action_night)) { closeMenu("hold"); c.toggleNightMode("screen") }
                     .clickable { openMenu() }.padding(8.dp).testTag("menu"))
             @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
             DropdownMenu(expanded = menu, onDismissRequest = { closeMenu("dismissed") }, scrollState = menuScroll,
@@ -824,10 +840,57 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
 }
 
+/**
+ * Build 13 phone hold, No scope (spec item 5): the camera screen's icons and short labels turn to stay readable while the
+ * phone is held sideways or upside down; the layout stays put (as Apple's Camera). The turn (degrees, animated) is set
+ * by CameraScreen from the controller's hold (always 0 in Scope) and read in the draw phase only, so a turn redraws the
+ * icons without recomposing the screen.
+ */
+internal object HoldIcons {
+    val turn = androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
+/** An icon or short label that turns with the phone's hold (HoldIcons); its place and size do not change. */
+internal fun Modifier.turnsWithHold(): Modifier = this.graphicsLayer { rotationZ = HoldIcons.turn.floatValue }
+
+/** D5: what the preview's correction needs (kept on the TextureView's tag; PhoneHold.previewFix). */
+private data class PreviewTurn(val bufferW: Int, val bufferH: Int, val rawSensorOrientation: Int, val displayRotation: Int)
+
+/**
+ * D5 (build 13): turns and un-stretches the live preview when the display is rotated from the device's natural
+ * orientation (a landscape-native tablet or an unfolded foldable shown in portrait); nothing on a phone. Logged once
+ * per change of the correction.
+ */
+private fun applyPreviewTurn(tv: TextureView) {
+    val t = tv.tag as? PreviewTurn ?: return
+    val fix = PhoneHold.previewFix(tv.width.toFloat(), tv.height.toFloat(), t.bufferW, t.bufferH, t.rawSensorOrientation, t.displayRotation)
+    if (fix == null) {
+        if (!tv.getTransform(null).isIdentity) tv.setTransform(null)
+    } else {
+        val cx = tv.width / 2f; val cy = tv.height / 2f
+        val content = android.graphics.RectF(0f, 0f, fix.contentW, fix.contentH).apply { offset(cx - centerX(), cy - centerY()) }
+        val m = android.graphics.Matrix()
+        m.setRectToRect(android.graphics.RectF(0f, 0f, tv.width.toFloat(), tv.height.toFloat()), content, android.graphics.Matrix.ScaleToFit.FILL)
+        m.postRotate(fix.rotateDeg.toFloat(), cx, cy)
+        m.postScale(fix.scale, fix.scale, cx, cy)
+        tv.setTransform(m)
+    }
+    val key = "$t ${tv.width}x${tv.height} $fix"
+    if (key != lastPreviewTurnLogged) {
+        lastPreviewTurnLogged = key
+        DiagnosticsLog.info("hold.preview", mapOf("code" to PhoneHold.CODE, "displayRotation" to t.displayRotation,
+            "sensorOrientation" to t.rawSensorOrientation, "view" to "${tv.width}x${tv.height}", "buffer" to "${t.bufferW}x${t.bufferH}",
+            "line" to if (fix == null) "phone hold: live preview not turned (display rotation ${t.displayRotation}°) [${PhoneHold.CODE}]"
+                else "phone hold: live preview turned ${fix.rotateDeg}° and scaled ${String.format(java.util.Locale.US, "%.3f", fix.scale)} " +
+                    "(display rotation ${t.displayRotation}°, content ${fix.contentW.toInt()}x${fix.contentH.toInt()}) [${PhoneHold.CODE}]"))
+    }
+}
+private var lastPreviewTurnLogged: String? = null
+
 @Composable
 private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
     val col = th.text
-    Canvas(modifier.size(22.dp)) {
+    Canvas(modifier.size(22.dp).turnsWithHold()) {
         val w = size.width; val k = w * 0.32f; val st = Stroke(2.2f)
         // Four corner brackets: pointing out (enter) or in (leave).
         val corners = listOf(Offset(0f, 0f) to Offset(1f, 1f), Offset(w, 0f) to Offset(-1f, 1f),
@@ -846,7 +909,7 @@ private fun Indicator(label: String, on: Boolean, tag: String = label, descripti
     // Locked: filled with On and black-or-white text (Design/Themes.md: On is text only on panels; this sits on the
     // background, where Daylight's On is 4.1:1).
     Text(label, color = if (on) th.onOn else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(end = 8.dp).background(if (on) Yellow else Color.Transparent, RoundedCornerShape(4.dp))
+        modifier = Modifier.padding(end = 8.dp).turnsWithHold().background(if (on) Yellow else Color.Transparent, RoundedCornerShape(4.dp))
             .padding(horizontal = 3.dp).testTag("ind-$tag")
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier))
 }
@@ -874,7 +937,7 @@ private fun ScopeFocusChip(s: CameraSettings, nearestDiopters: Float, onInfinity
 @Composable
 private fun LoupeIcon(on: Boolean, tag: String, onClick: () -> Unit) {
     Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (on) th.onOn else th.text,
-        modifier = Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Yellow else Color.Transparent)
+        modifier = Modifier.padding(horizontal = 2.dp).turnsWithHold().clip(RoundedCornerShape(8.dp)).background(if (on) Yellow else Color.Transparent)
             .clickable(onClick = onClick).padding(6.dp).testTag(tag))
 }
 
@@ -976,6 +1039,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     // Flip picture (FlipMode.kt, E13): the preview and the overlay canvas get the same scale transform, so they agree;
     // taps on the canvas come back through it, so the camera point needs no mapping.
     val flip = c.flip.collectAsStateWithLifecycle().value
+    // D5 (build 13): the display's rotation from the device's natural orientation, for the preview's correction.
+    val displayRot = c.displayRotation.collectAsStateWithLifecycle().value
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
 
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -990,6 +1055,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 }.testTag("preview"),
                 factory = { ctx ->
                     TextureView(ctx).apply {
+                        // D5: the correction needs the view's laid-out size, so it is applied again after each layout.
+                        addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> applyPreviewTurn(v as TextureView) }
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = c.onSurfaceAvailable(st)
                             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
@@ -999,6 +1066,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     }
                 },
                 update = { tv ->
+                    // D5 (build 13): a display rotated from the device's natural orientation (a landscape-native tablet
+                    // shown in portrait) gets the preview turned and un-stretched (PhoneHold.previewFix); phones: none.
+                    tv.tag = PreviewTurn(caps?.previewSize?.width ?: 0, caps?.previewSize?.height ?: 0, caps?.rawSensorOrientation ?: 90, displayRot)
+                    applyPreviewTurn(tv)
                     val camW = caps?.previewSize?.height ?: 1080  // portrait: the camera's short side runs across
                     // The effect runs in the view's own pixels, before the zoom/loupe scaling of graphicsLayer.
                     AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
@@ -2184,11 +2255,13 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
         // Full resolution row (layout matrix AND-CARD-SHOOT-MORE-FULL-NOSCOPE, EN and CS, build 13).
         val ratios = AspectRatio.offered(s.cameraMode.key)
         val eyepieceWord = stringResource(R.string.aspect_eyepiece)
+        // Build 13: Auto (Scope's default) first in Scope.
+        val autoWord = stringResource(R.string.aspect_auto)
         val shownRatio = AspectRatio.usable(s.aspectRatio, s.cameraMode.key)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
             .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
             Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
-            Choice(ratios.map { if (it == AspectRatio.EYEPIECE_SQUARE) eyepieceWord else it.raw },
+            Choice(ratios.map { when (it) { AspectRatio.EYEPIECE_SQUARE -> eyepieceWord; AspectRatio.AUTO -> autoWord; else -> it.raw } },
                 ratios.indexOf(shownRatio).coerceAtLeast(0), "aspect-ratio", compact = true) { i ->
                 c.setAspectRatio(ratios[i], "screen")
             }
@@ -2797,7 +2870,7 @@ private fun LastPhotoThumb(uri: android.net.Uri?, ui: CameraUiState, c: CameraCo
     val thumb = if (QuickPreview.shows(quick != null, ui.quickPreviewSeq, ui.lastPhotoSeq, saved != null)) quickImage else saved
     Box {
         // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
-        Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
+        Box(Modifier.padding(start = 8.dp).size(48.dp).turnsWithHold().clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
             .background(th.panel2)
             .pressAndHold(stringResource(R.string.hold_action_menu)) {
                 DiagnosticsLog.info(Hold.THUMBNAIL.event, mapOf("action" to "menu", "source" to "screen"))

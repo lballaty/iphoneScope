@@ -42,6 +42,9 @@
 //               focusRangeSupported} (J16/J17, the iPhone's MacroState)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c): state.liveComposite (kind, blend, frames, elapsedSeconds) and command stopAndKeep (J18)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): state.hold (the camera phone's hold, PhoneHold angle: No scope's live one, 90 in
+//               Scope), so the browser turns the picture upright in No scope
 
 package com.searchingfool.justscope
 
@@ -496,6 +499,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // height] of the upright picture (4 decimals), null for the whole picture (4:3) and in Video mode.
         o.put(AspectRatio.KEY, AspectRatio.usable(s.aspectRatio, s.cameraMode.key).raw)
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
+        // Build 13 phone hold: how the camera phone is held (90 upright, 0 / 180 sideways, 270 upside down; PhoneHold).
+        // No scope's live hold, so the page turns the (portrait) picture upright; always 90 in Scope (the eyepiece's view
+        // stays fixed). An older page ignores it.
+        o.put("hold", controller.phoneHold.value)
         // Metering choice and Single's bracketing (build 13; the iPhone's RemoteState names "metering" and "bracket").
         o.put(MeteringMode.KEY, s.metering.raw)
         // E3/E14: "merge" / "focusShots" only when set (the iPhone's optional fields); bracketExtras true = this camera

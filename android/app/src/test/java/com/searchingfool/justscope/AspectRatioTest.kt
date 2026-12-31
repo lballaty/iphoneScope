@@ -12,6 +12,8 @@
 //              the crop cuts is tested here (photoRect), the crop and its EXIF on a phone (the [ASPECT_CROP] log line).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): stored values per mode default, Auto offered in Scope (PhoneHoldTest covers Auto)
 
 package com.searchingfool.justscope
 
@@ -28,7 +30,8 @@ class AspectRatioTest {
     // ---- the choice --------------------------------------------------------------------------------------------------
 
     @Test fun rawValuesMatchTheIphone() {
-        assertEquals(listOf("4:3", "3:2", "16:9", "1:1", "eyepiece"), AspectRatio.entries.map { it.raw })
+        // Build 13: "auto" (Scope's default) first.
+        assertEquals(listOf("auto", "4:3", "3:2", "16:9", "1:1", "eyepiece"), AspectRatio.entries.map { it.raw })
         assertEquals("Eyepiece square", AspectRatio.EYEPIECE_SQUARE.recordName)
         assertEquals("16:9", AspectRatio.SIXTEEN_NINE.recordName)
     }
@@ -42,13 +45,15 @@ class AspectRatioTest {
     }
 
     @Test fun storedOnlyWhenNotTheDefault() {
-        assertNull(AspectRatio.FOUR_THREE.storedValue)
-        assertEquals("3:2", AspectRatio.THREE_TWO.storedValue)
-        assertEquals("eyepiece", AspectRatio.EYEPIECE_SQUARE.storedValue)
+        // Build 13: the default is the mode's (No scope 4:3, Scope Auto).
+        assertNull(AspectRatio.FOUR_THREE.storedValue("noScope"))
+        assertEquals("3:2", AspectRatio.THREE_TWO.storedValue("noScope"))
+        assertEquals("eyepiece", AspectRatio.EYEPIECE_SQUARE.storedValue("scope"))
+        assertNull(AspectRatio.AUTO.storedValue("scope"))
     }
 
     @Test fun eyepieceSquareOfferedInScopeOnly() {
-        assertEquals(5, AspectRatio.offered("scope").size)
+        assertEquals(6, AspectRatio.offered("scope").size)   // build 13: Auto too
         assertTrue(AspectRatio.EYEPIECE_SQUARE in AspectRatio.offered(null))
         assertFalse(AspectRatio.EYEPIECE_SQUARE in AspectRatio.offered("noScope"))
         assertEquals(AspectRatio.SQUARE, AspectRatio.usable(AspectRatio.EYEPIECE_SQUARE, "noScope"))
@@ -208,7 +213,9 @@ class AspectRatioTest {
         val s = CameraSettings(aspectRatio = AspectRatio.SIXTEEN_NINE)
         assertEquals("16:9", s.toMap()[AspectRatio.KEY])
         assertEquals(AspectRatio.SIXTEEN_NINE, CameraSettings.fromMap(s.toMap()).aspectRatio)
-        assertEquals(AspectRatio.FOUR_THREE, CameraSettings.fromMap(emptyMap<String, Any>()).aspectRatio)
+        // Build 13: absent in Scope (the default mode) = Auto; absent in No scope = 4:3; unknown = 4:3.
+        assertEquals(AspectRatio.AUTO, CameraSettings.fromMap(emptyMap<String, Any>()).aspectRatio)
+        assertEquals(AspectRatio.FOUR_THREE, CameraSettings.fromMap(mapOf(CameraMode.SETTINGS_KEY to "noScope")).aspectRatio)
         assertEquals(AspectRatio.FOUR_THREE, CameraSettings.fromMap(mapOf(AspectRatio.KEY to "5:4")).aspectRatio)
         assertEquals(listOf("aspect ratio 16:9"), s.hiddenChanges("Shoot", false).filter { it.startsWith("aspect") })
         assertTrue(CameraSettings().hiddenChanges("Shoot", false).none { it.startsWith("aspect") })
@@ -224,9 +231,11 @@ class AspectRatioTest {
         val (first, firstSrc) = ScopeModeSettings.onEntry(CameraMode.NO_SCOPE, scope, null)
         assertEquals(ScopeModeSettings.Source.PHOTO_DEFAULT, firstSrc)
         assertEquals(AspectRatio.FOUR_THREE, first.aspectRatio)
-        // Settings kept before the ratio existed read as 4:3, never the other mode's.
+        // Settings kept before the ratio existed read as the mode's default (build 13: Scope Auto, No scope 4:3), never
+        // the other mode's.
         val old = ScopeModeSettings.cameraSubset(CameraSettings()) - AspectRatio.KEY
-        assertEquals(AspectRatio.FOUR_THREE, ScopeModeSettings.restore(scope, old, CameraMode.SCOPE).aspectRatio)
+        assertEquals(AspectRatio.AUTO, ScopeModeSettings.restore(scope, old, CameraMode.SCOPE).aspectRatio)
+        assertEquals(AspectRatio.FOUR_THREE, ScopeModeSettings.restore(scope, old, CameraMode.NO_SCOPE).aspectRatio)
         // The stored JSON keeps it.
         val back = ScopeModeSettings.decode(ScopeModeSettings.encode(noScopeKept))!!
         assertEquals("3:2", back[AspectRatio.KEY])
@@ -246,8 +255,10 @@ class AspectRatioTest {
         val wide = SetupsModel.configOf(CameraSettings(aspectRatio = AspectRatio.SIXTEEN_NINE))
         assertEquals(listOf(AspectRatio.KEY), SetupsModel.changes(CameraSettings(), wide))
         assertTrue(SetupsModel.changes(CameraSettings(aspectRatio = AspectRatio.SIXTEEN_NINE), wide).isEmpty())
-        // Loading: the configuration's ratio, none = 4:3.
-        assertEquals(AspectRatio.FOUR_THREE, SetupsModel.apply(older, CameraSettings(aspectRatio = AspectRatio.SQUARE)).aspectRatio)
+        // Loading: the configuration's ratio, none = its mode's default (build 13: Scope Auto, No scope 4:3).
+        assertEquals(AspectRatio.AUTO, SetupsModel.apply(older, CameraSettings(aspectRatio = AspectRatio.SQUARE)).aspectRatio)
+        val olderNoScope = SetupsModel.configOf(CameraSettings(cameraMode = CameraMode.NO_SCOPE, aspectRatio = AspectRatio.FOUR_THREE))
+        assertEquals(AspectRatio.FOUR_THREE, SetupsModel.apply(olderNoScope, CameraSettings(aspectRatio = AspectRatio.SQUARE)).aspectRatio)
         assertEquals(AspectRatio.SIXTEEN_NINE, SetupsModel.apply(wide, CameraSettings()).aspectRatio)
     }
 

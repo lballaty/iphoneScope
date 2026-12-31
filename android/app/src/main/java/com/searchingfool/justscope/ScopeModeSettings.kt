@@ -31,6 +31,9 @@
 //               them read as off / Full), in the Photo-default differences and the summary line (J16/J17)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               android-rawgaps): PhotoQuality: Scope Single HIGH_QUALITY explicitly (zero shutter lag kept), Burst FAST
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): kept settings without an aspect ratio read as the mode's default (Scope Auto,
+//               No scope 4:3); the Photo default is 4:3; the differences and summary compare with the mode's default
 
 package com.searchingfool.justscope
 
@@ -68,14 +71,14 @@ object ScopeModeSettings {
 
     /** [current] with the camera settings [kept] put back (screen options stay as they are) and the mode set to [mode]. */
     fun restore(current: CameraSettings, kept: Map<String, *>, mode: CameraMode): CameraSettings =
-        CameraSettings.fromMap(current.toMap() + keptAspect(kept) + kept.filterKeys { it !in SHARED_KEYS }).copy(cameraMode = mode)
+        CameraSettings.fromMap(current.toMap() + keptAspect(kept, mode) + kept.filterKeys { it !in SHARED_KEYS }).copy(cameraMode = mode)
 
     /**
      * Photos' aspect ratio is a camera setting of each mode (feat/aspectratio): settings kept before it existed have no
-     * value, which is 4:3 (never the other mode's ratio carried in).
+     * value, which is the mode's default (Scope Auto, No scope 4:3; never the other mode's ratio carried in).
      */
-    private fun keptAspect(kept: Map<String, *>): Map<String, Any> = buildMap {
-        if (!kept.containsKey(AspectRatio.KEY)) put(AspectRatio.KEY, AspectRatio.STANDARD.raw)
+    private fun keptAspect(kept: Map<String, *>, mode: CameraMode): Map<String, Any> = buildMap {
+        if (!kept.containsKey(AspectRatio.KEY)) put(AspectRatio.KEY, AspectRatio.defaultFor(mode.key).raw)
         // Metering and bracketing (build 13) likewise: kept settings from before have Whole picture and no bracket.
         if (!kept.containsKey(MeteringMode.KEY)) put(MeteringMode.KEY, MeteringMode.WHOLE.raw)
         if (!kept.containsKey(BracketSettings.SHOTS_KEY)) put(BracketSettings.SHOTS_KEY, 0)
@@ -96,7 +99,7 @@ object ScopeModeSettings {
      * options stay.
      */
     fun photoDefault(current: CameraSettings): CameraSettings =
-        restore(current, cameraSubset(CameraSettings()), CameraMode.NO_SCOPE)
+        restore(current, cameraSubset(CameraSettings(cameraMode = CameraMode.NO_SCOPE, aspectRatio = AspectRatio.FOUR_THREE)), CameraMode.NO_SCOPE)
 
     /** Where a mode's settings come from when the camera starts in it or switches to it. */
     enum class Source(val label: String) {
@@ -164,7 +167,8 @@ object ScopeModeSettings {
         if (s.trigger != d.trigger) add("trigger ${word(s.trigger)}")
         if (s.armed != d.armed) add("armed")
         if (!s.adjustments.isNeutral || s.edgeProtection != 0) add("picture adjusted")
-        if (s.aspectRatio != d.aspectRatio) add("aspect ratio ${s.aspectRatio.recordName}")
+        // As the mode uses it (Auto carried into No scope is 4:3 there, Eyepiece square 1:1).
+        AspectRatio.usable(s.aspectRatio, s.cameraMode.key).let { if (it != d.aspectRatio) add("aspect ratio ${it.recordName}") }
         if (s.macro != d.macro) add("macro on")
         if (s.focusRange != d.focusRange) add("focus range ${s.focusRange.raw}")
     }
@@ -185,7 +189,7 @@ object ScopeModeSettings {
         if (s.raw) add("RAW")
         if (s.trigger != TriggerSensitivity.OFF) add("trigger ${word(s.trigger)}" + if (s.armed) " armed" else "")
         add(if (s.adjustments.isNeutral && s.edgeProtection == 0) "picture neutral" else "picture ${s.adjustments}")
-        if (s.aspectRatio != AspectRatio.STANDARD) add("aspect ratio ${s.aspectRatio.recordName}")
+        if (s.aspectRatio != AspectRatio.defaultFor(s.cameraMode.key)) add("aspect ratio ${s.aspectRatio.recordName}")
         // As iOS's SavedCameraSettings summary.
         if (s.macro) add("macro on")
         if (s.focusRange != FocusRange.FULL) add("focus range ${s.focusRange.raw}")

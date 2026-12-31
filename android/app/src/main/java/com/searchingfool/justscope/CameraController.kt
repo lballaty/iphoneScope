@@ -121,6 +121,14 @@
 //               b13 Android press queue): timer-off presses queue with the picture adjustments read at the press
 //               (PressQueue, shot.picture / shot.picture_changed), the shot's adjustments used by its saves (shotPicture),
 //               a queued press's pre-capture window ends at the press; parity with the iPhone's 88c768c (R12)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): the phone's hold at each press (PhoneHold.kt: Scope from the scope level
+//               calibration, never live gravity; No scope horizon level from HoldMonitor) written into every output
+//               (JPEG_ORIENTATION, live-frame JPEGs, Lucky, long stack / Long exposure, brackets, RAW and Burst RAW, video
+//               and pre-roll; a Repeat series keeps its first press's), logged hold.press [PHONE_HOLD]; D5: the camera's
+//               upright orientation is the sensor's less the display's rotation (setDisplayRotation), the level's roll
+//               on the screen; Aspect ratio Auto (AutoAspect, ASPECT_AUTO) with the crop at the shot's hold;
+//               phoneHold / displayRotation for the screen's icons, the preview and the remote
 
 package com.searchingfool.justscope
 
@@ -165,6 +173,11 @@ private const val LENS_LOCK_LOG_MS = 2000L
 
 data class CameraCaps(
     val cameraId: String,
+    /**
+     * The frames' UPRIGHT orientation on this screen (PhoneHold.uprightOrientation): the camera's SENSOR_ORIENTATION less
+     * the display's rotation (build 13, D5: a landscape-native tablet shown in portrait). Equal to the sensor's own on a
+     * phone. Every live-picture mapping uses it; photos add the phone's hold (PhoneHold.outputOrientation).
+     */
     val sensorOrientation: Int,
     val activeWidth: Int,
     val activeHeight: Int,
@@ -228,6 +241,8 @@ data class CameraCaps(
     val aePriorityModes: List<Int> = emptyList(),
     /** LENS_INFO_FOCUS_DISTANCE_CALIBRATION (0 UNCALIBRATED, 1 APPROXIMATE, 2 CALIBRATED; null not reported): J17's range. */
     val focusCalibration: Int? = null,
+    /** The camera's own SENSOR_ORIENTATION (build 13, D5), for the log and re-working [sensorOrientation] on a rotation. */
+    val rawSensorOrientation: Int = sensorOrientation,
 ) {
     /** The zoom range [mode] allows on this camera (ScopeModeRules.zoomBounds). */
     fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
@@ -801,7 +816,9 @@ class CameraController(private val context: Context) {
             logExposureHeld(st, fps)
             val g = snapshotGeo("video")
             shotScope = scopeNow()   // E23: the video's record carries the mode and lens at its start
-            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, st.adjustments,
+            // Build 13 phone hold: the clip's orientation hint from the hold at the start (No scope horizon level).
+            val videoHold = holdAtPress("video", caps)
+            val surface = video.prepare(Size(w, h), orientationFor(caps, videoHold), g?.position, st.adjustments,
                 { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g,
                 VideoRecorder.Format(fps, bitrate, hevc, sound, mic))
             _state.update { it.copy(capturing = true) }
@@ -1103,7 +1120,9 @@ class CameraController(private val context: Context) {
         shotScope = scopeNow()
         try {
             val held = rec.held()
-            val (plan, actual) = rec.press(PhotoNaming.next(context, ShootMode.VIDEO), caps.sensorOrientation, g?.position)
+            // Build 13 phone hold: the pre-roll clip's orientation from the hold at the press (MediaMuxer hint).
+            val rollHold = holdAtPress("video pre-roll", caps)
+            val (plan, actual) = rec.press(PhotoNaming.next(context, ShootMode.VIDEO), orientationFor(caps, rollHold), g?.position)
             preRollPlan = plan to actual
             preRollGeo = g
             preRollClip = true
@@ -1181,6 +1200,8 @@ class CameraController(private val context: Context) {
         val flip = shotFlip
         val sc = shotScope
         val crop = shotCrop?.forLiveFrames
+        // Build 13 phone hold: saved at the press's hold, as the shot's other photos.
+        val orient = orientationFor(caps)
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
@@ -1208,7 +1229,7 @@ class CameraController(private val context: Context) {
                     return@execute
                 }
                 val f = before[best]
-                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, orient, context.cacheDir), swZoom, adjust, dark, crop)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
                 recordSetup(uri, ShootMode.SINGLE, g, record = str(R.string.sharpest_before_press),
                     extra = mapOf("precapture" to "PreCaptureSharpest", "fromBeforePress" to true,
@@ -1350,10 +1371,12 @@ class CameraController(private val context: Context) {
         pendingRawImage = null; pendingRawResult = null; pendingRawName = null
         val rawGeo = shotGeo
         val rawFlip = shotFlip
+        // Build 13 phone hold: the DNG's orientation tag is the shot's hold, as its JPEG.
+        val rawOrient = orientationFor(caps)
         val chars = manager.getCameraCharacteristics(caps.cameraId)
         saver.execute {
             try {
-                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position, rawFlip)
+                val uri = RawSaver.save(context, chars, res, img, rawOrient, name, rawGeo?.position, rawFlip)
                 // J15: [PHOTO_SAVED] for the DNG (its photo is a separate gallery item with the same name, logged by photo.saved).
                 val bytes = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
                 DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}", "bytes" to bytes,
@@ -1508,7 +1531,9 @@ class CameraController(private val context: Context) {
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toSet() ?: emptySet(),
             cameraId = id,
-            sensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90,
+            // D5 (build 13): upright on this screen = the sensor's orientation less the display's rotation.
+            sensorOrientation = PhoneHold.uprightOrientation(c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, displayRotationDeg),
+            rawSensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90,
             activeWidth = active.width(),
             activeHeight = active.height(),
             zoomKind = zoomKind,
@@ -1618,7 +1643,8 @@ class CameraController(private val context: Context) {
     }
 
     private fun capsDetails(c: CameraCaps): Map<String, Any?> = mapOf(
-        "id" to c.cameraId, "orientation" to c.sensorOrientation, "zoomMax" to c.zoomMax,
+        "id" to c.cameraId, "orientation" to c.sensorOrientation, "sensorOrientation" to c.rawSensorOrientation,
+        "displayRotation" to displayRotationDeg, "zoomMax" to c.zoomMax,
         "zoomKind" to c.zoomKind.name, "manualFocus" to c.manualFocus, "manualExposure" to c.manualExposure,
         "iso" to "${c.isoMin}-${c.isoMax}", "exposureNs" to "${c.exposureMinNs}-${c.exposureMaxNs}",
         "ev" to "${c.evMin}..${c.evMax} x ${c.evStep}", "aeLock" to c.aeLock, "awbLock" to c.awbLock,
@@ -2360,6 +2386,8 @@ class CameraController(private val context: Context) {
         /** Photos' aspect ratio of the whole series, taken at its first press (so star trails see photos of one size). */
         @Volatile var crop: AspectCrop? = null
         @Volatile var cropTaken = false
+        /** The phone's hold for the whole series (build 13), taken at its first press: every photo one shape and way up. */
+        @Volatile var hold: ShotHold? = null
         val copies = java.util.concurrent.atomic.AtomicInteger(0)
         /** J18: star trails building up on the screen (null without trails); fed by [onPhoto] as each photo is saved. */
         @Volatile var live: LiveCompositeSession? = null
@@ -3700,7 +3728,12 @@ class CameraController(private val context: Context) {
         // Photos' aspect ratio at the press (never read at save time); a Repeat series keeps its first press's, so its
         // photos are all one size (star trails) and a moving eyepiece circle does not shift the series' crop.
         val series = repeatRun
-        shotCrop = if (series == null) aspectCropAtPress(mode.name.lowercase(java.util.Locale.US))
+        // Build 13 phone hold: read at the press (Scope from the calibration, No scope horizon level) and fixed for the
+        // whole shot or run; a Repeat series keeps its first press's (one shape for its timelapse and star trails).
+        val shotName = mode.name.lowercase(java.util.Locale.US)
+        if (series == null) holdAtPress(shotName, caps)
+        else shotHold = series.hold ?: holdAtPress("repeat series", caps).also { series.hold = it }
+        shotCrop = if (series == null) aspectCropAtPress(shotName)
             else { if (!series.cropTaken) { series.crop = aspectCropAtPress("repeat series"); series.cropTaken = true }; series.crop }
         // Slow shutter J3: a manual shutter slower than 1/15 s is taken as its own still at the press (the live view stays
         // at 1/15 s or faster); beyond the camera's longest, a Single is a Long exposure (frames at that longest, averaged)
@@ -3823,7 +3856,7 @@ class CameraController(private val context: Context) {
         burstRaw = null
         if (burstWithRaw) {
             val dir = java.io.File(context.cacheDir, "burstraw").apply { mkdirs() }
-            burstRaw = BurstRawSet(count, dir, manager.getCameraCharacteristics(caps.cameraId), caps.sensorOrientation,
+            burstRaw = BurstRawSet(count, dir, manager.getCameraCharacteristics(caps.cameraId), orientationFor(caps),
                 shotGeo?.position, shotFlip)
         }
         // The RAW and its photo share one name (as on the iPhone).
@@ -3871,7 +3904,8 @@ class CameraController(private val context: Context) {
                     scaleRegionsToMaxRes(b, caps)
                 } else b.addTarget(reader.surface)
                 if (withRaw || burstWithRaw) b.addTarget(raw!!.surface)
-                b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+                // Build 13 phone hold: the press's hold (Scope calibration / No scope horizon level), not the sensor's.
+                b.set(CaptureRequest.JPEG_ORIENTATION, orientationFor(caps))
                 b.set(CaptureRequest.JPEG_QUALITY, quality.jpegQuality.toByte())
                 if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, zsl.on)
                 slowest?.let { (e, iso) ->
@@ -4016,6 +4050,8 @@ class CameraController(private val context: Context) {
      * steps). RAW is not taken in a bracket. Each photo is logged with its asked and actual exposure.
      */
     private fun takeBracket(s: CameraCaptureSession, reader: android.media.ImageReader, caps: CameraCaps, st: CameraSettings) {
+        // Build 13 phone hold: every photo of the bracket at the press's hold (the merge reads the first one's tag).
+        val orient = orientationFor(caps)
         val set = st.bracket
         val id = Bracketing.newId()
         val r = _state.value.readout
@@ -4041,7 +4077,7 @@ class CameraController(private val context: Context) {
         fun request(shot: Bracketing.Shot): CaptureRequest? {
             val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return null
             b.addTarget(reader.surface)
-            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_ORIENTATION, orient)
             b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
             if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, false)
             if (caps.awbLock && !st.wbManual) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -4202,6 +4238,8 @@ class CameraController(private val context: Context) {
      */
     private fun takeFocusBracket(s: CameraCaptureSession, reader: android.media.ImageReader, caps: CameraCaps, st: CameraSettings) {
         val h = handler ?: return
+        // Build 13 phone hold: every photo of the focus bracket at the press's hold.
+        val orient = orientationFor(caps)
         val minFocus = caps.minFocusDiopters
         val scope = st.cameraMode == CameraMode.SCOPE
         val step = FocusBracket.step(scope)
@@ -4244,7 +4282,7 @@ class CameraController(private val context: Context) {
             val d = FocusBracket.diopters(positions[k], minFocus)
             val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return abort("no request")
             b.addTarget(reader.surface)
-            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_ORIENTATION, orient)
             b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
             if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, false)
             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
@@ -4366,10 +4404,12 @@ class CameraController(private val context: Context) {
         val sc = shotScope
         val crop = shotCrop?.forLiveFrames
         val whole = timelapseCopyFor(run, crop)
+        // Build 13 phone hold: the live frames saved at the press's hold (they were portrait-only before, audit D4).
+        val orient = orientationFor(caps)
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
-                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
+                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, orient, context.cacheDir), it.rotation,
                     if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
                 val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark, flip, crop, whole)
                 saved.forEach { recordSetup(it, ShootMode.BURST, g, scope = sc) }
@@ -4403,13 +4443,14 @@ class CameraController(private val context: Context) {
         val g = shotGeo
         val flip = shotFlip
         val sc = shotScope
-        // Frames from the live picture: saved upright whatever the hold (AspectCrop.forLiveFrames).
+        // Frames from the live picture: since build 13 saved at the press's hold like the shot's other photos.
         val crop = shotCrop?.forLiveFrames
+        val orient = orientationFor(caps)
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 frames.forEach { f ->
-                    val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
+                    val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, orient, context.cacheDir), swZoom, adjust, dark, crop)
                     val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
                     recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 }
@@ -4445,13 +4486,16 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = snapshotGeo("photo")
         val flip = _flip.value   // the remote's click is this photo's press
+        // Build 13 phone hold: its own press (main thread, just before the shutter press, which reads the hold again).
+        val seenHold = holdAtPress("remote seen frame", caps)
+        val orient = orientationFor(caps, seenHold)
         val crop = aspectCropAtPress("remote seen frame")?.forLiveFrames
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
                 // Named like every other photo (PhotoNaming, iPhone pattern), with "_remote" for the frame seen.
                 val stamp = PhotoNaming.next(context, ui.settings.shootMode)
-                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, orient, context.cacheDir), swZoom, adjust, dark, crop)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg", flip)
                 recordSetup(uri, ui.settings.shootMode, g)
                 DiagnosticsLog.info("remote.seen_frame_saved", base + mapOf("exact" to pick.exact, "offsetMs" to pick.offsetMs,
@@ -5059,24 +5103,62 @@ class CameraController(private val context: Context) {
     }
 
     /** The crop a photo taken now gets and the circle it was placed on; null for the whole picture (4:3, Video mode). */
-    private fun aspectCropNow(s: CameraSettings = _state.value.settings): Pair<AspectCrop, PictureCircle?>? {
-        if (s.shootMode == ShootMode.VIDEO) return null
-        val ratio = AspectRatio.usable(s.aspectRatio, s.cameraMode.key)
-        if (ratio == AspectRatio.STANDARD) return null
-        val ring = if (ratio == AspectRatio.EYEPIECE_SQUARE) aspectRing(s, _state.value.caps) else null
-        return AspectCrop.plan(ratio, AspectCrop.FRAME_ASPECT, ring?.centreX, ring?.centreY, ring?.radius) to ring
+    /**
+     * Auto's shape shown now (build 13, AutoAspect: Eyepiece square or the whole picture), kept between readings for its
+     * margin; null when Auto is not in use.
+     */
+    @Volatile private var autoShape: AutoShape? = null
+
+    /**
+     * Auto (Scope's default): the shape for the eyepiece circle now, with the margin from the shape shown before; a
+     * change is logged (ASPECT_AUTO). Null when Auto is not in use.
+     */
+    private fun autoShapeNow(s: CameraSettings, caps: CameraCaps?): AutoShape? {
+        if (AspectRatio.usable(s.aspectRatio, s.cameraMode.key) != AspectRatio.AUTO || s.shootMode == ShootMode.VIDEO) {
+            autoShape = null
+            return null
+        }
+        val before = autoShape
+        val next = AutoAspect.decide(before?.shape, AutoAspect.coverage(aspectRing(s, caps), AspectCrop.FRAME_ASPECT))
+        autoShape = next
+        if (before?.shape != next.shape) DiagnosticsLog.info("aspect_ratio.auto", mapOf("code" to "ASPECT_AUTO", "shape" to next.shape.recordName,
+            "from" to before?.shape?.recordName, "coverage" to next.coverage?.let { Math.round(it * 100) / 100.0 },
+            "line" to AutoAspect.line(next, "for the live picture")))
+        return next
     }
 
-    /** At a press: the crop this shot's photos get (taken now, never at save time), logged with the circle used. */
+    private fun aspectCropNow(s: CameraSettings = _state.value.settings): Pair<AspectCrop, PictureCircle?>? {
+        if (s.shootMode == ShootMode.VIDEO) return null
+        val chosen = AspectRatio.usable(s.aspectRatio, s.cameraMode.key)
+        val auto = chosen == AspectRatio.AUTO
+        val ratio = if (auto) autoShapeNow(s, _state.value.caps)?.shape ?: AspectRatio.STANDARD else chosen.also { autoShape = null }
+        if (ratio == AspectRatio.STANDARD) return null
+        val ring = if (ratio == AspectRatio.EYEPIECE_SQUARE) aspectRing(s, _state.value.caps) else null
+        return AspectCrop.plan(ratio, AspectCrop.FRAME_ASPECT, ring?.centreX, ring?.centreY, ring?.radius).copy(auto = auto) to ring
+    }
+
+    /**
+     * At a press: the crop this shot's photos get (taken now, never at save time) at the shot's hold (holdAtPress runs
+     * first), logged with the circle used; Auto's choice and why logged too (ASPECT_AUTO).
+     */
     private fun aspectCropAtPress(shot: String): AspectCrop? {
-        val (crop, ring) = aspectCropNow() ?: return null
+        val s = _state.value.settings
+        if (AspectRatio.usable(s.aspectRatio, s.cameraMode.key) == AspectRatio.AUTO && s.shootMode != ShootMode.VIDEO) {
+            val shape = autoShapeNow(s, _state.value.caps)
+            if (shape != null) DiagnosticsLog.info("aspect_ratio.auto_press", mapOf("code" to "ASPECT_AUTO", "shot" to shot,
+                "shape" to shape.shape.recordName, "coverage" to shape.coverage?.let { Math.round(it * 100) / 100.0 },
+                "line" to AutoAspect.line(shape, "at the press for $shot")))
+        }
+        val (plain, ring) = aspectCropNow(s) ?: return null
+        val crop = plain.atHold(shotHold.angle)
         DiagnosticsLog.info("aspect_ratio.press", mapOf("code" to "ASPECT_CROP", "ratio" to crop.ratio.recordName,
             "cropSource" to crop.source, "crop" to crop.sent.joinToString(","), "ring" to ring?.text, "clamped" to crop.clamped,
-            "shot" to shot, "line" to "aspect ratio: ${crop.ratio.recordName} taken at the press for $shot (" + when (crop.source) {
+            "auto" to crop.auto, "hold" to shotHold.angle,
+            "shot" to shot, "line" to "aspect ratio: ${crop.ratio.recordName}${if (crop.auto) " (Auto)" else ""} taken at the press for $shot (" + when (crop.source) {
                 "ring" -> "around the eyepiece circle ${ring?.text}" + if (crop.clamped) ", clamped to the frame" else ""
                 "centre" -> "no eyepiece circle seen, frame centre"
                 else -> "centred"
-            } + ") [ASPECT_CROP]"))
+            } + ", hold ${shotHold.angle}°) [ASPECT_CROP]"))
         return crop
     }
 
@@ -5216,6 +5298,8 @@ class CameraController(private val context: Context) {
     /** One Lucky run: its frame bookkeeping, and what the photo records about the camera at the start. */
     private class LuckyRunState(val run: LuckyImaging.Run<LiveFrame>, val startMs: Long, val takenMillis: Long,
                                 val exposureNs: Long?, val iso: Int?, val zoom: Float, val held: Hold) {
+        /** Build 13 phone hold: the result's orientation, from the hold at the press (set by startLucky). */
+        @Volatile var photoHold: ShotHold = ShotHold.PORTRAIT
         val gaps = FrameGaps()
         @Volatile var lastShownHandled = -1
     }
@@ -5266,6 +5350,7 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.frames}") }
         val begin: () -> Unit = {
             val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
+            state.photoHold = shotHold   // takePhoto read it at the press
             lucky = state
             remote.frames.runActive = true   // battery package: the browser stream pauses while the run uses every frame
             handler?.postDelayed({
@@ -5430,7 +5515,7 @@ class CameraController(private val context: Context) {
                     "frames" to "%.4f".format(java.util.Locale.US, out.framesBrightness))
                 if (out.brightnessOk) DiagnosticsLog.info("lucky.self_check_brightness", details)
                 else DiagnosticsLog.warn("lucky.self_check_brightness", details)
-                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, caps.sensorOrientation, context.cacheDir),
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, orientationFor(caps, state.photoHold), context.cacheDir),
                     swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.LUCKY) + ".jpg", flip)
                 val record = LuckyImaging.Record(run.target, out.result.used.size, run.measured, (state.exposureNs ?: 0L) / 1e9,
@@ -5481,6 +5566,8 @@ class CameraController(private val context: Context) {
         @Volatile var skippedInARow = 0
         @Volatile var onStars = true
         @Volatile var firstJpeg: ByteArray? = null
+        /** Build 13 phone hold: every frame's orientation, from the hold at the press (beginLongRun). */
+        @Volatile var photoHold: ShotHold = ShotHold.PORTRAIT
         val waiting = java.util.concurrent.atomic.AtomicInteger(0)
         /** Created on the stack thread (it loads the dark master there). */
         var stack: LongStack? = null
@@ -5605,6 +5692,7 @@ class CameraController(private val context: Context) {
     private fun beginLongRun(run: LongRun, st: CameraUiState) {
         warnings.checkStorage()
         holdCameraSettings()
+        run.photoHold = shotHold   // takePhoto read it at the press: one orientation for every frame (they line up)
         longRun = run
         // J18: watch it build up (a star-trail series keeps showing its trail instead).
         if (live == null) run.live = startLive(if (run.longExposureS != null) LiveCompositeRules.Kind.LONG_EXPOSURE else LiveCompositeRules.Kind.LONG_STACK, run.startMs)
@@ -5673,7 +5761,7 @@ class CameraController(private val context: Context) {
         if (s == null || reader == null || caps == null || b == null) return finishLongStack(run, "camera not ready", str(R.string.err_capture))
         try {
             b.addTarget(reader.surface)
-            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_ORIENTATION, orientationFor(caps, run.photoHold))
             b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
             b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
             b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
@@ -7331,6 +7419,107 @@ class CameraController(private val context: Context) {
             "line" to "level pitch switched ${if (on) "on" else "off"} ($source)"))
     }
 
+    // ---- Phone hold (build 13, PhoneHold.kt; audit D4 / D5) ------------------------------------------------------------
+
+    /** The display's rotation in degrees as the activity sees it (MainActivity.reportDisplayRotation; 0 on a phone). */
+    @Volatile private var displayRotationDeg = 0
+    private val _displayRotation = MutableStateFlow(0)
+    /** The display's rotation (D5): the preview turns its picture by minus it (CameraScreen). */
+    val displayRotation: StateFlow<Int> = _displayRotation
+
+    /**
+     * D5: the display's rotation changed (or is first known). The frames' upright orientation in the camera's caps is
+     * worked out again from the sensor's own (CameraCaps.rawSensorOrientation), so every live-picture mapping, the
+     * photos and the level stay right on a landscape-native tablet or a foldable. Logged with the window size.
+     */
+    fun setDisplayRotation(deg: Int, windowWdp: Int, windowHdp: Int, why: String) {
+        val changed = deg != displayRotationDeg
+        displayRotationDeg = deg
+        _displayRotation.value = deg
+        val c = _state.value.caps
+        if (changed && c != null) {
+            hwCaps = hwCaps?.let { it.copy(sensorOrientation = PhoneHold.uprightOrientation(it.rawSensorOrientation, deg)) }
+            _state.update { s -> s.copy(caps = s.caps?.let { it.copy(sensorOrientation = PhoneHold.uprightOrientation(it.rawSensorOrientation, deg)) }) }
+        }
+        val sensor = c?.rawSensorOrientation
+        if (changed || why == "resume" && displayLogged != Triple(deg, windowWdp, windowHdp)) {
+            displayLogged = Triple(deg, windowWdp, windowHdp)
+            val line = if (sensor != null) PhoneHold.displayLine(sensor, deg, windowWdp, windowHdp)
+                else "phone hold: display rotation $deg°, window ${windowWdp}x$windowHdp dp (camera not open yet) [${PhoneHold.CODE}]"
+            val details = mapOf("code" to PhoneHold.CODE, "displayRotation" to deg, "sensorOrientation" to sensor,
+                "upright" to sensor?.let { PhoneHold.uprightOrientation(it, deg) }, "windowDp" to "${windowWdp}x$windowHdp",
+                "why" to why, "line" to line)
+            if (line.contains("WARNING")) DiagnosticsLog.warn("hold.display", details) else DiagnosticsLog.info("hold.display", details)
+        }
+    }
+    private var displayLogged: Triple<Int, Int, Int>? = null
+
+    /** No scope's hold from gravity (HoldMonitor, about 5 readings a second); never runs in Scope. */
+    private val holdMonitor = HoldMonitor(context, displayRotation = { displayRotationDeg }) { hold, roll -> onHoldChanged(hold, roll) }
+    private val _phoneHold = MutableStateFlow(PhoneHold.UPRIGHT)
+    /**
+     * The hold the camera screen's icons and the remote follow: No scope's live hold (or the fake one), always upright
+     * in Scope (the screen and the remote show what the eyepiece shows, fixed).
+     */
+    val phoneHold: StateFlow<Int> = _phoneHold
+    /** The hold of the shot being taken (set at each press, PhoneHold), read by every save path of that shot. */
+    @Volatile private var shotHold: ShotHold = ShotHold(PhoneHold.UPRIGHT, HoldSource.NO_READING)
+
+    /** Sensor thread: No scope's hold changed (a quarter turn, past the margin). */
+    private fun onHoldChanged(hold: Int, roll: Double) {
+        if (_state.value.settings.cameraMode != CameraMode.NO_SCOPE) return
+        val before = _phoneHold.value
+        if (LaunchFlags.fakeHold == null) _phoneHold.value = hold
+        DiagnosticsLog.info("hold.changed", mapOf("code" to PhoneHold.CODE, "hold" to hold, "from" to before,
+            "rollDeg" to Math.round(roll * 10) / 10.0, "fake" to LaunchFlags.fakeHold,
+            "line" to PhoneHold.changedLine(before, hold, roll) + (LaunchFlags.fakeHold?.let { " (diagFakeHold $it° in use)" } ?: "")))
+    }
+
+    /** Starts or stops No scope's hold sensor: No scope, the camera running, the screen lit; [why] is logged. */
+    private fun updateHoldSensor(why: String) {
+        val noScope = _state.value.settings.cameraMode == CameraMode.NO_SCOPE
+        val want = noScope && device != null && !screenDarkNow() && LaunchFlags.fakeHold == null
+        val shown = when {
+            LaunchFlags.fakeHold != null && noScope -> PhoneHold.valid(LaunchFlags.fakeHold)
+            noScope -> holdMonitor.hold ?: PhoneHold.UPRIGHT
+            else -> PhoneHold.UPRIGHT
+        }
+        if (_phoneHold.value != shown) _phoneHold.value = shown
+        if (!noScope && holdMonitor.hold != null) holdMonitor.reset()
+        if (want == holdMonitor.running) return
+        if (want) holdMonitor.start() else holdMonitor.stop()
+        DiagnosticsLog.info("hold.sensor", mapOf("code" to PhoneHold.CODE, "on" to want, "why" to why, "available" to holdMonitor.available,
+            "mode" to _state.value.settings.cameraMode.logName,
+            "line" to "phone hold sensor ${if (want) "on (accelerometer, about 5 readings a second)" else "off"} ($why) [${PhoneHold.CODE}]"))
+    }
+
+    /** The hold a photo taken now gets: Scope from the calibration (never live gravity), No scope horizon level. */
+    private fun holdNow(): ShotHold {
+        val fake = LaunchFlags.fakeHold
+        return if (_state.value.settings.cameraMode == CameraMode.SCOPE) {
+            val cal = geo.aimCalibration.value
+            PhoneHold.scope(cal != null, cal?.rollDeg, fake)
+        } else PhoneHold.noScope(holdMonitor.hold, holdMonitor.flat, holdMonitor.rollDeg, fake)
+    }
+
+    /**
+     * At a press: the hold this shot's photos, RAW, video and frames get (fixed for the whole shot or run), logged with
+     * its source and the orientation it writes. [caps]: for the orientation in the log.
+     */
+    private fun holdAtPress(shot: String, caps: CameraCaps?): ShotHold {
+        val h = holdNow()
+        shotHold = h
+        val orientation = caps?.let { PhoneHold.outputOrientation(it.sensorOrientation, h.angle) }
+        DiagnosticsLog.info("hold.press", mapOf("code" to PhoneHold.CODE, "shot" to shot, "hold" to h.angle, "source" to h.source.name,
+            "rollDeg" to h.rollDeg?.let { Math.round(it * 10) / 10.0 }, "orientation" to orientation,
+            "mode" to _state.value.settings.cameraMode.logName,
+            "line" to PhoneHold.pressLine(shot, h, orientation ?: -1)))
+        return h
+    }
+
+    /** The orientation (JPEG_ORIENTATION, EXIF, DNG, TIFF, video hint) for [hold] on this camera and screen. */
+    private fun orientationFor(caps: CameraCaps, hold: ShotHold = shotHold): Int = PhoneHold.outputOrientation(caps.sensorOrientation, hold.angle)
+
     // The No scope level (Q4): the accelerometer at the UI rate, only while No scope is on and the camera runs. The
     // front/back tilt comes from the same smoothed gravity (no second sensor).
     // In Scope with a scope calibration the tilt is the scope's elevation (feat/scopelevelcal); No scope ignores it.
@@ -7347,6 +7536,8 @@ class CameraController(private val context: Context) {
      * the camera running, the Level switch on, the screen lit, not mounting, the loupe not covering the line.
      */
     private fun updateLevel(why: String) {
+        // Build 13: No scope's hold sensor follows the same moments (camera, mode, screen, mounting).
+        updateHoldSensor(why)
         val s = _state.value.settings
         // Also while "Calibrate scope level" counts down: its readings come from this sensor (feat/scopelevelcal).
         val want = (ScopeModeRules.showsLevel(s.cameraMode) && device != null && _levelOn.value && !screenDarkNow() &&
@@ -7373,8 +7564,9 @@ class CameraController(private val context: Context) {
 
     /** Sensor thread: the roll shown changed (0.5° steps with a 0.2° band, LevelMath.updated). */
     private fun onLevel(roll: Double?) {
-        // Running only for "Calibrate scope level" with the Level switch off: nothing is drawn.
-        val shown = roll.takeIf { _levelOn.value }
+        // Running only for "Calibrate scope level" with the Level switch off: nothing is drawn. D5 (build 13): the roll
+        // as the screen sees it (a landscape-native tablet shown in portrait adds the display's rotation).
+        val shown = roll?.let { PhoneHold.screenRoll(it, displayRotationDeg) }.takeIf { _levelOn.value }
         _levelRoll.value = shown
         _levelTilted.value = shown != null && abs(LevelMath.tilt(shown)) > Tips.LEVEL_TIP_DEG
         logLevelState()
@@ -7436,7 +7628,7 @@ class CameraController(private val context: Context) {
     private fun finishScopeLevelCalibration(source: String) {
         val gravity = levelMonitor.recentGravity()
         _scopeLevelCountdown.value = null
-        val (result, _) = geo.calibrateLevel(gravity, source)
+        val (result, _) = geo.calibrateLevel(gravity, source, displayRotationDeg)
         say(when (result) {
             GeoSource.CalibrateResult.OK -> str(R.string.scope_level_calibrated,
                 String.format(java.util.Locale.getDefault(), "%.1f", geo.aimCalibration.value?.offsetDeg ?: 0.0))

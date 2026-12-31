@@ -448,6 +448,8 @@
     <!-- Poměr stran fotek (AspectRatio.kt, feat/aspectratio 2026-12-30): karta Další… na kartě Snímání. -->
     <string name="aspect_ratio">Poměr stran</string>
     <string name="aspect_eyepiece">Čtverec okuláru</string>
+    <!-- Build 13 (držení telefonu): výchozí v režimu Dalekohled; čtverec okuláru, dokud je vidět kruh okuláru, jinak celý obraz. -->
+    <string name="aspect_auto">Automaticky</string>
     <string name="aspect_note">Jen fotky: video a časosběr zůstávají celé.</string>
     <!-- Build 13 (Metering.kt, Bracketing.kt, ZebraLevel.kt). -->
     <string name="metering">Měření</string>

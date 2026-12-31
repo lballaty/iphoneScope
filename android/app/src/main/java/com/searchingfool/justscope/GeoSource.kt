@@ -24,6 +24,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): calibrateLevel, the ⋯ menu's quick level calibration from the level sensor's gravity
 //               (saved as the same "level" calibration), with its spread logged
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): calibrateLevel keeps the phone's roll on the screen (rollDeg, Scope's photo hold)
+//               and logs it with the hold it gives
 
 package com.searchingfool.justscope
 
@@ -577,7 +580,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
      * sensor's smoothed gravity ([gravity], ScopeAim.calibrateLevelFromGravity), saved as the same "level" calibration
      * (no bearing, elevation 0). Works with location off. [source] is logged. Returns the result and the spread (°).
      */
-    fun calibrateLevel(gravity: List<DoubleArray>, source: String): Pair<CalibrateResult, Double?> {
+    fun calibrateLevel(gravity: List<DoubleArray>, source: String, displayRotationDeg: Int = 0): Pair<CalibrateResult, Double?> {
         if (gravity.isEmpty()) {
             DiagnosticsLog.warn("aim.calibrate_failed", mapOf("reason" to "no level readings", "method" to "level", "source" to source,
                 "line" to ScopeLevelCalibration.failedLine(source, "no readings", null)))
@@ -590,14 +593,20 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                 "line" to ScopeLevelCalibration.failedLine(source, "the scope moved", spread)))
             return CalibrateResult.MOVED to spread
         }
+        // Build 13: the phone's roll on the screen, whose quarter turn is Scope's photo hold (null: phone nearly flat).
+        val roll = ScopeAim.calibrationRoll(gravity, displayRotationDeg)
         val c = AimCalibration(v[0], v[1], v[2], System.currentTimeMillis(), "level", null, 0.0,
-            ScopeAim.angleBetween(v, ScopeAim.CAMERA), true)
+            ScopeAim.angleBetween(v, ScopeAim.CAMERA), true, roll)
         prefs.edit().putString("aimCalibration", c.toJson()).apply()
         _aimCalibration.value = c
+        val hold = PhoneHold.scope(true, roll)
         DiagnosticsLog.info("aim.calibrated", mapOf("method" to "level", "source" to source, "elevationDeg" to 0.0,
             "cameraToScopeDeg" to Math.round(c.offsetDeg * 10) / 10.0, "samples" to gravity.size,
             "spreadDeg" to spread?.let { Math.round(it * 10) / 10.0 },
-            "line" to ScopeLevelCalibration.succeededLine(source, c.offsetDeg, spread)))
+            "rollDeg" to roll?.let { Math.round(it * 10) / 10.0 }, "hold" to hold.angle, "code" to PhoneHold.CODE,
+            "line" to ScopeLevelCalibration.succeededLine(source, c.offsetDeg, spread) + "; " +
+                (roll?.let { String.format(java.util.Locale.US, "phone roll %+.1f°: Scope photos at hold %d°", it, hold.angle) }
+                    ?: "phone nearly flat, no roll: Scope photos portrait") + " [${PhoneHold.CODE}]"))
         return CalibrateResult.OK to spread
     }
 

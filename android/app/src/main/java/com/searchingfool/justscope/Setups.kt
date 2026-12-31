@@ -43,6 +43,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): a configuration stores macro and focusRange only when on / not full
 //               (J16/J17); none loads Macro off and Full; the changes list gets them when the current value differs
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): the aspect ratio is stored only when not the configuration's mode default
+//               (Scope Auto, No scope 4:3); none loads that default (a Scope configuration saved at 4:3 before Auto
+//               existed now loads Auto, as the spec intends)
 
 package com.searchingfool.justscope
 
@@ -263,9 +267,12 @@ data class SetupsModel(
             // As on the iPhone: peaking and screen off belong to the phone, not to a configuration.
             "peaking", "screenOff", "brightView", ZebraLevel.KEY)
 
-        /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
+        /**
+         * A configuration of [s]; photos' aspect ratio only when not the mode's default (AspectRatio.storedValue: Scope
+         * Auto, No scope 4:3), so older saves compare equal.
+         */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
-            .let { c -> if (s.aspectRatio.storedValue == null) c - AspectRatio.KEY else c }
+            .let { c -> if (s.aspectRatio.storedValue(s.cameraMode.key) == null) c - AspectRatio.KEY else c }
             // Merge bracket and the focus bracket (E3/E14) only when on, as the iPhone's optional fields: older saves compare equal.
             .let { c -> if (!s.bracketMerge) c - BracketSettings.MERGE_KEY else c }
             .let { c -> if (s.focusBracketShots <= 0) c - BracketSettings.FOCUS_KEY else c }
@@ -273,10 +280,21 @@ data class SetupsModel(
             .let { c -> if (!s.macro) c - CameraSettings.MACRO_KEY else c }
             .let { c -> if (s.focusRange == FocusRange.FULL) c - FocusRange.KEY else c }
 
-        /** What a configuration without these keys means (saved before they existed, or at their usual value). */
+        /**
+         * What a configuration without these keys means (saved before they existed, or at their usual value). The aspect
+         * ratio's is the configuration's mode default ([absentMeans]); listed here so it is never compared as a plain key.
+         */
         private val ABSENT_MEANS: Map<String, Any> = mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw,
             CameraSettings.MACRO_KEY to false, FocusRange.KEY to FocusRange.FULL.raw,
             BracketSettings.MERGE_KEY to false, BracketSettings.FOCUS_KEY to 0)
+
+        /** [ABSENT_MEANS] for [config]: its aspect ratio absent = its mode's default (Scope Auto, No scope 4:3). */
+        private fun absentMeans(config: Map<String, Any>): Map<String, Any> = ABSENT_MEANS +
+            (AspectRatio.KEY to AspectRatio.defaultFor(CameraMode.of(config[CameraMode.SETTINGS_KEY]).key).raw)
+
+        /** A configuration's aspect ratio (absent: its mode's default). */
+        private fun configAspect(config: Map<String, Any>): AspectRatio =
+            AspectRatio.stored(config[AspectRatio.KEY], CameraMode.of(config[CameraMode.SETTINGS_KEY]).key)
         /** The ones compared even when a configuration leaves them out (aspect ratio, Macro, range: their own lines below). */
         private val OPTIONAL_COMPARED = listOf(BracketSettings.MERGE_KEY, BracketSettings.FOCUS_KEY)
 
@@ -285,7 +303,7 @@ data class SetupsModel(
          * an aspect ratio (saved at 4:3, or before it existed) loads 4:3; without macro / focusRange, Macro off and Full.
          */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + ABSENT_MEANS + config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
+            CameraSettings.fromMap(current.toMap() + absentMeans(config) + config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
 
         /**
          * Keys whose values differ between the current settings and a configuration. Photos' aspect ratio is compared
@@ -301,7 +319,7 @@ data class SetupsModel(
             // Nor is its mount (J4: a property of the configuration, set as the current mount when it loads).
             val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k !in ABSENT_MEANS && k != Mount.KEY &&
                 !same(now[k], config[k]) }
-            val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
+            val aspectDiffers = configAspect(config) != current.aspectRatio
             // Merge bracket and the focus bracket: compared even when the configuration has none (none = off).
             val optional = OPTIONAL_COMPARED.filter { k -> !same(current.toMap()[k], config[k] ?: ABSENT_MEANS[k]) }
             // Macro and the range likewise: compared even when the configuration has none (none = off / Full).
