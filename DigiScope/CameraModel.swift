@@ -114,6 +114,9 @@
 //               worktree-agent-a13a9803975018289, E29): smart suggestions: the chip state, the rules' inputs (suggestionInputs), run twice a second from handleMotion, .suggestion answers
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): a tap in Scope at infinity says what it did; the save bound is a load (ShutterRules.maxLoad, RAW counts 2)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 leftovers): picture adjustments and pre-capture frames read at the press (pictureAtPress, preCaptureTake),
+//               not when a delayed capture task starts (R12 haze, C05 pre-capture frames from after the press)
 //
 
 import AVFoundation
@@ -4735,6 +4738,14 @@ final class CameraModel: NSObject, ObservableObject {
         #endif
         let started = early
         let startedRaw = earlyRaw
+        // What the press saw, read here and not when the capture task runs (build 13 leftovers, 2026-12-31): that task
+        // can wait behind an earlier capture. R12 (remote): shutter, haze High, shutter arrived within 4 ms, and both photos
+        // were taken with High because the first task ran after the change. And pre-capture's window ended when the task
+        // ran, up to 1.23 s after the press (C05-precapture), so it saved frames from after the press as "before" it.
+        // Timer and Steady keep reading them at the shot (the photo is taken then).
+        let pictureAtPress: PictureSettings? = delay == 0 ? picture : nil
+        let preCaptureAtPress = delay == 0 && (captureMode == .single || captureMode == .burst)
+            ? preCaptureTake(at: pressedAt) : nil
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 trigger.steadyWaitSeconds = await waitUntilSteady()
@@ -4749,9 +4760,29 @@ final class CameraModel: NSObject, ObservableObject {
                 startRecording(trigger: trigger)
             } else {
                 // Timer off: measured from the press; after a timer or Steady wait, from the shot's start.
-                await runCapture(trigger: trigger, pressedAt: delay == 0 ? pressedAt : nil, early: started, earlyRaw: startedRaw)
+                await runCapture(trigger: trigger, pressedAt: delay == 0 ? pressedAt : nil, early: started, earlyRaw: startedRaw,
+                                 pictureAtPress: pictureAtPress, preCaptureAtPress: preCaptureAtPress)
             }
         }
+    }
+
+    /// Pre-capture frames claimed and fetched at the press (`PreCaptureAtPress`).
+    struct PreCaptureAtPress {
+        let press: Double
+        let window: (from: Double, to: Double)
+        let frames: Task<[KeptFrame], Never>
+    }
+
+    /// At a photo press with pre-capture on: claims the window ending at the press and starts fetching its frames from the
+    /// ring at once (off the main actor), so a capture task that starts late still saves the frames from before the press.
+    /// The ring keeps only the pre-capture length, so fetching later could also find them gone. nil: pre-capture off.
+    private func preCaptureTake(at press: Double) -> PreCaptureAtPress? {
+        let seconds = refreshFrameSettings().preCapture
+        guard seconds > 0 else { return nil }
+        let window = preCaptureClaims.claim(now: press, duration: seconds)
+        let collector = frameCollector, queue = frameQueue
+        let frames = Task.detached { await collector.preCapture(from: window.from, to: window.to, on: queue) }
+        return PreCaptureAtPress(press: press, window: window, frames: frames)
     }
 
     /// The host clock in seconds (the clock AVFoundation's frame times convert to), for SHUTTER_TIMING.
@@ -4804,8 +4835,10 @@ final class CameraModel: NSObject, ObservableObject {
     @MainActor
     /// `early`: the Single photo the press already asked for (shutter(delay:), Design/Shutter-Delay.md); nil: asked here.
     /// `earlyRaw`: the J15 RAW plan that photo was asked with.
+    /// `pictureAtPress`, `preCaptureAtPress`: the picture adjustments and pre-capture frames as at the press (shutter(delay:)).
     private func runCapture(trigger: SetupTrigger, pressedAt: Double? = nil, early: StartedPhoto? = nil,
-                            earlyRaw: RawRule.Plan? = nil) async {
+                            earlyRaw: RawRule.Plan? = nil, pictureAtPress: PictureSettings? = nil,
+                            preCaptureAtPress: PreCaptureAtPress? = nil) async {
         #if targetEnvironment(simulator)
         // No camera in the Simulator (used for layout checks, including a Repeat run's status).
         show("No camera in the Simulator")
@@ -4850,9 +4883,13 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
         }
-        // The picture adjustments in force when the shot was taken, not when it is saved.
-        let adjustments = picture
+        // The picture adjustments in force at the press (or at the shot after a timer or Steady), not when it is saved.
+        let adjustments = pictureAtPress ?? picture
         CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
+        if let pictureAtPress, pictureAtPress != picture {
+            CaptureDiagnostics.mark(String(format: "picture changed between the press and the shot's start (%.0f ms; now %@): this shot keeps the press's %@",
+                                           ((Self.hostNow() - (pressedAt ?? Self.hostNow())) * 1000), picture.logText, pictureAtPress.logText))
+        }
         // The shot's own settings for an assistant's picture tools (ShotRecords.swift), before anything can change them.
         if captureMode != .video {
             ShotHistory.shared.begin(number: shotsTaken + 1, state: snapshot, picture: adjustments.logText)
@@ -4881,16 +4918,32 @@ final class CameraModel: NSObject, ObservableObject {
         // Pre-capture: the frames kept from just before now (the press, or the motion trigger firing),
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
-            let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
-            // Only frames no earlier press took: the window is claimed here, before the fetch is awaited, so two
-            // presses 1 ms apart (from the remote) never get the same frames.
-            let window = preCaptureClaims.claim(now: now, duration: fast.preCapture)
+            let started = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+            // Only frames no earlier press took: the window is claimed before the fetch is awaited, so two presses 1 ms
+            // apart (from the remote) never get the same frames. A press claimed and fetched it already (shutter(delay:)),
+            // ending at the press; a timer, Steady, Repeat or trigger shot claims it here, ending now.
+            let now: Double
+            let window: (from: Double, to: Double)
+            let before: [KeptFrame]
+            if let atPress = preCaptureAtPress {
+                now = atPress.press
+                window = atPress.window
+                before = await atPress.frames.value
+            } else {
+                now = started
+                window = preCaptureClaims.claim(now: now, duration: fast.preCapture)
+                before = await frameCollector.preCapture(from: window.from, to: window.to, on: frameQueue)
+            }
             let earliest = window.from
-            let before = await frameCollector.preCapture(from: window.from, to: window.to, on: frameQueue)
             let sharedWindow = earliest > now - fast.preCapture
-            CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@%@", before.count, fast.preCapture,
+            CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@%@%@", before.count, fast.preCapture,
                                            before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? "",
-                                           sharedWindow ? String(format: "; frames before %.2f s ago already saved with the previous press", now - earliest) : ""))
+                                           sharedWindow ? String(format: "; frames before %.2f s ago already saved with the previous press", now - earliest) : "",
+                                           preCaptureAtPress != nil
+                                               ? String(format: "; window ends at the press, newest %@, capture started %.2f s after the press",
+                                                        before.last.map { String(format: "%.2f s before it", now - $0.time) } ?? "none",
+                                                        started - now)
+                                               : "; window ends at the shot's start"))
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {

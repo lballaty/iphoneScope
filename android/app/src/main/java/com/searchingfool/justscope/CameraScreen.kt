@@ -312,7 +312,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     val hot = warnings.any { it.kind == WarnKind.HEAT }
 
     LaunchedEffect(ui.message) {
-        if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
+        if (ui.message != null && ui.error == null) { delay(LaunchFlags.messageSeconds?.let { it * 1000L } ?: 2500L); controller.dismissMessage() }
     }
     // E23 Q9: finishing mounting on this phone opens the current mode's preset list (Done on the remote opens the page's).
     val presetsPrompt by controller.presetsPrompt.collectAsStateWithLifecycle()
@@ -1062,7 +1062,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 if (!s.loupe) ui.aspectMask?.let { drawAspectMask(it, maskColour, gridColour) }
                 ui.tapPoint?.let { (u, v) -> drawTapSquare(u, v, view, tapColour) }
             }
-            Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
+            // The badge column's height (px): the banner goes below it (it lay over ARMED / PAUSED, build 13 leftovers).
+            var badgeColumnPx by remember { mutableStateOf(0) }
+            Column(Modifier.align(Alignment.TopStart).padding(8.dp).onSizeChanged { badgeColumnPx = it.height }) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it, c) }
                 // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
@@ -1219,12 +1221,22 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .background(th.warning, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
             }
             val banner = ui.error ?: ui.message ?: if (caps != null && !ui.ready) stringResource(R.string.starting_camera) else null
+            // Below the top-left badges (REC, Pre-roll armed, ARMED / PAUSED, Steady, chips): centred at 30 dp it covered the
+            // ARMED badge when a trigger photo was saved (layout matrix 2026-12-31, AND-STATE-TRIGGER-SAVED). The column
+            // holds only the shake dot most of the time, so the banner stays at 30 dp then.
+            val bannerTop = BannerPlace.top(with(density) { badgeColumnPx.toDp().value })
             if (banner != null) {
+                LaunchedEffect(banner, bannerTop) {
+                    DiagnosticsLog.info("layout.banner", mapOf("top_dp" to bannerTop.toInt(),
+                        "badges_dp" to with(density) { badgeColumnPx.toDp().value.toInt() }, "error" to (ui.error != null),
+                        "line" to "banner at ${bannerTop.toInt()} dp from the picture's top (badge column ${with(density) { badgeColumnPx.toDp().value.toInt() }} dp)"))
+                }
                 Text(banner, color = if (ui.error != null) th.onError else th.text, fontSize = 13.sp,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp, start = 8.dp, end = 8.dp)
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = bannerTop.dp, start = 8.dp, end = 8.dp)
                         .background(if (ui.error != null) th.error else th.chip, RoundedCornerShape(8.dp))
-                        .clickable { c.dismissMessage() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("banner"))
+                        // The tag before the inner padding: the layout matrix then sees the whole chip, not only its
+                        // text (with the tag after it, the chip's 10 dp edge over ARMED was not reported as an overlap).
+                        .clickable { c.dismissMessage() }.testTag("banner").padding(horizontal = 10.dp, vertical = 6.dp))
             }
         }
     }
@@ -2824,4 +2836,20 @@ internal fun ringHintRes(h: FlipMode.Hint): Int = when (h.black) {
     FlipMode.Black.RIGHT -> if (h.clockwise == false) R.string.ring_black_right_acw else R.string.ring_left
     FlipMode.Black.TOP -> R.string.ring_low
     FlipMode.Black.BOTTOM -> R.string.ring_high
+}
+
+/**
+ * Where the camera screen's banner ("Photo saved", errors) sits from the picture's top: 30 dp, or below the top-left
+ * badge column when that reaches further (build 13 leftovers: centred at 30 dp it covered ARMED when a trigger photo was
+ * saved, AND-STATE-TRIGGER-SAVED). Checked by BannerPlaceTest.
+ */
+object BannerPlace {
+    const val TOP_DP = 30f
+    /** The badge column's own padding from the picture's top, and the gap left under it. */
+    const val COLUMN_PAD_DP = 8f
+    const val GAP_DP = 4f
+
+    /** The banner's top when the badge column (inside its padding) is [columnDp] tall. */
+    fun below(columnDp: Float): Float = COLUMN_PAD_DP + columnDp + GAP_DP
+    fun top(columnDp: Float): Float = maxOf(TOP_DP, below(columnDp))
 }

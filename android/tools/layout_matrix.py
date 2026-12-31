@@ -59,6 +59,9 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               morecard411): check (h) allows the picture's reported bottom inside the open card (Compose's covered-part
 #               clipping, not a resize) and also compares the app's layout.more_card_open sizes
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b13 leftovers): dump, screenshot, dump again (taken again while the texts changed; a pixel verdict on a
+#               changing text is a WARN), AND-STATE-TRIGGER-SAVED (badge and banner, diagMessageSeconds)
 
 import argparse
 import datetime
@@ -168,6 +171,11 @@ entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab
       cleanup=[("tap_if", "shutter"), ("sleep", 2.0)])
 entry("AND-STATE-TRIGGER-ARMED", "Motion trigger armed (ARMED badge)", [("tap", "tab-Shoot"), ("tap", "trigger"), ("tap", "trigger"),
                                                                       ("tap", "armed"), ("sleep", 1.5)])
+# Armed and a photo just saved (the 2 s timer the entries start with): the trigger badge and the "Photo saved" banner
+# together at the top of the picture (build 13 layout matrix 2026-12-31: that state came by chance in the armed entry).
+entry("AND-STATE-TRIGGER-SAVED", "Motion trigger armed, a photo just saved (badge and banner)",
+      [("relaunch", "--ei diagMessageSeconds 20"), ("tap", "tab-Shoot"), ("tap", "trigger"), ("tap", "trigger"),
+       ("tap", "armed"), ("sleep", 1.0), ("tap", "shutter"), ("sleep", 3.0), ("expect", "banner")], wait=0.5)
 entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red battery",
       [("shell", "settings put global heads_up_notifications_enabled 0"),
        ("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
@@ -281,6 +289,41 @@ class Node:
         while p is not None:
             yield p
             p = p.parent
+
+
+def screen_texts(nodes):
+    """The visible texts that must not change between the dump and the screenshot. Texts with a digit (the readout's
+    shutter time, the level's degrees, a clock) change on their own every moment and are left out."""
+    return {n.text for n in nodes if n.text and not n.hidden and not any(ch.isdigit() for ch in n.text)}
+
+
+def changed_texts(before, after):
+    """Texts in one dump and not the other: the screen changed while it was captured (AND-STATE-TRIGGER-ARMED,
+    2026-12-31: the trigger fired between the dump and the screenshot, so the dump had PAUSED and "Photo saved" while the
+    screenshot showed ARMED and no banner, and the checks measured the wrong pixels: cut short 970 %, contrast 1.51:1)."""
+    return sorted(screen_texts(before) ^ screen_texts(after))
+
+
+TRIGGER_WORDS = {"ARMED", "PAUSED", "AKTIVNÍ", "PAUZA"}   # strings armed_badge / paused_badge, English and Czech
+
+
+def unjudged_changing(findings, moved):
+    """Pixel-based verdicts (b cut short, e Czech cut short, f contrast) on a text that changed during the capture become
+    WARN: the dump's box was measured on a screenshot showing something else (AKTIVNÍ "needs 201 %" while the screenshot
+    showed PAUZA, 2026-12-31). Overlap (a) and the rest read the dump alone and stay as they are."""
+    out = []
+    moved = set(moved)
+    # The motion trigger's badge flips between ARMED and PAUSED several times a second on the emulator's moving scene,
+    # faster than a dump: the two dumps can agree while the screenshot between them shows the other word (tablet cs,
+    # 2026-12-31: dump AKTIVNÍ, screenshot PAUZA, "needs 200 %"). So on a screen that changed at all, both count as changing
+    # (a steady screen still judges them: this is called only when a capture try saw the screen change).
+    if moved:
+        moved |= TRIGGER_WORDS
+    for f in findings:
+        if f["check"] in ("b", "e", "f") and f["level"] == "FAIL" and any(f"“{t}”" in f["detail"] for t in moved):
+            f = dict(f, level="WARN", detail=f["detail"] + " (the text changed while the screen was captured: not judged)")
+        out.append(f)
+    return out
 
 
 def parse_dump(xml_text):
@@ -1183,6 +1226,27 @@ def self_test():
     expect(("d", "WARN", "small") in got, "(d) a 20 dp control is a warning")
     expect(not any(w == "focus-label" for _, _, w in got), "a text that fits, white on the panel, has no finding")
 
+    # The capture is taken again when the screen changed between the dump and the screenshot (the trigger fired).
+    def texts_dump(*texts):
+        body = "".join(f'<node text="{t}" resource-id="" class="android.widget.TextView" package="{PKG}" clickable="false" '
+                       f'scrollable="false" bounds="[0,{i * 60}][300,{i * 60 + 50}]"/>' for i, t in enumerate(texts))
+        return parse_dump(f'<hierarchy><node text="" resource-id="" class="android.widget.FrameLayout" package="{PKG}" '
+                          f'clickable="false" scrollable="false" bounds="[0,0][1080,2400]">{body}</node></hierarchy>')
+    expect(changed_texts(texts_dump("ARMED", "ISO 100"), texts_dump("PAUSED", "Photo saved", "ISO 100")) ==
+           ["ARMED", "PAUSED", "Photo saved"], "a state change between dump and screenshot is seen (ARMED → PAUSED + banner)")
+    expect(changed_texts(texts_dump("ARMED", "1/234 s"), texts_dump("ARMED", "1/240 s")) == [],
+           "the readout's numbers changing alone is not a changed screen")
+    judged = unjudged_changing([{"check": "e", "level": "FAIL", "detail": "“AKTIVNÍ” cut short: needs 201 % of its 50 dp"},
+                                {"check": "a", "level": "FAIL", "detail": "“AKTIVNÍ” overlaps banner"},
+                                {"check": "b", "level": "FAIL", "detail": "“Burst” cut short: needs 120 % of its 40 dp"}],
+                               ["AKTIVNÍ", "PAUZA"])
+    expect([f["level"] for f in judged] == ["WARN", "FAIL", "FAIL"],
+           "a cut-short verdict on a text that changed during the capture is a warning; overlap and other texts stay FAIL")
+    flick = unjudged_changing([{"check": "e", "level": "FAIL", "detail": "“AKTIVNÍ” cut short: needs 200 % of its 50 dp"}], ["!"])
+    expect(flick[0]["level"] == "WARN", "on a changing screen the trigger badge's words are not judged (they flip faster than a dump)")
+    steady = unjudged_changing([{"check": "e", "level": "FAIL", "detail": "“AKTIVNÍ” cut short: needs 200 % of its 50 dp"}], [])
+    expect(steady[0]["level"] == "FAIL", "on a steady screen the trigger badge is judged as any text")
+
     # (c): a 33 dp area holding 167 dp of items, the rest of the screen free.
     class Scroller:
         def __init__(self, items=10):
@@ -1433,12 +1497,31 @@ def main():
                         run_steps(d, e["steps"])
                         time.sleep(e["wait"])
                         scr = d.screen()
-                        xml, nodes = d.dump()
                         name = f"{form}-{lang}-{e['id']}"
-                        shot = d.screenshot(name)
+                        # Dump, screenshot, dump again: the checks read the dump's boxes on the screenshot's pixels, so
+                        # both must show the same screen. Taken again (at most 3 times) while the texts changed.
+                        unsteady = set()   # texts seen changing in any try: the screen is not steady
+                        for attempt in range(3):
+                            xml, nodes = d.dump()
+                            shot = d.screenshot(name)
+                            _, again = d.dump()
+                            moved = changed_texts(nodes, again)
+                            unsteady |= set(moved)
+                            if not moved:
+                                break
+                            print(f"  screen changed while captured (try {attempt + 1}): {moved[:4]}", flush=True)
+                            time.sleep(1.5)
+                        else:
+                            d.findings.append(dict(ctx, check="b", level="WARN", boxes=[],
+                                                   detail=f"screen kept changing while captured (texts {moved[:4]}): "
+                                                          "the last capture is checked"))
                         with open(os.path.join(out, name + ".xml"), "w") as f:
                             f.write(xml)
                         fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
+                        # A screen seen changing (the emulator's moving scene keeps firing the trigger): a cut-short
+                        # or contrast verdict on a text that changes may have read the dump's box on other pixels.
+                        if unsteady:
+                            fs = unjudged_changing(fs, sorted(unsteady))
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
                         fs += menu_fits(nodes, scr, allow)
                         if any(st[0] == "mark_picture" for st in e["steps"]):

@@ -71,9 +71,11 @@ class MainActivity : ComponentActivity() {
             LaunchFlags.fakeSuggestionAnswer = intent?.getStringExtra("diagSuggestionAnswer")
             // Build 13: the Full resolution choice on a camera without one (layout matrix; iOS -diagFake48MP).
             LaunchFlags.fakeFullResolution = intent?.getBooleanExtra("diagFakeFullResolution", false) == true
+            // Build 13 leftovers: a banner stays this long, so the layout matrix can capture it (2.5 s is shorter than a capture).
+            LaunchFlags.messageSeconds = intent?.getIntExtra("diagMessageSeconds", 0)?.takeIf { it > 0 }
             if (LaunchFlags.testLaunch) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting,
                 "fakeSuggestion" to LaunchFlags.fakeSuggestion, "suggestionAnswer" to LaunchFlags.fakeSuggestionAnswer,
-                "fakeFullResolution" to LaunchFlags.fakeFullResolution))
+                "fakeFullResolution" to LaunchFlags.fakeFullResolution, "messageSeconds" to LaunchFlags.messageSeconds))
         }
         controller = CameraController(applicationContext)
         // Intercept before focused views using the public Window callback. Delegate every other

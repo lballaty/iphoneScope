@@ -58,7 +58,7 @@ sweep() {
     summary=$(log_since "$OUT/$tag-remote.jsonl" "$since" | grep -o '"event":"controls test (remote): summary[^"]*"' | tail -1)
     python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" "$OUT/$tag-remote.jsonl" --since "$since" > "$OUT/$tag-check.txt"
   else
-    rem remote_plain 5
+    [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]] || rem remote_plain 5
     cam "${tag}_test" 5 -diagCameraControlsTest YES -diagShutterTest YES "${driveargs[@]}" "${camargs[@]}"
     wait_result "$C" "$tag-camera" "camera phone" "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
     [[ -z $mode ]] && wait_timelapse "$since" "$OUT/$tag-camera.jsonl"
@@ -74,11 +74,11 @@ sweep() {
   fi
 }
 
-sweep camera
-sweep remote
-sweep camera give-up
-sweep remote give-up
-sweep camera precapture
-sweep remote precapture
+# SHUTTER_SWEEPS="camera camera-precapture" runs only those sweeps (build 13 leftovers: the iPad's UI automation would
+# not start, so camera-only reruns); DEVICE_CAMERA_ONLY=1 leaves the remote untouched and skips the remote sweeps.
+for s in ${=SHUTTER_SWEEPS:-camera remote camera-give-up remote-give-up camera-precapture remote-precapture}; do
+  if [[ ${DEVICE_CAMERA_ONLY:-0} == 1 && $s == remote* ]]; then say "shutter: $s skipped (DEVICE_CAMERA_ONLY=1)"; continue; fi
+  sweep ${s%%-*} ${${s#*-}:#$s}
+done
 # The last sweeps' camera launches carried test arguments: open it once more without them.
 cam camera_plain 5

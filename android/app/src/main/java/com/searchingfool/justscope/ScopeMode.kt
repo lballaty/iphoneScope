@@ -135,6 +135,8 @@ object LaunchFlags {
     /** Build 13: shows the Full resolution choice on a camera without a maximum-resolution mode (layout checks only;
      *  the capture then stays Standard, logged as "the camera refused the maximum-resolution stream"). */
     @Volatile var fakeFullResolution = false
+    /** Build 13 leftovers: the camera screen's banner stays this many seconds instead of 2.5 (layout matrix only). */
+    @Volatile var messageSeconds: Int? = null
 }
 
 /** The zoom a mode allows. */

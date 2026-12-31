@@ -204,6 +204,12 @@ if wanted LayoutCheckSettle; then
   if python3 -I Tools/DeviceTests/test-check-layout-logs.py "$ROOT" > "$OUT/LayoutCheckSettle.log" 2>&1; then report LayoutCheckSettle 1
   else report LayoutCheckSettle 0 "$(tail -1 "$OUT/LayoutCheckSettle.log") ($OUT/LayoutCheckSettle.log)"; fi
 fi
+# ShutterLogCheck: the fast-shutter log oracle (build 13 night run 2026-12-31: pre-capture's fixed 5–18 frames called 43
+# right ones a problem; R12's photos both taken with haze High; test-check-shutter-logs.py).
+if wanted ShutterLogCheck; then
+  if python3 -I Tools/DeviceTests/test-check-shutter-logs.py "$ROOT" > "$OUT/ShutterLogCheck.log" 2>&1; then report ShutterLogCheck 1
+  else report ShutterLogCheck 0 "$(tail -1 "$OUT/ShutterLogCheck.log") ($OUT/ShutterLogCheck.log)"; fi
+fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).
 if wanted ShownText; then

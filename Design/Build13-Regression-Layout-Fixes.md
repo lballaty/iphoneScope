@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, b13 layout fixes)
 **Created:** 2026-12-31
 **Last Updated:** 2026-12-31
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb worker, b13 layout fixes)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, b13 leftovers, worktree-agent-a014b8f2df300df62): section 8, the four leftovers (Android banner and Review tip, pre-capture count, R12 haze)
 
 Results of the failing run: `/tmp/js-b13-regression-results/run-20261231-011602-79457/` (not kept in the repo).
 
@@ -72,3 +72,39 @@ The one test that ran failed for a second reason: in Scope the focus is held at 
 - 07:23–07:37: **layoutmatrix-camera-en PASS** (32 entries, 151 PASS, 0 FAIL) and **layoutmatrix-camera-cs PASS** (151 PASS, 0 FAIL); settings as found; no new crash report.
 - The iPad Air's UI automation did not start ("Timed out while enabling automation", 6 tries over 15 minutes, then 3 more), so the remote-role layout matrix is a **morning check** (iPad unlocked, Settings → Developer → Enable UI Automation).
 - Android layout matrix (emulator, phone320, English and Czech): AND-CARD-SHOOT-MORE-FULL-NOSCOPE PASS in both after the card change. Still FAIL and not changed here: AND-STATE-TRIGGER-ARMED (the PAUSED badge and a "Photo saved" banner squeezed and cut short, banner contrast 1.51:1) and AND-REVIEW-GRID (the one-time "Tip: hold a photo…" over the last grid row). Both came back on a second run.
+
+## 8. The four leftovers (2026-12-31 morning, worktree-agent-a014b8f2df300df62)
+
+### 8.1 Android AND-STATE-TRIGGER-ARMED: the "PAUSED" badge and "Photo saved" banner
+
+**Found:** the three FAILs (PAUSED "needs 118 %", banner "needs 970 %", banner contrast 1.51:1, text #ffcc00 on #ffffff) were measured on pixels of a different screen. On the emulator's moving scene the armed trigger fired between the uiautomator dump and the screenshot: the dump held PAUSED and "Photo saved", the screenshot showed ARMED and no banner, so the banner's box was read on the white picture and the ARMED badge's yellow. The banner itself is the theme's text on the theme's chip (dark panel at 90 %), far above 4.5:1 when it is really there.
+
+**But a real defect was behind it:** captured on purpose (new entry **AND-STATE-TRIGGER-SAVED**: armed, shutter with the 2 s timer, the banner held by the debug extra `diagMessageSeconds`), the banner, centred 30 dp from the picture's top, lay over the ARMED badge at 320 dp. The layout matrix did not report the overlap because the banner's test tag sat after its inner padding, so only its text was in the dump.
+
+**Changed (Android):** the banner goes below the top-left badge column (`BannerPlace.top`: 30 dp, or the column's bottom + 4 dp when that is lower; logged `layout.banner` with `top_dp` and `badges_dp`), and its tag covers the whole chip. **Layout matrix:** every entry is captured as dump, screenshot, dump again, taken again (at most 3 times) while the visible texts changed, and on a screen seen changing a pixel verdict (cut short, contrast) on a changing text is a WARN, as are the trigger badge's words (they flip faster than a dump on the emulator). Tests: `BannerPlaceTest` (3), layout matrix self-test (5 new expectations).
+
+**iPhone twin:** the iPhone shows messages in the strip under the photo, never on it (`PhotoInfoStrip`), and its ARMED / PAUSED capsule is `fixedSize`; nothing to change. Its banner contrast is the theme text on the theme chip, checked by the iPhone layout matrix.
+
+### 8.2 Android AND-REVIEW-GRID: the one-time "choose several" tip over the last row
+
+**Changed:** Android draws the tip above the grid in its own room (the grid starts below it while it shows, 7 s); the iPhone's, which lay over the first row, now takes room at the top of its scroll view the same way (`holdHints(_:inset:)`, logged "hint shown above the content"). Emulator: the tip above the grid, no overlap (phone320 EN).
+
+### 8.3 Pre-capture "43 frames where 5–18 are expected"
+
+**Finding (evidence: the camera log of run-20261231-011602-79457, C05-fast-single-8-precapture):** neither pre-roll (d918a06) nor the 12-unit save limit changed how many frames are kept. The camera phone's own taps came at 1.4 a second (8 presses over 5.10 s, thermal serious), and every frame was saved once (10 + 4 + 0 + 8 + 0 + 9 + 10 + 2, each press noting the frames the previous one took). The checker's own rule is "the span of the presses plus 1 s at 10 a second": 61 frames for 5.10 s. The fixed 5–18 fitted only presses within about 0.4 s (the remote's 17 a second, 11 frames that night). **The expectation was wrong:** `check-shutter-logs.py` now computes the bound from the presses' span (`precapture_bounds`: 0.40 s gives 5–18 as before, 5.10 s gives 5–65).
+
+**A real defect found on the way, fixed:** each press's window ended when its capture task ran, not at the press. A task waiting behind an earlier capture ran up to 1.23 s late, so a press saved frames from after it as "from before the press" (`pre-capture: 9 frames … (oldest 0.96 s before)` 1.23 s after the press). Now the window is claimed and its frames fetched at the press (`preCaptureTake`, before the ring, which holds only the pre-capture length, drops them); each line says `window ends at the press, newest X s before it, capture started Y s after the press`, and the checker fails a frame from after a press.
+
+**Device (iPhone 12, camera only, run-20261231-081120-32697, 08:11–08:19 UTC):** shutter-camera-precapture PASS (31 of 31 steps, 0 log problems): 8 presses in 0.99 s, 14 frames (bound 5–24), capture started 0.00–0.25 s after the press, newest frame 0.05 to 0.14 s before each press.
+
+### 8.4 R12: both shots taken with haze High
+
+**Cause (camera log, R12, 02:12:05):** the remote's shutter, haze High and shutter arrived within 4 ms. The first press queued its capture task; the haze change ran before that task, and the task read the picture adjustments when it started, so both photos were taken and saved with High. A person on the remote changing haze just after pressing gets the same. The camera-side step (C12) passed because its taps are 120–250 ms apart. **An app defect, fixed:** the adjustments are read at the press (`pictureAtPress`) and logged when they changed before the shot started (`picture changed between the press and the shot's start (122 ms; now …): this shot keeps the press's …`). Timer and Steady still read them at the shot (the photo is taken then).
+
+**Test:** new step **fast-adjustment-same-instant** (both roles): shutter, haze High, shutter sent back to back as the link delivers them; checked by `check-shutter-logs.py` like -between. **Device (same run):** shutter-camera PASS (40 of 40 steps, 0 log problems); C13-fast-adjustment-same-instant: first shot haze Off, second High, the change logged 122 ms before the first shot started. The remote role (R12, R-same-instant) waits for the iPad's UI automation: a **morning check**.
+
+**Android (not changed, follow-up):** `shutter()` posts the capture to the camera thread while a browser-remote picture command updates the settings at once, so the same race is possible when the camera thread is busy (read in the code, not reproduced). Carrying the press's settings needs `pendingPress` to become a queue; recorded in android/PARITY.md.
+
+### 8.5 Checks
+
+Mac checks 89 / 89 (new: ShutterLogCheck, `Tools/DeviceTests/test-check-shutter-logs.py`, 8 cases); iOS and Mac Catalyst builds; Android JVM 1044 tests, 0 failures; Android layout matrix (emulator, phone320, phone411, tablet; EN and CS) for AND-STATE-TRIGGER-ARMED, AND-STATE-TRIGGER-SAVED and AND-REVIEW-GRID. Photos the device run took (48, named TEST_…, in the tests album) are listed in its shutter-*-check.txt; not deleted (iOS asks at the phone, nobody there overnight).

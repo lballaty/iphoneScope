@@ -734,6 +734,13 @@ private fun BrowserScreen(
             Text(problem, color = ReviewRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("review-problem"))
         }
+        // The one-time tip for choosing several (as the iPhone's): the hold or ⋯ → Select photos (J1, build 13). Above the
+        // grid, taking its own room: drawn over the grid's bottom it covered the last row (layout matrix 2026-12-31,
+        // AND-REVIEW-GRID); the iPhone shows it above its grid too.
+        if (loaded && photos.isNotEmpty() && !selection.active) {
+            HoldHintChip(setOf(Hold.REVIEW_SELECT), "review grid (above the grid, covering none of it)",
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 4.dp))
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 source == ReviewSource.LIBRARY && access == ReviewAccess.NOT_ALLOWED ->
@@ -755,10 +762,6 @@ private fun BrowserScreen(
                             onClick = { onTap(i, p) }, onLongClick = { onLongPress(p) })
                     }
                 }
-            }
-            // The one-time tip for choosing several (as the iPhone's): the hold or ⋯ → Select photos (J1, build 13).
-            if (loaded && photos.isNotEmpty() && !selection.active) {
-                HoldHintChip(setOf(Hold.REVIEW_SELECT), "review grid", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
             }
         }
         if (selection.active) {

@@ -1033,8 +1033,10 @@ final class ControlsTest {
 
     /// One fast-shutter step: presses, then waits until every photo is saved (≤ 90 s).
     /// `lossExpected`: the lost-photo run (-diagGiveUpCapture), where the "Photo not saved" warning is the point.
+    /// `presses`: instead of tapping the button `taps` times, does this (commands sent back to back, as the link delivers them).
     private func fastShots(_ name: String, taps: Int, shots: Int, lossExpected: Bool = false,
                            between: @escaping (Int) async -> Void = { _ in },
+                           presses: (() async -> String?)? = nil,
                            expect more: @escaping (Ctx) -> [Check] = { _ in [] }) async {
         var before = 0
         // A lost photo (not delivered, RAW failed, save failed) shows as the sticky "Photo not saved"
@@ -1048,6 +1050,7 @@ final class ControlsTest {
             ($0.shotsTaken ?? 0) - before >= shots && !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0
         }, maxWait: 90) {
             before = self.d.shown()?.shotsTaken ?? 0
+            if let presses { return await presses() }
             return await self.fastTaps(name, taps, between: between)
         } expect: { c in
             let lost = c.cam?.warnings.first { $0.id == "save" }
@@ -1139,6 +1142,20 @@ final class ControlsTest {
         _ = await showColourView(.picture)
         await fastShots("fast-adjustment-between", taps: 2, shots: 2, between: { _ in
             _ = await self.choose("Haze", HazeLevel.high)
+        }) { c in [Self.same("haze now", .high, c.cam?.picture.haze)] }
+        // The same with no time between: shutter, haze High, shutter sent back to back. The remote's commands arrive so
+        // (build 13 night run, R12: 4 ms apart, and both photos were taken with High, the first task having run after the
+        // change). The first photo must keep Off (check-shutter-logs.py: "fast-adjustment-same-instant").
+        _ = await choose("Haze", HazeLevel.off)
+        await fastShots("fast-adjustment-same-instant", taps: 2, shots: 2, presses: {
+            guard let now = self.d.shown()?.picture, now.haze == .off else { return "haze is not Off before the presses" }
+            var high = now
+            high.haze = .high
+            self.d.send(.shutter(delay: 0))
+            self.d.send(.setPicture(high))
+            self.d.send(.shutter(delay: 0))
+            self.log("fast shutter fast-adjustment-same-instant: shutter, haze High, shutter sent back to back")
+            return nil
         }) { c in [Self.same("haze now", .high, c.cam?.picture.haze)] }
         _ = await choose("Haze", initial.picture.haze)
 

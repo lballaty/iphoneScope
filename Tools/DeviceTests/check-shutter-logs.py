@@ -18,6 +18,10 @@
 #               (pre-capture 1 s: every press taken, each live frame saved once)
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): any step read back within
 #               400 ms of an unasked lens move is a problem
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b13 leftovers): pre-capture's bound follows the presses' span (precapture_bounds) and no frame may come from
+#               after a press; fast-adjustment-same-instant (shutter, haze High, shutter back to back) checked as -between.
+#               Tested by test-check-shutter-logs.py.
 import json
 import re
 import sys
@@ -44,6 +48,21 @@ TAKEN_WITH = re.compile(r"^shot \d+ \(\w+\) taken with picture (.*)$")
 ADJUSTING = re.compile(r"^adjusting \d+ photo\(s\) with picture (.*)$")
 SENSOR = re.compile(r"^capture (\d+) taken by the sensor")
 PRE = re.compile(r"^pre-capture: (\d+) frames from the last")
+PRE_LAG = re.compile(r"capture started (-?[\d.]+) s after the press")
+# Pre-capture keeps live frames at this rate (FrameBurstSettings.preCaptureRate, 10 a second) and saves each once.
+PRE_RATE = 10
+PRE_SECONDS = 1.0
+
+
+def precapture_bounds(press_ms):
+    """Frames expected from presses at these times (ms) with pre-capture 1 s: at least 5, at most the presses' span plus
+    the 1 s before the first, at 10 a second, plus 4 for the cadence and the frame at each window's edge. The fixed 5–18
+    fitted only presses within ~0.4 s (the remote's 17 a second); the camera phone's own taps came 1.4 a second in the
+    build 13 night run (5.10 s), where 43 frames, each once, was right (Design/Build13-Regression-Layout-Fixes.md)."""
+    span = (max(press_ms) - min(press_ms)) / 1000 if press_ms else 0.0
+    return 5, int(round((span + PRE_SECONDS) * PRE_RATE)) + 4, span
+
+
 RATE = re.compile(r"fast shutter (\S+): (\d+) presses in ([\d.]+) s \(([\d.]+) presses/s\)")
 
 
@@ -111,8 +130,17 @@ def check(name, w, problems, report, later=()):
         want("shutter pressed", 8, len(pressed))
         want("presses refused", 0, len(ignored) - len(duplicates))
         want("single photos saved", 8, len([x for x in saves if x.startswith("save done: single")]))
-        if not 5 <= frames <= 18:
-            problems.append(f"{name}: pre-capture frames saved: expected 5–18 (each once), got {frames} in {len(pre)} presses")
+        low, high, span = precapture_bounds([p["ms"] for p in pressed])
+        if not low <= frames <= high:
+            problems.append(f"{name}: pre-capture frames saved: expected {low}–{high} (each once; presses over {span:.2f} s), "
+                            f"got {frames} in {len(pre)} presses")
+        # Each press's window ends at the press (build 13 leftovers): no frame from after it, whenever the capture started.
+        after = [x for x in ev if PRE.match(x) and re.search(r"newest -\d", x)]
+        if after:
+            problems.append(f"{name}: pre-capture saved frames from after the press: {after[:2]}")
+        lags = [float(m.group(1)) for m in (PRE_LAG.search(x) for x in ev if PRE.match(x)) if m]
+        if lags:
+            report.append(f"{name}: pre-capture windows end at the press; capture started {min(lags):.2f}–{max(lags):.2f} s after it")
         if len(pre) > 1 and not any("already saved with the previous press" in x for x in ev):
             problems.append(f"{name}: no press noted frames already saved with the previous one")
         report.append(f"{name}: {frames} pre-capture frames in {len(pre)} press(es), {len(speed)} with speed priority")
@@ -135,7 +163,7 @@ def check(name, w, problems, report, later=()):
     elif name.endswith("fast-raw-4"):
         want("shutter pressed", 4, len(pressed))
         want("photos saved with RAW", [(1, 1)] * 4, [(int(m.group(1)), int(m.group(2))) for m in saved])
-    elif name.endswith("fast-adjustment-between"):
+    elif name.endswith("fast-adjustment-between") or name.endswith("fast-adjustment-same-instant"):
         want("shutter pressed", 2, len(pressed))
         taken = [TAKEN_WITH.match(x).group(1) for x in ev if TAKEN_WITH.match(x)]
         adjusted = [ADJUSTING.match(x).group(1) for x in ev if ADJUSTING.match(x)]

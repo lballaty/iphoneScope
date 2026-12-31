@@ -348,7 +348,8 @@ struct ReviewRootView: View {
             .padding(3)
         }
         .accessibilityIdentifier("review.grid")
-        .holdHints([.reviewSelect])
+        // Above the grid, not over its first row (build 13 layout fixes: Android's covered the last row).
+        .holdHints([.reviewSelect], inset: true)
         .assistantsTip()
     }
 

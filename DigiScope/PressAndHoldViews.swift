@@ -16,6 +16,8 @@
 //               presethold): the shutter hold's hint
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 13 J1): Review's hint names ⋯ → Select photos as well as the hold
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 leftovers): holdHints(_:inset:) puts the line above the content (Review's grid), not over it
 //
 
 import SwiftUI
@@ -138,9 +140,11 @@ extension View {
         modifier(HoldModifier(action: action, key: key, name: name, enabled: enabled, perform: perform))
     }
 
-    /// The one-time hint of the first hold possible here that has not been shown, as a line at the top.
-    func holdHints(_ possible: [HoldAction]) -> some View {
-        modifier(HoldHintModifier(possible: possible))
+    /// The one-time hint of the first hold possible here that has not been shown, as a line at the top. `inset`: the line
+    /// takes room above the content rather than lying over it (Review's grid: it covered the first row on the iPhone, as
+    /// Android's covered the last, build 13 layout matrix 2026-12-31).
+    func holdHints(_ possible: [HoldAction], inset: Bool = false) -> some View {
+        modifier(HoldHintModifier(possible: possible, inset: inset))
     }
 }
 
@@ -162,11 +166,27 @@ struct AEAFLockLabel: View {
 
 struct HoldHintModifier: ViewModifier {
     let possible: [HoldAction]
+    /// true: the line takes room at the top (a scroll view's content starts below it) instead of lying over it.
+    var inset = false
     @ObservedObject private var center = HoldCenter.shared
 
     func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
+        Group {
+            if inset {
+                content.safeAreaInset(edge: .top, spacing: 0) { line }
+            } else {
+                content.overlay(alignment: .top) { line }
+            }
+        }
+        .onAppear { center.offerHint(among: possible) }
+        .onChange(of: center.hint) { _, h in
+            if inset, let h, possible.contains(h) {
+                HoldCenter.log(h, "hint shown above the content (the content starts below it, nothing covered)")
+            }
+        }
+    }
+
+    @ViewBuilder private var line: some View {
                 if let h = center.hint, possible.contains(h) {
                     HStack(spacing: 8) {
                         Image(systemName: "hand.tap").accessibilityHidden(true)
@@ -185,7 +205,5 @@ struct HoldHintModifier: ViewModifier {
                     .accessibilityIdentifier("hold.hint")
                     .transition(.opacity)
                 }
-            }
-            .onAppear { center.offerHint(among: possible) }
     }
 }
