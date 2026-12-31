@@ -238,11 +238,19 @@ enum Sweeps {
             // Build 13 (Design/Video-Settings.md): the Stabilize video switch became the Video settings sheet's
             // Stabilisation choice (device run 2026-12-31: "switch “Stabilize video” not on screen").
             func stabilisation(_ choice: String) {
-                u.app.descendants(matching: .any)["videoSettingsRow"].firstMatch.tap()
+                // By coordinate, like the switch it replaced: inside the More… card iOS reports the row "not hittable"
+                // (device run 2026-12-31 06:35, a plain tap() failed the whole test and left the phone in Video mode).
+                let row = u.app.descendants(matching: .any)["videoSettingsRow"].firstMatch
+                guard row.exists else { return u.report("Stabilisation \(choice)", ok: false, "Video settings row not on screen") }
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 let picker = u.app.descendants(matching: .any)["videoStabilisationPicker"].firstMatch
-                if picker.waitForExistence(timeout: 5) { picker.buttons[choice].firstMatch.tap() }
+                guard picker.waitForExistence(timeout: 5) else { return u.report("Stabilisation \(choice)", ok: false, "Video settings sheet did not open") }
+                let segment = picker.buttons[choice].firstMatch
+                if segment.exists { segment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                else { u.report("Stabilisation \(choice)", ok: false, "Stabilisation “\(choice)” not offered") }
                 u.pause(1)
-                u.app.buttons["Done"].firstMatch.tap()
+                let done = u.app.navigationBars.buttons["Done"].firstMatch
+                if done.exists { done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
                 u.pause(1)
             }
             u.step("Stabilize switched") { stabilisation(stab == "true" ? "Off" : "Standard") } expect: { s in
