@@ -23,6 +23,8 @@
 //              frame's coordinates onto the first frame's. Rotation angles are therefore clockwise on screen.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): RunningMean.linearSample and LongStack.meanImage for the long stack's 16-bit TIFF
 
 package com.searchingfool.justscope
 
@@ -271,6 +273,9 @@ class RunningMean(val w: Int, val h: Int) {
             LinearLight.toLevel(mean[i + 2])
     }
 
+    /** Linear-light mean of sample [i] (pixel i / 3, channel i % 3, R G B), clamped 0..1, for the 16-bit TIFF (build 13). */
+    fun linearSample(i: Int): Double = mean[i].toDouble().coerceIn(0.0, 1.0)
+
     /** Mean linear luma (0..1) of the whole stack. */
     fun meanLuma(): Double {
         var s = 0.0
@@ -342,6 +347,8 @@ class LongStack(
     var chain = Affine.IDENTITY; private set
 
     private var mean: RunningMean? = null
+    /** The running mean itself (linear light), for the 16-bit TIFF (build 13); null before the first frame. */
+    val meanImage: RunningMean? get() = mean
     private var first: LumaImage? = null
     private var previousStars: List<Star> = emptyList()
 

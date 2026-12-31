@@ -26,6 +26,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): Macro and the autofocus range kept per mode (kept settings without
 //               them read as off / Full), in the Photo-default differences and the summary line (J16/J17)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): PhotoQuality: Scope Single HIGH_QUALITY explicitly (zero shutter lag kept), Burst FAST
 
 package com.searchingfool.justscope
 
@@ -233,13 +235,21 @@ object PhotoQuality {
      * The plan for a still request. No scope Single without fast shutter: the highest quality Camera2 offers (the
      * CameraX CAPTURE_MODE_MAXIMIZE_QUALITY equivalent): high-quality noise reduction and edge enhancement (Android:
      * "HIGH_QUALITY ... prioritized over frame rate"), no zero-shutter-lag frame (it comes from the camera's ring of
-     * already-taken frames), JPEG 100. Fast shutter (Single): FAST processing (as before). Everything else, and every
-     * Scope shot, is built exactly as before (the template's processing, zero shutter lag as ZslDecision says, JPEG 95).
+     * already-taken frames), JPEG 100. Fast shutter (Single): FAST processing (as before).
+     * Build 13 (still-quality check, Design/RAW-And-High-Resolution.md §6.4): a Scope Single without fast shutter also asks
+     * for HIGH_QUALITY noise reduction and sharpening explicitly (the template's defaults are a recommendation to camera
+     * makers, not a rule; the iPhone asks .quality for every Single without fast shutter in both modes) but keeps zero
+     * shutter lag (through a scope the frame from the press is the one before the press shakes the mount) and JPEG 95.
+     * A Burst frame is SPEED with FAST processing in both modes, as the iPhone's Burst frames (.speed): the frames follow
+     * each other sooner and the sharpest is chosen from the sensor's detail. Stack frames keep the template's processing
+     * (averaging removes the grain; strong per-frame noise reduction would smear the detail before it is averaged).
      */
     fun plan(mode: CameraMode, shoot: ShootMode, fastShutter: Boolean): Plan = when {
         shoot == ShootMode.SINGLE && fastShutter -> Plan(Prioritization.SPEED, "FAST", true, JPEG_QUALITY, "fast shutter")
         mode == CameraMode.NO_SCOPE && shoot == ShootMode.SINGLE ->
             Plan(Prioritization.QUALITY, "HIGH_QUALITY", false, JPEG_QUALITY_MAX, "full processing")
+        shoot == ShootMode.SINGLE -> Plan(Prioritization.QUALITY, "HIGH_QUALITY", true, JPEG_QUALITY, "full processing, zero shutter lag kept")
+        shoot == ShootMode.BURST -> Plan(Prioritization.SPEED, "FAST", true, JPEG_QUALITY, "burst frame")
         else -> Plan(Prioritization.QUALITY, null, true, JPEG_QUALITY, "still-capture template")
     }
 

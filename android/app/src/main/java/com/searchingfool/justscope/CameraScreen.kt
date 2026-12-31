@@ -88,6 +88,9 @@
 //               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): Shoot More… Full resolution (Single only, cameras with a maximum-resolution mode): No
+//               scope size choice, Scope switch with the "adds size, not detail" note, as the iPhone
 
 package com.searchingfool.justscope
 
@@ -1996,6 +1999,35 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             // Burst only, as on the iPhone (build 13 merge: one line less in Single at 320 dp).
             if (s.shootMode == ShootMode.BURST)
                 Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+        }
+        // Build 13 Full resolution (FullResolutionRule): Single photos only, only on a camera with a maximum-resolution
+        // mode, as on the iPhone: No scope a size choice "Resolution: Standard / Full", Scope a switch with the note that
+        // a scope adds size, not detail. The choice is kept per Scope mode.
+        caps.fullPhoto?.let { full ->
+            if (s.shootMode == ShootMode.SINGLE) {
+                val res by c.photoResolution.collectAsStateWithLifecycle()
+                val fullMp = ((full.width.toLong() * full.height + 500_000) / 1_000_000).toInt()
+                if (s.cameraMode == CameraMode.NO_SCOPE) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        Text(stringResource(R.string.full_resolution_label), color = Dim, fontSize = 12.sp, maxLines = 1,
+                            modifier = Modifier.padding(end = 6.dp))
+                        val stdMp = ((caps.jpegSize.width.toLong() * caps.jpegSize.height + 500_000) / 1_000_000).toInt()
+                        Choice(listOf(stringResource(R.string.full_resolution_standard, stdMp), stringResource(R.string.full_resolution_full, fullMp)),
+                            if (res == PhotoResolution.FULL) 1 else 0, "resolution", compact = true) { i ->
+                            c.setPhotoResolution(if (i == 1) PhotoResolution.FULL else PhotoResolution.STANDARD, "screen")
+                        }
+                    }
+                    // The note while Full is chosen only (layout matrix 2026-12-31: always shown, it pushed Bracketing
+                    // under the card's footer at 320 dp in English and Czech, AND-CARD-SHOOT-MORE-FULL-NOSCOPE).
+                    if (res == PhotoResolution.FULL) Note(stringResource(R.string.full_resolution_note))
+                } else {
+                    Toggle(stringResource(R.string.full_resolution_switch, fullMp), res == PhotoResolution.FULL, "full-resolution") {
+                        c.setPhotoResolution(if (res == PhotoResolution.FULL) PhotoResolution.STANDARD else PhotoResolution.FULL, "screen")
+                    }
+                    if (res == PhotoResolution.FULL) Note(stringResource(R.string.full_resolution_scope_note))
+                }
+            }
         }
         // Side buttons as one choice row: Off / Photo / Photo + hold lock. Off: the volume keys change the volume again
         // (for a clamp that presses them; Design/Mounting-Mode.md). J6: with "Photo + hold lock" a short press of volume
