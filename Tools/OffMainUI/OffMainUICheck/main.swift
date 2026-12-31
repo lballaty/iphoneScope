@@ -334,6 +334,10 @@ if args.count > 1 {
         check("app: CameraModel.start() starts the off-main self-check",
               start?.body.contains("startOffMainSelfCheck()") == true && model.contains("OffMainSelfCheck(watching: self"),
               "start() does not call startOffMainSelfCheck(), or the self-check does not watch the model")
+        // The self-check holds its object weakly: the device probe's model must outlive the main-queue diff (device run
+        // 2026-12-31 20:5x: no PROBE OK line, the model was already released).
+        check("app: the probe keeps its model alive until the self-check has named the write",
+              model.contains("withExtendedLifetime((probe, probeCheck))"), "the -diagOffMainProbe model is released too early")
     }
 } else {
     check("usage: OffMainUICheck <DigiScope folder>", false, "no folder given")

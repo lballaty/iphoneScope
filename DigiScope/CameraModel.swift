@@ -7185,7 +7185,9 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("[OFF_MAIN_UI] probe: raising a message and a probe write on a background queue")
             self.show(verbatim: "Off-main test message")
             probe.value += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withExtendedLifetime(probeCheck) {} }
+            // The probe model too: the self-check holds it weakly and names the change on the main queue after the write
+            // (device run 2026-12-31 20:5x: released with this closure, the check found it gone and said nothing).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withExtendedLifetime((probe, probeCheck)) {} }
         }
     }
 
