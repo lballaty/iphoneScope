@@ -12,6 +12,8 @@
 //              Rules in SlowShutterRules.swift (checked on a Mac: Tools/SlowShutter/SlowShutterCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-aba36dea75a6f7f1f): a delivery with no photo data is named as such (not "unreadable metadata")
 //
 
 import AVFoundation
@@ -148,7 +150,13 @@ extension CameraModel {
 
     /// The delivered photo's exposure from its EXIF, against what was asked; one [SLOW_SHUTTER] line (any queue).
     nonisolated static func logSlowDelivery(_ data: Data?, ask: SlowStillAsk, maxQuality: String, id: Int64) {
-        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+        guard let data else {
+            // Build 13 iPhone 12 run 2026-12-31: the photo was kept as a bracket part, so the still had no photo at all.
+            CaptureDiagnostics.mark("[SLOW_SHUTTER] capture \(id): delivered NO PHOTO DATA (asked \(SlowShutterRules.secondsText(ask.duration)) s ISO \(Int(ask.iso))); see [PHOTO_PART] for where the camera's photo went",
+                                    level: .error)
+            return
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
             CaptureDiagnostics.mark("[SLOW_SHUTTER] capture \(id): delivered without readable metadata (asked \(SlowShutterRules.secondsText(ask.duration)) s ISO \(Int(ask.iso)))", level: .warning)
             return

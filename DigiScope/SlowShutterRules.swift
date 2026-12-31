@@ -7,7 +7,9 @@
 //              - the press takes the photo shutter once (a still request), or beyond the camera's longest shutter a
 //                Long exposure of n frames at that longest, averaged, each frame's ISO raised to keep the brightness;
 //              - Auto ISO: the ISO that brings the metered offset to zero within the ceiling, with a dead band and a
-//                step limit; the ISO ceiling and Slowest (auto shutter limit) lists.
+//                step limit; the ISO ceiling and Slowest (auto shutter limit) lists;
+//              - where a delivered photo goes: only an exposure bracket's request keeps bracketed photos apart (the slow
+//                still is a one-photo bracket and is the photo itself; build 13 fix 2026-12-31).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 // Created: 2026-12-30
 //
@@ -89,6 +91,27 @@ enum SlowShutterRules {
     /// True when the delivered exposure kept the asked one.
     static func kept(asked: Double, delivered: Double) -> Bool {
         asked > 0 && abs(delivered - asked) <= asked * keptTolerance
+    }
+
+    // MARK: Where a delivered photo goes (PhotoCaptureProcessor)
+
+    /// Where one delivered part of a capture is kept.
+    enum PhotoPart: String, Equatable {
+        /// The RAW file.
+        case raw
+        /// The photo itself (CapturedPhoto.processed): what Single, Stack frames, long stacks and the slow still save.
+        case processed
+        /// One photo of an exposure bracket (CapturedPhoto.bracketParts; Design/Bracketing.md).
+        case bracketPart
+    }
+
+    /// The slow still is a one-photo AVCapturePhotoBracketSettings, so iOS delivers it as a bracketed photo too; only a
+    /// request the exposure bracket made keeps bracketed photos apart. Every other bracketed photo is the photo itself.
+    /// (Build 13 iPhone 12 run 2026-12-31: the bracketing merge kept every bracketed photo apart, so the slow still and
+    /// every long-stack frame came with no photo: "delivered without readable metadata", Photos error -1, combined 0.)
+    static func photoPart(isRaw: Bool, bracketed: Bool, requestIsExposureBracket: Bool) -> PhotoPart {
+        if isRaw { return .raw }
+        return bracketed && requestIsExposureBracket ? .bracketPart : .processed
     }
 
     // MARK: Shutter stops

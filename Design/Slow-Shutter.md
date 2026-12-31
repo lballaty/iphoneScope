@@ -4,8 +4,8 @@
 **Description:** How a manual shutter slower than 1/15 s is taken without turning the live view into a slide show: the live view stays at 1/15 s or faster (ISO raised to keep the brightness), the slow exposure is taken once at the press, and beyond the phone's longest shutter a "Long exposure" is made by stacking frames at that longest shutter. Rules in `DigiScope/SlowShutterRules.swift` and `android/app/src/main/java/com/searchingfool/justscope/SlowShutterRules.kt`; checks in `Tools/SlowShutter/SlowShutterCheck` and the Android JVM test `SlowShutterRulesTest`; device test `Tools/DeviceTests/slowshutter.sh`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 **Created:** 2026-12-30
-**Last Updated:** 2026-12-30
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f)
 
 ## The problem
 
@@ -63,3 +63,9 @@ No per-frame work is added. The live view runs at 15 fps or faster instead of 1�
 - Mac: `Tools/SlowShutter/SlowShutterCheck` (live view clamp and ISO match, ISO range limit and stops short, still plan per S, stack frame count and per-frame ISO, the stop list, drag stops and texts).
 - Android: `SlowShutterRulesTest` (the same cases).
 - Device: `Tools/DeviceTests/slowshutter.sh` takes a 1 s and a 1/4 s photo, checks the log's `[SLOW_SHUTTER]` delivered exposure (EXIF) and that live-view frames kept arriving at ≥ 10 fps before and after; puts the settings back.
+
+## The slow still is a one-photo bracket: where its photo goes (build 13 fix, 2026-12-31)
+
+The slow still is asked as `AVCapturePhotoBracketSettings` with one manual exposure, so iOS delivers it as a bracketed photo. The exposure bracketing change (J13, merged into build 13 after this one) kept every bracketed photo apart as a bracket part, so the slow still and every Long exposure / long-stack frame arrived with no photo: on the iPhone 12 run of 2026-12-31 every slow still logged "delivered without readable metadata", Photos refused the empty item (error -1), and the long stacks took 5–6 frames and combined none. The camera itself had delivered the photos (1 s, ISO 640 in their EXIF).
+
+Rule (`SlowShutterRules.photoPart`): only a request the exposure bracket made (`takeBracketRequest`, `keepsBracketParts: true`) keeps bracketed photos apart; any other bracketed photo is the photo itself. Logging: a `[PHOTO_PART]` line per slow still ("kept as the photo", with its size), and a single request that ends with no photo fails as "no data" with a `[PHOTO_PART] … NO PHOTO` line instead of reaching Photos empty. Checks: SlowShutterCheck (the rule, and a source scan that the processor routes by it and that exactly one processor — the bracket's — keeps parts apart; it fails on the unfixed code), and the device parts `slow-*-photo-part` and `livelong-longexposure-frames`.

@@ -121,6 +121,9 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-aba36dea75a6f7f1f): the exposure bracket's processor keeps its photos apart
+//              (keepsBracketParts); the slow still and long-stack frames are the photo itself again
 //
 
 import AVFoundation
@@ -6678,7 +6681,10 @@ final class CameraModel: NSObject, ObservableObject {
                 let shotGeo = self.captureGeo.shotGeo()
                 let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
                 let motionToken = self.motionMonitor.beginPeak()
-                let processor = PhotoCaptureProcessor(geo: shotGeo.geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: nil) { result in
+                // keepsBracketParts: only this request's photos are kept apart (the slow still is a one-photo bracket too,
+                // and is the photo itself; SlowShutterRules.photoPart, build 13 fix 2026-12-31).
+                let processor = PhotoCaptureProcessor(geo: shotGeo.geo, resolveGeo: resolveGeo, flip: photoFlip,
+                                                      keepsBracketParts: true, onCaptured: nil) { result in
                     self.sessionQueue.async { self.processors[uid] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     continuation.resume(with: result.map { shot in

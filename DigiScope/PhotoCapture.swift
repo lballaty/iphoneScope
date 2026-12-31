@@ -24,6 +24,10 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-aba36dea75a6f7f1f): only the exposure bracket's requests keep bracketed photos apart
+//              (keepsBracketParts, SlowShutterRules.photoPart): the slow still and long-stack frames are the photo itself
+//              again; [PHOTO_PART] lines; a single request with no photo fails as "no data", named
 //
 
 import AVFoundation
@@ -113,15 +117,19 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     private let flip: FlipMode
     /// The RAW kind asked (J15), carried into the result with the RAW.
     private let rawKind: RawKind?
+    /// True only for the exposure bracket's requests (takeBracketRequest): its photos are kept apart (bracketParts).
+    /// Any other request's bracketed photo (the slow still, a one-photo manual bracket) is the photo itself.
+    private let keepsBracketParts: Bool
     /// Shutter delay (ShutterDelay.swift): the press and when the camera was asked, completed here with when the sensor
     /// took it and the frame's own time. `frameClock`: the session's clock, which AVCapturePhoto.timestamp is on.
     private var timing: ShutterDelay.Clock?
     private let frameClock: CMClock?
 
     init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current, rawKind: RawKind? = nil,
-         timing: ShutterDelay.Clock? = nil, frameClock: CMClock? = nil,
+         keepsBracketParts: Bool = false, timing: ShutterDelay.Clock? = nil, frameClock: CMClock? = nil,
          onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
         self.rawKind = rawKind
+        self.keepsBracketParts = keepsBracketParts
         self.geo = geo
         self.resolveGeo = resolveGeo
         self.flip = flip
@@ -227,17 +235,25 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
             CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): the camera's file writer gave no data for the \(photo.isRawPhoto ? "RAW" : "photo") (pixel buffer \(photo.pixelBuffer != nil ? "present" : "none"))",
                                     level: .error)
         }
-        if photo.isRawPhoto {
+        let bracketed = photo.bracketSettings != nil
+        switch SlowShutterRules.photoPart(isRaw: photo.isRawPhoto, bracketed: bracketed, requestIsExposureBracket: keepsBracketParts) {
+        case .raw:
             result.raw = data
             result.rawKind = rawKind ?? .bayer
-        } else if photo.bracketSettings != nil {
+        case .bracketPart:
             // One photo of a bracket (Design/Bracketing.md): kept on its own, in the order delivered.
             var part = CapturedPhoto()
             part.processed = data
             part.geo = result.geo ?? geo
             part.sequence = photo.photoCount
             result.bracketParts.append(part)
-        } else {
+        case .processed:
+            if bracketed {
+                // The slow still (a one-photo manual bracket, SlowShutter.swift): the photo itself, not a bracket part.
+                let replaces = result.processed != nil
+                CaptureDiagnostics.mark("[PHOTO_PART] capture \(photo.resolvedSettings.uniqueID): bracketed photo \(photo.photoCount) of \(photo.resolvedSettings.expectedPhotoCount) kept as the photo (a manual still, not an exposure bracket), \(data.map { "\($0.count) bytes" } ?? "no data")\(replaces ? "; REPLACES an earlier photo of this request" : "")",
+                                        level: replaces ? .warning : .info)
+            }
             result.processed = data
         }
         CaptureDiagnostics.record(stage: photo.isRawPhoto ? "camera-raw" : "camera",
@@ -254,6 +270,12 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         if let error = error ?? firstError {
             finish(.failure(error))
         } else if result.processed == nil && result.raw == nil && result.bracketParts.isEmpty {
+            finish(.failure(CaptureError.noData))
+        } else if !keepsBracketParts && result.processed == nil && result.raw == nil {
+            // Never a success with nothing to save (the bracketing merge once routed the slow still into bracketParts:
+            // Photos then refused an empty item with error -1, and a long stack combined nothing).
+            CaptureDiagnostics.mark("[PHOTO_PART] capture \(resolvedSettings.uniqueID): NO PHOTO for a single request (\(result.bracketParts.count) bracket part(s) kept apart, which only an exposure bracket asks for); failed as no data",
+                                    level: .error)
             finish(.failure(CaptureError.noData))
         } else {
             finish(.success(result))

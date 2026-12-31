@@ -18,6 +18,7 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18)
 # Created: 2026-12-30
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f): livelong-longexposure-frames (each frame is the photo itself); the error check counts "long stack SELF-CHECK FAIL" and NO PHOTO; in the suite the user's settings are put back first
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 mkdir -p "$OUT"
@@ -30,6 +31,7 @@ if [[ ${LIVELONG_INSTALL:-0} == 1 ]]; then
   sleep 6
 fi
 
+suite_user_settings_first livelong
 prefs "$C" "$OUT/livelong-prefs-before.plist"
 # Mounting mode on as found (the iPhone 12, 2026-12-30): off for the run (it blocks every capture), back on after.
 found_mounting=$(mounting_on "$OUT/livelong-prefs-before.plist")
@@ -85,6 +87,13 @@ def composite(name, w, kind, min_refresh):
 
 w1 = ev(t1, t2)
 composite("longexposure", w1, "Long exposure", 3)
+# Every Long exposure frame (a slow still) is the photo itself (build 13 iPhone 12 run 2026-12-31: kept as a bracket
+# part after the bracketing merge, so 6 frames were taken and none combined).
+asks1 = [e for e in w1 if e.startswith("[SLOW_SHUTTER] capture") and " asks " in e]
+parts1 = [e for e in w1 if e.startswith("[PHOTO_PART] capture") and "kept as the photo" in e]
+none1 = [e for e in w1 if "NO PHOTO" in e]
+say("livelong-longexposure-frames", len(asks1) >= 3 and len(parts1) >= len(asks1) and not none1,
+    f"{len(parts1)} kept-as-the-photo lines for {len(asks1)} frames asked, {len(none1)} no-photo lines" + (f"; {none1[0][:200]}" if none1 else ""))
 mean = [e for e in w1 if "[LIVE_COMPOSITE] SELF-CHECK" in e and "preview mean" in e]
 say("livelong-longexposure-preview-mean", bool(mean) and all("PASS" in e for e in mean), mean[-1][:200] if mean else "no preview-mean self-check")
 slow = [e for e in w1 if e.startswith("[SLOW_SHUTTER]") and "Long exposure" in e]
@@ -98,7 +107,8 @@ stopped = [e for e in w2 if e.startswith("long stack stopped: stop and keep from
 saved2 = [e for e in w2 if e.startswith("stack saved (long")]
 say("livelong-stopandkeep-saved", bool(asked) and bool(stopped) and len(saved2) == 1,
     f"{asked[0][:140] if asked else 'not asked'}; {stopped[0][:160] if stopped else 'no stop line'}; saved {len(saved2)}")
-bad = [e for t, e, lvl in rows if t1 <= t < t3 and (("LIVE_COMPOSITE" in e and ("FAIL" in e or "FAILED" in e)) or "long stack failed" in e)]
+bad = [e for t, e, lvl in rows if t1 <= t < t3 and (("LIVE_COMPOSITE" in e and ("FAIL" in e or "FAILED" in e)) or "long stack failed" in e
+                                                    or e.startswith("long stack SELF-CHECK FAIL") or "NO PHOTO" in e)]
 say("livelong-errors", not bad, f"{len(bad)} failure lines" + (f": {bad[0][:200]}" if bad else ""))
 EOF
 cat "$OUT/livelong-verdicts.txt" | while read -r name verdict note; do result "$name" "$verdict" "$note"; done

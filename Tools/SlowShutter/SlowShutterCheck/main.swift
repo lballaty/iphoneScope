@@ -12,6 +12,9 @@
 //              Run:   /tmp/SlowShutterCheck DigiScope      (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-aba36dea75a6f7f1f): where a delivered photo goes (photoPart) and the source scan that only
+//              the exposure bracket keeps bracket parts apart (the slow still had no photo after the bracketing merge)
 //
 
 import Foundation
@@ -106,6 +109,16 @@ check("live line", line == "[SLOW_SHUTTER] live view 1/15 s ISO 1500 for photo 1
 let aline = S.autoISOLine(under, offset: -1, liveDuration: 1.0 / 1000, photoDuration: 1.0 / 1000, ceiling: 1600, path: "app loop")
 check("auto ISO line carries the metered value and the path", aline.hasPrefix("[AUTO_ISO] metered -1.00 EV, step +1.00 EV: photo 1/1000 s ISO 800") && aline.hasSuffix("(app loop)"), aline)
 
+// MARK: Where a delivered photo goes (build 13 iPhone 12 run 2026-12-31: the slow still came with no photo)
+
+check("a slow still's bracketed photo (single request) is the photo itself",
+      S.photoPart(isRaw: false, bracketed: true, requestIsExposureBracket: false) == .processed)
+check("an exposure bracket's photo is kept apart",
+      S.photoPart(isRaw: false, bracketed: true, requestIsExposureBracket: true) == .bracketPart)
+check("a plain photo is the photo itself", S.photoPart(isRaw: false, bracketed: false, requestIsExposureBracket: false) == .processed)
+check("RAW is RAW in any request", S.photoPart(isRaw: true, bracketed: true, requestIsExposureBracket: true) == .raw
+      && S.photoPart(isRaw: true, bracketed: false, requestIsExposureBracket: false) == .raw)
+
 // MARK: Source scan
 
 let dir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "DigiScope"
@@ -116,6 +129,20 @@ check("the press uses a bracketed manual still", model.contains("AVCaptureManual
 check("the bracketed still checks maxBracketedCapturePhotoCount", model.contains("maxBracketedCapturePhotoCount"))
 check("the delivered exposure is logged against the asked one", model.contains("SlowShutterRules.kept("))
 check("the Auto ISO loop reads exposureTargetOffset", model.contains("exposureTargetOffset"))
+// The processor routes by the rule, never by bracketSettings alone, and only the exposure bracket keeps parts apart.
+let capture = source("PhotoCapture.swift")
+check("the photo processor routes delivered photos by SlowShutterRules.photoPart",
+      capture.contains("SlowShutterRules.photoPart(") && !capture.contains("} else if photo.bracketSettings != nil {"))
+check("a single request with no photo fails as no data (never an empty save)",
+      capture.contains("!keepsBracketParts && result.processed == nil && result.raw == nil"))
+let cameraModel = source("CameraModel.swift")
+let keepers = cameraModel.components(separatedBy: "keepsBracketParts: true").count - 1
+let bracketFunc = cameraModel.range(of: "func takeBracketRequest(").map { String(cameraModel[$0.lowerBound...].prefix(6000)) } ?? ""
+check("exactly one processor keeps bracket parts apart, in takeBracketRequest",
+      keepers == 1 && bracketFunc.contains("keepsBracketParts: true"), "\(keepers) in CameraModel.swift")
+let askCamera = cameraModel.range(of: "func askCamera(").map { String(cameraModel[$0.lowerBound...].prefix(9000)) } ?? ""
+check("the press's processor (slow still, long-stack frames) does not keep bracket parts apart",
+      !askCamera.isEmpty && askCamera.contains("PhotoCaptureProcessor(") && !askCamera.contains("keepsBracketParts: true"))
 let gestures = source("FullScreenGestureRules.swift")
 check("the drag's cap is no longer 1/15 s", !gestures.contains("static let dragSlowest = 1.0 / 15"))
 

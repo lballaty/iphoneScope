@@ -14,11 +14,13 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 # Created: 2026-12-30
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f): slow-*-photo-part (each slow still is the photo itself, no "NO PHOTO" / save failed), the error check names them; in the suite the user's settings are put back first so "before" is theirs
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
 now() { date -u +%Y-%m-%dT%H:%M:%S; }
 
+suite_user_settings_first slowshutter
 prefs "$C" "$OUT/slowshutter-prefs-before.plist"
 cam settings_backup 10 -diagSettingsTest backup
 T1=$(now); cam quarter_second 60 -diagManualShutter 0.25 -diagManualISO 100 -diagCaptureMode single -diagAutoShoot 2 -diagAutoShootEvery 25000
@@ -55,6 +57,13 @@ def judge(name, a, b, shutter, seconds, live_iso):
     delivered = [e for _, e in w if "[SLOW_SHUTTER] capture" in e and " delivered: EXIF" in e]
     exif = [float(m.group(1)) for m in (re.search(r"EXIF ([0-9.]+) s", e) for e in delivered) if m]
     kept = [e for e in delivered if ": kept;" in e]
+    # Each slow still's photo is the photo itself, not a bracket part (build 13 iPhone 12 run 2026-12-31: the bracketing
+    # merge kept it apart, so every slow still came with no photo and Photos refused the empty item).
+    parts = [e for _, e in w if e.startswith("[PHOTO_PART] capture") and "kept as the photo" in e]
+    nophoto = [e for _, e in w if ("[PHOTO_PART]" in e and "NO PHOTO" in e) or "delivered NO PHOTO DATA" in e or e.startswith("photo save FAILED")]
+    say(f"slow-{name}-photo-part", len(parts) >= len(asks) >= 2 and not nophoto,
+        f"{len(parts)} kept-as-the-photo lines for {len(asks)} slow stills, {len(nophoto)} no-photo/save-failed lines"
+        + (f"; {nophoto[0][:200]}" if nophoto else (f"; {parts[-1][:200]}" if parts else "")))
     say(f"slow-{name}-live", any(f"for photo {shutter}" in e for e in live) and any(f"ISO {live_iso} " in e for e in live),
         f"{len(live)} live-view lines: " + (live[-1][:160] if live else "none"))
     say(f"slow-{name}-photo", len(asks) >= 2 and len(delivered) >= 2 and len(kept) == len(delivered),
@@ -84,7 +93,8 @@ choices = [e for _, e in w if e.startswith("[AUTO_ISO] metered")]
 on = [e for _, e in w if e.startswith("[AUTO_ISO] ISO Auto on")]
 say("slow-isoauto", bool(on) and bool(loop), f"switched on {len(on)}, loop started {len(loop)}, ISO choices {len(choices)}"
     + (f"; last: {choices[-1][:200]}" if choices else " (none: the light matched the first ISO, or it did not run)"))
-bad = [e for t, e in rows if t1 <= t < t4 and ("NOT POSSIBLE" in e or "[SLOW_SHUTTER] capture" in e and "failed" in e)]
+bad = [e for t, e in rows if t1 <= t < t4 and ("NOT POSSIBLE" in e or "[SLOW_SHUTTER] capture" in e and "failed" in e
+                                              or "NO PHOTO" in e or e.startswith("photo save FAILED"))]
 say("slow-errors", not bad, f"{len(bad)} failure lines" + (f": {bad[0][:200]}" if bad else ""))
 EOF
 cat "$OUT/slowshutter-verdicts.txt" | while read -r name verdict note; do result "$name" "$verdict" "$note"; done

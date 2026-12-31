@@ -17,11 +17,13 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb)
 # Created: 2026-12-30
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f): in the suite the user's settings are put back first (suite_user_settings_first), so "before" is theirs
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
 now() { date -u +%Y-%m-%dT%H:%M:%S; }
 
+suite_user_settings_first macro
 prefs "$C" "$OUT/macro-prefs-before.plist"
 FOUND_MODE=$(plutil -extract scopeMode raw -o - "$OUT/macro-prefs-before.plist" 2>/dev/null || echo scope)
 [[ $FOUND_MODE == noScope ]] || FOUND_MODE=scope

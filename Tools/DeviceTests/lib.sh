@@ -34,6 +34,9 @@
 #               first); PULL_RAW=1 copies the live part alone
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 cpu report): is_resource_report and resource_report_line (CPU use reports told apart from crashes)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aba36dea75a6f7f1f): suite_user_settings_first (a part's "before" is the user's settings,
+#               not what the previous part left)
 
 HERE="${0:A:h}"
 JS_LIB_DIR="${${(%):-%x}:A:h}"
@@ -157,6 +160,16 @@ CAMERA_LINK_NAME=${CAMERA_LINK_NAME:-$(camera_link_name)}
 export CAMERA_LINK_NAME
 
 cam() { say "camera: $1"; local s=$2; shift 2; launch "$C" camera -isRemoteMode NO "$@"; sleep "$s"; }
+# Inside run-all.sh, a part that compares the preferences before and after itself: put the suite's backup (the user's
+# settings) back first and back it up again, so "before" is the user's settings and not what the previous part left.
+# Its own backup then finds the suite's ("backup already there, kept") and its restore puts back exactly that.
+# (Build 13 iPhone 12 run 2026-12-31: slowshutter ran after the layout matrix's UI tests, whose Lucky/Moon settings were
+# its "before"; its restore rightly put the user's settings back, and the comparison FAILed on 9 keys.)
+suite_user_settings_first() {
+  [[ -n $DEVICE_SUITE ]] || return 0
+  cam "${1}_user_settings_first" 12 -diagSettingsTest restore
+  cam "${1}_suite_backup_again" 8 -diagSettingsTest backup
+}
 rem() {
   say "remote: $1"; local s=$2; shift 2
   # A script that names its own preferred camera (link.sh's decoy) keeps it.
