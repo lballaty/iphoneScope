@@ -3240,7 +3240,14 @@ final class CameraModel: NSObject, ObservableObject {
         let custom = d.exposureMode == .custom && d.isExposureModeSupported(.custom)
         var held: (duration: Double, iso: Float)?
         var plan: FrameRateExposure.Plan?
-        if custom {
+        // Held values that already fit are left exactly as they are: stepping through automatic then made the next call
+        // read the automatic values still in flight (device run 2026-12-31 03:55: "held 1/120 s ISO 33") and put those
+        // back as the person's manual exposure.
+        if custom, !FrameRateExposure.safe(duration: d.exposureDuration.seconds, iso: d.iso,
+                                           minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
+                                           minISO: f.minISO, maxISO: f.maxISO, longestFrame: sec(maxFrame)).changed {
+            held = (d.exposureDuration.seconds, d.iso)
+        } else if custom {
             held = (d.exposureDuration.seconds, d.iso)
             plan = FrameRateExposure.safe(duration: d.exposureDuration.seconds, iso: d.iso,
                                           minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
@@ -3264,7 +3271,7 @@ final class CameraModel: NSObject, ObservableObject {
             d.activeVideoMinFrameDuration = minFrame
             d.activeVideoMaxFrameDuration = maxFrame
         }
-        if custom, let plan {
+        if custom, let plan, d.isExposureModeSupported(.custom) {
             d.setExposureModeCustom(duration: CMTime(seconds: plan.duration, preferredTimescale: 1_000_000), iso: plan.iso,
                                     completionHandler: nil)
         }

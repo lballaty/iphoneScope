@@ -109,7 +109,9 @@ if CommandLine.arguments.count > 1 {
     check("scan: saving records the mount", setups.contains("mount: mount.rawValue)") && setups.contains("MountLog.saved("))
     check("scan: the hold list orders by mount", setups.contains("MountRules.presets("))
     check("scan: the remote gets each configuration's mount and the current one",
-          setups.contains("mount: lib.mount(of: $0).rawValue") && setups.contains("mount: currentMount.rawValue"))
+          // (The list's closure names the configuration `c` since its lines are cached, build 13 CPU fix 2026-12-31.)
+          (setups.contains("mount: lib.mount(of: $0).rawValue") || setups.contains("mount: lib.mount(of: c).rawValue"))
+              && setups.contains("mount: currentMount.rawValue"))
     check("scan: the migration runs at launch", model.contains("migrateMounts()"))
     check("scan: the editor offers the mount", view.contains("setConfigurationMount(") && view.contains("config.action.mount."))
     check("scan: the hold list logs the mount", hold.contains("MountLog.list("))

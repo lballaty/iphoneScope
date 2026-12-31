@@ -72,6 +72,9 @@ print("    \(line)")
 gate(line.contains("[FRAME_RATE_EXPOSURE]") && line.contains("1/30 s") && line.contains("ISO 5804") && line.contains("ISO 3168"),
      "carries the code, the frame, the held and the safe values")
 gate(line.contains("exposure automatic while the frame changed"), "says the exposure stepped through automatic")
+let fits = FrameRateExposure.logLine(reason: "video 30 fps", askedMin: 1.0 / 30, askedMax: 1.0 / 30, custom: true,
+                                     held: (1.0 / 120, 400), plan: nil)
+gate(fits.contains("fits, untouched") && !fits.contains("automatic"), "held values that fit: logged as untouched, no step through automatic (\(fits))")
 let plain = FrameRateExposure.logLine(reason: "full rate", askedMin: nil, askedMax: nil, custom: false, held: nil, plan: nil)
 gate(plain.contains("format default") && plain.contains("untouched"), "auto exposure: says untouched (\(plain))")
 
@@ -120,6 +123,13 @@ let helper = body("nonisolated static func setFrameDurations(")
 gate(helper.contains("FrameRateExposure.safe(") && helper.contains(".continuousAutoExposure") && helper.contains("setExposureModeCustom("),
      "the helper brings the custom exposure inside, steps through automatic and puts it back")
 gate(helper.contains("FrameRateExposure.logLine("), "the helper logs the values")
+// Device run 2026-12-31 03:55: stepping through automatic on every change made the next call read the automatic values
+// in flight (1/120 s ISO 33) and put them back as the manual exposure. Only out-of-range values may step through.
+if let fitsAt = helper.range(of: ").changed {"), let autoAt = helper.range(of: ".continuousAutoExposure") {
+    gate(fitsAt.lowerBound < autoAt.lowerBound, "held values that fit are left alone before any step through automatic")
+} else {
+    gate(false, "the helper checks whether the held values fit before stepping through automatic")
+}
 gate(cameraModel.contains("self.applyExposureRanges(") && cameraModel.contains("func applyExposureRanges("),
      "applyVideoFormat publishes the new format's exposure ranges to the screen")
 

@@ -59,6 +59,8 @@ enum FrameRateExposure {
                 ? String(format: " -> %@ ISO %.0f to fit the format and frame", SecondsText.text(plan.duration), plan.iso)
                 : " (fits)"
             text += ", exposure automatic while the frame changed"
+        } else if custom, let held {
+            text += String(format: "; custom exposure held %@ ISO %.0f fits, untouched", SecondsText.text(held.duration), held.iso)
         } else {
             text += "; exposure \(custom ? "custom" : "not custom"), untouched"
         }

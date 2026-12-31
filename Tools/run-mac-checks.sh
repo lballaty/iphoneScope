@@ -64,7 +64,7 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14): FocusBracketCheck; MergeExposuresCheck builds BracketMerge.swift (halo gate, Merge bracket section)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb): MacroCheck (Macro where possible and the autofocus range limit, J16/J17)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): LiveCompositeCheck (watch a long exposure build up) and StretchCheck (stretch for star stacks)
-# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): FrameRateExposureCheck (frame-rate change safe with a custom exposure; the 2026-12-31 crash)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): FrameRateExposureCheck (frame-rate change safe with a custom exposure; the 2026-12-31 crash); PutBackKeys (check-putback-keys.py)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289): SmartSuggestionsCheck (E29 smart suggestions: each rule, the rate limits, the chip texts at 320 pt in EN/CS)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
@@ -191,6 +191,12 @@ fi
 if wanted RepeatGuard; then
   if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
   else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
+fi
+# PutBackKeys: every key a device script asks the app to put back (-diagPutBackKeys) is one the app accepts (build 13
+# suggestions run 2026-12-31: three keys skipped silently, suggestionsTurnedOff left behind; check-putback-keys.py).
+if wanted PutBackKeys; then
+  if python3 -I Tools/DeviceTests/check-putback-keys.py "$ROOT" > "$OUT/PutBackKeys.log" 2>&1; then report PutBackKeys 1
+  else report PutBackKeys 0 "$(grep -m1 FAIL "$OUT/PutBackKeys.log") ($OUT/PutBackKeys.log)"; fi
 fi
 # LayoutCheckSettle: the device layout oracle compares only settled layouts and still fails a real picture change
 # (build 10 run 12: the panel and More… state reach the log ~30 ms after the picture; test-check-layout-logs.py).
