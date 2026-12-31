@@ -444,20 +444,35 @@ enum Sweeps {
             // furthest below the fold, so the scrolling below is always exercised (17:19 rerun: "setups SKIP" left the
             // Moon fix untested). Its name from the ⋯ identifier, its shown name from the ⋯ label. The sheet is then
             // closed and opened again, so it starts at the top. The run's settings restore puts the found state back.
+            // Small slow drags (40 % of the list), noting every configuration ⋯ seen, until they have been passed: a lazy
+            // list drops rows that are off screen, so at the very end (the location rows, 18:31 run: "0 config.more.*
+            // buttons" after ten swipes) the configurations are no longer in the tree.
             let list = u.app.collectionViews.firstMatch
-            for _ in 0..<10 { list.swipeUp(); u.pause(0.3) }
-            let mores = u.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")).allElementsBoundByIndex
-            print("UISIM \(u.role.rawValue) setups: after scrolling to the end, \(mores.count) config.more.* buttons, "
-                  + "\(u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More for configuration")).count) “More for configuration …”")
-            if mores.isEmpty {
+            var seen: [(name: String, shown: String)] = []
+            let prefix = "More for configuration "
+            for _ in 0..<30 {
+                let mores = u.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")).allElementsBoundByIndex
+                let now = mores.filter(\.exists).map { e in
+                    (name: String(e.identifier.dropFirst("config.more.".count)),
+                     shown: e.label.hasPrefix(prefix) ? String(e.label.dropFirst(prefix.count)) : String(e.identifier.dropFirst("config.more.".count)))
+                }
+                for c in now where !seen.contains(where: { $0.name == c.name }) { seen.append(c) }
+                if !seen.isEmpty, now.isEmpty { break }   // scrolled past the configurations
+                list.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.78))
+                    .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.38)),
+                           withVelocity: .slow, thenHoldForDuration: 0.1)
+                u.pause(0.3)
+            }
+            print("UISIM \(u.role.rawValue) setups: scrolling down the sheet, \(seen.count) configurations seen: "
+                  + seen.map(\.name).joined(separator: ", "))
+            if seen.isEmpty {
                 // What the sheet's list does expose, so a missing identifier or a different label is visible in the log.
                 print("UISIM \(u.role.rawValue) setups: list contents: \(list.debugDescription.prefix(4000))")
             }
-            if let last = mores.last(where: { $0.exists }) {
-                config = String(last.identifier.dropFirst("config.more.".count))
-                let prefix = "More for configuration "
-                rowLabel = last.label.hasPrefix(prefix) ? String(last.label.dropFirst(prefix.count)) : config
-                print("UISIM \(u.role.rawValue) setups: no configuration in use; using the list's last of \(mores.count) shown, “\(config)” (row “\(rowLabel)”)")
+            if let last = seen.last {
+                config = last.name
+                rowLabel = last.shown
+                print("UISIM \(u.role.rawValue) setups: no configuration in use; using the list's last of \(seen.count), “\(config)” (row “\(rowLabel)”)")
                 u.tap("Done")
                 u.pause(1)
                 if let why = u.app.openSettingsSheet() { return u.report("setups", ok: false, "reopening the sheet: \(why)") }
