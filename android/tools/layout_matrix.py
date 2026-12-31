@@ -444,7 +444,9 @@ def run_steps(d, steps):
                 d.shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 900"); time.sleep(0.6)
         elif op == "scroll_to":
             # A control below the fold of a scrolling sheet is not in the dump at all, so "tap" cannot find its list.
-            if not scroll_to(d, st[1]):
+            # 14 slow swipes: since J4 each configuration has a Mount row, and nine configurations put Save as new
+            # beyond the six swipes emulator_ui_test uses (2026-12-31, every form factor).
+            if not scroll_to(d, st[1], tries=14):
                 raise RuntimeError(f"control '{st[1]}' not reached by scrolling")
         elif op == "ensure_photos":
             ensure_photos(d, st[1])
