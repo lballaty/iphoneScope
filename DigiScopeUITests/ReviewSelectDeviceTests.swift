@@ -25,6 +25,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 fixes 2): testSwipeBetweenPhotos starts on two neighbouring photos, not cell 0 (a video since the
 //               video settings test)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 upload-gate fixes): the "N selected" count is read past 999 ("1,108 selected"), raw label logged
 //
 
 #if !targetEnvironment(simulator)
@@ -63,6 +65,26 @@ final class ReviewSelectDeviceTests: XCTestCase {
         XCTAssertTrue(cell(0).waitForExistence(timeout: 20), "at least one justScope photo on this phone (the suite takes some first)")
     }
 
+    /// The number in the select bar's "N selected" (or "N selected, M hidden by the filter"). SwiftUI formats the count
+    /// for the locale, so past 999 the English label is "1,108 selected": the grouping separators are dropped before
+    /// reading it (build 13 iPhone 12 full run 2026-12-31 15:49: the app logged "select: all -> 1108 selected" and
+    /// "1110 selected" after two photos, the test read Int("1,108") = nil → -1 and 0, skipped both delete tests and
+    /// failed "Select all" on a correct app). nil, with the raw label logged, when there is no number at all.
+    static func selectedCount(_ label: String) -> Int? {
+        let first = label.split(separator: " ").first.map(String.init) ?? ""
+        let digits = first.filter { !",.'\u{00A0}\u{202F}".contains($0) }
+        return digits.isEmpty || !digits.allSatisfy(\.isNumber) ? nil : Int(digits)
+    }
+
+    /// Reads the select bar's count, logging the raw label; a label with no number fails the test with the label in it.
+    private func readCount(_ count: XCUIElement, _ what: String) -> Int {
+        let label = count.label
+        let n = Self.selectedCount(label)
+        print("REVIEWSELECT count \(what): label “\(label)” read as \(n.map(String.init) ?? "no number")")
+        XCTAssertNotNil(n, "the select bar's count has a number (\(what)): “\(label)”")
+        return n ?? -1
+    }
+
     /// The justScope total, read as "N selected" after Select all (the grid shows only what fits on screen).
     private func total() -> Int {
         cell(0).press(forDuration: 0.8)
@@ -70,7 +92,7 @@ final class ReviewSelectDeviceTests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode by long-press (N selected)")
         button("review.select.all").tap()
         Thread.sleep(forTimeInterval: 0.5)
-        let n = Int(count.label.split(separator: " ").first ?? "") ?? -1
+        let n = readCount(count, "total after Select all")
         button("review.select.done").tap()
         XCTAssertFalse(count.waitForExistence(timeout: 1.5), "Done leaves select mode")
         return n
@@ -83,7 +105,8 @@ final class ReviewSelectDeviceTests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode by long-press")
         XCTAssertEqual(count.label, "1 selected", "the long-pressed photo is ticked")
         button("review.select.all").tap()
-        let all = Int(count.label.split(separator: " ").first ?? "") ?? 0
+        Thread.sleep(forTimeInterval: 0.5)
+        let all = readCount(count, "Select all")
         XCTAssertGreaterThanOrEqual(all, 1, "Select all")
         button("review.select.all").tap()   // now "Select none"
         XCTAssertEqual(count.label, "0 selected", "Select none")

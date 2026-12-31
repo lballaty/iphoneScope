@@ -35,6 +35,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 iPad run fixes): the remote judges a disabled Live view chip by the camera phone's hot pause
 //               (cam.enhancedPaused), not the iPad's heat; the random session wakes a dark screen before each gesture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 upload-gate fixes): the Settings sheet's configuration row, its ⋯ and Load are scrolled into
+//               view before the touch (row “Moon” was below the fold of the 17-configuration list)
 //
 
 import XCTest
@@ -436,18 +439,30 @@ enum Sweeps {
         u.pause(1.5)
         let config = u.state()["cam.config"] ?? "none"
         if config != "none" {
+            // The sheet is a long list (start-up procedure, In use, Framings, then both modes' configurations: 17 on the
+            // test phones), so the chosen configuration's row is usually below the fold, and a lazy list has no element
+            // for it until it is scrolled to. Scroll it into view first (build 13 iPhone 12 full run 2026-12-31 16:35 and
+            // regression run 08:43: "row “Moon” not found" / "row “Birds and wildlife” not found" and "⋯ … not found"
+            // while the app's log showed "setups sheet opened" and the configuration in use; the row was off screen).
+            let sheetList = u.app.collectionViews.firstMatch
             u.step("Setups: load “\(config)”", settle: 2) {
                 let row = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", config)).firstMatch
-                if u.waitFor(row, 3) { row.tap() } else { u.report("setups load", ok: false, "row “\(config)” not found") }
+                guard u.reveal(row, in: sheetList, what: "Settings sheet row “\(config)”", swipes: 10) else { return }
+                print("UISIM \(u.role.rawValue) setups: row “\(config)” in view at \(row.frame) (list \(sheetList.frame))")
+                row.tap()
             } expect: { s in [same("configuration", config, s, "cam.config")] }
             // The ⋯ actions are rows in the sheet, not a pop-up menu (a menu in a sheet over the live picture stalled the
             // remote: build 10 run 8, the Repeat sheet's "Every"). Open them and load from the Load row.
             u.step("Setups: ⋯ then Load for “\(config)”", settle: 2) {
                 let more = u.app.buttons["config.more.\(config)"].firstMatch
-                guard u.waitFor(more, 3) else { return u.report("setups ⋯", ok: false, "⋯ for “\(config)” not found") }
+                guard u.reveal(more, in: sheetList, what: "⋯ for “\(config)”", swipes: 10) else { return }
+                print("UISIM \(u.role.rawValue) setups: ⋯ for “\(config)” in view at \(more.frame)")
                 more.tap()
                 let load = u.app.buttons["config.action.load.\(config)"].firstMatch
-                if u.waitFor(load, 3) { load.tap() } else { u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯") }
+                // The actions open under the row, so near the bottom of the screen the Load row can be below the fold.
+                guard u.waitFor(load, 3) else { return u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯") }
+                guard u.reveal(load, in: sheetList, what: "Load row for “\(config)”") else { return }
+                load.tap()
             } expect: { s in [same("configuration", config, s, "cam.config")] }
         } else {
             print("UISIM \(u.role.rawValue) setups SKIP – no configuration selected on the camera phone")

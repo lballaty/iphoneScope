@@ -18,6 +18,9 @@
 #                   button lay over the Scope part's middle: "not back in Scope").
 #                7. The random session wakes a dark screen before each gesture (a random touch accepted the Power saver
 #                   suggestion, the screen went dark, the next tab touch woke it: "tab Colour not selected").
+#              From the build 13 upload gate (iPhone 12 full camera-only run 2026-12-31; photos were saved and counted):
+#                8. Counts shown by SwiftUI are read past 999 ("1,108 selected"); no bare Int(label.split(" ").first).
+#                9. The Settings sheet's configuration row, ⋯ and Load are scrolled into view before the touch.
 #              Usage: check-test-guards.py [repo root] (run by Tools/run-mac-checks.sh as TestGuards). Exit 0 = PASS.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a3417d015d3a76998)
 # Created: 2026-12-31
@@ -97,6 +100,29 @@ loop = users[users.find("static func randomSession"):]
 loop = loop[:loop.find("let roll = rng.next(in: 0...99)")]
 check("ui: the random session wakes a dark screen before each gesture",
       'u.wakeScreenIfDark(before: "random gesture' in loop and "func wakeScreenIfDark(before what: String)" in sim)
+
+# 8–9. Build 13 upload gate, iPhone 12 full camera-only run 2026-12-31 (the app was right, the tests were not).
+# 8. A count shown by SwiftUI is locale-formatted ("1,108 selected"): no UI test reads a label's number with a bare
+#    Int(label.split(" ").first), which is nil past 999 (reviewselect read -1/0 while the app logged 1108 -> 1110).
+uitests_dir = os.path.join(root, "DigiScopeUITests")
+bare = []
+for name in sorted(os.listdir(uitests_dir)):
+    if name.endswith(".swift"):
+        for n, line in enumerate(open(os.path.join(uitests_dir, name), encoding="utf-8"), 1):
+            if re.search(r'Int\(\s*\w+(\.\w+)*\.label\.split\(separator: " "\)\.first', line):
+                bare.append(f"{name}:{n}")
+check("ui tests: no label number read with a bare Int(label.split(\" \").first) (fails past 999)", not bare, ", ".join(bare))
+review = open(os.path.join(uitests_dir, "ReviewSelectDeviceTests.swift"), encoding="utf-8").read()
+check("reviewselect: the select count drops grouping separators and logs the raw label",
+      "static func selectedCount(_ label: String) -> Int?" in review and "first.filter { !\",.'" in review
+      and 'print("REVIEWSELECT count \\(what): label' in review)
+# 9. The Settings sheet's configuration row, its ⋯ and its Load row are scrolled into view before the touch (17
+#    configurations below the start-up, In use and Framings sections: "row “Moon” not found" with the sheet open).
+i9 = users.find("static func setups(_ u: UserSimulation)")
+setups_body = users[i9:users.find("// MARK: Human mistakes", i9)] if i9 >= 0 else ""
+check("ui: setups scrolls the configuration row, ⋯ and Load into view (reveal)",
+      setups_body.count("u.reveal(") >= 3 and "u.waitFor(row, 3) { row.tap() }" not in setups_body
+      and "guard u.waitFor(more, 3) else" not in setups_body, "setups() not found" if i9 < 0 else "")
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)
