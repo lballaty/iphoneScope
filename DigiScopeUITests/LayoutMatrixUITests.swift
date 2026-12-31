@@ -51,6 +51,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): E23: every walk starts in Scope; STATE-SCOPE-SWITCH, STATE-NOSCOPE-ZOOM / -FOCUS (lens
 //               buttons, the lens in use, Fit and the scope focus assistant hidden) and back; STATE-MOUNTING-PRESETS (Q9)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): STATE-NOSCOPE-FOCUS checks the Macro button; STATE-NOSCOPE-FOCUS-MORE
+//               the Autofocus range on the No scope Focus More… page
 //
 import XCTest
 
@@ -435,7 +438,23 @@ final class LayoutMatrixUITests: XCTestCase {
             let helper = app.buttons["scopeFocusStart"].firstMatch
             report("\(p)-STATE-NOSCOPE-FOCUS", "aids", helper.exists ? "FAIL" : "PASS",
                    helper.exists ? "the scope focus assistant is shown in No scope" : "scope focus assistant hidden in No scope")
+            // Macro (J16) in the assistant's place, and the autofocus range in its More… (J17), at 320 pt in each language.
+            let macro = app.buttons["macroButton"].firstMatch
+            report("\(p)-STATE-NOSCOPE-FOCUS", "macro", macro.exists && macro.isHittable ? "PASS" : "FAIL",
+                   macro.exists ? "the Macro button is on the No scope Focus tab" : "no Macro button on the No scope Focus tab")
             inspect("\(p)-STATE-NOSCOPE-FOCUS", "No scope Focus tab")
+            let more = app.buttons["more"].firstMatch
+            if more.exists && more.isHittable {
+                more.tap()
+                if app.buttons["more.done"].waitForExistence(timeout: 3) {
+                    pause(0.6)
+                    let range = app.descendants(matching: .any)["focusRangePicker"].firstMatch
+                    report("\(p)-STATE-NOSCOPE-FOCUS-MORE", "range", range.exists ? "PASS" : "FAIL",
+                           range.exists ? "Autofocus range on the No scope Focus More… page" : "no Autofocus range on the No scope Focus More… page")
+                    inspect("\(p)-STATE-NOSCOPE-FOCUS-MORE", "No scope Focus More… page (Autofocus range, Macro note)")
+                    app.buttons["more.done"].firstMatch.tap(); pause(0.6)
+                } else { report("\(p)-STATE-NOSCOPE-FOCUS-MORE", "open", "FAIL", "More… did not open on the No scope Focus tab") }
+            } else { skip("\(p)-STATE-NOSCOPE-FOCUS-MORE", "no More… button on the No scope Focus tab") }
         } else { skip("\(p)-STATE-NOSCOPE-FOCUS", "Focus tab not on screen") }
         // Back to Scope: the other part, or the one button again.
         let segmentedScope = app.buttons["scopeMode.scope"].firstMatch

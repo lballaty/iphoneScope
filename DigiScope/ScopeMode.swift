@@ -20,6 +20,8 @@
 // Created: 2026-12-29
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb):
 //               the level line and front/back tilt in Scope too (operator 2026-12-30).
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16): the lens lock also holds while Macro is on
 // Earlier: 2026-12-29, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode review fixes): refusals for photos in flight and an armed trigger; RAW per mode; the level
 //               line's roll (drawn along the horizon sideways too) with hysteresis and a remote interval
@@ -134,8 +136,8 @@ enum ScopeModeRules {
     }
 
     /// The lens is locked while anything that takes pictures runs, so a run never jumps lens (design §9); automatic
-    /// otherwise. Scope has one lens, so nothing to lock.
-    static func lensLocked(mode: ScopeMode, running: Bool) -> Bool { mode == .noScope && running }
+    /// otherwise. Scope has one lens, so nothing to lock. Macro on (J16, Design/Macro.md) holds its lens too.
+    static func lensLocked(mode: ScopeMode, running: Bool, macro: Bool = false) -> Bool { mode == .noScope && (running || macro) }
 }
 
 // MARK: - Lenses and zoom

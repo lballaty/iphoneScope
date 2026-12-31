@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_macro.xml
+  Description: Czech strings for Macro (J16, Design/Macro.md) and the autofocus range limit (J17,
+               Design/Focus-Range-Limit.md); English in values/strings_macro.xml. Terms per Design/Czech-Glossary.md
+               (objektiv, ostření, Bez dalekohledu, kamera in Android texts).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="macro">Makro</string>
+    <string name="macro_main_closest">Makro: nejbližší ostření hlavního objektivu (tento telefon nemá makro objektiv)</string>
+    <string name="macro_on_lens">Makro: objektiv pro ostření nablízko</string>
+    <string name="macro_refused_scope">Makro jen v režimu Bez dalekohledu</string>
+    <string name="macro_refused_busy">Makro lze přepnout, až bude kamera volná</string>
+    <string name="macro_zoom_locked">Makro drží objektiv</string>
+    <string name="focus_range">Rozsah automatického ostření</string>
+    <string name="focus_range_full">Celý</string>
+    <string name="focus_range_near">Blízko</string>
+    <string name="focus_range_far">Daleko</string>
+    <string name="focus_range_note">Daleko přehlíží vše blíž než 3 m; Blízko drží do 1 m. Jen automatické ostření.</string>
+    <string name="focus_range_macro_note">Při zapnutém Makru platí Blízko</string>
+    <string name="focus_range_unsupported">Tato kamera rozsah nenabízí</string>
+    <string name="focus_range_holding">Ostření drženo na %1$s (automatické ostření opouštělo rozsah)</string>
+    <string name="focus_range_refused_scope">Rozsah automatického ostření jen v režimu Bez dalekohledu</string>
+</resources>
