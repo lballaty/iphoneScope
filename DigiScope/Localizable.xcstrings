@@ -22277,28 +22277,6 @@
         }
       }
     },
-    "Stretch…" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Roztáhnout jas…"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Strecken…"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Esticar…"
-          }
-        }
-      }
-    },
     "Switches both phones between the adjusted and the original picture" : {
       "localizations" : {
         "cs" : {
@@ -28258,6 +28236,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "rejeitada"
+          }
+        }
+      }
+    },
+    "review.bar.stretch" : {
+      "comment" : "Review bottom bar: open Stretch for a stacked photo (short)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stretch"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roztáhnout"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Strecken"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esticar"
           }
         }
       }

@@ -9,7 +9,7 @@
 
 ## Where it is
 
-Review → a photo whose setup record says Stack, LongStack or StarTrails → **Stretch…** ("Roztáhnout jas…"): on the iPhone, iPad and Mac a wand button beside Edit (spoken "Stretch…"), on Android in the photo's ⋯ menu (no room in its top bar at 320 dp). The screen opens with Auto applied. The screen: the preview (fits 320 × 693 pt above the controls; beside them on an iPad, a Mac window or an Android tablet), the source line ("Source: 16-bit TIFF" or "Source: the photo, 8-bit"), the sliders, **Auto**, **Reset** and **Save as copy** ("Uložit jako kopii"). Photos without such a setup record (single photos, photos taken elsewhere) do not show the button: a stretch is for linear-looking stacked sky, and keeping the button off ordinary photos keeps the top bar short at 320 pt.
+Review → a photo whose setup record says Stack, LongStack or StarTrails → **Stretch** ("Roztáhnout"; Android's menu item "Stretch…", "Roztáhnout jas…"): on the iPhone, iPad and Mac a "Stretch" button with a wand in the photo's bottom bar (the top bar has no room at 320 pt), on Android in the photo's ⋯ menu (no room in its top bar at 320 dp). The screen opens with Auto applied. The screen: the preview (fits 320 × 693 pt above the controls; beside them on an iPad, a Mac window or an Android tablet), the source line ("Source: 16-bit TIFF" or "Source: the photo, 8-bit"), the sliders, **Auto**, **Reset** and **Save as copy** ("Uložit jako kopii"). Photos without such a setup record (single photos, photos taken elsewhere) do not show the button: a stretch is for linear-looking stacked sky, and keeping the button off ordinary photos keeps the top bar short at 320 pt.
 
 ## The maths (applied to every channel with the same numbers, so colours keep their ratios)
 

@@ -25,7 +25,7 @@
 //               build13 Review video frames): a video opens in the frame viewer (ReviewVideoView, E11); no 100 % or
 //               Edit for a video; Info shows "Video" and its length
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand button) for Stack, long stack and star-trail photos; the
+//               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand, bottom bar) for Stack, long stack and star-trail photos; the
 //               saved copy is shown afterwards
 //
 import MapKit
@@ -121,11 +121,6 @@ struct ReviewPhotoView: View {
                 .accessibilityIdentifier("review.zoom100")
                 .keyboardShortcut("z", modifiers: [])
                 .disabled(isVideo)
-                if stretchable {
-                    Button { stretching = true } label: { Image(systemName: "wand.and.stars") }
-                        .accessibilityLabel(Text("Stretch…"))
-                        .accessibilityIdentifier("review.stretch")
-                }
                 Button("Edit") { editing = true }
                     .disabled(asset == nil || isVideo)
                     .accessibilityIdentifier("review.edit")
@@ -206,6 +201,13 @@ struct ReviewPhotoView: View {
                 library.setRejected(asset, !rejected)
             }
             bar("Info", "info.circle", id: "review.info", key: .info) { showInfo = true }
+            // Stretch (E8) in the bottom bar, not the top: at 320 pt the top bar (blink, 100 %, Edit) has no room left and
+            // iOS hid a fourth item there (simulator 2026-12-31 after the build 13 merge).
+            if stretchable {
+                bar(LocalizedStringResource("review.bar.stretch", defaultValue: "Stretch",
+                                            comment: "Review bottom bar: open Stretch for a stacked photo (short)"),
+                    "wand.and.stars", id: "review.stretch", key: nil) { stretching = true }
+            }
             bar("Delete", "trash", id: "review.delete", key: .delete) {
                 Task {
                     if await library.delete([asset]) {
@@ -220,7 +222,7 @@ struct ReviewPhotoView: View {
         .background(.themePanel)
     }
 
-    private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut,
+    private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut?,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -231,7 +233,7 @@ struct ReviewPhotoView: View {
         }
         .accessibilityIdentifier(id)
         .accessibilityLabel(Text(label))
-        .reviewKey(key)
+        .modifier(OptionalReviewKey(key: key))
     }
 
     /// The swipe ended: move to the next or previous photo if it was a sideways swipe (ReviewSwipe.step), else spring back.
@@ -489,5 +491,13 @@ struct ReviewInfoView: View {
             Text(verbatim: name)
         }
         .font(.callout)
+    }
+}
+
+/// A bar button's keyboard shortcut when it has one (Stretch has none).
+private struct OptionalReviewKey: ViewModifier {
+    let key: ReviewShortcut?
+    func body(content: Content) -> some View {
+        if let key { content.reviewKey(key) } else { content }
     }
 }
