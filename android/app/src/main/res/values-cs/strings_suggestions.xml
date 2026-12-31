@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_suggestions.xml
+  Description: Czech strings for smart suggestions (plan E29, Design/Smart-Suggestions.md); English in
+               values/strings_suggestions.xml. The chip texts are from the brief of 2026-12-31 (to be reviewed by the
+               operator); the card sentences use the same terms (Série, Skládání, Lucky, Úspora energie, ISO auto).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
+  Created: 2026-12-31
+-->
+<resources>
+    <string name="suggestions">Návrhy</string>
+    <string name="menu_hints">Tipy a návrhy</string>
+    <string name="suggest_chip">Návrh</string>
+    <string name="suggest_dismiss">Teď ne</string>
+    <string name="suggest_never">Tento návrh už nenabízet</string>
+    <string name="suggest_ok">OK</string>
+    <string name="suggest_power_battery">Baterie %1$d %%: úspora energie ji prodlouží.</string>
+    <string name="suggest_power_hot">Telefon je horký: úspora energie ho nechá vychladnout.</string>
+    <string name="suggest_power_low">Úsporný režim je zapnutý: úspora energie spotřebuje méně.</string>
+    <string name="suggest_action_power_saver">Úspora</string>
+    <string name="suggest_why_power">Navrženo, protože běží náročný režim a baterie dochází, telefon je horký nebo je zapnutý spořič baterie. Úspora energie zůstane zapnutá do konce relace.</string>
+    <string name="suggest_shake_lucky">V ruce: Lucky chce pevné uchycení. Série nechá nejostřejší.</string>
+    <string name="suggest_shake_other">V ruce: tohle se rozmaže. Série nechá nejostřejší.</string>
+    <string name="suggest_action_burst">Série</string>
+    <string name="suggest_why_handheld_shake">Navrženo, protože se telefon posledních 5 sekund hýbe.</string>
+    <string name="suggest_low_handheld">Málo světla a v ruce: %1$s s ISO auto udrží ostrost.</string>
+    <string name="suggest_action_iso_auto">ISO auto</string>
+    <string name="suggest_why_low_light_handheld">Navrženo, protože je málo světla a telefon je v ruce: kratší čas závěrky zabrání rozmazání a ISO auto udrží jas.</string>
+    <string name="suggest_low_mounted_stack">Málo světla a telefon stojí: Skládání spojí snímky do čistší fotky.</string>
+    <string name="suggest_action_stack">Skládání</string>
+    <string name="suggest_low_mounted_long">Velká tma a telefon stojí: skládání 50 snímků nasbírá víc světla.</string>
+    <string name="suggest_action_long_stack">Skládat 50</string>
+    <string name="suggest_why_low_light_mounted">Navrženo, protože je málo světla a telefon posledních 5 sekund stojí.</string>
+    <string name="suggest_shimmer">Vzduch se vlní při %1$s: Lucky nechá nejklidnější okamžiky.</string>
+    <string name="suggest_action_lucky">Lucky</string>
+    <string name="suggest_why_shimmer">Navrženo, protože se obraz při velkém přiblížení posledních 5 sekund vlní.</string>
+    <string name="suggest_backlit_protect">Jasné pozadí, tmavý objekt: Chránit světla zachová jasná místa.</string>
+    <string name="suggest_action_protect">Chránit</string>
+    <string name="suggest_backlit_bracket">Jasné pozadí, tmavý objekt: expoziční řada 3 snímků zachytí obojí.</string>
+    <string name="suggest_action_bracket">Řada</string>
+    <string name="suggest_why_backlit">Navrženo, protože část obrazu je přepálená, zatímco většina je tmavá.</string>
+</resources>

@@ -25,6 +25,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): LevelMath.scopePitchDegrees / pitchAxis / pitchSourceLine (the scope's elevation in
 //               Scope after a calibration) and ScopeLevelCalibration (the ⋯ menu's quick level calibration)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): LaunchFlags.fakeSuggestion / fakeSuggestionAnswer (the device
+//               test's diagFakeSuggestion / diagSuggestionAnswer extras, debug builds only)
 
 package com.searchingfool.justscope
 
@@ -124,6 +127,10 @@ data class ShotScope(val mode: CameraMode, val lens: LensKind)
 object LaunchFlags {
     @Volatile var testLaunch = false
     @Volatile var presetsAfterMounting = false
+    /** Smart suggestions (E29): feed the engine this kind's fixed measurements (Suggestion key), as iOS -diagFakeSuggestion. */
+    @Volatile var fakeSuggestion: String? = null
+    /** … and answer the chip by itself 1 s after it shows (accept / dismiss / neverAgain), as iOS -diagSuggestionAnswer. */
+    @Volatile var fakeSuggestionAnswer: String? = null
 }
 
 /** The zoom a mode allows. */

@@ -104,6 +104,13 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): watch a long exposure build up (LiveComposite.kt): long stack /
 //               Long exposure (the running mean), the 12-frame Stack (preview-size mean; Stop and keep cancels the rest of
 //               its burst), star-trail series (preview-size lighten fed as each photo is saved); stopAndKeep()
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): smart suggestions (SmartSuggestions.kt): the engine stepped on the
+//               main thread twice a second, posted from the analysis callback's existing twice-a-second checks; inputs
+//               from values kept here (shimmer always null: no shimmer measure on Android); the chip as `suggestion`;
+//               answers carried out through updateSettings / powerSaver with source "suggestion"; the Suggestions switch
+//               (prefs "suggestions", on by default; back on restores turned-off kinds); suggest.* log lines; the debug
+//               launch extras diagFakeSuggestion / diagSuggestionAnswer; remote / clicker / trigger presses remembered
 
 package com.searchingfool.justscope
 
@@ -1194,6 +1201,8 @@ class CameraController(private val context: Context) {
             pauseLockedFocus?.let { DiagnosticsLog.info("focus.pause_lock_kept", mapOf("diopters" to it, "line" to PauseFocusLock.keptLine(it))) }
         }
         pauseLockCheckDue = pauseLockedFocus != null
+        // A suggestion chip goes with the camera (E29), logged as excluded.
+        mainHandler.post { endSuggestionChip("camera closed") }
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
         disarmPreRoll("camera closed", reconfigure = false)
@@ -1935,6 +1944,10 @@ class CameraController(private val context: Context) {
         val st = _state.value
         // Mounting mode: every press is blocked and logged with where it came from (a clamp on the volume keys too).
         if (mountingBlocks(MountingPath.ofShutterSource(source), CaptureSource.of(source))) return
+        // Smart suggestions (E29): a press from a remote, a clicker or the motion trigger means the phone is not held.
+        if (CaptureSource.of(source) in setOf(CaptureSource.REMOTE, CaptureSource.CLICKER, CaptureSource.MOTION_TRIGGER)) {
+            lastNotHeldPressMs = SystemClock.elapsedRealtime()
+        }
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop video"))
@@ -2828,6 +2841,194 @@ class CameraController(private val context: Context) {
         _tipsOff.value = _tipsOff.value + tip
         tipsPrefs.edit().putString("off", Tips.stored(_tipsOff.value)).apply()
         DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
+    }
+
+    // ---- Smart suggestions (plan E29, SmartSuggestions.kt, Design/Smart-Suggestions.md) ----------------------------
+    // The engine runs on the main thread twice a second, posted from the analysis callback that already runs (the same
+    // twice-a-second check as the metering step): no new timer, sensor or frame read. It reads only values kept here.
+
+    private val suggestPrefs = context.getSharedPreferences("suggestions", Context.MODE_PRIVATE)
+    private val _suggestionsOn = MutableStateFlow(suggestPrefs.getBoolean(SmartSuggestions.ENABLED_KEY, true))
+    /** ⋯ → Screen and power → Tips and suggestions → Suggestions (this phone's switch, on by default and saved). */
+    val suggestionsOn: StateFlow<Boolean> = _suggestionsOn
+    private val _suggestionsOff = MutableStateFlow(SmartSuggestions.off(suggestPrefs.getString(SmartSuggestions.OFF_KEY, "") ?: ""))
+    /** The kinds turned off one by one from the chip's card ("Don't suggest this again"). */
+    val suggestionsOff: StateFlow<Set<Suggestion>> = _suggestionsOff
+    private val _suggestion = MutableStateFlow<ShownSuggestion?>(null)
+    /** The suggestion chip on screen (SuggestionChip.kt), or null. */
+    val suggestion: StateFlow<ShownSuggestion?> = _suggestion
+    /** Main thread only. */
+    private val suggestEngine = SuggestionEngine()
+    private var lastSuggestMs = 0L
+    /** The last shutter press from a remote, a clicker or the motion trigger (elapsedRealtime): the phone is not held. */
+    @Volatile private var lastNotHeldPressMs = 0L
+    private var suggestForcedLogged = false
+
+    /** The master switch; switched back on, every turned-off kind comes back (Design decision 5). */
+    fun setSuggestions(on: Boolean, source: String) {
+        val was = _suggestionsOn.value
+        _suggestionsOn.value = on
+        val edit = suggestPrefs.edit().putBoolean(SmartSuggestions.ENABLED_KEY, on)
+        val restored = on && !was && _suggestionsOff.value.isNotEmpty()
+        if (restored) { _suggestionsOff.value = emptySet(); edit.putString(SmartSuggestions.OFF_KEY, "") }
+        edit.apply()
+        DiagnosticsLog.info("suggestions.switched", mapOf("on" to on, "source" to source, "restoredTurnedOff" to restored,
+            "line" to "smart suggestions switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    private fun nowS() = SystemClock.elapsedRealtime() / 1000.0
+
+    /** Analysis thread, every frame: posts one engine step to the main thread twice a second. */
+    private fun suggestTickDue(now: Long) {
+        if (now - lastSuggestMs < (SmartSuggestions.TICK * 1000).toLong()) return
+        lastSuggestMs = now
+        mainHandler.post { suggestStep() }
+    }
+
+    /** The engine's inputs from what the controller keeps now (Android has no shimmer measure: always null). */
+    private fun suggestionInputs(): SuggestionInputs {
+        val ui = _state.value
+        val s = ui.settings
+        val caps = ui.caps
+        val manual = s.exposureMode == ExposureMode.MANUAL
+        val exposureS = (if (manual) s.exposureNs else ui.readout.exposureNs ?: 16_666_667L) / 1e9
+        val iso = when {
+            manual && s.isoAuto -> (ui.isoAuto?.photoIso ?: s.iso).toDouble()
+            manual -> s.iso.toDouble()
+            else -> (ui.readout.iso ?: 100).toDouble()
+        }
+        val saver = powerSaver.state.value
+        val battery = warnings.batteryPercent.takeIf { it >= 0 && !warnings.charging }
+        val gyro = motion.reading
+        return SuggestionInputs(
+            mode = s.shootMode, stackFrames = s.stackFrames, luckyOffered = true,
+            autoExposure = !manual, isoAuto = manual && s.isoAuto, exposure = exposureS,
+            deviceMaxExposure = (caps?.exposureMaxNs ?: 1_000_000_000L) / 1e9, iso = iso, maxISO = (caps?.isoMax ?: 3200).toDouble(),
+            mean = ui.frameStats?.let { Tips.meanBrightness(it.histogram) }, clipped = ui.frameStats?.blownFraction?.toDouble(),
+            meteringHighlights = s.metering == MeteringMode.HIGHLIGHTS, bracketOn = s.bracket.isOn,
+            zoom = s.zoom.toDouble(), scope = s.cameraMode == CameraMode.SCOPE, ringFound = ui.eyepieceRing != null,
+            // Still: the gyroscope under the battery package's still limit, looser in No scope (as the shake dot).
+            sensorStill = motion.rotationSpeed < StillScene.ROTATION_STILL * ScopeModeRules.shakeScale(s.cameraMode),
+            sensorKnown = gyro, veryShaky = ui.shake == Shake.SHAKING,
+            pictureSpeed = imageShiftPxPerS?.toDouble(), shimmer = null,
+            remotePressRecent = lastNotHeldPressMs > 0 &&
+                SystemClock.elapsedRealtime() - lastNotHeldPressMs < (SmartSuggestions.REMOTE_PRESS_RECENT * 1000).toLong(),
+            batteryUnplugged = battery, lowPowerMode = saver.systemSaver, hot = warnings.isHot, powerSaverOn = saver.on,
+            mounting = ui.mounting,
+            busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning ||
+                ui.countdown != null || ui.waitingSteady || ui.progress != null || ui.exposing != null,
+            unseen = screenDarkNow(),
+        )
+    }
+
+    /** Main thread: one evaluation of the rules, its events logged and the chip shown or ended. */
+    private fun suggestStep() {
+        try {
+            val ui = _state.value
+            if (!ui.ready) return
+            val now = nowS()
+            if (readyAtMs > 0) suggestEngine.startedAt = readyAtMs / 1000.0
+            var inputs = suggestionInputs()
+            // Debug builds: the device test's fixed measurements for one kind (diagFakeSuggestion, iOS -diagFakeSuggestion).
+            LaunchFlags.fakeSuggestion?.let { Suggestion.of(it) }?.let { kind ->
+                inputs = SmartSuggestions.fakeInputs(kind, inputs)
+                if (!suggestForcedLogged) {
+                    suggestForcedLogged = true
+                    DiagnosticsLog.info("suggest.forced", mapOf("kind" to kind.key,
+                        "line" to "SUGGEST_FORCED kind=${kind.key} (diagFakeSuggestion)"))
+                }
+            }
+            var off = _suggestionsOff.value
+            // ISO Auto needs manual exposure on this camera; without it the low-light hand-held chip could not act.
+            if (ui.caps?.manualExposure == false) off = off + Suggestion.LOW_LIGHT_HANDHELD
+            val events = suggestEngine.step(now, inputs, _suggestionsOn.value, off)
+            for (e in events) suggestEvent(e)
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("suggest.step_failed", mapOf("code" to "SUGGEST_STEP_FAILED", "exception" to e.javaClass.simpleName,
+                "message" to e.message))
+        }
+    }
+
+    private fun suggestEvent(e: SuggestionEvent) {
+        when (e) {
+            is SuggestionEvent.Shown -> {
+                val c = e.chip
+                DiagnosticsLog.info("suggest.shown", mapOf("kind" to c.kind.key, "action" to c.action.key, "detail" to c.detail,
+                    "line" to "SUGGEST_SHOWN kind=${c.kind.key} action=${c.action.key} (camera phone); ${c.detail}"))
+                _suggestion.value = c
+                // Debug builds: the device test answers by itself (diagSuggestionAnswer accept / dismiss / neverAgain).
+                LaunchFlags.fakeSuggestionAnswer?.let { SuggestionAnswer.of(it) }?.let { a ->
+                    mainHandler.postDelayed({ answerSuggestion(a, c.kind, "diagSuggestionAnswer") }, 1_000)
+                }
+            }
+            is SuggestionEvent.Ended -> {
+                logSuggestAnswer(e)
+                if (_suggestion.value?.at == e.chip.at) _suggestion.value = null
+            }
+            is SuggestionEvent.Suppressed -> DiagnosticsLog.info("suggest.suppressed", mapOf("kind" to (e.kind?.key ?: "any"),
+                "reason" to e.reason, "detail" to e.detail,
+                "line" to "SUGGEST_SUPPRESSED kind=${e.kind?.key ?: "any"} reason=${e.reason}; ${e.detail}"))
+        }
+    }
+
+    private fun logSuggestAnswer(e: SuggestionEvent.Ended) {
+        DiagnosticsLog.info("suggest.answer", mapOf("kind" to e.chip.kind.key, "answer" to e.answer.key,
+            "after_s" to String.format(java.util.Locale.US, "%.1f", e.after),
+            "line" to String.format(java.util.Locale.US, "SUGGEST_ANSWER kind=%s answer=%s after %.1f s (camera phone)",
+                e.chip.kind.key, e.answer.key, e.after)))
+    }
+
+    /**
+     * The chip's buttons (main thread): accept carries out the action through the ordinary functions (logged by them,
+     * source "suggestion"), dismiss keeps the kind quiet for the session in this mode, neverAgain turns it off for good.
+     */
+    fun answerSuggestion(answer: SuggestionAnswer, kind: Suggestion, source: String = "chip") {
+        val ended = suggestEngine.answer(answer, kind, nowS()) ?: run {
+            DiagnosticsLog.info("suggest.answer_late", mapOf("kind" to kind.key, "answer" to answer.key, "source" to source))
+            return
+        }
+        logSuggestAnswer(ended)
+        _suggestion.value = null
+        when (answer) {
+            SuggestionAnswer.ACCEPT -> applySuggestion(ended.chip)
+            SuggestionAnswer.NEVER_AGAIN -> {
+                _suggestionsOff.value = _suggestionsOff.value + kind
+                suggestPrefs.edit().putString(SmartSuggestions.OFF_KEY, SmartSuggestions.stored(_suggestionsOff.value)).apply()
+                DiagnosticsLog.info("suggestion.turned_off", mapOf("kind" to kind.key, "off" to SmartSuggestions.stored(_suggestionsOff.value),
+                    "line" to "suggestion turned off: ${kind.key}; off now: ${SmartSuggestions.stored(_suggestionsOff.value)}"))
+            }
+            else -> {}
+        }
+    }
+
+    /** Main thread: the chip on screen ends without an answer (the camera closed). */
+    private fun endSuggestionChip(why: String) {
+        val chip = _suggestion.value ?: return
+        suggestEngine.answer(SuggestionAnswer.EXCLUDED, chip.kind, nowS())?.let { logSuggestAnswer(it) }
+        DiagnosticsLog.info("suggest.chip_ended", mapOf("kind" to chip.kind.key, "why" to why))
+        _suggestion.value = null
+    }
+
+    private fun applySuggestion(chip: ShownSuggestion) {
+        val src = "suggestion"
+        DiagnosticsLog.info("suggest.apply", mapOf("kind" to chip.kind.key, "action" to chip.action.key, "source" to src))
+        aspectSource = src   // "asked by" in the metering, bracket and settings lines
+        try {
+            when (chip.action) {
+                SuggestionAction.POWER_SAVER -> powerSaver.setOn(true, src)
+                SuggestionAction.BURST -> updateSettings { it.copy(shootMode = ShootMode.BURST) }
+                SuggestionAction.STACK -> updateSettings { it.copy(shootMode = ShootMode.STACK) }
+                SuggestionAction.LONG_STACK -> updateSettings { it.copy(shootMode = ShootMode.STACK, stackFrames = SmartSuggestions.LONG_STACK_FRAMES) }
+                SuggestionAction.LUCKY -> updateSettings { it.copy(shootMode = ShootMode.LUCKY) }
+                // Manual shutter at the suggested speed with ISO Auto (its ceiling as the person set it).
+                SuggestionAction.ISO_AUTO -> {
+                    val ns = ((chip.shutter ?: SmartSuggestions.DEFAULT_HANDHELD) * 1e9).toLong()
+                    updateSettings { it.copy(exposureMode = ExposureMode.MANUAL, isoAuto = true, exposureNs = ns) }
+                }
+                SuggestionAction.PROTECT_HIGHLIGHTS -> updateSettings { it.copy(metering = MeteringMode.HIGHLIGHTS) }
+                SuggestionAction.BRACKET -> updateSettings { it.copy(bracketShots = 3, bracketStepThirds = 3) }
+            }
+        } finally { aspectSource = null }
     }
 
     private val flipPrefs = context.getSharedPreferences("flip", Context.MODE_PRIVATE)
@@ -4131,6 +4332,8 @@ class CameraController(private val context: Context) {
                     DiagnosticsLog.warn("metering.failed", mapOf("code" to "METERING_FAILED", "exception" to e.javaClass.simpleName, "message" to e.message))
                 }
             }
+            // Smart suggestions (E29): one rules step on the main thread twice a second (a time check here, nothing per frame).
+            suggestTickDue(now)
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             // With the remote's "frame seen" switch on and a browser watching, the ring keeps exactly the frames sent
