@@ -56,6 +56,9 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               android-rawgaps): step "relaunch" (extra launch switches) and AND-CARD-SHOOT-MORE-FULL-NOSCOPE / -SCOPE
 #               (the Full resolution choice and switch, shown by diagFakeFullResolution on the emulator)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               morecard411): check (h) allows the picture's reported bottom inside the open card (Compose's covered-part
+#               clipping, not a resize) and also compares the app's layout.more_card_open sizes
 
 import argparse
 import datetime
@@ -349,6 +352,7 @@ class Matrix(Device):
         self.font_path = None
         self.photos_ready = set()
         self.picture_before = None   # the picture's bounds before a card opened ("mark_picture", check h)
+        self.picture_seq = 0         # the app log's last seq at that moment
 
     # Richer dump than Device.nodes(): every attribute the checks need.
     def dump(self):
@@ -451,7 +455,9 @@ def run_steps(d, steps):
                 d.shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 900"); time.sleep(0.6)
         elif op == "scroll_to":
             # A control below the fold of a scrolling sheet is not in the dump at all, so "tap" cannot find its list.
-            if not scroll_to(d, st[1]):
+            # 14 slow swipes: since J4 each configuration has a Mount row, and nine configurations put Save as new
+            # beyond the six swipes emulator_ui_test uses (2026-12-31, every form factor).
+            if not scroll_to(d, st[1], tries=14):
                 raise RuntimeError(f"control '{st[1]}' not reached by scrolling")
         elif op == "ensure_photos":
             ensure_photos(d, st[1])
@@ -478,6 +484,7 @@ def run_steps(d, steps):
             time.sleep(0.4)   # the tab's panel has settled
             n = wait_find(d, "picture")
             d.picture_before = tuple(n["bounds"]) if n and n.get("bounds") else None
+            d.picture_seq = d.last_seq()   # the app's layout.more_card_open after this is the card's own measurement
         else:
             raise ValueError(op)
 
@@ -698,22 +705,43 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     return out, texts
 
 
-def preview_kept(before, nodes, entry_id):
+CARD_TAGS = ("shoot-card", "adjust-card", "focus-card", "repeat-card")
+
+
+def preview_kept(before, nodes, entry_id, app_line=None):
     """(h) preview kept: the picture ("picture" tag) with the card open has the bounds it had just before the card
     opened ([before], from the "mark_picture" step), within 1 px each way. A card that shrinks or moves the picture
-    FAILs (operator 2026-12-29: "it reduces the display image too tiny, which is useless of course")."""
+    FAILs (operator 2026-12-29: "it reduces the display image too tiny, which is useless of course").
+    The bottom edge is the exception: Compose reports a node's bounds less the parts that controls drawn over it cover
+    (its accessibility "uncovered region"), so with a card over the bottom of the picture the reported picture ends
+    somewhere inside the card although the picture itself is unchanged (build 13, 411 dp: 8 px; the lead's run 60-79 px;
+    the app's own layout.more_card_open line said 411x493 dp before and open). The bottom may therefore come up as long
+    as it stays inside the open card (card top <= new bottom); left, top and right must stay within 1 px, and a picture
+    that really shrank shows there (it is fitted 3:4, so a shorter picture is also narrower) or it moved.
+    [app_line]: the app's layout.more_card_open details (onSizeChanged sizes, not accessibility bounds) when the entry
+    opens a More… card: previewDp must equal previewBeforeDp."""
     after = next((n.bounds for n in nodes if n.tag == "picture" and area(n.bounds) > 0), None)
     if before is None:
         return [{"check": "h", "level": "FAIL", "detail": f"preview kept: the picture was not on screen before the card opened ({entry_id})",
                  "boxes": []}]
     if after is None:
         return [{"check": "h", "level": "FAIL", "detail": "preview kept: the picture is not on screen with the card open", "boxes": [before]}]
-    moved = max(abs(x - y) for x, y in zip(before, after))
+    out = []
+    card = next((n.bounds for n in nodes if n.tag in CARD_TAGS and area(n.bounds) > 0), None)
+    bottom_covered = (card is not None and after[3] < before[3] and card[1] <= after[3] + 1
+                      and card[0] <= after[0] + 1 and card[2] >= after[2] - 1)
+    edges = [0, 1, 2] if bottom_covered else [0, 1, 2, 3]
+    moved = max(abs(before[i] - after[i]) for i in edges)
     if moved > 1:
-        return [{"check": "h", "level": "FAIL", "boxes": [before, after],
-                 "detail": f"preview kept: the card moved or resized the picture by {moved} px: {before} -> {after} "
-                           f"({before[2] - before[0]}x{before[3] - before[1]} -> {after[2] - after[0]}x{after[3] - after[1]} px)"}]
-    return []
+        out.append({"check": "h", "level": "FAIL", "boxes": [before, after],
+                    "detail": f"preview kept: the card moved or resized the picture by {moved} px: {before} -> {after} "
+                              f"({before[2] - before[0]}x{before[3] - before[1]} -> {after[2] - after[0]}x{after[3] - after[1]} px)"})
+    if app_line is not None:
+        was, now = app_line.get("previewBeforeDp"), app_line.get("previewDp")
+        if was and now and was != now:
+            out.append({"check": "h", "level": "FAIL", "boxes": [before],
+                        "detail": f"preview kept: the app measured the picture area {was} dp before the card and {now} dp with it open"})
+    return out
 
 
 def partly_hidden(n, b, sh, dp):
@@ -1256,6 +1284,28 @@ def self_test():
     expect(got_h and got_h[0]["level"] == "FAIL" and "resized the picture" in got_h[0]["detail"],
            f"(h) a card that shrank the picture FAILs ({got_h[0]['detail'] if got_h else 'nothing'})")
     expect(preview_kept(None, pic((0, 132, 1080, 1572)), "SELF"), "(h) a picture not measured before the card FAILs")
+    # Build 13 regression (411 dp): Compose reports the picture less what the card's controls cover, so its bottom comes
+    # up inside the open card although the picture is unchanged; that is not a resize. Real dumps' numbers.
+    pic_card = lambda b, c: parse_dump(
+        '<?xml version="1.0"?><hierarchy>'
+        f'<node text="" resource-id="picture" class="android.view.View" package="{PKG}" clickable="false" scrollable="false" bounds="[{b[0]},{b[1]}][{b[2]},{b[3]}]"/>'
+        f'<node text="" resource-id="shoot-card" class="android.view.View" package="{PKG}" clickable="false" scrollable="false" bounds="[{c[0]},{c[1]}][{c[2]},{c[3]}]"/>'
+        '</hierarchy>')
+    card411 = (34, 1838, 1311, 2881)
+    expect(not preview_kept((68, 295, 1276, 1905), pic_card((68, 295, 1276, 1897), card411), "SELF"),
+           "(h) the picture's bottom reported inside the open card (covered, not resized): no finding")
+    expect(preview_kept((68, 295, 1276, 1905), pic_card((68, 295, 1276, 1897), (34, 1900, 1311, 2881)), "SELF"),
+           "(h) the picture's bottom came up above the card: FAILs")
+    expect(preview_kept((68, 295, 1276, 1905), pic_card((74, 295, 1270, 1897), card411), "SELF"),
+           "(h) a picture narrower with the card open (really shrank) FAILs even with its bottom under the card")
+    expect(preview_kept((68, 295, 1276, 1905), pic_card((68, 290, 1276, 1897), card411), "SELF"),
+           "(h) a picture that moved up FAILs")
+    expect(preview_kept((68, 295, 1276, 1905), pic_card((68, 295, 1276, 1897), card411), "SELF",
+                        {"previewBeforeDp": "411x493", "previewDp": "411x470"}),
+           "(h) the app's own sizes differing (layout.more_card_open) FAILs")
+    expect(not preview_kept((68, 295, 1276, 1905), pic_card((68, 295, 1276, 1897), card411), "SELF",
+                            {"previewBeforeDp": "411x493", "previewDp": "411x493"}),
+           "(h) the app's own sizes equal: no finding")
     print("self-test " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -1392,7 +1442,14 @@ def main():
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
                         fs += menu_fits(nodes, scr, allow)
                         if any(st[0] == "mark_picture" for st in e["steps"]):
-                            fs += preview_kept(d.picture_before, nodes, e["id"])
+                            line = None
+                            if "-MORE" in e["id"]:   # More… cards log layout.more_card_open (the Repeat card does not)
+                                ev = d.wait_event("layout.more_card_open", 3, after_seq=d.picture_seq)
+                                line = ev.get("details", {}) if ev else None
+                                if ev is None:
+                                    fs.append({"check": "h", "level": "WARN", "boxes": [],
+                                               "detail": "preview kept: the app's layout.more_card_open line was not found"})
+                            fs += preview_kept(d.picture_before, nodes, e["id"], line)
                         texts_by_lang[lang][e["id"]] = texts
                         if lang == "cs" and "en" in texts_by_lang:
                             en = texts_by_lang["en"].get(e["id"], {})
