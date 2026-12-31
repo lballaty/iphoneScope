@@ -65,6 +65,10 @@ The one test that ran failed for a second reason: in Scope the focus is held at 
 
 **Not looked into here (log problems, no step failed):** the pre-capture run saved 43 live frames in 8 presses (5 to 18 expected) and R12's two shots were both taken with haze High; both are in the shutter checks' output for the owner of those features.
 
-## 7. Device runs after the fixes
+## 7. Device runs after the fixes (iPhone 12 camera phone, iPad Air remote)
 
-See the worker's report to the lead (iPhone 12 camera phone; the iPad Air's UI automation did not start overnight).
+- 04:40–05:26 UTC (morecard, driftarrow, holds-themes, overlays, layout matrix): morecard camera and remote PASS; driftarrow fake, off and real PASS; holds-themes PASS (4 of 4 UI tests: 1 lock, 2 night lines, last-photo menu shown and closed); overlays camera PASS and remote PASS (0 problems each); settings as found, no new crash report. The camera layout matrix printed its SUMMARY again (9 FAIL each language): the suggestion chip and the transfer reminder, fixed after.
+- 06:01 and 06:40 (camera layout matrix only): the chip over the drift arrow, then over the tilt reading; fixed after.
+- 07:23–07:37: **layoutmatrix-camera-en PASS** (32 entries, 151 PASS, 0 FAIL) and **layoutmatrix-camera-cs PASS** (151 PASS, 0 FAIL); settings as found; no new crash report.
+- The iPad Air's UI automation did not start ("Timed out while enabling automation", 6 tries over 15 minutes, then 3 more), so the remote-role layout matrix is a **morning check** (iPad unlocked, Settings → Developer → Enable UI Automation).
+- Android layout matrix (emulator, phone320, English and Czech): AND-CARD-SHOOT-MORE-FULL-NOSCOPE PASS in both after the card change. Still FAIL and not changed here: AND-STATE-TRIGGER-ARMED (the PAUSED badge and a "Photo saved" banner squeezed and cut short, banner contrast 1.51:1) and AND-REVIEW-GRID (the one-time "Tip: hold a photo…" over the last grid row). Both came back on a second run.
