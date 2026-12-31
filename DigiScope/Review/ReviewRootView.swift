@@ -39,6 +39,9 @@
 //               mode as the hold with nothing ticked (ReviewSelection.beginEmpty)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 Review video frames): videos in the grid with a camera mark and their length (E11)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               merge exposures; merged into build 13 2026-12-30): Merge in the select bar for 2–5 photos opens Merge
+//               exposures (MergeExposuresView); ⋯ → "Merge exposures (experimental)…" starts select mode with a hint line
 //
 
 import Photos
@@ -70,6 +73,8 @@ struct ReviewRootView: View {
     @State private var sharing = false
     @State private var message: String?
     @State private var messageTask: Task<Void, Never>?
+    /// Select mode was started from ⋯ → Merge exposures: a hint line stays over the bar until select mode ends.
+    @State private var mergeHint = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -98,7 +103,14 @@ struct ReviewRootView: View {
             // A photo, Compare or the connector pushed over the grid moves the grid aside while the toolbar stays: the
             // two are then in different places and the check would fail falsely (iPhone 13 outdoors 2026-12-26 15:30:
             // "More 337–367 outside the screen -117–273 pt" while a photo was open). Checked only with nothing pushed.
-            .onChange(of: path.isEmpty, initial: true) { _, top in ReviewTopBar.shared.covered = !top }
+            .onChange(of: path.isEmpty, initial: true) { _, empty in
+                // Back on the grid: checked again once the slide back has ended.
+                if empty {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if path.isEmpty { ReviewTopBar.shared.covered = false } }
+                } else {
+                    ReviewTopBar.shared.covered = true
+                }
+            }
             .onChange(of: selection.active, initial: true) { _, s in
                 ReviewTopBar.shared.state = s ? "selecting" : (quickCheck != nil ? "browsing, with quick check" : "browsing")
             }
@@ -115,6 +127,7 @@ struct ReviewRootView: View {
                         path.append(.compare([a, b]))
                     })
                 case .compare(let ids): ReviewCompareView(library: library, ids: ids)
+                case .merge(let ids): MergeExposuresView(ids: ids)
                 case .connector: ConnectorScreen()
                 }
             }
@@ -164,16 +177,26 @@ struct ReviewRootView: View {
                 .reviewTopBarItem("source row")
             if filter.isActive { filteredLine }
             content
+            // Select mode's hint and bar under the grid, not over it: the grid's last row no longer scrolls beneath the
+            // opaque bar (the layout matrix's REVIEW-SELECT counted those cells as overlapping the bar, 2026-12-26).
+            if selection.active {
+                VStack(spacing: 4) {
+                    if let message { ReviewMessageLine(text: message) }
+                    if mergeHint {
+                        ReviewMessageLine(text: String(localized: "Choose 2 to 5 photos of the same scene, then tap Merge.",
+                                                       comment: "Review select mode: hint after ⋯ → Merge exposures"))
+                    }
+                    selectBar
+                }
+            }
         }
         // The theme's Background and light or dark appearance (Design/Themes.md), on the iPhone, iPad and the Mac
         // review window alike.
         .background(Rectangle().fill(.themeBackground).ignoresSafeArea())
         .themeColorScheme()
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                if let message { ReviewMessageLine(text: message) }
-                if selection.active { selectBar }
-            }
+            // Outside select mode the message floats over the grid (in select mode it sits above the bar).
+            if !selection.active, let message { ReviewMessageLine(text: message) }
         }
     }
 
@@ -382,6 +405,14 @@ struct ReviewRootView: View {
                         .accessibilityIdentifier("review.selectPhotos")
                     Button("Search and filter…", systemImage: "line.3.horizontal.decrease.circle") { openFilter("the ⋯ menu") }
                         .accessibilityIdentifier("review.searchFilter")
+                    // Merge exposures (experimental): choose 2–5 photos, then Merge in the select bar.
+                    Button("Merge exposures (experimental)…", systemImage: "square.stack.3d.up") {
+                        beginSelectFromMenu()
+                        mergeHint = true
+                        ReviewLog.mark("merge: chosen from the ⋯ menu; select mode with the hint")
+                    }
+                    .disabled(library.assets.count < ExposureMerge.countRange.lowerBound)
+                    .accessibilityIdentifier("review.mergeExposures")
                     Button("Delete rejected (\(rejectedHere.count))", systemImage: "trash", role: .destructive) {
                         Task { _ = await library.delete(rejectedHere) }
                     }
@@ -434,6 +465,7 @@ struct ReviewRootView: View {
             count: selection.count,
             hidden: selection.hidden(visible: visible),
             canCompare: selection.canCompare,
+            canMerge: ExposureMerge.countRange.contains(selection.count),
             canDelete: !selection.deletable(appIDs: library.appIDs).ids.isEmpty,
             allFlagged: !list.isEmpty && list.allSatisfy(\.isFavorite),
             allRejected: !list.isEmpty && list.allSatisfy { library.isRejected($0) },
@@ -473,6 +505,12 @@ struct ReviewRootView: View {
                 let ids = selection.order
                 ReviewLog.mark("select: compare \(ids.count)")
                 path.append(.compare(ids))
+            },
+            onMerge: {
+                let ids = selection.order
+                ReviewLog.mark("select: merge exposures \(ids.count)")
+                mergeHint = false
+                path.append(.merge(ids))
             })
     }
 
@@ -540,6 +578,7 @@ struct ReviewRootView: View {
     private func endSelect(_ why: String) {
         ReviewLog.mark("select mode off (\(why)), \(selection.count) were selected")
         selection.end()
+        mergeHint = false
     }
 
     private var shownDeleteTitle: String {
@@ -655,6 +694,9 @@ final class ReviewTopBar {
     var covered = false { didSet { if covered != oldValue { schedule() } } }
     /// "browsing", "selecting", "browsing, with quick check".
     var state = "browsing" { didSet { if state != oldValue { schedule() } } }
+    /// A photo, Compare or Merge exposures is pushed over the grid: no check. During the push iOS slides the grid about
+    /// 30 % to the left, which read as "Done (select) outside the screen -96–224 pt" (layout matrix run, 2026-12-26).
+    var covered = false { didSet { if covered != oldValue && !covered { schedule() } } }
 
     func report(_ name: String, _ frame: CGRect?) {
         guard frames[name] != frame else { return }
@@ -706,6 +748,8 @@ enum ReviewRoute: Hashable {
     case photo(Int)
     /// Two to four photos, in the order they were ticked.
     case compare([String])
+    /// Merge exposures (experimental): two to five photos, in the order they were ticked.
+    case merge([String])
     /// The assistants (connector) screen (DigiScope/Connector/ConnectorScreen.swift).
     case connector
 }

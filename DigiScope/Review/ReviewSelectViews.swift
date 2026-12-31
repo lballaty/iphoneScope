@@ -10,6 +10,8 @@
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): select bar on Panel, message on the theme's chip
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               merge exposures): a sixth button, Merge (2–5 photos; VoiceOver "Merge exposures (experimental)")
 //
 
 import Photos
@@ -21,6 +23,7 @@ struct ReviewSelectBar: View {
     let count: Int
     let hidden: Int
     let canCompare: Bool
+    let canMerge: Bool
     let canDelete: Bool
     let allFlagged: Bool
     let allRejected: Bool
@@ -31,6 +34,7 @@ struct ReviewSelectBar: View {
     /// The session log of the chosen photos (plan E18, SessionLog.swift): a CSV and a text summary.
     var onShareLog: () -> Void
     var onCompare: () -> Void
+    var onMerge: () -> Void
 
     var body: some View {
         VStack(spacing: 2) {
@@ -73,6 +77,11 @@ struct ReviewSelectBar: View {
                 .disabled(count == 0)
                 item("Compare", "rectangle.split.2x1", id: "review.select.compare", action: onCompare)
                     .disabled(!canCompare)
+                // Merge exposures (experimental), 2–5 photos: a short label in the bar, the full name for VoiceOver and
+                // as the screen's title.
+                item("Merge", "square.stack.3d.up", id: "review.select.merge", action: onMerge,
+                     voiceOver: "Merge exposures (experimental)")
+                    .disabled(!canMerge)
             }
         }
         .padding(.top, 4).padding(.bottom, 2)
@@ -80,10 +89,11 @@ struct ReviewSelectBar: View {
         .reviewTopBarItem("select bar")
     }
 
-    private func item(_ label: LocalizedStringResource, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
+    private func item(_ label: LocalizedStringResource, _ symbol: String, id: String, action: @escaping () -> Void,
+                      voiceOver: LocalizedStringResource? = nil) -> some View {
         Button(action: action) { itemLabel(label, symbol) }
         .accessibilityIdentifier(id)
-        .accessibilityLabel(Text(label))
+        .accessibilityLabel(Text(voiceOver ?? label))
     }
 
     private func itemLabel(_ label: LocalizedStringResource, _ symbol: String) -> some View {

@@ -47,6 +47,8 @@
 #               xcodebuild runs per device and touches no device
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a6f9e1a7a0e84436a, J3/J14): part "slowshutter" (slowshutter.sh; not in the default list)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               merge exposures): optional part mergeexposures (--only mergeexposures; not in the default run)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -202,7 +204,9 @@ for t in ${=ONLY}; do
     linkstop) zsh "$HERE/linkstop.sh" || result linkstop FAIL "check exited before completion ($?)" ;;
     reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    # Merge exposures (experimental): not in the default run while the feature is experimental (it adds 4 test photos).
+    mergeexposures) zsh "$HERE/mergeexposures.sh" || result mergeexposures FAIL "check exited before completion ($?)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
   # No part may leave the camera phone in mounting mode (lib.sh; build 10 regression 2026-12-26): FAIL naming the part,
   # then it is ended so the next part runs on the camera screen.
