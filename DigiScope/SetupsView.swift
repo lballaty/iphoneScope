@@ -216,6 +216,10 @@ struct SetupsSheet: View, Equatable {
     @State private var actionsFor: String?
     /// J4: the configuration whose mount choices are shown under its "Mount:" row (rows, not a menu, as above).
     @State private var mountFor: String?
+    /// This sheet view's own identity in the log: when it changes while the sheet is open, SwiftUI made a new sheet view
+    /// and its @State (the open ⋯ actions) started again (build 13 run 19:13: "configuration actions shown for
+    /// Portrait", then no action rows on screen).
+    @State private var instance = String(UUID().uuidString.prefix(4))
 
     private struct ConfigurationRowID: Hashable {
         let name: String
@@ -231,6 +235,7 @@ struct SetupsSheet: View, Equatable {
                     ScrollViewReader { proxy in
                         list(state)
                             .onAppear {
+                                CaptureDiagnostics.mark("settings sheet: list shown (sheet \(instance))")
                                 ControlProbe.handler("Scroll to configuration") { (name: String) in
                                     proxy.scrollTo(ConfigurationRowID(name: name), anchor: .center)
                                 }
@@ -565,7 +570,7 @@ struct SetupsSheet: View, Equatable {
             Button {
                 let open = actionsFor != config.name
                 actionsFor = open ? config.name : nil
-                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name)")
+                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name) (sheet \(instance))")
             } label: {
                 Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
                     .imageScale(.large).padding(.leading, 4)
@@ -577,7 +582,10 @@ struct SetupsSheet: View, Equatable {
             .accessibilityIdentifier("config.more.\(config.name)")
         }
         if actionsFor == config.name {
-            configurationActions(config)
+            // One VStack (the row's own alignment and spacing), so the lines below are logged once, not per row.
+            VStack(alignment: .leading, spacing: 0) { configurationActions(config) }
+                .onAppear { CaptureDiagnostics.mark("settings sheet: action rows drawn for \(config.name) (sheet \(instance))") }
+                .onDisappear { CaptureDiagnostics.mark("settings sheet: action rows gone for \(config.name) (sheet \(instance), actions now \(actionsFor ?? "none"))") }
         }
         }
     }

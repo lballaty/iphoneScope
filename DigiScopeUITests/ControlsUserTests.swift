@@ -433,6 +433,15 @@ enum Sweeps {
         setups(u)
     }
 
+    /// A screenshot of the device kept in the result bundle (exported with xcresulttool), with a log line naming it.
+    static func keepScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        XCTContext.runActivity(named: "screenshot: \(name)") { $0.add(shot) }
+        print("UISIM screenshot kept: \(name)")
+    }
+
     static func setups(_ u: UserSimulation) {
         // With saved settings the button opens the quick choice; the sheet is its "All settings…" (SetupsView.swift).
         if let why = u.app.openSettingsSheet() { return u.report("setups", ok: false, why) }
@@ -507,6 +516,10 @@ enum Sweeps {
                 guard u.reveal(more, in: sheetList, what: "⋯ for “\(config)”", swipes: 10) else { return }
                 print("UISIM \(u.role.rawValue) setups: ⋯ for “\(config)” in view at \(more.frame)")
                 more.tap()
+                u.pause(1.5)
+                // What the screen shows after ⋯, kept in the result bundle: drawn rows vs rows only missing from the
+                // accessibility tree (19:13 run: "configuration actions shown for Portrait", no Load row found).
+                Sweeps.keepScreenshot("setups after ⋯ for \(config)")
                 let load = u.app.buttons["config.action.load.\(config)"].firstMatch
                 // The actions open under the row, so near the bottom of the screen the Load row can be below the fold.
                 // Up to 8 s: the sheet is redrawn about 6 times a second while it is open (its own self-check, 18:46 run:
@@ -518,6 +531,7 @@ enum Sweeps {
                         "[\(b.identifier.isEmpty ? "-" : b.identifier) “\(b.label.prefix(30))” y\(Int(b.frame.minY))]"
                     }
                     print("UISIM \(u.role.rawValue) setups: no config.action.load.\(config) after ⋯; sheet buttons: \(shown.joined(separator: " "))")
+                    Sweeps.keepScreenshot("setups Load row missing for \(config)")
                     return u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯")
                 }
                 guard u.reveal(load, in: sheetList, what: "Load row for “\(config)”") else { return }
