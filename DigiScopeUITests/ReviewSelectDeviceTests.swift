@@ -149,8 +149,18 @@ final class ReviewSelectDeviceTests: XCTestCase {
         cell(first).tap()
         let photo = app.images["review.image.fitted"]
         XCTAssertTrue(photo.waitForExistence(timeout: 15), "photo shown fitted (item \(first + 1), a photo)")
+        // The photo number drawn in the bar's middle (review.position), not the navigation bar's identifier: the plain
+        // title was not drawn at 320 pt with a four-digit total (17:05 run: identifier "2 of 1,135", no text), so a
+        // look-up of any "N of " text could not tell a drawn number from a dropped one.
+        let position = app.staticTexts["review.position"].firstMatch
         func shown(_ n: Int) -> Bool {
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(n) of ")).firstMatch.waitForExistence(timeout: 10)
+            let end = Date().addingTimeInterval(10)
+            while Date() < end {
+                if position.exists, position.label.hasPrefix("\(n) of "), position.frame.width >= 1 { return true }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            print("REVIEWSELECT swipe: photo number for \(n) not shown: \(position.exists ? "“\(position.label)” \(position.frame)" : "no review.position text")")
+            return false
         }
         XCTAssertTrue(shown(first + 1), "photo \(first + 1) open")
         if first == 0 {

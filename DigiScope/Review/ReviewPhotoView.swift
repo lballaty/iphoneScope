@@ -27,6 +27,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand, bottom bar) for Stack, long stack and star-trail photos; the
 //               saved copy is shown afterwards
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 upload-gate fixes): the photo number ("2 of 1,135") is the bar's middle item, shrinking to fit
+//               320 pt beside Blink, 100% and Edit (the plain title was dropped there); its shown width is logged
 //
 import MapKit
 import Photos
@@ -103,6 +106,24 @@ struct ReviewPhotoView: View {
         .navigationTitle(asset.map { shownTitle($0) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // The photo number in the middle, one line, shrinking rather than dropped. As a plain navigation title it was
+            // not drawn at all on a 320 pt phone beside Blink, 100% and Edit once the total had four digits (build 13
+            // iPhone 12 run 2026-12-31 17:05: the bar's identifier said "2 of 1,135", no text on screen; the swipe test
+            // failed "swipe left: next photo" while the app logged "photo swipe left -> 2 of 1135"). The title stays for
+            // the back button and VoiceOver.
+            ToolbarItem(placement: .principal) {
+                if let asset {
+                    let title = shownTitle(asset)
+                    Text(verbatim: title)
+                        .font(.headline).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .accessibilityIdentifier("review.position")
+                        .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { width in
+                            ReviewLog.mark("photo number shown: “\(title)” in \(width) pt\(width < 1 ? " – NOT SHOWN" : "")",
+                                           level: width < 1 ? .warning : nil)
+                        }
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // Blinking blown areas (fitted view; BlownBlink): lit while on.
                 Button {

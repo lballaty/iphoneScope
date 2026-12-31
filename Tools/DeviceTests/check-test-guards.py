@@ -21,6 +21,7 @@
 #              From the build 13 upload gate (iPhone 12 full camera-only run 2026-12-31; photos were saved and counted):
 #                8. Counts shown by SwiftUI are read past 999 ("1,108 selected"); no bare Int(label.split(" ").first).
 #                9. The Settings sheet's configuration row, ⋯ and Load are scrolled into view before the touch.
+#               10. Review's photo number is drawn (a shrinking principal item) and the swipe test reads the drawn text.
 #              Usage: check-test-guards.py [repo root] (run by Tools/run-mac-checks.sh as TestGuards). Exit 0 = PASS.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a3417d015d3a76998)
 # Created: 2026-12-31
@@ -123,6 +124,17 @@ setups_body = users[i9:users.find("// MARK: Human mistakes", i9)] if i9 >= 0 els
 check("ui: setups scrolls the configuration row, ⋯ and Load into view (reveal)",
       setups_body.count("u.reveal(") >= 3 and "u.waitFor(row, 3) { row.tap() }" not in setups_body
       and "guard u.waitFor(more, 3) else" not in setups_body, "setups() not found" if i9 < 0 else "")
+
+# 10. Review's photo number is drawn as the bar's middle item that shrinks (the plain title was dropped at 320 pt beside
+#     Blink, 100% and Edit: "2 of 1,135" only as the bar's identifier), and the swipe test reads that drawn text.
+photo_view = open(os.path.join(root, "DigiScope", "Review", "ReviewPhotoView.swift"), encoding="utf-8").read()
+i10 = photo_view.find("ToolbarItem(placement: .principal)")
+principal = photo_view[i10:i10 + 900] if i10 >= 0 else ""
+check("review: the photo number is a shrinking principal item with its width logged",
+      'accessibilityIdentifier("review.position")' in principal and "minimumScaleFactor" in principal
+      and "photo number shown:" in principal)
+check("reviewselect: the swipe test reads the drawn photo number (review.position, width > 0)",
+      'app.staticTexts["review.position"]' in review and "position.frame.width >= 1" in review)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)
