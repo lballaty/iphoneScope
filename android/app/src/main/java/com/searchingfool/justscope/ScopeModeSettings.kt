@@ -23,6 +23,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): metering and bracketing per mode (kept settings from before: Whole picture, off);
 //               the zebra level is a screen option shared by both modes
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and the focus bracket per mode (kept
+//               settings from before: off)
 
 package com.searchingfool.justscope
 
@@ -71,6 +74,9 @@ object ScopeModeSettings {
         // Metering and bracketing (build 13) likewise: kept settings from before have Whole picture and no bracket.
         if (!kept.containsKey(MeteringMode.KEY)) put(MeteringMode.KEY, MeteringMode.WHOLE.raw)
         if (!kept.containsKey(BracketSettings.SHOTS_KEY)) put(BracketSettings.SHOTS_KEY, 0)
+        // Merge bracket and the focus bracket (E3/E14): kept settings from before have them off.
+        if (!kept.containsKey(BracketSettings.MERGE_KEY)) put(BracketSettings.MERGE_KEY, false)
+        if (!kept.containsKey(BracketSettings.FOCUS_KEY)) put(BracketSettings.FOCUS_KEY, 0)
     }
 
     /**

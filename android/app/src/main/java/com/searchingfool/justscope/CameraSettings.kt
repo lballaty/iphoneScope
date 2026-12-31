@@ -25,6 +25,9 @@
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
 //               exposureNs may be up to 30 s in manual exposure (slow shutter J3, a Long exposure beyond the camera's longest)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): bracketMerge (key "bracketMerge", Merge bracket) and
+//               focusBracketShots (key "focusBracketShots", 0 = off, 3 / 5 / 9), read into `bracket`
 
 package com.searchingfool.justscope
 
@@ -125,6 +128,10 @@ data class CameraSettings(
     /** Exposure bracketing, a Single drive option (Bracketing.kt): photos per press (0 = off, 3, 5) and step in 1/3 EV. */
     val bracketShots: Int = 0,
     val bracketStepThirds: Int = 3,
+    /** Merge bracket (E3): one merged photo after an exposure bracket (a preference kept while the bracket is off). */
+    val bracketMerge: Boolean = false,
+    /** Focus bracket (E14): 0 = off, 3, 5 or 9 photos; never together with the exposure bracket (BracketSettings.clamped). */
+    val focusBracketShots: Int = 0,
     /** Zebra level of the exposure warnings (ZebraLevel.kt), per phone: 100 / 98 / 95 / 90 %. */
     val zebraLevel: Int = ZebraLevel.STANDARD,
     /** Manual exposure with ISO Auto (shutter priority, J14): the shutter is the user's, the app picks ISO within the ceiling. */
@@ -132,7 +139,8 @@ data class CameraSettings(
     /** ISO Auto's ceiling: 400, 800, 1600, 3200 or 0 = Max (the camera's highest); default 1600. */
     val isoCeiling: Int = SlowShutterRules.DEFAULT_CEILING_SETTING,
 ) {
-    val bracket get() = BracketSettings(bracketShots, bracketStepThirds).clamped()
+    val bracket get() = BracketSettings(bracketShots, bracketStepThirds, if (bracketMerge) true else null,
+        focusBracketShots.takeIf { it > 0 }).clamped()
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights, edgeProtection)
@@ -155,7 +163,7 @@ data class CameraSettings(
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
                 if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
-                if (bracket.isOn) add("bracketing ${bracket.summary}")
+                if (bracket.isOn || bracket.isFocusOn) add("bracketing ${bracket.summary}")
             }
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
@@ -227,6 +235,8 @@ data class CameraSettings(
         MeteringMode.KEY to metering.raw,
         BracketSettings.SHOTS_KEY to bracketShots,
         BracketSettings.STEP_KEY to bracketStepThirds,
+        BracketSettings.MERGE_KEY to bracketMerge,
+        BracketSettings.FOCUS_KEY to focusBracketShots,
         ZebraLevel.KEY to zebraLevel,
         "isoAuto" to isoAuto,
         "isoCeiling" to isoCeiling,
@@ -321,6 +331,10 @@ data class CameraSettings(
                     .let { BracketSettings(it, 3).clamped().shots },
                 bracketStepThirds = get(BracketSettings.STEP_KEY, d.bracketStepThirds) { (it as Number).toInt() }
                     .let { BracketSettings(3, it).clamped().stepThirds },
+                bracketMerge = get(BracketSettings.MERGE_KEY, d.bracketMerge) { it as Boolean },
+                // A focus bracket turns the exposure bracket off: `bracket` (clamped) lets the focus bracket win.
+                focusBracketShots = get(BracketSettings.FOCUS_KEY, d.focusBracketShots) { (it as Number).toInt() }
+                    .let { BracketSettings(focusShots = it).clamped().focusShots ?: 0 },
                 zebraLevel = ZebraLevel.from(m[ZebraLevel.KEY]),
                 isoAuto = get("isoAuto", d.isoAuto) { it as Boolean },
                 isoCeiling = get("isoCeiling", d.isoCeiling) { (it as Number).toInt() }

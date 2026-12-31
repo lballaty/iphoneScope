@@ -32,6 +32,9 @@
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): state bracket carries merge / focusShots when set, and
+//               bracketExtras true; the bracket command's merge is kept from the phone when a remote does not send it
 
 package com.searchingfool.justscope
 
@@ -138,7 +141,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
         is RemoteCommand.SetMetering -> mapOf("value" to cmd.mode.raw)
-        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds)
+        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds,
+            "merge" to (if (cmd.mergeSent) cmd.bracket.merge == true else "not sent"), "focusShots" to (cmd.bracket.focusShots ?: 0))
         else -> emptyMap()
     }
 
@@ -176,7 +180,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
             // Metering choice and Single's bracketing (build 13): logged by the controller.
             is RemoteCommand.SetMetering -> c.setMetering(cmd.mode, source)
-            is RemoteCommand.SetBracket -> c.setBracket(cmd.bracket, source)
+            // An older remote sends no "merge": the phone's own Merge setting stays.
+            is RemoteCommand.SetBracket -> c.setBracket(if (cmd.mergeSent) cmd.bracket
+                else cmd.bracket.copy(merge = c.state.value.settings.bracket.merge), source)
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -476,7 +482,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
         // Metering choice and Single's bracketing (build 13; the iPhone's RemoteState names "metering" and "bracket").
         o.put(MeteringMode.KEY, s.metering.raw)
-        o.put("bracket", JSONObject().put("shots", s.bracket.shots).put("stepThirds", s.bracket.stepThirds))
+        // E3/E14: "merge" / "focusShots" only when set (the iPhone's optional fields); bracketExtras true = this camera
+        // phone has Merge bracket and the focus bracket, so a remote offers them (an older camera phone omits it).
+        o.put("bracket", s.bracket.toJson())
+        o.put("bracketExtras", true)
         // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
         // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
         o.put("flip", controller.flip.value.key)

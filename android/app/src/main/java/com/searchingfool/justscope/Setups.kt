@@ -36,6 +36,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): the zebra level is per phone (never in a configuration); metering and bracketing are
 //               camera settings, so they are in configurations
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and the focus bracket are stored in a
+//               configuration only when on (older saves compare equal); a configuration without them loads them off, and
+//               the changes list compares them even when the configuration has none
 
 package com.searchingfool.justscope
 
@@ -259,13 +263,19 @@ data class SetupsModel(
         /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
             .let { c -> if (s.aspectRatio.storedValue == null) c - AspectRatio.KEY else c }
+            // Merge bracket and the focus bracket (E3/E14) only when on, as the iPhone's optional fields: older saves compare equal.
+            .let { c -> if (!s.bracketMerge) c - BracketSettings.MERGE_KEY else c }
+            .let { c -> if (s.focusBracketShots <= 0) c - BracketSettings.FOCUS_KEY else c }
+
+        /** Optional camera settings a configuration may leave out, and their value when it does (none = off). */
+        private val ABSENT_MEANS = mapOf<String, Any>(BracketSettings.MERGE_KEY to false, BracketSettings.FOCUS_KEY to 0)
 
         /**
          * Loads a configuration onto the current settings (per-phone choices stay as they are). A configuration without
          * an aspect ratio (saved at 4:3, or before it existed) loads 4:3.
          */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) +
+            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) + ABSENT_MEANS +
                 config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
 
         /**
@@ -283,7 +293,9 @@ data class SetupsModel(
             val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && k != Mount.KEY &&
                 !same(now[k], config[k]) }
             val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
-            return (if (aspectDiffers) keys + AspectRatio.KEY else keys).sorted()
+            // Merge bracket and the focus bracket: compared even when the configuration has none (none = off).
+            val optional = ABSENT_MEANS.keys.filter { k -> k !in config.keys && !same(current.toMap()[k], ABSENT_MEANS[k]) }
+            return ((if (aspectDiffers) keys + AspectRatio.KEY else keys) + optional).sorted()
         }
 
         /**
