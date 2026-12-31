@@ -2327,8 +2327,9 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController,
     if (s.focusMode == FocusMode.MANUAL) {
         // Square-root scale: fine steps near infinity, where a scope is focused.
         val p = if (caps.minFocusDiopters > 0) sqrt(s.focusDiopters / caps.minFocusDiopters) else 0f
+        // 72 dp: Czech "Vzdálenost" needed 115 % of the default 62 dp at 320 dp (layout matrix AND-TAB-FOCUS, build 13).
         LabeledSlider(stringResource(R.string.distance), CameraMath.focusText(s.focusDiopters), p, 0f..1f, "focus",
-            onReset = { c.resetControl(ResetControl.FOCUS, "screen") }) { v ->
+            labelWidth = 72, onReset ={ c.resetControl(ResetControl.FOCUS, "screen") }) { v ->
             c.updateSettings { it.copy(focusDiopters = v * v * caps.minFocusDiopters) }
         }
     } else {
