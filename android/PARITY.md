@@ -4,7 +4,8 @@
 **Description:** Every user-facing feature of the iPhone app's camera phone (reference: branch `release/build6`; section 0: what `feat/photonaming` added after it), whether the Android app has it, and for anything not there or not identical: why. Kept current with every Android change.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-30
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29): section 0o, smart suggestions (no shimmer chip on Android, none on the browser remote yet), change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): section 0i, slow shutter (J3) and ISO Auto / Slowest (J14), change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings): video settings, Photo / Video switch, Review frame viewer, section 0k (slow shutter J3 and ISO Auto / Slowest J14 are section 0i)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a7ae900e54c0ea5b5): section 0m shutter delay, quick preview, shutter sound (Android silent, regional click)
@@ -267,6 +268,26 @@ Layout: the No scope Focus tab's bottom row is Macro · Peaking · More… ("⋯
 
 Not yet tried on a real phone (no Android device in this session): which camera ids the S21 FE and the Pixel 8 Pro expose (the plan and the cameras seen are logged at the first camera start), the reopen on a standalone ultra wide id, the clamp's behaviour against a real far subject behind branches, and the calibration value each phone reports.
 
+## 0o. Smart suggestions (E29, build 13, `Design/Smart-Suggestions.md`)
+
+Rules: iPhone `DigiScope/SmartSuggestions.swift`, Android `SmartSuggestions.kt` (pure Kotlin, JVM `SmartSuggestionsTest`, 25 tests), a 1:1 port: the same six kinds and log ids, actions, thresholds and their names, timing (evaluated every 0.5 s, hold 3 s, 5 s window, one chip every 3 minutes, each kind every 10 minutes, a chip goes after 12 s, nothing in the first 5 s), the same priority and "very shaky suppresses all", the same detail text in the log. Chip: `SuggestionChip.kt`.
+
+| iPhone | Android | Status |
+|---|---|---|
+| Chip at the bottom of the live picture, at most 360 pt, reason with the real value, action button and ×; a tap on the reason opens a card with one more sentence, "Don't suggest this again" and OK | Same, bottom centre, lifted above the Photo / Video switch and the Repeat line, hidden while a More… or Repeat card or the scope focus strip covers the bottom; the reason uses the whole chip width (two lines at 13 sp fit 320 dp in Czech, checked by the test with Roboto-class character widths) with the action and × under it, each a 44 dp touch target; test tags `suggestion-chip`, `-text`, `-action`, `-dismiss`, `-card`, `-never`, `-ok` | **Same** (layout stacked so the Czech texts fit at 320 dp) |
+| Rules from values the app already keeps, twice a second from the motion handler; no new timer, sensor or frame read | Stepped on the main thread twice a second, posted from the analysis callback's existing twice-a-second checks (a time comparison there, nothing per frame). Inputs: shoot mode, stack frames, exposure mode / ISO Auto, shutter and ISO (read back, or the manual / ISO Auto values) and the camera's maxima, the histogram mean and blown share, metering, bracket, zoom, Scope / No scope, eyepiece ring, the gyroscope under the battery package's still limit (0.02 rad/s, ×3 in No scope), the shake dot, the picture's measured speed (photo px/s), remote / clicker / trigger presses (last 10 s), battery while unplugged, Android's Battery saver, heat (thermal MODERATE or worse, the app's "serious"), the field power saver, mounting, busy (shot, Repeat, recording, Lucky / long stack, countdown, Steady wait, progress, slow exposure), screen dark | **Same** |
+| `shimmer` rule from the picture checks' tile disagreement | **Kept in the engine and its tests for parity, but the app feeds `shimmer = null`, so it never fires**: Android computes no shimmer measure (its drift measure follows the whole picture only), and adding one would be new per-frame work, which this feature must not add | **Differs** (no shimmer chip on Android) |
+| Picture speed: the confirmed peak over 0.3 s | The latest picture-movement reading (10 a second), which is what the shake dot uses | **Differs** slightly (no peak hold) |
+| A phone always has motion sensors | Without a gyroscope (or with it stopped) no motion sample is recorded (`SuggestionInputs.sensorKnown`, an Android addition), so neither hand-held nor mounted is decided from the sensors; the power and backlit rules still work | **Android adds** |
+| Actions: power saver for the session, Burst, Stack, Stack 50, Lucky, manual shutter at the suggested speed with ISO Auto, Protect highlights, a 3-photo ±1 EV bracket | The same through `updateSettings` / `powerSaver.setOn` (asked by "suggestion" in the metering, bracket and settings lines); the low-light hand-held chip is left out on a camera without manual exposure (ISO Auto could not act) | **Same** |
+| ⋯ → Screen and power → **Suggestions** next to Tips; on by default; switching it back on restores turned-off kinds | ⋯ → Screen and power → **Tips and suggestions ›** → Tips · Suggestions (prefs `suggestions`: `suggestionsEnabled`, `suggestionsTurnedOff`). The extra page because Screen and power was already at its ten-row budget at 320 dp with the level rows (`MenuGroupsTest`) | **Differs** (one more tap for Tips and Suggestions) |
+| Logs `SUGGEST_SHOWN`, `SUGGEST_ANSWER`, `SUGGEST_SUPPRESSED` (once per kind and reason), `SUGGEST_FORCED`, `SUGGEST_CHIP drawn`, switched, turned off | `suggest.shown`, `suggest.answer` (`after_s`), `suggest.suppressed`, `suggest.forced`, `suggest.chip_drawn`, `suggestions.switched`, `suggestion.turned_off`, each with the iPhone's line in `line`; also `suggest.apply`, `suggest.card_opened`, `suggest.chip_ended` (camera closed) and `suggest.step_failed` | **Same** |
+| `-diagFakeSuggestion <kind>`, `-diagSuggestionAnswer accept` | Debug launch extras `diagFakeSuggestion` / `diagSuggestionAnswer` (`am start … --es diagFakeSuggestion backlit`): the real engine gets that kind's fixed measurements (`SmartSuggestions.fakeInputs`), still holds 3 s and is rate limited; the answer is given 1 s after the chip shows. No device script uses them yet | **Same** hook; the Android device script is not written |
+| Remote shows the same chip | The browser remote shows no chip yet | **Not yet** |
+| "Low Power Mode is on: …" | The same text (from the brief); on Android the system feature is called Battery saver, to be reworded when the operator reviews the texts | **Same** text |
+
+Not yet tried on a real phone (no Android device in this session): the chip's look at 320 dp in Czech, the thresholds against real hand-held and mounted use.
+
 ## 1. Settings and ready-made configurations
 
 | Item | iPhone | Android | Status |
@@ -365,6 +386,8 @@ Not yet tried on a real phone (no Android device in this session): which camera 
 | German | Not needed now (operator) |
 
 ## 7. Change log
+
+- 2026-12-31 (E29 smart suggestions, worktree-agent-a13a9803975018289): the iPhone's rules ported 1:1 (`SmartSuggestions.kt`), the chip (`SuggestionChip.kt`), stepped twice a second from the analysis callback's existing checks, actions through the ordinary settings functions, ⋯ → Screen and power → Tips and suggestions › (Tips, Suggestions), `suggest.*` log lines, debug extras `diagFakeSuggestion` / `diagSuggestionAnswer`; no shimmer chip on Android (no shimmer measure), no chip on the browser remote yet (section 0o). Tests: SmartSuggestionsTest (25), MenuGroupsTest updated; JVM total 979, 0 failures.
 
 - 2026-12-30 (J6, volume-up hold to lock): a short press of volume up stays the shutter (now at the key up), a 500 ms hold toggles the focus and exposure lock with the AE/AF LOCK label; Shoot → More… switch; `side_button.volume_hold` with `heldMs` (section 0g). Tests: VolumeHoldTest (7).
 - 2026-12-30 (J4, mount in the presets): each configuration records its mount (Scope / Adapter / Tripod / Handheld), migrated from its mode; loading one sets the current mount; the shutter hold lists the current mount's presets first; the mount in the configuration's actions (section 0h). Tests: MountTest.

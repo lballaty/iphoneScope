@@ -88,6 +88,9 @@
 //               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip (SuggestionChip.kt) at the bottom centre
+//               of the picture; ⋯ → Screen and power → Tips and suggestions › (Tips, Suggestions)
 
 package com.searchingfool.justscope
 
@@ -500,6 +503,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     var menu by remember { mutableStateOf(false) }
     val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
     val tipsOn by c.tipsOn.collectAsStateWithLifecycle()
+    val suggestionsOn by c.suggestionsOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -634,6 +638,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // The "!" tips on the picture (TipBadge.kt, plan E16).
                         tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
                             pick { c.setTips(!tipsOn, "menu") }
+                        }
+                        // The smart-suggestion chips (SuggestionChip.kt, plan E29), beside Tips.
+                        tag == "menu-suggestions" -> MenuToggle(stringResource(R.string.suggestions), suggestionsOn, tag) {
+                            pick { c.setSuggestions(!suggestionsOn, "menu") }
                         }
                         // Flip picture (FlipMode.kt, E13): Off, Mirror, Upside down, Turned round.
                         tag.startsWith("flip-") -> {
@@ -798,6 +806,7 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.FLIP -> stringResource(R.string.flip_picture)
+    MenuPage.HINTS -> stringResource(R.string.menu_hints)
     MenuPage.ZEBRA -> stringResource(R.string.zebra_level)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
@@ -1154,6 +1163,14 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
             TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
+            // The smart-suggestion chip (SuggestionChip.kt, plan E29): bottom centre of the picture, above the Photo /
+            // Video switch and the Repeat line; not over an open More… or Repeat card or the scope focus strip.
+            val suggestionChip by c.suggestion.collectAsStateWithLifecycle()
+            if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
+                val chipLift = 6 + (if (pvShown) 40 else 0) + (if (ui.repeatStatus != null) 28 else 0)
+                SuggestionChip(suggestionChip, onAnswer = { a, k -> c.answerSuggestion(a, k) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = chipLift.dp))
+            }
             // The full-screen drags' readout and one-time tip (FullScreenGestures.kt).
             FullScreenDragOverlay(dragReadout, fsDrags, tipsEnabled, Modifier.align(Alignment.TopCenter))
             ui.countdown?.let {

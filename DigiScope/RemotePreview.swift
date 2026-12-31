@@ -21,6 +21,8 @@
 //               feat/batterypackage): the picture drawn into a layer (E21), decoded off the main thread
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the camera phone's aspect-ratio mask over the picture (AspectMaskView.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the camera phone's smart-suggestion chip on the remote's picture
 //
 
 import SwiftUI
@@ -59,6 +61,9 @@ struct RemotePreview: View {
     var layoutContext: [String] = []
     /// The camera phone's photo crop (RemoteState.aspectCrop): the part a photo leaves out is shaded (AspectMaskView.swift).
     var aspectCrop: [Double]? = nil
+    /// The camera phone's smart-suggestion chip (E29), and what its buttons send.
+    var suggestion: ShownSuggestion? = nil
+    var onSuggestion: (ShownSuggestion, SuggestionAnswer) -> Void = { _, _ in }
 
     @State private var tapMark: CGPoint?
     /// Where the finger came down, for the hold (SwiftUI's long press gives no location).
@@ -126,6 +131,11 @@ struct RemotePreview: View {
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 if image != nil, let tipInputs {
                     TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
+                }
+                // Smart suggestions (SmartSuggestionsView.swift, E29): the camera phone's chip, answered there.
+                if image != nil {
+                    SuggestionOverlay(chip: suggestion, pictureRect: rect, bottomInset: bottomInset, phone: "remote",
+                                      answer: onSuggestion)
                 }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset,

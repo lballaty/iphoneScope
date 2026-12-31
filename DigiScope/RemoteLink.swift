@@ -57,6 +57,8 @@
 //               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): RemoteCommand.setMacro / setFocusRange, RemoteState.macro (MacroState)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): RemoteCommand.suggestion and RemoteState.suggestion (smart suggestions)
 //
 
 import CryptoKit
@@ -217,6 +219,10 @@ enum RemoteCommand: Codable, Equatable {
     /// The autofocus range limit by its raw value ("full", "near", "far"; J17, Design/Focus-Range-Limit.md). Same
     /// condition as setMacro.
     case setFocusRange(String)
+    /// Smart suggestions (E29, Design/Smart-Suggestions.md): the chip was answered (Suggestion and SuggestionAnswer raw
+    /// values: accept, dismiss, neverAgain). The camera phone carries out an accepted action itself. Sent only for a
+    /// chip in the camera phone's state (an older camera has none).
+    case suggestion(kind: String, answer: String)
 }
 
 /// The camera phone's Macro and autofocus range limit, as the remote shows them (J16/J17).
@@ -486,6 +492,9 @@ struct RemoteState: Codable, Equatable {
     var slowShutter: SlowShutterState? = nil
     /// Macro and the autofocus range on the camera phone (J16/J17). Nil from an older build: the remote hides both.
     var macro: MacroState? = nil
+    /// The smart-suggestion chip on the camera phone (E29, Design/Smart-Suggestions.md); the remote shows the same chip
+    /// and answers with .suggestion. Nil when none, and from an older build.
+    var suggestion: ShownSuggestion? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

@@ -9,6 +9,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): "Calibrate scope level" first on the first page in Scope only, within MAX_ROWS
 //               feat/loglonger): the "Problem logs kept" row only while logs are kept, after Send diagnostics, in budget
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): Screen and power's "Tips and suggestions ›" page (Tips,
+//               Suggestions), the page at exactly its budget with both level rows, the emulator tool's table
 
 package com.searchingfool.justscope
 
@@ -52,8 +55,12 @@ class MenuGroupsTest {
         assertEquals(listOf("zebra-100", "zebra-98", "zebra-95", "zebra-90"), MenuGroups.rows(MenuPage.ZEBRA, false, true, langs))
         // Scope with the calibration row: ten rows, the budget.
         assertTrue(MenuGroups.rows(MenuPage.MAIN, false, true, langs, showsCalibrateLevel = true).size <= MenuGroups.MAX_ROWS)
-        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-flip", "menu-bright"),
+        // E29: Tips and Suggestions on their own page ("Tips and suggestions ›"), so Screen and power keeps its budget.
+        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-hints", "menu-flip", "menu-bright"),
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
+        assertEquals(listOf("menu-tips", "menu-suggestions"), MenuGroups.rows(MenuPage.HINTS, false, true, langs))
+        // With both level rows (Level on): exactly the budget.
+        assertEquals(MenuGroups.MAX_ROWS, MenuGroups.shownRows(MenuPage.SCREEN_POWER, false, true, langs, showsLevel = true))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
             MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
     }
@@ -118,6 +125,9 @@ class MenuGroupsTest {
         val tool = File("../tools/emulator_ui_test.py").readText()
         for (page in listOf(MenuPage.SCREEN_POWER, MenuPage.ABOUT_DIAGNOSTICS)) for (row in MenuGroups.rows(page, false, true, langs)) {
             assertTrue("emulator_ui_test.py MENU_ROW_PAGE lacks \"$row\": \"${page.tag}\"", "\"$row\": \"${page.tag}\"" in tool)
+        }
+        for (row in MenuGroups.rows(MenuPage.HINTS, false, true, langs)) {
+            assertTrue("emulator_ui_test.py MENU_ROW_PAGE lacks \"$row\": \"menu-hints\"", "\"$row\": \"menu-hints\"" in tool)
         }
         for (page in listOf(MenuPage.POWER_AUTO, MenuPage.BRIGHT, MenuPage.LANGUAGE, MenuPage.FLIP)) {
             val prefix = MenuGroups.rows(page, false, true, langs).first().substringBeforeLast("-") + "-"
