@@ -14,6 +14,9 @@
 //               opens by itself after mounting on the phone whose Done ended it (Q9, PresetListRequest)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J4): the heading names the current mount (its presets first); the list line logs each row's mount
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): the list is no taller than the room above the shutter (PresetListFit), logged
+//               when it opens (iPad held sideways: rows were drawn above the screen's top)
 //
 
 import SwiftUI
@@ -37,6 +40,8 @@ struct PresetListView: View {
     let close: () -> Void
     /// Set when a row or All settings… was chosen, so closing without one is logged as dismissed.
     @Binding var chose: Bool
+    /// The tallest the list may be: the room above the shutter (PresetListFit), so the popover stays on the screen.
+    var maxHeight: CGFloat = PresetListFit.tallest
 
     var body: some View {
         let items = presets.setups.presets
@@ -110,7 +115,8 @@ struct PresetListView: View {
         }
         // Wide enough for a long name; never wider than a 320 pt phone allows (the popover keeps its margins).
         .frame(idealWidth: 280, maxWidth: 300)
-        .frame(maxHeight: 520)
+        // Never taller than the room above the shutter (iPad held sideways: rows were drawn above the screen's top).
+        .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("presets.list")
     }
@@ -189,11 +195,30 @@ struct PresetHoldModifier: ViewModifier {
     @Binding var open: Bool
     @Binding var heldThisPress: Bool
     @State private var chose = false
+    /// The shutter's top in window points (0 until measured), for the list's height limit (PresetListFit).
+    @State private var shutterTop: CGFloat = 0
     @Environment(\.nightModeOn) private var night
+
+    /// The app window's top safe-area inset (the status bar); 0 when no window is found. The normal-level window, not
+    /// the key one: in UI-test launches the test strip has a small window of its own above the app's.
+    private var safeTop: CGFloat {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        let app = windows.first { $0.windowLevel == .normal && !$0.isHidden } ?? windows.first
+        return app?.safeAreaInsets.top ?? 0
+    }
+
+    private var listHeight: CGFloat {
+        PresetListFit.height(shutterTop: shutterTop, safeTop: safeTop, popoverMayLeaveWindow: DeviceKind.isMac)
+    }
 
     func body(content: Content) -> some View {
         if let presets {
             content
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { shutterTop = g.frame(in: .global).minY }
+                        .onChange(of: g.frame(in: .global).minY) { _, y in shutterTop = y }
+                }.allowsHitTesting(false))
                 .holdAction(.presets, name: LocalizedStringResource("Presets", comment: "Shutter hold: the list of pinned, ready-made and recent configurations"),
                             enabled: enabled) {
                     heldThisPress = true
@@ -202,7 +227,7 @@ struct PresetHoldModifier: ViewModifier {
                     open = true
                 }
                 .popover(isPresented: $open, arrowEdge: .bottom) {
-                    PresetListView(presets: presets, close: { open = false }, chose: $chose)
+                    PresetListView(presets: presets, close: { open = false }, chose: $chose, maxHeight: listHeight)
                         .background(.themePanel)
                         // A presented list is outside the screen's night filter: it takes its own (red at night).
                         .nightMode(night)
@@ -211,7 +236,11 @@ struct PresetHoldModifier: ViewModifier {
                         .themeColorScheme()
                 }
                 .onChange(of: open) { _, isOpen in
-                    guard !isOpen else { return }
+                    if isOpen {
+                        CaptureDiagnostics.mark(PresetListFit.logLine(phone: presets.phone, shutterTop: shutterTop, safeTop: safeTop,
+                                                                      popoverMayLeaveWindow: DeviceKind.isMac))
+                        return
+                    }
                     if !chose { HoldCenter.log(.presets, "list closed without a choice on the \(presets.phone)") }
                     chose = false
                     // Any tap from here on is a new press.

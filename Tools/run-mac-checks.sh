@@ -71,6 +71,9 @@
 #               worktree-agent-a206325089ad82cf3): PhoneHoldCheck (phone hold per mode, flat cutoff, hysteresis, remote
 #               turn and taps, dark master turned to the hold, Stack size check, Auto aspect); checks building
 #               DarkFrames.swift or CaptureGeo.swift also build PhoneHold.swift
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 iPad run fixes): PresetListFitCheck (preset list no taller than the room above the shutter) and
+#               ControlsLogCheck (test-check-controls-logs.py: missing remote lines explained by the remote's own log)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -154,6 +157,7 @@ CHECKS=(
   "FocusBracket/FocusBracketCheck|$D/FocusBracket.swift $D/Bracketing.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
   "MergeExposures/MergeExposuresCheck|$D/BracketMerge.swift $D/Bracketing.swift $D/Review/ExposureMerge.swift $D/Review/ExposureFusion.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|$OUT/merge-out"
   "PhoneHold/PhoneHoldCheck|$D/PhoneHold.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift $D/AspectRatio.swift|$D"
+  "PresetHold/PresetListFitCheck|$D/PresetListFit.swift|$D"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }
@@ -228,6 +232,12 @@ fi
 if wanted ResourceReports; then
   if python3 -I Tools/DeviceTests/test-resource-reports.py "$ROOT" > "$OUT/ResourceReports.log" 2>&1; then report ResourceReports 1
   else report ResourceReports 0 "$(grep -m1 FAIL "$OUT/ResourceReports.log") ($OUT/ResourceReports.log)"; fi
+fi
+# ControlsLogCheck: the two-phone log cross-check names why the remote has no lines for a step (iPad run 2026-12-31,
+# ui-camera-FocusExposureColour: 14 bare "remote log has no …" lines while the remote app was in the background).
+if wanted ControlsLogCheck; then
+  if python3 -I Tools/DeviceTests/test-check-controls-logs.py "$ROOT" > "$OUT/ControlsLogCheck.log" 2>&1; then report ControlsLogCheck 1
+  else report ControlsLogCheck 0 "$(grep -m1 FAIL "$OUT/ControlsLogCheck.log") ($OUT/ControlsLogCheck.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).

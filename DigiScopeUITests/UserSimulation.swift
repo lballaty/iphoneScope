@@ -35,6 +35,8 @@
 //               fails if it drives another
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J14): shutterLimitPicker is a menu now, not a row of segments
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): wakeScreenIfDark for the random session
 //
 
 import XCTest
@@ -379,6 +381,26 @@ final class UserSimulation {
             pause(0.4)
             b.tap()
         }
+    }
+
+    /// Wakes a dark screen (the screen-off cover's "Screen on" button), as a person does before touching anything else,
+    /// and logs it. The random session calls it before each gesture: its random touches can darken the screen on purpose
+    /// (iPad run 2026-12-31, ui-camera-RandomSession: a touch landed on the Power saver suggestion's button, the power
+    /// saver darkened the camera phone's screen while the remote watched, and the next "Colour" tab touch woke the
+    /// screen instead: "tab Colour not selected 3 s after the tap"). The scripted sweeps do not call it: there a cover
+    /// still fails the step. A cover that stays after the touch is logged; the next step's own check then decides.
+    func wakeScreenIfDark(before what: String) {
+        let wake = app.buttons["Screen on"].firstMatch
+        guard wake.exists, wake.isHittable else { return }
+        let s = state()
+        print("UISIM \(role.rawValue) screen dark before \(what) (shown.screenOff=\(s["shown.screenOff"] ?? "?")); "
+              + "woken with “Screen on” first, as a person does")
+        wake.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: wake)
+        if XCTWaiter.wait(for: [gone], timeout: 3) != .completed {
+            print("UISIM \(role.rawValue) screen still dark 3 s after “Screen on” before \(what)")
+        }
+        pause(0.4)
     }
 
     /// Shows a panel tab and waits until it is selected; FAIL with the reason when it is not (build 7 device run

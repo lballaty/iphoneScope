@@ -4,8 +4,8 @@
 **Description:** One set of press-and-hold shortcuts for the iPhone and Android camera screens (and their remotes). Source of truth for both implementations; the Review long-press for selection is in Design/Review-Select-And-Filter.md.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, press-and-hold)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): the shutter's hold opens the presets (operator 2026-12-26), the one exception to "never on the shutter"
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 iPad run fixes): the preset list's height is limited to the room above the shutter
 
 Operator, 2026-12-25: "we should probably think about where else we can make use of long press or hold to make actions more convenient"; agreed the first four below ("agree"), then all eight ("implement all of them").
 
@@ -47,6 +47,8 @@ Operator, 2026-12-26: "I think we could create links to preset framings/configs 
 | **Shutter** (camera phone, iPhone/iPad remote, Mac remote, Android phone, Android browser remote) | Opens a compact **preset list**: the **pinned** configurations (the quick choice's pins, five at most, in pin order), then the **ready-made** configurations this phone still has (Action, Moon, Planets, Stars, Night scene), then the **recently loaded**; each once, ten at most; **All settings…** at the foot. One tap loads it; a tap outside closes it. | Settings → quick choice, or Settings → Configurations → Load | **Never takes a photo**: the press that opens the list is not a shutter press (iPhone `ShutterHold`: no photo while the list is open or after a hold in the same press; Android: the hold takes the rest of the press). Loads with the same command as the quick choice, so the same message and night-mode note. Not offered in mounting mode (the shutter is off) or by an older camera phone without saved settings. VoiceOver / TalkBack action "Presets" (Czech "Předvolby"). Hint: "Tip: hold the shutter to load a preset." List rule: iPhone `QuickSettings.presets`, Android `QuickSettings.presets` (same rule, Mac check and JVM test). |
 
 Logged, with values: the hold and the list shown (iPhone: `hold.presets: list shown on the <phone>: N [names (source)…]`; Android: `hold.presets` with each row as library index and source, ready-made ids by name; user-typed names are never logged on Android), then `… loaded (source, row r of N)` or `list closed without a choice`; Android's load also logs `setups.load_config` as from the quick choice.
+
+**Height (iPhone/iPad, 2026-12-31).** The list opens above the shutter and is never taller than the room between the screen's safe area and the shutter, less the popover's arrow and margin (`PresetListFit`, at most 520 pt, at least 120 pt); a longer list scrolls inside it. Why: on the iPad remote held sideways the shutter sits about 275 pt from the top, the list took its full height, and its rows were drawn above the screen (iPad Air run 2026-12-31, layout matrix IOS-REM-STATE-MOUNTING-PRESETS: `presets.row.1` at y −6 pt in English, −28 pt in Czech). Phones and the upright iPad keep the full height (the shutter is low). The Mac is not limited: its popover is a window of its own. Logged when the list opens: `hold.presets: list height up to N pt on the <phone> (shutter top T pt, safe area top S pt, room R pt…)`, with `TOO LITTLE ROOM` when the room is under 120 pt. Mac check `Tools/PresetHold/PresetListFitCheck`; device check: the layout matrix bounds entry above. Android: its list is a Compose `DropdownMenu` (`PresetMenu`), which Compose places inside the window and scrolls; no change.
 
 ## A button that has both a menu and a hold (iPhone, build 9 fix 2026-12-26)
 

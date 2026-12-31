@@ -64,6 +64,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a3417d015d3a76998, regression 2): the transfer reminder's allowance covers the tab buttons
 //               inside panelTabs (it named the row, which the overlap check never compares: IOS-CAM-STATE-TRANSFER-REMINDER FAIL)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): the Scope / No scope parts are touched until selected (tapModePart): the iPad's
+//               AssistiveTouch button over the Scope part's middle took the touch (IOS-REM-STATE-NOSCOPE back FAIL)
 //
 import XCTest
 
@@ -531,7 +534,8 @@ final class LayoutMatrixUITests: XCTestCase {
         }
         closeTransferReminder(p)
         inspect("\(p)-STATE-SCOPE-SWITCH", "top bar with the Scope / No scope switch (\(segmentedNo.exists ? "two parts" : "one button"))")
-        modeSwitch.tap(); pause(2.5)
+        if segmentedNo.exists { _ = tapModePart(segmentedNo, prefix: p, "No scope") } else { modeSwitch.tap() }
+        pause(2.5)
         closeTransferReminder(p)
         let row = app.segmentRow("panelTabs")
         func tab(_ i: Int) -> Bool {
@@ -574,12 +578,41 @@ final class LayoutMatrixUITests: XCTestCase {
         // Back to Scope: the other part, or the one button again.
         let segmentedScope = app.buttons["scopeMode.scope"].firstMatch
         let back = segmentedScope.exists ? segmentedScope : app.buttons["scopeMode"].firstMatch
-        if back.exists && back.isHittable { back.tap(); pause(2.5) }
+        var backReached = true
+        if segmentedScope.exists && segmentedScope.isHittable {
+            backReached = tapModePart(segmentedScope, prefix: p, "Scope")
+            pause(2.5)
+        } else if back.exists && back.isHittable { back.tap(); pause(2.5) }
         closeTransferReminder(p)
         let scopeAgain = tab(3) && app.buttons["fitToEyepiece"].firstMatch.waitForExistence(timeout: 4)
         report("\(p)-STATE-NOSCOPE", "back", scopeAgain ? "PASS" : "FAIL",
-               scopeAgain ? "back in Scope (Fit to eyepiece shown again)" : "not back in Scope: Fit to eyepiece not shown")
+               scopeAgain ? "back in Scope (Fit to eyepiece shown again)"
+                          : "not back in Scope: Fit to eyepiece not shown\(backReached ? "" : " (the Scope part was never selected: the touches did not reach it)")")
         _ = tab(0)
+    }
+
+    /// Touches a part of the two-part Scope / No scope switch and waits until it is selected; true when it is. iPad Air
+    /// run 2026-12-31 (IOS-REM-STATE-NOSCOPE back FAIL, upright EN and CS): the Scope part's middle (80,29 pt) lay under
+    /// the iPad's AssistiveTouch button (its floating circle at the top-left corner, about 10–84 pt): the touch never
+    /// reached the app (no "touch trace" line in its log), the next touch (the Zoom tab) only closed the AssistiveTouch
+    /// menu, and the screen stayed in No scope. A part not selected after a touch is touched again near its far end
+    /// (twice: the first of those may only close a menu the earlier touch opened), each attempt logged.
+    private func tapModePart(_ part: XCUIElement, prefix p: String, _ name: String) -> Bool {
+        let selected = NSPredicate(format: "isSelected == true")
+        let spots: [(String, CGVector)] = [("middle", CGVector(dx: 0.5, dy: 0.5)), ("far end", CGVector(dx: 0.85, dy: 0.5)),
+                                           ("far end again", CGVector(dx: 0.85, dy: 0.5))]
+        for (i, spot) in spots.enumerated() {
+            if i == 0 { part.tap() } else { part.coordinate(withNormalizedOffset: spot.1).tap() }
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: part)], timeout: 3) == .completed {
+                if i > 0 { print("LAYOUTMATRIX \(p) mode switch: “\(name)” selected after the touch at its \(spot.0) (attempt \(i + 1))") }
+                return true
+            }
+            let f = part.frame
+            print("LAYOUTMATRIX \(p) mode switch: “\(name)” not selected 3 s after a touch at its \(spot.0) "
+                  + "(part \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height)) pt): something over it took the touch "
+                  + "(AssistiveTouch's button? the app's log line \"accessibility: AssistiveTouch on\" says if it was on)")
+        }
+        return false
     }
 
     // MARK: Navigation helpers

@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): starts the local connector with the review module (DigiScope/Connector)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               the Mac opens MacRootView (Remote or Review, MacRemote.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): always-on "accessibility: AssistiveTouch on/off" line at launch and on change
 //
 
 import SwiftUI
@@ -74,6 +76,12 @@ struct ContentView: View {
         return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
     }
 
+    /// The always-on line for AssistiveTouch (its floating button takes the touches under it).
+    static func logAssistiveTouch(_ when: String) {
+        let on = UIAccessibility.isAssistiveTouchRunning
+        CaptureDiagnostics.mark("accessibility: AssistiveTouch \(on ? "on" : "off") (\(when))\(on ? "; its floating button takes the touches under it" : "")")
+    }
+
     private var screen: some View {
         Group {
             if DeviceKind.isMac {
@@ -117,6 +125,13 @@ struct ContentView: View {
             let screen = UIScreen.main.bounds.size
             let frame = Self.testFrame.map { ", test frame \(Int($0.width))x\(Int($0.height)) pt" } ?? ""
             CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt\(frame), iOS \(UIDevice.current.systemVersion), language \(Locale.preferredLanguages.first ?? "?")\(UserDefaults.standard.bool(forKey: "NSDoubleLocalizedStrings") ? " (double-length pseudolanguage)" : "")")
+            // AssistiveTouch's floating button lies over the app and takes the touches under it (iPad Air run 2026-12-31:
+            // over the Scope part of the mode switch, so a test's touch never reached the app). Logged at launch and on
+            // every change, so a touch missing from the "touch trace" lines can be explained.
+            Self.logAssistiveTouch("at launch")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.assistiveTouchStatusDidChangeNotification)) { _ in
+            Self.logAssistiveTouch("changed")
         }
         .onChange(of: isRemoteMode) { _, remote in
             guard !DeviceKind.isPad, !ReviewModule.isRoot else { return }

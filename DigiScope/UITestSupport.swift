@@ -59,6 +59,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 regression fixes): the keys the scripts ask to put back (side buttons, suggestions, last photo
 //               mode, video settings, Stabilize video); a refused key is logged as a FAIL instead of skipped silently
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): shown./cam.enhancedPaused, the camera phone's hot pause of the enhanced view
 //
 
 import SwiftUI
@@ -186,7 +188,12 @@ enum UITestSupport {
             ("shadows", "\(pic.shadows)"), ("highlights", "\(pic.highlights)"),
             ("repeat", "\(r.enabled)"), ("every", "\(r.interval)"), ("batteryStop", "\(r.batteryStop)"),
             ("timelapse", "\(r.timelapse)"), ("night", "\(s.nightMode)"), ("screenOff", "\(s.screenDark)"),
-            ("enhanced", "\(s.viewEnhanced)"), ("busy", "\(s.isBusy)"), ("recording", "\(s.isRecording)"),
+            ("enhanced", "\(s.viewEnhanced)"),
+            // The camera phone's own hot pause of the enhanced view (the Live view chip is disabled by design then):
+            // on the remote "cam.enhancedPaused" is what the camera phone says, not the iPad's heat (iPad run
+            // 2026-12-31: the chip was judged by the iPad's "nominal" while the iPhone 12 was serious).
+            ("enhancedPaused", "\(s.viewEnhancementPaused)"),
+            ("busy", "\(s.isBusy)"), ("recording", "\(s.isRecording)"),
             ("countdown", s.countdown.map { "\($0)" } ?? "none"), ("steadyWait", "\(s.isWaitingForSteady)"),
             ("config", s.setups?.selectedConfiguration ?? "none"),
             // The Settings button's quick choice in order, "|" between names (QuickSettingsUserTests).

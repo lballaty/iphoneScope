@@ -11,9 +11,18 @@
 #                   times its readback (R11: answered in 5.7 s on a hot phone, the wait was 4 s).
 #                4. fast-adjustment-same-instant waits for Off to show on the remote before its presses (R13: checked 0.5 s
 #                   after Off was sent and still showed High).
+#              From the iPad Air run 2026-12-31 (same: the app was right, the tests were not):
+#                5. The remote judges a disabled Live view chip by the camera phone's hot pause (shown/cam.enhancedPaused),
+#                   not its own heat ("chip disabled … while thermal is nominal" on the iPad, the iPhone 12 serious).
+#                6. The layout matrix touches a Scope / No scope part until it is selected (the iPad's AssistiveTouch
+#                   button lay over the Scope part's middle: "not back in Scope").
+#                7. The random session wakes a dark screen before each gesture (a random touch accepted the Power saver
+#                   suggestion, the screen went dark, the next tab touch woke it: "tab Colour not selected").
 #              Usage: check-test-guards.py [repo root] (run by Tools/run-mac-checks.sh as TestGuards). Exit 0 = PASS.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a3417d015d3a76998)
 # Created: 2026-12-31
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 iPad run fixes): checks 5–7
 import os
 import re
 import sys
@@ -68,6 +77,26 @@ block = controls[i:i + 1500] if i >= 0 else ""
 wait = block.find("while self.d.shown()?.picture.haze != .off")
 guard = block.find('return "haze is not Off before the presses')
 check("controls: same-instant waits for Off to show before checking it", 0 <= wait < guard, f"wait at {wait}, check at {guard}")
+
+# 5–7. iPad Air run 2026-12-31 (iPad remote, iPhone 12 camera), three test FAILs where the app was right.
+users = open(os.path.join(root, "DigiScopeUITests", "ControlsUserTests.swift"), encoding="utf-8").read()
+sim = open(os.path.join(root, "DigiScopeUITests", "UserSimulation.swift"), encoding="utf-8").read()
+support = open(os.path.join(root, "DigiScope", "UITestSupport.swift"), encoding="utf-8").read()
+# 5. A disabled Live view chip on the remote is judged by the camera phone's hot pause, not the iPad's heat.
+check("ui: the readout carries the camera phone's hot pause (enhancedPaused)",
+      '("enhancedPaused", "\\(s.viewEnhancementPaused)")' in support)
+i5 = users.find('u.report("Live view chip"')
+chip = users[max(0, i5 - 1800):i5]
+check("ui: the remote's Live view chip uses shown/cam.enhancedPaused",
+      's["shown.enhancedPaused"] ?? s["cam.enhancedPaused"]' in chip and 'u.role == .camera ? (heat == "serious"' in chip)
+# 6. The Scope / No scope parts are touched until selected (AssistiveTouch over the Scope part's middle).
+check("layout matrix: mode switch parts are touched until selected (tapModePart)",
+      "private func tapModePart(" in matrix and "tapModePart(segmentedScope" in matrix and "tapModePart(segmentedNo" in matrix)
+# 7. The random session wakes a dark screen before each gesture (a random touch on the Power saver suggestion).
+loop = users[users.find("static func randomSession"):]
+loop = loop[:loop.find("let roll = rng.next(in: 0...99)")]
+check("ui: the random session wakes a dark screen before each gesture",
+      'u.wakeScreenIfDark(before: "random gesture' in loop and "func wakeScreenIfDark(before what: String)" in sim)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

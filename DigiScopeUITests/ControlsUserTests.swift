@@ -32,6 +32,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/onesession): RemoteUserTests test…_sideways / test…_upright (OneSessionVariants.swift), so ui-tests.sh
 //               runs both orientations in one XCTest session
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 iPad run fixes): the remote judges a disabled Live view chip by the camera phone's hot pause
+//               (cam.enhancedPaused), not the iPad's heat; the random session wakes a dark screen before each gesture
 //
 
 import XCTest
@@ -383,13 +386,21 @@ enum Sweeps {
             // The app pauses the enhanced view while the camera phone is hot and disables the chip (build 7 device run
             // 2026-12-25 14:01: "thermal state: serious", "Enhanced view off, paused, phone hot"): the chip cannot be
             // tested then. Still a FAIL, with that reason, not a pass.
-            // By design while the camera phone is serious or critical (lead decision 2026-12-25): a PASS only when this
-            // phone's own readout says so; disabled at any other heat is a FAIL.
-            let heat = u.state()["local.thermal"] ?? "unknown"
-            let hot = u.role == .camera && (heat == "serious" || heat == "critical")
+            // By design while the camera phone is serious or critical (lead decision 2026-12-25): a PASS only when the
+            // camera phone says so; disabled at any other heat is a FAIL. On the camera phone that is its own heat
+            // (local.thermal); on the remote it is the camera phone's own report of its hot pause (shown.enhancedPaused,
+            // the link state the chip itself is drawn from, else cam.enhancedPaused from its readback): the remote's
+            // local.thermal is the iPad's heat (iPad run 2026-12-31: "chip disabled … while thermal is nominal" on the
+            // iPad, with the iPhone 12 logging "thermal serious -> enhanced views PAUSED").
+            let s = u.state()
+            let heat = s["local.thermal"] ?? "unknown"
+            let cameraPaused = s["shown.enhancedPaused"] ?? s["cam.enhancedPaused"] ?? "unknown"
+            let hot = u.role == .camera ? (heat == "serious" || heat == "critical") : cameraPaused == "true"
+            let whose = u.role == .camera ? "camera phone thermal \(heat)"
+                                          : "camera phone reports its hot pause \(cameraPaused) (this remote's thermal \(heat))"
             u.report("Live view chip", ok: hot, hot
-                     ? "chip disabled by design (“\(chip.label)”), camera phone thermal \(heat): toggle not available while hot"
-                     : "chip disabled (“\(chip.label)”) while thermal is \(heat): not the by-design hot pause")
+                     ? "chip disabled by design (“\(chip.label)”), \(whose): toggle not available while hot"
+                     : "chip disabled (“\(chip.label)”), \(whose): not the by-design hot pause")
         } else {
             u.step("Live view chip") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced == "true" ? "false" : "true", s, "cam.enhanced")] }
             u.step("Live view chip back") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced, s, "cam.enhanced")] }
@@ -580,6 +591,9 @@ enum Sweeps {
         }
         while Date() < end {
             n += 1
+            // A random touch may have darkened the screen on purpose (the Power saver suggestion's button, iPad run
+            // 2026-12-31): a person wakes it before the next gesture (UserSimulation.wakeScreenIfDark, logged).
+            u.wakeScreenIfDark(before: "random gesture \(n)")
             let roll = rng.next(in: 0...99)
             switch roll {
             case 0..<12: u.showTab(tabs[rng.next(in: 0...4)])
