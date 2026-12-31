@@ -26,6 +26,7 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): setMetering and setBracket refused while mounting (capture settings)
 //               worktree-agent-a6f9e1a7a0e84436a, J14): setISOAuto and setISOCeiling refused while mounting
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): stopAndKeep allowed while mounting (it only ends a run)
@@ -180,6 +181,12 @@ enum MountingRules {
         "setScopeMode",
         // Photos' aspect ratio (Design/Aspect-Ratio.md): a capture setting, set after Done like the others.
         "setAspectRatio",
+        // Metering and exposure bracketing (Design/Metering.md, Design/Bracketing.md): capture settings too.
+        "setMetering", "setBracket",
+        // Video settings and the Photo / Video switch (Design/Video-Settings.md): capture settings, after Done.
+        "setVideoSettings", "setPhotoVideo",
+        // RAW kind and photo resolution (J15, Design/RAW-And-High-Resolution.md): capture settings, set after Done.
+        "setRawKind", "setPhotoResolution",
         // ISO Auto and its ceiling (J14, Design/Shutter-Priority.md): exposure settings, set after Done like manual exposure.
         "setISOAuto", "setISOCeiling",
     ])

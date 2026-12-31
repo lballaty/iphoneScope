@@ -232,6 +232,9 @@ extension CameraModel {
         updateBattery()
         CaptureDiagnostics.mark("long stack start\(longExposure != nil ? " (Long exposure)" : ""): \(total) frames, \(shutterText) ISO \(Int(frameISO)), exposure \(isManualExposure ? "manual" : "auto (held)"), dark frames \(darkFrame?.summary ?? "none kept"), thermal \(DiagnosticsLog.thermalName(thermal())), battery \(batteryPercent.map { "\($0)%" } ?? "unknown"), battery stop \(batteryStop)%")
         warningMonitor.checkStorage()
+        // J15 (Design/RAW-And-High-Resolution.md): with RAW on, the combined result is saved as a 16-bit TIFF too, for a
+        // long stack from Stack's frame count and for a slow-shutter Long exposure alike (both run here).
+        let wantsTIFF = rawPlanNow(.longStack).stackTIFF
         let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: frameDuration, iso: frameISO)
         let held = await holdCameraSettings()
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
@@ -343,12 +346,21 @@ extension CameraModel {
         let settings = picture
         let context = luckyContext
         let sink = reviewSink
-        let data = await Task.detached(priority: .userInitiated) { () -> Data? in
+        let made = await Task.detached(priority: .userInitiated) { () -> (data: Data?, tiff: Data?) in
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             let data = PhotoTools.encode(adjusted, likeOriginal: firstData, context: context)
             if let data, let review = PhotoTools.reviewPayload(data, context: context) { sink?(review) }
-            return data
+            // The 16-bit TIFF from the same floating-point result (whole, like RAW).
+            let started = CACurrentMediaTime()
+            let tiff = wantsTIFF ? StackTIFF.encode(adjusted, likeOriginal: firstData, context: context) : nil
+            if wantsTIFF {
+                CaptureDiagnostics.mark(tiff.map { String(format: "long stack 16-bit TIFF: %@ in %.0f ms", LargeFileGuard.megabytes(Int64($0.count)),
+                                                          (CACurrentMediaTime() - started) * 1000) } ?? "long stack 16-bit TIFF could not be made",
+                                        level: tiff == nil ? .error : .info)
+            }
+            return (data, tiff)
         }.value
+        let data = made.data
         guard let data else {
             CaptureDiagnostics.mark("long stack failed: the result could not be encoded", level: .error)
             show("Stack failed: the result could not be saved")
@@ -360,6 +372,9 @@ extension CameraModel {
         let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved (long, \(outcome.combined) frames)" : "stack save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
+        if saveError == nil, let tiff = made.tiff {
+            await saveStackTIFF(tiff, photoName: stamped.photo.photoName, geo: stamped.photo.geo)
+        }
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {

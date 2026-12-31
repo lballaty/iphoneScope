@@ -15,6 +15,12 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): aspectRatio, key "aspectRatio" (photos only, AspectRatio.kt; missing or unknown = 4:3)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering (per mode, configurations), bracketShots / bracketStepThirds (Single's
+//               bracketing), zebraLevel (per phone)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): videoStabilization is no longer a Shoot More… change of its own (the video settings,
+//               VideoControls.kt, read it once and own the stabilisation now)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): ISO Auto in manual exposure (isoAuto, key "isoAuto") and its ceiling
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
@@ -114,11 +120,19 @@ data class CameraSettings(
     val brightView: Int = 0,
     /** Photos' aspect ratio (AspectRatio.kt): photos are cropped when saved; video and timelapse keep the whole picture. */
     val aspectRatio: AspectRatio = AspectRatio.STANDARD,
+    /** Metering choice (Metering.kt): a camera setting of each mode and in configurations; Whole picture by default. */
+    val metering: MeteringMode = MeteringMode.WHOLE,
+    /** Exposure bracketing, a Single drive option (Bracketing.kt): photos per press (0 = off, 3, 5) and step in 1/3 EV. */
+    val bracketShots: Int = 0,
+    val bracketStepThirds: Int = 3,
+    /** Zebra level of the exposure warnings (ZebraLevel.kt), per phone: 100 / 98 / 95 / 90 %. */
+    val zebraLevel: Int = ZebraLevel.STANDARD,
     /** Manual exposure with ISO Auto (shutter priority, J14): the shutter is the user's, the app picks ISO within the ceiling. */
     val isoAuto: Boolean = false,
     /** ISO Auto's ceiling: 400, 800, 1600, 3200 or 0 = Max (the camera's highest); default 1600. */
     val isoCeiling: Int = SlowShutterRules.DEFAULT_CEILING_SETTING,
 ) {
+    val bracket get() = BracketSettings(bracketShots, bracketStepThirds).clamped()
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights, edgeProtection)
@@ -132,7 +146,7 @@ data class CameraSettings(
         when (tab) {
             "Shoot" -> {
                 if (raw) add("RAW on")
-                if (!videoStabilization) add("video stabilizing off")
+                // (Video stabilisation is in the video settings now, VideoSettings.kt; the old switch only feeds them.)
                 if (fastShutter) add("fast shutter on")
                 if (burstShots != d.burstShots || burstKeep != d.burstKeep) add("burst size or keep count changed")
                 if (highSpeedBurst) add("high-speed burst on")
@@ -141,6 +155,7 @@ data class CameraSettings(
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
                 if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
+                if (bracket.isOn) add("bracketing ${bracket.summary}")
             }
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
@@ -209,6 +224,10 @@ data class CameraSettings(
         // Always in the live settings and a mode's kept ones (so the Photo default puts 4:3 back); a configuration
         // stores it only when not 4:3 (SetupsModel.configOf).
         AspectRatio.KEY to aspectRatio.raw,
+        MeteringMode.KEY to metering.raw,
+        BracketSettings.SHOTS_KEY to bracketShots,
+        BracketSettings.STEP_KEY to bracketStepThirds,
+        ZebraLevel.KEY to zebraLevel,
         "isoAuto" to isoAuto,
         "isoCeiling" to isoCeiling,
     )
@@ -297,6 +316,12 @@ data class CameraSettings(
                 edgeProtection = get("edgeProtection", d.edgeProtection) { (it as Number).toInt() }.coerceIn(0, 10),
                 brightView = get("brightView", d.brightView) { (it as Number).toInt() }.coerceIn(0, BRIGHT_MAX),
                 aspectRatio = AspectRatio.from(m[AspectRatio.KEY]),
+                metering = MeteringMode.from(m[MeteringMode.KEY]),
+                bracketShots = get(BracketSettings.SHOTS_KEY, d.bracketShots) { (it as Number).toInt() }
+                    .let { BracketSettings(it, 3).clamped().shots },
+                bracketStepThirds = get(BracketSettings.STEP_KEY, d.bracketStepThirds) { (it as Number).toInt() }
+                    .let { BracketSettings(3, it).clamped().stepThirds },
+                zebraLevel = ZebraLevel.from(m[ZebraLevel.KEY]),
                 isoAuto = get("isoAuto", d.isoAuto) { it as Boolean },
                 isoCeiling = get("isoCeiling", d.isoCeiling) { (it as Number).toInt() }
                     .let { if (it in SlowShutterRules.CEILING_SETTINGS) it else d.isoCeiling },

@@ -49,6 +49,7 @@
 //               feat/scopelevelcal): RemoteState.levelPitchCalibrated (the tilt reading is the scope's elevation)
 //               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): RemoteCommand.setMetering / setBracket, RemoteState.metering, meteringCorrection, bracket
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): RemoteCommand.setISOAuto / setISOCeiling, RemoteState.slowShutter
 //               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
@@ -180,6 +181,24 @@ enum RemoteCommand: Codable, Equatable {
     /// Photos' aspect ratio (Design/Aspect-Ratio.md) by its raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece"). Sent only
     /// to a camera phone whose state has aspectRatio (an older one cannot read it).
     case setAspectRatio(String)
+    /// Metering (Design/Metering.md) by its raw value ("whole", "centre", "spot", "highlights"). Sent only to a camera
+    /// phone whose state has metering (an older one cannot read it).
+    case setMetering(String)
+    /// Exposure bracketing in Single (Design/Bracketing.md): photos per press (0 off, 3, 5) and the step in thirds of an
+    /// EV. Sent only to a camera phone whose state has bracket.
+    case setBracket(BracketSettings)
+    /// Video settings (Design/Video-Settings.md): resolution, frame rate, sound, microphone, stabilisation. Sent only to a
+    /// camera phone whose state has videoSettings (an older one cannot read it); refused while recording and mounting.
+    case setVideoSettings(VideoSettings)
+    /// The Photo / Video switch: true = Video mode, false = the photo mode used last. Sent only to a camera phone whose
+    /// state has videoSettings.
+    case setPhotoVideo(Bool)
+    /// RAW kind (J15, Design/RAW-And-High-Resolution.md) by its raw value ("bayer", "proRAW"). Sent only to a camera phone
+    /// whose state has rawKind (an older one cannot read it); refused while mounting like the other Shoot options.
+    case setRawKind(String)
+    /// Photo resolution of the camera phone's current Scope mode ("standard", "full"). Sent only to a camera phone whose
+    /// state has photoResolution.
+    case setPhotoResolution(String)
     /// Manual exposure with ISO chosen by the camera from the metered brightness (shutter priority, J14). Sent only to a
     /// camera phone whose state has slowShutter (an older one cannot read it).
     case setISOAuto(Bool)
@@ -419,6 +438,28 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// Metering on the camera phone (MeteringMode raw value) and the app's correction in use (EV); nil from an older build
+    /// (no choice shown on the remote).
+    var metering: String? = nil
+    var meteringCorrection: Double? = nil
+    /// Exposure bracketing in Single; nil from an older build (no bracket rows on the remote).
+    var bracket: BracketSettings? = nil
+    /// Video settings (Design/Video-Settings.md) and the camera phone's choices for them; the sound level while recording
+    /// with sound (dBFS, 2 dB steps). Nil from an older build: no Photo / Video switch and no Video settings row there.
+    var videoSettings: VideoSettings? = nil
+    var videoOffered: VideoOffered? = nil
+    var audioLevel: Double? = nil
+    /// The 16:9 video's part of the upright live picture in Video mode ([x, y, width, height], 0...1), dimmed outside
+    /// like the photos' aspect mask. Nil outside Video mode and from an older build.
+    var videoCrop: [Double]? = nil
+    /// J15: the RAW kinds the camera phone has and the one chosen (RawKind raw value), and its Full resolution size
+    /// (nil when its camera has none) with the current mode's choice (PhotoResolution raw value). Nil from an older
+    /// build: the remote offers neither choice.
+    var bayerRawSupported: Bool? = nil
+    var proRAWSupported: Bool? = nil
+    var rawKind: String? = nil
+    var fullResolutionPixels: PixelSize? = nil
+    var photoResolution: String? = nil
     /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
     /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
     var slowShutter: SlowShutterState? = nil
@@ -1336,7 +1377,9 @@ extension RemoteLink: MCSessionDelegate {
                 return true
             }
             if analyseNow, let cg = picture.image.cgImage {
-                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
+                // At this phone's own zebra level (the ⋯ menu; ZebraLevel).
+                let level = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
+                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext, level: level)
             }
             // Is the picture changing (the scope's knob turned, the view moved)? A 48 x 64 grey copy, made here off the
             // main thread, keeps the full rate while someone focuses by hand (feat/focusstreamrate, StreamRate.decide).

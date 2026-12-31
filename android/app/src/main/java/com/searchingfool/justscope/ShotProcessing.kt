@@ -66,7 +66,7 @@ object ShotProcessing {
      */
     fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
                   master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f, flip: FlipMode = FlipMode.OFF,
-                  crop: AspectCrop? = null, nativeTo: java.io.File? = null): StackSaved {
+                  crop: AspectCrop? = null, nativeTo: java.io.File? = null, tiff: Boolean = false): StackSaved {
         val t0 = SystemClock.elapsedRealtime()
         // Small grey copies (1/8) of every photo: the eyepiece circle and the first, whole-photo shift.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
@@ -152,9 +152,25 @@ object ShotProcessing {
         }
         // Photos' aspect ratio (taken at the press): only the combined photo is cropped; the frames were lined up whole.
         val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark, crop, nativeTo)
-        val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
+        val base = PhotoNaming.next(context, ShootMode.STACK)
+        val uri = PhotoSaver.saveJpeg(context, bytes, "$base.jpg", flip)
         DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "intended" to kept.size,
             "ms" to SystemClock.elapsedRealtime() - t0))
+        // J15: with RAW on, the 16-bit TIFF from the same linear sums (before the 8-bit photo and its adjustments).
+        if (tiff) {
+            val tt = SystemClock.elapsedRealtime()
+            try {
+                val orientation = android.media.ExifInterface(java.io.ByteArrayInputStream(frames[ref].jpeg))
+                    .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+                val (tiffUri, size) = StackTiff.save(context, a, base, flip.composeExif(orientation))
+                DiagnosticsLog.info("stack.tiff_saved", mapOf("uri" to tiffUri.toString(), "ms" to SystemClock.elapsedRealtime() - tt,
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "${base}_16bit.tif"),
+                        SavedPhotoLine.Part("TIFF", PixelSize(a.w, a.h), size), null, null)))
+            } catch (e: Exception) {
+                DiagnosticsLog.error("stack.tiff_failed", mapOf("code" to "STACK_TIFF_NOT_SAVED", "error" to (e.message ?: e.javaClass.simpleName),
+                    "note" to "the stack photo is saved; only its 16-bit TIFF is missing"))
+            }
+        }
         return StackSaved(uri, a.frames, kept.size)
     }
 

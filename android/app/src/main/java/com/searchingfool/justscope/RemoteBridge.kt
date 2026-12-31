@@ -23,6 +23,12 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): command aspectRatio; state aspectRatio (raw) and aspectCrop ([x, y, w, h] or null)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): commands metering and bracket; state metering (raw) and bracket {shots, stepThirds}
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): commands videoSettings and photoVideo (J10); state videoSettings, videoOffered,
+//               audioLevel; the old videoStabilization switch maps to Standard / Off; the remote's tap, unlock, All auto
+//               and AE unlock pass their source so a refusal while recording names the remote
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
@@ -133,6 +139,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
+        is RemoteCommand.SetMetering -> mapOf("value" to cmd.mode.raw)
+        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds)
         else -> emptyMap()
     }
 
@@ -168,6 +176,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetCameraMode -> if (!c.setCameraMode(cmd.mode, source)) throw CommandError("BUSY", "the mode changes when the camera is free")
             // Photos' aspect ratio: Eyepiece square in No scope is used as 1:1 (logged by the controller).
             is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
+            // Metering choice and Single's bracketing (build 13): logged by the controller.
+            is RemoteCommand.SetMetering -> c.setMetering(cmd.mode, source)
+            is RemoteCommand.SetBracket -> c.setBracket(cmd.bracket, source)
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -202,12 +213,26 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             RemoteCommand.AfCentre -> { needCamera(); c.afCentre() }
             // With no ring seen the phone says so (its message reaches the page's banner) and logs it.
             RemoteCommand.FitZoomToEyepiece -> { needCamera(); c.fitToEyepiece("remote") }
-            RemoteCommand.AllAuto -> c.allAuto()
-            RemoteCommand.Unlock -> c.unlockTap()
+            RemoteCommand.AllAuto -> c.allAuto(source)
+            RemoteCommand.Unlock -> c.unlockTap(source)
             is RemoteCommand.Tap -> {
                 needCamera()
                 val (x, y) = RemoteGeometry.toPicture(cmd.u, cmd.v, cmd.region)
-                if (cmd.lock) c.holdLockAt(x, y, source) else c.tapToFocus(x, y)
+                if (cmd.lock) c.holdLockAt(x, y, source) else c.tapToFocus(x, y, source = source)
+            }
+            // Video settings and the Photo / Video switch (J10): the phone's own methods; refused while recording.
+            is RemoteCommand.SetVideoSettings -> {
+                needCamera()
+                if (ui.recordingSince != null) throw CommandError("RECORDING", "video settings stay as they are while recording")
+                val old = c.videoControls.settings.value
+                // The browser cannot grant the phone's microphone: sound needs the permission given on the phone first.
+                if (cmd.settings.sound && !old.sound && !c.videoControls.hasMicPermission())
+                    throw CommandError("MIC_PERMISSION", "allow the microphone on the camera phone first (turn Sound on there)")
+                c.setVideoSettings(cmd.settings, source)
+            }
+            is RemoteCommand.PhotoVideo -> {
+                needCamera()
+                if (!c.setPhotoVideo(cmd.video, source)) throw CommandError("BUSY", "not while recording or during a Repeat run")
             }
             // Press and hold from the page (Design/Press-And-Hold.md): the phone's own hold actions.
             is RemoteCommand.ResetTabCmd -> { needCamera(); c.resetTab(cmd.tab, source) }
@@ -236,7 +261,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             }
             is RemoteCommand.AeLock -> {
                 if (!needCamera().aeLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock exposure")
-                c.setAeLock(cmd.locked)
+                c.setAeLock(cmd.locked, source)
             }
             is RemoteCommand.WbLock -> {
                 if (!needCamera().awbLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock white balance")
@@ -361,6 +386,11 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                         fastShutter = cmd.fastShutter ?: it.fastShutter, highSpeedBurst = cmd.highSpeedBurst ?: it.highSpeedBurst,
                         preCaptureS = cmd.preCapture ?: it.preCaptureS)
                 }
+                // An older page's "Stabilize video" switch feeds the video settings (decision 3): on = Standard, off = Off.
+                cmd.videoStabilization?.let { on ->
+                    if (ui.recordingSince == null) c.setVideoSettings(c.videoControls.settings.value.copy(
+                        stabilization = if (on) VideoStabilization.STANDARD else VideoStabilization.OFF), "$source (old Stabilize video switch)")
+                }
             }
             is RemoteCommand.Options -> {
                 // Field power saver (iPhone 3d966a3): turning the phone's screen on while the saver darkens it
@@ -447,6 +477,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // height] of the upright picture (4 decimals), null for the whole picture (4:3) and in Video mode.
         o.put(AspectRatio.KEY, AspectRatio.usable(s.aspectRatio, s.cameraMode.key).raw)
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
+        // Metering choice and Single's bracketing (build 13; the iPhone's RemoteState names "metering" and "bracket").
+        o.put(MeteringMode.KEY, s.metering.raw)
+        o.put("bracket", JSONObject().put("shots", s.bracket.shots).put("stepThirds", s.bracket.stepThirds))
         // Flip picture (FlipMode.kt, E13): the page flips its picture and overlay the same way (CSS, no pixel cost), un-flips
         // its taps, and turns the drift arrow and the eyepiece hint to the side shown. The frames stay the camera's own.
         o.put("flip", controller.flip.value.key)
@@ -543,7 +576,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("luckyTarget", s.luckyTarget.name)
             put("raw", s.raw)
             put("rawAvailable", caps?.raw == true)
-            put("videoStabilization", s.videoStabilization)
+            // The old switch for older pages: on when the stabilisation in effect is not Off.
+            put("videoStabilization", controller.videoControls.settings.value.effectiveStabilization(s.cameraMode.key) != VideoStabilization.OFF)
             put("fastShutter", s.fastShutter)
             put("highSpeedBurst", s.highSpeedBurst)
             put("preCapture", s.preCaptureS.toDouble())
@@ -560,6 +594,12 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             // Battery package: Android's Battery saver switched the field power saver on (the page says so).
             put("systemSaver", saver.systemSaver)
         })
+        // Video settings (J10): the settings, this camera's choices and what a recording gets, and the sound level while
+        // recording with sound (dBFS in 2 dB steps; null otherwise). An older page ignores them.
+        val vc = controller.videoControls
+        o.put("videoSettings", vc.settings.value.toJson())
+        o.put("videoOffered", vc.offered.value?.toJson() ?: JSONObject.NULL)
+        o.put("audioLevel", vc.audioLevel.value ?: JSONObject.NULL)
         // Battery package: the live picture pauses while a Lucky or long-stack run uses every frame (the page says so).
         o.put("streamPaused", frames.runActive && !frames.compositeActive)
         // J18: a run's result building up (the picture is that result): kind, blend, frames, elapsed seconds.

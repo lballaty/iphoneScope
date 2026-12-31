@@ -91,6 +91,10 @@
 //               flips are logged once they have held 1 s (LogCoalescer), with "shake 10 s" summaries of the flips
 //               J7): white-balance presets logged [WB_PRESET] with kelvin, tint and the gains asked / given
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shutter delay (Design/Shutter-Delay.md): a Single press asks the camera
+//               in shutter(delay:) (beginPhoto/askCamera, no task hop), capturePhoto before the per-shot log lines, a
+//               SHUTTER_TIMING line per photo; deferred processing logged and kept off; "Shutter sound" off (iOS 18 suppression)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): slow shutter with a smooth live view (the device runs the
 //               live plan, the press takes a bracketed manual still, Long exposure beyond the camera's longest; shutters
 //               offered to 30 s, deviceMaxDuration) and ISO Auto (state, saved settings, commands); SlowShutter.swift
@@ -187,6 +191,16 @@ final class CameraModel: NSObject, ObservableObject {
     /// Diagnostics only: the camera's own readback for the controls-test step last checked (ControlsTest.swift).
     @Published var controlsReadback: ControlsReadback?
     @Published var rawEnabled = false
+    /// J15 (Design/RAW-And-High-Resolution.md): which RAW kinds this camera has, the person's kind (kept per phone),
+    /// the photo sizes it can deliver and the resolution choice of the current Scope mode (kept per mode).
+    @Published var bayerRawSupported = false
+    @Published var proRAWSupported = false
+    @Published var rawKind = RawKind.from(UserDefaults.standard.string(forKey: RawKind.key))
+    @Published var photoSizes: [PixelSize] = []
+    @Published var photoResolution = PhotoResolution.from(UserDefaults.standard.string(
+        forKey: PhotoResolution.key(mode: ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key)).rawValue)))
+    /// The camera switches lenses itself (No scope's virtual camera): no zoom jump for a whole-sensor RAW there.
+    var cameraSwitchesLenses = false
     @Published var captureMode: CaptureMode = .single {
         // Photo names carry the mode even when no setup record is written (PhotoAlbums.swift).
         didSet { PhotoNaming.cameraMode = captureMode.rawValue }
@@ -220,7 +234,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// A focus reading is on screen (frameQueue), so closing the loupe clears it once.
     private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
-    @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    /// Now the video settings' stabilisation in effect (not Off), kept for configurations and older remotes.
+    @Published var stabilizeVideo: Bool = CameraModel.loadVideoSettings()
+        .effectiveStabilization(scopeMode: UserDefaults.standard.string(forKey: ScopeMode.key)) != .off
     /// Photos' aspect ratio (AspectRatio.swift, AspectRatioCapture.swift): photos are cropped when saved; saved with the
     /// mode's camera settings and in configurations. Set through setAspectRatio.
     @Published var aspectRatio: AspectRatio = .standard
@@ -234,6 +250,29 @@ final class CameraModel: NSObject, ObservableObject {
     // Video recording
     @Published var isRecording = false
     @Published var recordingSeconds = 0
+    /// Video settings (VideoSettings.swift, Design/Video-Settings.md), kept between launches; set through setVideoSettings.
+    @Published private(set) var videoSettings: VideoSettings = CameraModel.loadVideoSettings()
+    /// The camera's choices for them and what a recording gets (nil until the camera is running).
+    @Published private(set) var videoOffered: VideoOffered?
+    /// Sound level while recording with sound (dBFS, 2 dB steps); nil otherwise.
+    @Published private(set) var audioLevel: Double?
+    /// The 16:9 video's part of the upright live picture in Video mode ([x, y, w, h], 0...1); nil otherwise.
+    @Published private(set) var videoCrop: [Double]?
+    /// The format a recording uses now (main copy; set after the camera applied it).
+    private(set) var videoChoice: VideoFormatChoice?
+    /// The camera has a video format applied (sessionQueue).
+    private var videoFormatActive = false
+    let videoAudio = VideoAudio()
+    /// The photo mode the Photo / Video switch goes back to.
+    private var lastPhotoMode: CaptureMode = CaptureMode(rawValue: UserDefaults.standard.string(forKey: "lastPhotoMode") ?? "") ?? .single
+    /// The heat advice last shown for video (so it is said once per step up).
+    private var videoHeatShown: VideoFormatRules.HeatAdvice?
+    /// Thermal state at the recording's start, for its finished line.
+    private var recordingThermalStart = "nominal"
+    /// The last finished video file's facts line (VideoRecorder.fileFacts) and a count of finished files (main), for
+    /// the video settings device test.
+    private(set) var lastVideoFileFacts = ""
+    private(set) var videoFilesFinished = 0
     // Scene-motion trigger
     @Published var motionTrigger: MotionSensitivity = .off
     @Published var isArmed = false
@@ -267,6 +306,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Photos (or bursts) taken and still being adjusted and saved, in order. At
     /// maxPendingSaves the shutter waits, so memory stays bounded. Full-size photos only (ShutterRules).
     @Published var pendingSaves = 0
+    /// iOS lets this phone take photos without the shutter sound (ShutterSound; false in regions that require it, and
+    /// until the camera has started). The "Shutter sound" switch shows only when true.
+    @Published var shutterSoundSwitchable = false
     /// Pre-capture's live frames waiting to be saved: logged, never holding the shutter (ShutterRules).
     private var pendingFrameSaves = 0
     /// Pre-capture windows handed out to presses (main): the next press takes only later frames, even when it
@@ -478,6 +520,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
     /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
     func applyCameraFrameCap(reason: String, force: Bool = false) {
+        // Video mode: the video's own frame rate, exactly, and never the power saver's cap (Design/Video-Settings.md).
+        if captureMode == .video, let fps = videoChoice?.fps {
+            appliedFrameCap = nil
+            withDevice { d in Self.setFrameRate(d, fps: fps, reason: "Video mode, \(reason)") }
+            return
+        }
         let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording,
                                                 still: sceneStill)
         guard force || cap != appliedFrameCap else { return }
@@ -546,12 +594,34 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var tipLight: PictureChecks.Light?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
-    /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
-    /// not on the black edge (operator 2026-12-19: "the phone should not use the black on the edges"). Main.
-    private(set) var ringBias: Float = 0
+    /// Exposure correction the app adds to the person's EV for the metering choice (MeteringWatch, Metering.swift): in
+    /// Whole picture the eyepiece ring's, so the phone meters on the image only and not on the black edge (operator
+    /// 2026-12-19: "the phone should not use the black on the edges"); Centre-weighted's area correction; none in Spot;
+    /// Protect highlights' ring correction plus its step-down. Main.
+    var meterBias: Float = 0
+    /// The metering choice (Design/Metering.md), saved per mode and in configurations; Whole picture by default. Main.
+    @Published var metering: MeteringMode = .whole
+    /// Main: the app's metering correction from its parts (Metering.swift MeteringWatch).
+    var meteringWatch = MeteringWatch()
+    /// Main: Spot's point in the upright picture (x right, y down, fractions): the last tap, centre until one.
+    var spotPoint = (x: 0.5, y: 0.5)
+    /// Frame queue: the metering choice and spot as the frame queue reads them, and the latest blown share measured
+    /// (Protect highlights).
+    var frameMetering: MeteringMode = .whole
+    var frameSpot = (x: 0.5, y: 0.5)
+    var frameBlown: Double?
+    /// Exposure bracketing in Single (Design/Bracketing.md), saved per mode and in configurations; off by default. Main.
+    @Published var bracket: BracketSettings = .off
+    /// Main: the photos of the last bracket saved, with the exposure each carries (the device test reads them).
+    var lastBracket: [Bracketing.Delivered] = []
+    /// Main: the last spot reading (Spot metering), for the device test.
+    var lastSpotReading: Metering.Reading?
+    /// Frame queue: the zebra level the exposure warnings mark at (ZebraLevel, this phone's own setting).
+    var frameZebraLevel = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
     /// Frame queue: when the ring was last looked for, and the ring in the frame last read (for the exposure warnings).
     private var lastRingCheck = Date.distantPast
-    private var frameRing: EyepieceRing.Ring?
+    /// (Internal: the metering choice measures inside it, MeteringCapture.swift.)
+    var frameRing: EyepieceRing.Ring?
     /// Frame queue: keeps a ring seen at a lower zoom while zooming in shows too little of it (EyepieceRing.swift).
     private var ringKeeper = RingKeeper()
     /// Frame queue: the zoom the device last reported and when it changed (host seconds, as frame times), so frames
@@ -563,7 +633,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// The phone's largest rotation (rad/s) since the ring was last looked for: handling the phone drops a kept ring.
     private let ringMotionPeak = OSAllocatedUnfairLock(initialState: 0.0)
     /// Main: what is published, the metering correction and the ring's log lines (EyepieceRing.swift RingWatch).
-    private var ringWatch = RingWatch()
+    /// (Internal: its correction is one part of the metering choice's, MeteringCapture.swift.)
+    var ringWatch = RingWatch()
     /// Main: the hint last logged (EyepieceRing.Side raw value, or "none").
     private var lastRingHint = "none"
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
@@ -576,6 +647,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// QuickTime items (setup record) for the recording being started (set on main before the writer
     /// is made on recordingQueue).
     private var recordingMetadata: [AVMetadataItem] = []
+    /// The video settings' plan for the recording being started (set on main like recordingMetadata; nil: the old
+    /// whole-frame recording).
+    private var recordingPlan: VideoRecorder.Plan?
     @Published var setups = SetupLibrary.load() {
         didSet { if setups != oldValue { setups.save() } }
     }
@@ -620,7 +694,12 @@ final class CameraModel: NSObject, ObservableObject {
     private var steadyWaitID = 0
     private static let steadyHold = 0.6
     private var device: AVCaptureDevice?
+    /// Bayer RAW (DNG) format of the current camera (sessionQueue).
     private var rawFormat: OSType?
+    /// Apple ProRAW format where the camera offers it (Pro iPhones from the 12 Pro; sessionQueue). J15.
+    private var proRAWFormat: OSType?
+    /// The photo sizes the current camera's format can deliver (sessionQueue), for Standard / Full resolution.
+    private var photoSizesQ: [PixelSize] = []
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var observations: [NSKeyValueObservation] = []
     /// In-flight capture delegates, keyed by settings id (sessionQueue only).
@@ -701,7 +780,7 @@ final class CameraModel: NSObject, ObservableObject {
     private let videoOutput = AVCaptureVideoDataOutput()
     // QoS left as it was: user-initiated was tried on the build 7 device run (2026-12-25) and peaking stayed at 9.9 ms a
     // frame on a cool iPhone 12, so it was not the cause. The peaking line logs the frame thread's QoS.
-    private let frameQueue = DispatchQueue(label: "DigiScope.frames")
+    let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
     /// The camera's pressure level (main), and when the last Lucky or Stack run ended (main).
@@ -1109,6 +1188,11 @@ final class CameraModel: NSObject, ObservableObject {
         settingsTestBeforeRestore()
         status = .running
         rawSupported = true
+        bayerRawSupported = true
+        // Layout checks of the J15 choices on a newer-iPhone simulator: -diagFakeProRAW YES / -diagFake48MP YES.
+        proRAWSupported = UserDefaults.standard.bool(forKey: "diagFakeProRAW")
+        photoSizes = UserDefaults.standard.bool(forKey: "diagFake48MP")
+            ? [PixelSize(width: 4032, height: 3024), PixelSize(width: 8064, height: 6048)] : [PixelSize(width: 4032, height: 3024)]
         if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
             captureMode = mode
         }
@@ -1180,8 +1264,9 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
-        // The person's EV only: the eyepiece ring's metering correction is the app's, not a setting (EyepieceRing.swift).
-        let ringShare = ringBias
+        // The person's EV only: the metering correction (eyepiece ring, Centre-weighted, Protect highlights) is the app's,
+        // not a setting (Metering.swift).
+        let ringShare = meterBias
         sessionQueue.async {
             guard let d = self.device else {
                 DispatchQueue.main.async { completion("no camera", nil) }
@@ -1260,6 +1345,11 @@ final class CameraModel: NSObject, ObservableObject {
         s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
         s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
         s.aspectRatio = aspectRatio.storedValue
+        s.metering = metering.storedValue
+        if bracket.isOn {
+            s.bracketShots = bracket.shots
+            s.bracketStepThirds = bracket.stepThirds
+        }
         // ISO Auto (J14): stored only when not the default, so older saves compare equal. Ceiling 0 = Max.
         s.isoAuto = isoAuto ? true : nil
         s.isoCeiling = isoCeiling == SlowShutterRules.defaultCeiling ? nil : (isoCeiling ?? 0)
@@ -1309,6 +1399,9 @@ final class CameraModel: NSObject, ObservableObject {
             slowShutterTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
+            bracketTestAfterRestore()
+            videoSettingsTestAfterRestore()
+            shutterDelayTestAfterRestore()
             geoCheckAfterStart()
             // Mounting mode on when the app was closed, or turned on before the camera ran: set the camera now.
             mountingAfterRestore()
@@ -1464,6 +1557,9 @@ final class CameraModel: NSObject, ObservableObject {
         if s.armed == true { setArmed(true) }
         // Photos' aspect ratio: the mode's own or the configuration's (none saved = 4:3).
         setAspectRatio(AspectRatio.from(s.aspectRatio), source: resetOthers ? "configuration" : "saved settings")
+        // Metering and the bracket: the mode's own or the configuration's (none saved = Whole picture, off).
+        setMetering(MeteringMode.from(s.metering), source: resetOthers ? "configuration" : "saved settings")
+        setBracket(s.bracket, source: resetOthers ? "configuration" : "saved settings")
     }
 
     /// Main. No automatic save of the settings until the camera has settled (after a restore or a
@@ -1761,7 +1857,19 @@ final class CameraModel: NSObject, ObservableObject {
                     photoOutput.isFastCapturePrioritizationEnabled = true
                 }
             }
-            CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled)")
+            // Deferred photo processing (iOS 17) stays off on purpose (Design/Shutter-Delay.md): iOS would hand back a proxy
+            // to be finished in Photos later, while every justScope photo is adjusted, cropped and stamped with its setup
+            // record before it is saved, and Review and the remote show it at once. Logged so the choice is visible.
+            #if targetEnvironment(macCatalyst)
+            let deferredSupported = false   // not offered on the Mac
+            #else
+            let deferredSupported = photoOutput.isAutoDeferredPhotoDeliverySupported
+            if photoOutput.isAutoDeferredPhotoDeliveryEnabled { photoOutput.isAutoDeferredPhotoDeliveryEnabled = false }
+            #endif
+            // Shutter sound (iOS 18 suppression; not allowed in some regions): the switch shows only where it is.
+            let soundSupported = photoOutput.isShutterSoundSuppressionSupported
+            DispatchQueue.main.async { self.shutterSoundSwitchable = soundSupported }
+            CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled), deferred processing off (supported \(deferredSupported)), shutter sound off allowed \(soundSupported)")
             CaptureDiagnostics.mark(photoOutputLine(when: "at start (\(startMode.rawValue))", device: device))
             log.info("Photo output: zero shutter lag \(self.photoOutput.isZeroShutterLagEnabled, privacy: .public), responsive \(self.photoOutput.isResponsiveCaptureEnabled, privacy: .public), fast prioritization \(self.photoOutput.isFastCapturePrioritizationEnabled, privacy: .public)")
             if session.canAddOutput(videoOutput) {
@@ -1773,12 +1881,11 @@ final class CameraModel: NSObject, ObservableObject {
             }
             // In user zoom (E23: 1x = the main lens also on No scope's virtual camera).
             cameraControls.install(on: session, device: device, model: self, wideFactor: startLenses.wideFactor)
+            enableProRAWWhereSupported()
             session.commitConfiguration()
 
-            // Standard Bayer RAW (DNG); ProRAW is not used.
-            rawFormat = photoOutput.availableRawPhotoPixelFormatTypes.first {
-                AVCapturePhotoOutput.isBayerRAWPixelFormat($0)
-            }
+            // Bayer RAW (DNG) and, on Pro iPhones, Apple ProRAW (J15); the photo sizes for Standard / Full.
+            readRawAndSizes(device, when: "at start (\(startMode.rawValue))")
 
             self.device = device
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
@@ -1800,6 +1907,11 @@ final class CameraModel: NSObject, ObservableObject {
             prepareCapture()
             warmUpProcessing()
             applyVideoStabilization()
+            // Video settings: the camera's choices for the panel and remotes, and the video format if it starts in Video mode.
+            DispatchQueue.main.async {
+                self.startAudioLevels()
+                self.applyVideoFormat(reason: "camera started")
+            }
             applyFlip(FlipMode.current, reason: "camera started")
             // Losing the camera (call, another app, background) ends and saves a recording.
             interruptionObserver = NotificationCenter.default.addObserver(
@@ -1841,8 +1953,9 @@ final class CameraModel: NSObject, ObservableObject {
                 },
                 NotificationCenter.default.addObserver(
                     forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
-                ) { _ in
+                ) { [weak self] _ in
                     CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
+                    MainActor.assumeIsolated { self?.checkVideoHeat(reason: "thermal state changed") }
                 },
             ]
             CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
@@ -1862,7 +1975,8 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("camera: custom exposure \(custom ? "supported" : "not supported (the full-screen shutter drag sets the shutter limit)") (\(device.localizedName))")
             CaptureDiagnostics.mark(String(format: "[SLOW_SHUTTER] camera's longest shutter %.3f s, manual shutters offered to %.0f s (Long exposure beyond), bracketed stills up to %d",
                                            maxD, Self.longestOffered(deviceMax: maxD, custom: custom), self.photoOutput.maxBracketedCapturePhotoCount))
-            let raw = rawFormat != nil
+            let raw = rawFormat != nil || proRAWFormat != nil
+            let rawFacts = (bayer: rawFormat != nil, pro: proRAWFormat != nil, sizes: photoSizesQ, lenses: device.isVirtualDevice)
             DispatchQueue.main.async {
                 self.customExposureSupported = custom
                 self.maxZoom = maxZ
@@ -1876,6 +1990,7 @@ final class CameraModel: NSObject, ObservableObject {
                 self.minISO = minI
                 self.maxISO = maxI
                 self.rawSupported = raw
+                self.publishRawAndSizes(bayer: rawFacts.bayer, proRAW: rawFacts.pro, sizes: rawFacts.sizes, lensSwitching: rawFacts.lenses)
                 self.status = .running
                 MainActor.assumeIsolated { self.warningMonitor.start() }
                 // Saved settings are put back once capture is prepared (prepareCapture); a
@@ -2297,6 +2412,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).
     private func exposeAt(_ point: CGPoint) {
         holdSavesWhileSettling("exposure")
+        noteSpot(point)
         withDevice { d in
             if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
@@ -2392,6 +2508,7 @@ final class CameraModel: NSObject, ObservableObject {
                                        exposure ? "" : ", exposure untouched", commandSource))
         let generation = autofocusGeneration.withLock { g -> Int in g += 1; return g }
         holdSavesWhileSettling(manual ? "autofocus" : "autofocus and exposure")
+        if !manual { noteSpot(point) }
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
@@ -2481,6 +2598,8 @@ final class CameraModel: NSObject, ObservableObject {
         endAEAFLock("Unlock")
         CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
+        // Spot goes back to the centre with the rest (Metering.swift).
+        noteSpot(CGPoint(x: 0.5, y: 0.5))
         withDevice { d in
             let centre = CGPoint(x: 0.5, y: 0.5)
             if d.isFocusModeSupported(.continuousAutoFocus) {
@@ -2713,8 +2832,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setExposureBias(_ bias: Float) {
         exposureBias = bias
-        // The person's EV plus the eyepiece ring's metering correction (0 without a ring).
-        let total = bias + ringBias
+        // The person's EV plus the app's metering correction (Metering.swift; 0 in Whole picture without a ring, and in Spot).
+        let total = bias + meterBias
         let sent = traceExposureCommand("compensation")
         withDevice { [exposureResponse] d in
             let value = max(d.minExposureTargetBias, min(d.maxExposureTargetBias, total))
@@ -2849,12 +2968,276 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setCaptureMode(_ mode: CaptureMode) {
         guard !isRecording, !isRepeating else { return }
-        let videoChanged = (captureMode == .video) != (mode == .video)
+        let was = captureMode
+        let videoChanged = (was == .video) != (mode == .video)
         captureMode = mode
         diagModeUnder = nil
-        applyVideoStabilization()
-        // Video records the live frames, so it has no slow-shutter split: the live plan is worked out again (J3).
+        if mode != .video {
+            lastPhotoMode = mode
+            UserDefaults.standard.set(mode.rawValue, forKey: "lastPhotoMode")
+        }
+        // Into or out of Video mode: the camera's format follows (Design/Video-Settings.md).
+        if videoChanged {
+            applyVideoFormat(reason: mode == .video ? "Video mode" : "\(mode.rawValue) mode")
+        } else {
+            applyVideoStabilization()
+        }
+        // Video records the live frames, so it has no slow-shutter split: the live plan is worked out again (J3). Queued
+        // on the session queue after the format change above, so it plans on the format in use.
         if videoChanged, isManualExposure { setManualExposure(duration: nil, iso: nil) }
+    }
+
+    /// The Photo / Video switch: Video mode, or back to the photo mode used last.
+    func setPhotoVideo(_ video: Bool, source: String) {
+        let target: CaptureMode = video ? .video : lastPhotoMode
+        CaptureDiagnostics.mark("photo/video switch [PHOTO_VIDEO]: \(video ? "Video" : "Photo") -> \(target.rawValue) mode (was \(captureMode.rawValue)), from the \(source)")
+        guard target != captureMode else { return }
+        if isRecording || isRepeating {
+            show("Stop first, then switch between photo and video")
+            return
+        }
+        setCaptureMode(target)
+    }
+
+    // MARK: - Video settings (Design/Video-Settings.md)
+
+    /// Stored settings; an existing user's "Stabilize video" turned off becomes Off (left on, the old default, the mode
+    /// default).
+    private static func loadVideoSettings() -> VideoSettings {
+        if let data = UserDefaults.standard.data(forKey: VideoSettings.key) { return VideoSettings.load(data) }
+        var s = VideoSettings()
+        if UserDefaults.standard.object(forKey: stabilizeKey) as? Bool == false { s.stabilization = .off }
+        return s
+    }
+
+    func setVideoSettings(_ new: VideoSettings, source: String) {
+        guard new != videoSettings else { return }
+        if isRecording {
+            CaptureDiagnostics.mark("video settings [VIDEO_SETTINGS]: change refused while recording, from the \(source)", level: .warning)
+            show("Video settings can't change while recording")
+            return
+        }
+        if new.sound && !videoSettings.sound {
+            // The microphone is asked for only now, when someone wants sound.
+            Task { @MainActor in
+                let allowed = await VideoAudio.requestPermission()
+                CaptureDiagnostics.mark("video audio [VIDEO_AUDIO]: microphone access \(allowed ? "granted" : "refused")")
+                if !allowed {
+                    self.show("Allow the microphone in Settings to record sound")
+                    return
+                }
+                self.storeVideoSettings(new, source: source)
+            }
+            return
+        }
+        storeVideoSettings(new, source: source)
+    }
+
+    private func storeVideoSettings(_ new: VideoSettings, source: String) {
+        videoSettings = new
+        UserDefaults.standard.set(new.stored, forKey: VideoSettings.key)
+        stabilizeVideo = new.effectiveStabilization(scopeMode: scopeMode.rawValue) != .off
+        CaptureDiagnostics.mark("video settings [VIDEO_SETTINGS]: \(new.logText(scopeMode: scopeMode.rawValue)), from the \(source)")
+        applyVideoFormat(reason: "video settings changed")
+    }
+
+    /// The camera's formats as the rules see them (session queue or any; reads only).
+    nonisolated static func videoCandidates(_ d: AVCaptureDevice) -> [VideoFormatCandidate] {
+        d.formats.enumerated().compactMap { i, f in
+            let sub = CMFormatDescriptionGetMediaSubType(f.formatDescription)
+            // 8-bit YUV only (not 10-bit HDR or ProRes): what the live-frame pipeline reads.
+            guard sub == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || sub == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else { return nil }
+            let dims = f.formatDescription.dimensions
+            let ranges = f.videoSupportedFrameRateRanges
+            guard let top = ranges.map(\.maxFrameRate).max(), let bottom = ranges.map(\.minFrameRate).min() else { return nil }
+            var stab: Set<VideoStabilization> = []
+            if f.isVideoStabilizationModeSupported(.standard) { stab.insert(.standard) }
+            if f.isVideoStabilizationModeSupported(.cinematic) { stab.insert(.cinematic) }
+            return VideoFormatCandidate(index: i, width: Int(dims.width), height: Int(dims.height), minFPS: bottom, maxFPS: top,
+                                        stabilization: stab, binned: f.isVideoBinned,
+                                        fullRange: sub == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        }
+    }
+
+    /// The running camera's formats as the rules see them (the device test; a device's format list never changes).
+    var cameraFormatsForTest: [VideoFormatCandidate] { device.map(Self.videoCandidates) ?? [] }
+
+    /// Exactly `fps` frames a second (device locked).
+    nonisolated static func setFrameRate(_ d: AVCaptureDevice, fps: Int, reason: String) {
+        let fits = d.activeFormat.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(fps) + 0.01 && Double(fps) - 0.01 <= $0.maxFrameRate }
+        guard fits else {
+            CaptureDiagnostics.mark("video frame rate \(fps) fps not possible on this format (\(reason))", level: .warning)
+            return
+        }
+        let frame = CMTime(value: 1, timescale: CMTimeScale(fps))
+        // A custom exposure longer than the new frame would be refused: shorten it first.
+        if d.exposureMode == .custom, d.isExposureModeSupported(.custom), d.exposureDuration.seconds > frame.seconds + 1e-9 {
+            d.setExposureModeCustom(duration: frame, iso: max(d.activeFormat.minISO, min(d.activeFormat.maxISO, d.iso)), completionHandler: nil)
+        }
+        if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
+            d.activeVideoMaxFrameDuration = frame
+        }
+        d.activeVideoMinFrameDuration = frame
+        d.activeVideoMaxFrameDuration = frame
+        CaptureDiagnostics.mark("camera frame rate: video \(fps) fps exactly (\(reason))")
+    }
+
+    /// What the person set on the camera, carried over a format change (which resets the device's exposure, white
+    /// balance and focus).
+    private struct CarriedCamera {
+        var exposureMode: AVCaptureDevice.ExposureMode
+        var duration: CMTime
+        var iso: Float
+        var bias: Float
+        var whiteBalanceMode: AVCaptureDevice.WhiteBalanceMode
+        var gains: AVCaptureDevice.WhiteBalanceGains
+        var focusMode: AVCaptureDevice.FocusMode
+        var lens: Float
+        var zoom: CGFloat
+    }
+
+    nonisolated private static func carry(_ d: AVCaptureDevice) -> CarriedCamera {
+        CarriedCamera(exposureMode: d.exposureMode, duration: d.exposureDuration, iso: d.iso, bias: d.exposureTargetBias,
+                      whiteBalanceMode: d.whiteBalanceMode, gains: d.deviceWhiteBalanceGains, focusMode: d.focusMode,
+                      lens: d.lensPosition, zoom: d.videoZoomFactor)
+    }
+
+    /// Puts the carried settings back on the new format (device locked); the shutter no longer than one frame at
+    /// `fps`. Returns what was done, for the log.
+    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?) -> String {
+        var parts: [String] = []
+        d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, c.zoom))
+        if c.focusMode == .locked, d.isLockingFocusWithCustomLensPositionSupported {
+            d.setFocusModeLocked(lensPosition: c.lens, completionHandler: nil)
+            parts.append(String(format: "focus locked %.2f", c.lens))
+        } else if d.isFocusModeSupported(c.focusMode) {
+            d.focusMode = c.focusMode
+        }
+        let f = d.activeFormat
+        if c.exposureMode == .custom || c.exposureMode == .locked, d.isExposureModeSupported(.custom) {
+            var seconds = max(f.minExposureDuration.seconds, min(f.maxExposureDuration.seconds, c.duration.seconds))
+            if let fps, let shorter = VideoFormatRules.shutterForRecording(seconds, fps: fps) { seconds = shorter }
+            let iso = max(f.minISO, min(f.maxISO, c.iso))
+            d.setExposureModeCustom(duration: CMTime(seconds: seconds, preferredTimescale: 1_000_000), iso: iso, completionHandler: nil)
+            parts.append(String(format: "%@ 1/%.0f s ISO %.0f", c.exposureMode == .custom ? "manual" : "locked (held as set)", 1 / max(seconds, 1e-9), iso))
+        } else if d.isExposureModeSupported(c.exposureMode) {
+            d.exposureMode = c.exposureMode
+            d.setExposureTargetBias(max(d.minExposureTargetBias, min(d.maxExposureTargetBias, c.bias)), completionHandler: nil)
+        }
+        if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
+            let g = WhiteBalanceGainLimits.clamp(red: c.gains.redGain, green: c.gains.greenGain, blue: c.gains.blueGain, maxGain: d.maxWhiteBalanceGain)
+            d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
+            parts.append("white balance locked")
+        } else if d.isWhiteBalanceModeSupported(c.whiteBalanceMode) {
+            d.whiteBalanceMode = c.whiteBalanceMode
+        }
+        return parts.isEmpty ? "all automatic" : parts.joined(separator: ", ")
+    }
+
+    /// Puts the camera on the video format for the settings in Video mode, or back on the photo format outside it,
+    /// carrying over what the person set (exposure, white balance, focus, zoom). Main.
+    func applyVideoFormat(reason: String) {
+        let video = captureMode == .video, settings = videoSettings, scope = scopeMode.rawValue
+        sessionQueue.async {
+            guard let d = self.device else { return }
+            let candidates = Self.videoCandidates(d)
+            let microphones = VideoAudio.microphones()
+            let free = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+            let hevc = true
+            let offered = VideoOffered.make(settings: settings, scopeMode: scope, candidates: candidates, hevc: hevc,
+                                            microphones: microphones, freeBytes: free)
+            var choice: VideoFormatChoice?
+            if video {
+                guard let made = VideoFormatRules.choose(settings, scopeMode: scope, candidates: candidates) else {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: none usable on \(d.localizedName) (\(candidates.count) 4:3/16:9 YUV formats); the photo format records", level: .error)
+                    DispatchQueue.main.async { self.videoOffered = offered; self.videoChoice = nil; self.videoCrop = nil }
+                    return
+                }
+                choice = made
+                let carried = Self.carry(d)
+                let format = d.formats[made.candidate.index]
+                self.session.beginConfiguration()
+                do {
+                    try d.lockForConfiguration()
+                    if d.activeFormat != format { d.activeFormat = format }
+                    Self.setFrameRate(d, fps: made.fps, reason: reason)
+                    let restored = self.restore(carried, on: d, fps: made.fps)
+                    d.unlockForConfiguration()
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera settings carried over: \(restored)")
+                } catch {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera could not be set: \(error.localizedDescription)", level: .error)
+                }
+                if let largest = format.supportedMaxPhotoDimensions.last { self.photoOutput.maxPhotoDimensions = largest }
+                CaptureDiagnostics.mark(self.videoAudio.attach(settings.sound, session: self.session, microphone: settings.microphone))
+                self.session.commitConfiguration()
+                self.videoFormatActive = true
+                CaptureDiagnostics.mark(VideoFormatRules.logLine(made, codec: "HEVC", hevc: hevc, sound: settings.sound && self.videoAudio.isAttached) + " (\(reason))")
+            } else if self.videoFormatActive {
+                let carried = Self.carry(d)
+                self.session.beginConfiguration()
+                self.videoAudio.attach(false, session: self.session, microphone: nil)
+                if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }
+                do {
+                    try d.lockForConfiguration()
+                    d.activeVideoMinFrameDuration = .invalid
+                    d.activeVideoMaxFrameDuration = .invalid
+                    let restored = self.restore(carried, on: d, fps: nil)
+                    d.unlockForConfiguration()
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: back to the photo format \(d.activeFormat.formatDescription.dimensions.width)x\(d.activeFormat.formatDescription.dimensions.height), camera settings carried over: \(restored) (\(reason))")
+                } catch {
+                    CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: photo format could not be restored: \(error.localizedDescription)", level: .error)
+                }
+                if let largest = d.activeFormat.supportedMaxPhotoDimensions.last { self.photoOutput.maxPhotoDimensions = largest }
+                self.session.commitConfiguration()
+                self.videoFormatActive = false
+            }
+            let crop = choice.map { c -> [Double] in
+                let m = VideoFormatRules.uprightMask(frameWidth: c.candidate.width, frameHeight: c.candidate.height)
+                return [m.x, m.y, m.width, m.height]
+            }
+            DispatchQueue.main.async {
+                self.videoOffered = offered
+                self.videoChoice = choice
+                self.videoCrop = crop
+                self.stabilizeVideo = settings.effectiveStabilization(scopeMode: scope) != .off
+                self.applyVideoStabilization()
+                self.applyFlip(FlipMode.current, reason: "video format")
+                self.applyCameraFrameCap(reason: reason, force: true)
+            }
+        }
+    }
+
+    /// The level meter and the recorder's sound (main, once at start).
+    private func startAudioLevels() {
+        videoAudio.onLevel = { [weak self] level in
+            let q = AudioLevelRule.quantised(level)
+            DispatchQueue.main.async {
+                guard let self, self.isRecording, self.videoSettings.sound else {
+                    if self?.audioLevel != nil { self?.audioLevel = nil }
+                    return
+                }
+                if self.audioLevel != q { self.audioLevel = q }
+            }
+        }
+    }
+
+    /// Heat before iOS throttles (Design/Video-Settings.md): said once per step up, logged with the settings. Main.
+    func checkVideoHeat(reason: String) {
+        guard captureMode == .video else { videoHeatShown = nil; return }
+        let state = ProcessInfo.processInfo.thermalState.rawValue
+        let s = videoChoice.map { (r: $0.resolution, fps: $0.fps, stab: $0.stabilization) }
+            ?? (r: videoSettings.resolution, fps: videoSettings.fps, stab: videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue))
+        let advice = VideoFormatRules.heatAdvice(thermalState: state, resolution: s.r, fps: s.fps, stabilization: s.stab)
+        defer { videoHeatShown = advice }
+        guard let advice, advice != videoHeatShown else { return }
+        let lighter = VideoFormatRules.lighter(videoSettings)
+        CaptureDiagnostics.mark("video heat [VIDEO_HEAT]: thermal \(Self.thermalName(ProcessInfo.processInfo.thermalState)) with \(s.r.rawValue) \(s.fps) fps \(s.stab.rawValue): \(advice.rawValue)\(isRecording ? " while recording" : "") (lighter: \(lighter.resolution.rawValue) \(lighter.fps) fps) (\(reason))",
+                                level: .warning)
+        switch advice {
+        case .warmHeavy: show("Phone warm: 4K, 60 fps or Cinematic may stop – 1080p 30 fps is cooler")
+        case .hot: show("Phone hot: the video may drop frames – try 1080p 30 fps")
+        case .critical: show("Phone too hot: iOS may stop the video")
+        }
     }
 
     /// The flip a photo gets at this capture angle (nil: portrait, as the coordinator's default), logged when it differs
@@ -2891,10 +3274,18 @@ final class CameraModel: NSObject, ObservableObject {
         luckyTarget = target
     }
 
+    /// The older on/off switch (configurations, older remotes): Standard or Off in the video settings; nothing changes
+    /// when the stabilisation in effect is already on or off as asked (so Scope's mode default is not overwritten).
     func setStabilizeVideo(_ on: Bool) {
-        stabilizeVideo = on
         UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
-        applyVideoStabilization()
+        let effective = videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue)
+        guard (effective != .off) != on else {
+            stabilizeVideo = on
+            return
+        }
+        var s = videoSettings
+        s.stabilization = on ? .standard : .off
+        setVideoSettings(s, source: commandSource)
     }
 
     /// Flip picture (E13, FlipMode.swift). The preview view, the live frames and the photos all change together.
@@ -2951,17 +3342,20 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Video stabilization on the live frames, only in video mode (it adds a little delay and crops).
     private func applyVideoStabilization() {
-        let wanted = captureMode == .video && stabilizeVideo
+        // The format's choice (a stabilisation the format lacks has already fallen back); Off outside Video mode.
+        let wanted: VideoStabilization = captureMode == .video
+            ? (videoChoice?.stabilization ?? videoSettings.effectiveStabilization(scopeMode: scopeMode.rawValue)) : .off
         sessionQueue.async {
             guard let connection = self.videoOutput.connection(with: .video) else { return }
-            let mode: AVCaptureVideoStabilizationMode = wanted && connection.isVideoStabilizationSupported ? .standard : .off
-            if wanted && !connection.isVideoStabilizationSupported {
+            var mode: AVCaptureVideoStabilizationMode = wanted == .cinematic ? .cinematic : wanted == .standard ? .standard : .off
+            if mode != .off && !connection.isVideoStabilizationSupported {
                 self.log.error("Video stabilization not supported on this camera format")
+                mode = .off
             }
             if connection.preferredVideoStabilizationMode != mode {
                 connection.preferredVideoStabilizationMode = mode
             }
-            CaptureDiagnostics.mark("video stabilization \(mode == .off ? "off" : "standard")")
+            CaptureDiagnostics.mark("video stabilization \(wanted.rawValue) asked, connection \(mode == .off ? "off" : mode == .cinematic ? "cinematic" : "standard")")
         }
     }
 
@@ -3073,6 +3467,7 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.beginCapture("video", detail: "limit \(maxSeconds.map { "\($0) s" } ?? "none")")
         CaptureDiagnostics.mark("recording start")
         recordingStopFlag.withLock { $0 = false }
+        prepareVideoRecording()
         frameQueue.async {
             self.recordingPicture = settings
             self.frameStats = FrameStats()
@@ -3117,6 +3512,56 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// The recording's size, rate, bitrate and sound from the video settings; the manual settings it holds; heat;
+    /// the microphone's buffers to the writer (main, at start; Design/Video-Settings.md).
+    private func prepareVideoRecording() {
+        recordingThermalStart = Self.thermalName(ProcessInfo.processInfo.thermalState)
+        guard let c = videoChoice else {
+            recordingPlan = nil
+            CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: no video format applied; recording the live frames as they are", level: .warning)
+            return
+        }
+        let sound = videoSettings.sound && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let rate = VideoFormatRules.bitrate(width: c.resolution.width, height: c.resolution.height, fps: c.fps, hevc: true)
+        recordingPlan = VideoRecorder.Plan(width: c.resolution.width, height: c.resolution.height, fps: c.fps, bitrate: rate, sound: sound)
+        // A manual shutter longer than a frame cannot be: one frame long, said once.
+        if isManualExposure, let shorter = VideoFormatRules.shutterForRecording(exposureDuration, fps: c.fps) {
+            setManualExposure(duration: shorter, iso: nil)
+            show("Shutter 1/\(c.fps) s for \(c.fps) fps video")
+        }
+        let exposure = isManualExposure ? String(format: "manual 1/%.0f s ISO %.0f", 1 / max(exposureDuration, 1e-9), iso)
+            : isExposureLocked ? "locked" : "automatic"
+        let wb = whiteBalance == .auto ? "automatic" : whiteBalance == .locked ? "locked" : "manual \(Int(temperature)) K"
+        let focus = isFocusLocked ? String(format: "locked %.2f", lensPosition) : "automatic"
+        CaptureDiagnostics.mark("video exposure held [VIDEO_EXPOSURE]: exposure \(exposure), white balance \(wb), focus \(focus); automatics are not switched back on while recording")
+        CaptureDiagnostics.mark(String(format: "video recording plan: %dx%d %d fps, %.1f Mb/s, sound %@, thermal %@",
+                                       c.resolution.width, c.resolution.height, c.fps, Double(rate) / 1_000_000,
+                                       sound ? "on" : "off", recordingThermalStart))
+        checkVideoHeat(reason: "recording start")
+        if sound {
+            videoAudio.setSink { [weak self] buffer in
+                guard let self else { return }
+                self.recordingQueue.async { self.recorder?.appendAudio(buffer) }
+            }
+        }
+    }
+
+    /// While recording, a command handing exposure, white balance or focus back to the automatics is refused when the
+    /// person set it by hand (VideoRecordingHold). Logged and said.
+    func refusedWhileRecording(_ command: RemoteCommand, source: String) -> Bool {
+        guard isRecording else { return false }
+        let kind = MountingRules.kind(ofLogText: command.logText)
+        guard let held = VideoRecordingHold.refusal(kind: kind, manualExposure: isManualExposure, exposureLocked: isExposureLocked,
+                                                    whiteBalanceAuto: whiteBalance == .auto, focusLocked: isFocusLocked) else { return false }
+        CaptureDiagnostics.mark(VideoRecordingHold.logLine(held, kind: kind, source: source), level: .warning)
+        switch held {
+        case .exposure: show("Exposure stays as set while recording")
+        case .whiteBalance: show("White balance stays as set while recording")
+        case .focus: show("Focus stays as set while recording")
+        }
+        return true
+    }
+
     /// Stops recording, finishes the file and saves it to Photos (any thread; safe to call when not recording).
     func stopRecording() {
         guard Thread.isMainThread else {
@@ -3159,9 +3604,16 @@ final class CameraModel: NSObject, ObservableObject {
         recordingFinished = true
         self.recorder = nil
         let encodeMean = recordingWork.frames > 0 ? recordingWork.total / Double(recordingWork.frames) * 1000 : 0
-        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
+        videoAudio.setSink(nil)
+        let thermalEnd = Self.thermalName(ProcessInfo.processInfo.thermalState)
+        let droppedAll = recorder.framesDropped + skippedFrames
+        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted), passed through \(recorder.framesPassedThrough)"
             + String(format: ", encode mean %.1f ms, slowest %.1f ms (frame %d), writer set-up %.1f ms",
                      encodeMean, recordingSlowest.ms, recordingSlowest.frame, recordingWriterSetupMs)
+            + String(format: ", dropped in all %d (%.1f %% of %d fps), %dx%d, audio buffers %d (dropped %d), thermal %@ -> %@",
+                     droppedAll, VideoFormatRules.droppedPercent(dropped: droppedAll, seconds: recorder.duration, fps: recorder.fps),
+                     recorder.fps, recorder.width, recorder.height, recorder.audioBuffers, recorder.audioDropped,
+                     recordingThermalStart, thermalEnd)
         log.info("Video finished: \(stats, privacy: .public); \(frameSummary, privacy: .public)")
         CaptureDiagnostics.mark("recording finished: \(stats); \(frameSummary)")
         if recorder.adjustmentsDisabled {
@@ -3177,6 +3629,13 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("recording file written", capture: capture)
                 CaptureDiagnostics.keepCopy(of: url)
                 Task {
+                    // What the file really holds (size, fps, bitrate, sound), read back before it goes to Photos.
+                    let facts = await VideoRecorder.fileFacts(url)
+                    CaptureDiagnostics.mark(facts, capture: capture)
+                    await MainActor.run {
+                        self.lastVideoFileFacts = facts
+                        self.videoFilesFinished += 1
+                    }
                     let error = await PhotoLibrary.saveVideo(url, capture: capture, geo: geo)
                     CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")", capture: capture)
                     if let capture {
@@ -3215,9 +3674,9 @@ final class CameraModel: NSObject, ObservableObject {
             // Back camera frames are landscape; rotate 90° for the portrait app.
             let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
                                          transform: CGAffineTransform(rotationAngle: .pi / 2),
-                                         metadata: recordingMetadata)
+                                         metadata: recordingMetadata, plan: recordingPlan)
             recorder = made
-            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), made \(when)")
+            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), crop \(Int(made.sourceCrop.width))x\(Int(made.sourceCrop.height)) at \(Int(made.sourceCrop.minX)),\(Int(made.sourceCrop.minY)), \(made.fps) fps, bitrate \(made.bitrate.map { String(format: "%.1f Mb/s", Double($0) / 1_000_000) } ?? "encoder's choice"), audio \(made.hasAudio ? "AAC" : "none"), made \(when)")
             return true
         } catch {
             frameQueue.async { self.recordingActive = false }
@@ -3246,7 +3705,7 @@ final class CameraModel: NSObject, ObservableObject {
                                when: "on the first frame") else { return }
         }
         let context = recordingContext
-        recorder?.append(pixelBuffer, time: time, context: context,
+        recorder?.append(pixelBuffer, time: time, context: context, frameInterval: 1 / Double(max(1, recorder?.fps ?? 30)),
                          adjust: settings.isNeutral ? nil : { image in
                              // Haze's black levels are measured twice a second, not every frame:
                              // the read-back is the slow part, and the scene's haze changes slowly.
@@ -3627,6 +4086,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        // Shutter delay is measured from here (ShutterDelay.swift, SHUTTER_TIMING lines).
+        let pressedAt = Self.hostNow()
         if recordLocation { captureGeo.wantFreshFix() }
         if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
             pendingTriggerOverride = nil
@@ -3684,6 +4145,33 @@ final class CameraModel: NSObject, ObservableObject {
             trigger.kind = .timer
             trigger.timerSeconds = Double(delay)
         }
+        // A Single press with the timer off asks the camera now, in this call, before the shot's bookkeeping
+        // (Design/Shutter-Delay.md): the task below can wait behind screen work on the main actor (~65 ms in two of five
+        // baseline presses, iPhone 12, 2026-12-25). Mounting mode was checked at the top of this call.
+        var early: StartedPhoto?
+        var earlyRaw: RawRule.Plan?
+        #if !targetEnvironment(simulator)
+        // Only a plain Single (build 13 merge): a Long exposure (J3) and a bracket (J13) take their own captures, so a
+        // photo asked here would be a stray one.
+        if ShutterDelay.asksAtPress(single: captureMode == .single, delay: delay, cameraPaused: cameraPausedReason != nil),
+           MainActor.assumeIsolated({ longExposurePlan() == nil && !bracket.isOn }) {
+            let clock = ShutterDelay.Clock(reference: "press", exposure: exposureKindForTiming, start: pressedAt)
+            let fast = fastShutter
+            // J15: the RAW plan (kind, zoom, storage) and Full resolution decided here, so the photo asked at the press is
+            // the one runCapture saves (it reuses this plan).
+            let asked = MainActor.assumeIsolated { () -> (StartedPhoto, RawRule.Plan) in
+                let shotKind: RawShot = isRepeating ? .repeatSingle : .single
+                let plan = rawPlanNow(shotKind)
+                let full = fullResolutionNow(shotKind)
+                return (beginPhoto(raw: plan.inCapture != nil, fast: fast, rawKind: plan.inCapture ?? .bayer, full: full,
+                                   timing: clock), plan)
+            }
+            early = asked.0
+            earlyRaw = asked.1
+        }
+        #endif
+        let started = early
+        let startedRaw = earlyRaw
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 trigger.steadyWaitSeconds = await waitUntilSteady()
@@ -3697,10 +4185,17 @@ final class CameraModel: NSObject, ObservableObject {
             if captureMode == .video {
                 startRecording(trigger: trigger)
             } else {
-                await runCapture(trigger: trigger)
+                // Timer off: measured from the press; after a timer or Steady wait, from the shot's start.
+                await runCapture(trigger: trigger, pressedAt: delay == 0 ? pressedAt : nil, early: started, earlyRaw: startedRaw)
             }
         }
     }
+
+    /// The host clock in seconds (the clock AVFoundation's frame times convert to), for SHUTTER_TIMING.
+    static func hostNow() -> Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
+
+    /// The exposure as the SHUTTER_TIMING line names it (manual exposure loses zero shutter lag).
+    var exposureKindForTiming: String { isManualExposure ? "manual" : (isExposureLocked ? "locked" : "auto") }
 
     /// Waits until the motion sensors report the phone has been still for 0.6 s (max 15 s).
     /// Uses the shared motion feed (handleMotion resumes the waiter).
@@ -3744,7 +4239,10 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     @MainActor
-    private func runCapture(trigger: SetupTrigger) async {
+    /// `early`: the Single photo the press already asked for (shutter(delay:), Design/Shutter-Delay.md); nil: asked here.
+    /// `earlyRaw`: the J15 RAW plan that photo was asked with.
+    private func runCapture(trigger: SetupTrigger, pressedAt: Double? = nil, early: StartedPhoto? = nil,
+                            earlyRaw: RawRule.Plan? = nil) async {
         #if targetEnvironment(simulator)
         // No camera in the Simulator (used for layout checks, including a Repeat run's status).
         show("No camera in the Simulator")
@@ -3753,13 +4251,19 @@ final class CameraModel: NSObject, ObservableObject {
         // A timer or Steady wait started before mounting mode, a queued burst or a Repeat shot ends here.
         if mountingBlocks(.capture(captureMode.rawValue, trigger.kind.rawValue), source: Self.captureSource(of: trigger)) {
             burstQueued = nil
+            // Should never happen: the press checked mounting mode in the same call that asked the camera.
+            if early != nil { CaptureDiagnostics.mark("photo asked at the press dropped: mounting mode came on before its shot", level: .error) }
             return
         }
         if let paused = cameraPausedReason {
+            if early != nil { CaptureDiagnostics.mark("photo asked at the press dropped: camera paused before its shot", level: .error) }
             CaptureDiagnostics.mark("shot not taken: camera paused (\(paused))", level: .error)
             show("Camera paused – shot not taken")
             return
         }
+        // Shutter delay per photo (ShutterDelay.swift): from the press, or from here after a timer, Steady, Repeat or trigger.
+        let timing = ShutterDelay.Clock(reference: pressedAt != nil ? "press" : "shot start", exposure: exposureKindForTiming,
+                                         start: pressedAt ?? Self.hostNow())
         // Every capture path asks "When I move" for a fresh fix, Repeat and the motion trigger too, not only the shutter
         // (review 2026-12-27); a press without a fix good for a photo also waits for it when saved (shotGeo/resolve).
         if recordLocation { captureGeo.wantFreshFix() }
@@ -3850,11 +4354,21 @@ final class CameraModel: NSObject, ObservableObject {
                 // Settings read once: a change during the burst applies to the next one.
                 let plan = burstPlan
                 CaptureDiagnostics.mark("burst start: \(plan.summary), \(plan.saved) to save")
+                // J15: RAW in each frame (up to 10 frames; Bayer at 1x only, ProRAW at any zoom). RAW frames never
+                // overlap, so a RAW burst is slower; the log's rate line shows it.
+                let burstRaw = rawPlanNow(.burst, burstShots: plan.shots)
+                switch burstRaw.skipped {
+                case .burstTooLong?: show("Burst without RAW: RAW in bursts of up to 10 photos")
+                case .zoomedBurst?: show("Burst without RAW: RAW needs 1× zoom in Burst")
+                case .lowStorage?: show("Burst without RAW: storage low")
+                default: break
+                }
                 let burstStarted = Date()
                 var frames: [Task<CapturedPhoto, Error>] = []
                 for i in 1...plan.shots {
                     burstProgress = i
-                    frames.append(await startPhoto(raw: false, fast: true))
+                    frames.append(await startPhoto(raw: burstRaw.inCapture != nil, fast: true, rawKind: burstRaw.inCapture ?? .bayer,
+                                                   timing: timing))
                 }
                 burstProgress = nil
                 CaptureDiagnostics.mark(String(format: "burst taken: %d frames in %.2f s (%.1f per second)", frames.count,
@@ -3903,19 +4417,51 @@ final class CameraModel: NSObject, ObservableObject {
                                              success: "Saved sharpest \(kept.count) of \(plan.shots)", crop: crop)
                 }
             case .single where longExposurePlan() != nil:
-                // Beyond the camera's longest shutter (J3): frames at that longest, averaged by the long stack.
+                // Beyond the camera's longest shutter (J3): frames at that longest, averaged by the long stack. Ahead of
+                // the bracket: a shutter past the camera's longest cannot be bracketed by the camera.
                 let plan = longExposurePlan()!
                 try await heavyRun("Long exposure") { await runLongStack(trigger: trigger, longExposure: plan) }
+            case .single where bracket.isOn:
+                // Exposure bracketing (Design/Bracketing.md): each photo of the bracket saved on its own.
+                try await runBracket(bracket, adjustments: adjustments, setup: setup, crop: crop)
             case .single:
                 let rawWanted = rawEnabled
                 // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
                 let fast = fastShutter
                 CaptureDiagnostics.mark("single: \(fast ? "fast shutter (speed)" : "quality")\(fast && rawWanted ? ", RAW on so iOS uses its RAW pipeline" : "")")
-                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)
+                // J15: the RAW plan (kind, zoom, storage) and Full resolution for this shot; a photo asked at the press
+                // (shutter(delay:), Design/Shutter-Delay.md) was asked with its plan already.
+                let shotKind: RawShot = isRepeating ? .repeatSingle : .single
+                let singleRaw: RawRule.Plan
+                let photo: Task<CapturedPhoto, Error>
+                if let early, let earlyRaw {
+                    // The shutter is free once the sensor has taken it, as below.
+                    singleRaw = earlyRaw
+                    await early.taken.wait()
+                    photo = early.task
+                } else {
+                    singleRaw = rawPlanNow(shotKind)
+                    let full = fullResolutionNow(shotKind)
+                    photo = await startPhoto(raw: singleRaw.inCapture != nil, fast: fast, rawKind: singleRaw.inCapture ?? .bayer,
+                                             full: full, timing: timing)
+                }
+                // Zoomed with Bayer RAW: the whole sensor's RAW right after, once the photo is in (the shutter is held
+                // until then, so the next photo is never taken during the moment at 1x).
+                var sensorRaw: Data?
+                if singleRaw.sensorFrameAfter {
+                    _ = await photo.result
+                    sensorRaw = await takeSensorRaw()
+                }
+                let wholeSensorRaw = sensorRaw
                 await queueSave("single") {
-                    let shot: CapturedPhoto
+                    var shot: CapturedPhoto
                     do {
                         shot = try await photo.value
+                        if let wholeSensorRaw {
+                            shot.raw = wholeSensorRaw
+                            shot.rawKind = .bayer
+                            shot.rawNote = "whole sensor at 1x, taken right after the zoomed photo"
+                        }
                     } catch {
                         self.log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
                         CaptureDiagnostics.mark("single photo not saved: \(error.localizedDescription)")
@@ -3925,7 +4471,9 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                     ShotHistory.shared.motion(peak: shot.motionPeak, moved: shot.moved)
                     let success: LocalizedStringResource = !rawWanted ? "Saved to Photos"
+                        : wholeSensorRaw != nil && shot.raw != nil ? "Saved photo + RAW of the whole sensor (1×)"
                         : shot.raw != nil ? "Saved photo + RAW"
+                        : singleRaw.skipped == .lowStorage ? "Saved photo – no RAW: storage low"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
                     await self.finishAndSave([shot], adjustments: adjustments, setup: setup, success: shot.moved
                                              ? "Moved during the shot – may be blurred" : success, crop: crop)
@@ -3954,6 +4502,8 @@ final class CameraModel: NSObject, ObservableObject {
         // Photos' aspect ratio as at the press: the combined photo is cropped when it is saved (AspectRatioCapture.swift).
         let stackCrop = aspectCropAtPress("stack")
         warningMonitor.checkStorage()
+        // J15: with RAW on, the combined result is saved as a 16-bit TIFF too (storage allowing).
+        let wantsTIFF = rawPlanNow(.stack).stackTIFF
         let held = await holdCameraSettings()
         CaptureDiagnostics.mark("settings held")
         var shots: [CapturedPhoto] = []
@@ -4007,9 +4557,9 @@ final class CameraModel: NSObject, ObservableObject {
         let records0 = recordSetupInPhotos ? withData.map {
             setupRecord(mode: .stack, shot: $0, framesTaken: takenCount, trigger: trigger)
         } : []
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?) in
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?, tiff: Data?, name: String?) in
             let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil, nil) }
+            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
             // Dark frames (build 5) subtracted when shutter, ISO and size match.
             let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
             // The Lucky measure inside the eyepiece circle (brightness-normalised; research review recommendation 8),
@@ -4029,7 +4579,7 @@ final class CameraModel: NSObject, ObservableObject {
             // A frame that does not line up is replaced by the next sharpest (plan B6); matches off the drift line
             // through the others are left out.
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, times: stackTimes, context: context)
-            else { return (nil, 0, 0, nil, nil, nil) }
+            else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
             CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
             for r in result.records { CaptureDiagnostics.mark("stack align \(r.line)") }
             CaptureDiagnostics.mark("stack align summary: fine window \(result.windowPlacement); times \(stackTimes.count == images.count ? "photo times" : "order taken"); \(FrameAlignment.Record.psrMargin(result.records))")
@@ -4037,6 +4587,15 @@ final class CameraModel: NSObject, ObservableObject {
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             // The whole picture, for a Repeat timelapse (photos only are cropped to the aspect ratio).
             let native = data
+            // J15: the 16-bit TIFF from the same floating-point result (whole, like RAW), before 8-bit encoding.
+            let tiffStarted = CACurrentMediaTime()
+            let tiff = wantsTIFF ? StackTIFF.encode(adjusted, likeOriginal: frames[result.reference], context: context) : nil
+            if wantsTIFF {
+                CaptureDiagnostics.mark(tiff.map { String(format: "stack 16-bit TIFF: %@ in %.0f ms", LargeFileGuard.megabytes(Int64($0.count)),
+                                                          (CACurrentMediaTime() - tiffStarted) * 1000) } ?? "stack 16-bit TIFF could not be made",
+                                        level: tiff == nil ? .error : .info)
+            }
+            var name: String?
             // One place, before saving: every save path gets the stamped bytes.
             var setupProblem: String?
             // The reference frame's location (PhotoTools.encode keeps its EXIF GPS) and setup record.
@@ -4051,13 +4610,14 @@ final class CameraModel: NSObject, ObservableObject {
                 photo.geo = withData[result.reference].geo
                 let stamped = Self.stampSetup([photo], records: records, crop: stackCrop)
                 data = stamped.shots[0].processed
+                name = stamped.shots[0].photoName
                 setupProblem = stamped.problems.first
             }
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (data, result.used, takenCount - result.used, setupProblem, withData[result.reference].geo, native)
+            return (data, result.used, takenCount - result.used, setupProblem, withData[result.reference].geo, native, tiff, name)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -4068,8 +4628,13 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("combining done")
         var stacked = CapturedPhoto(processed: data, raw: nil)
         stacked.geo = outcome.geo
+        // The name given when its setup was stamped (the record inside says it), so the save does not take a new one.
+        stacked.photoName = outcome.name
         let saveError = await PhotoLibrary.save([stacked])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved" : "stack save failed: \(saveError ?? "")")
+        if saveError == nil, let tiff = outcome.tiff {
+            await saveStackTIFF(tiff, photoName: outcome.name, geo: outcome.geo)
+        }
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
@@ -4086,6 +4651,20 @@ final class CameraModel: NSObject, ObservableObject {
                 : "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
             if let problem = outcome.setupProblem { show("\(saved) – setup not recorded: \(problem)") } else { show(saved) }
         }
+    }
+
+    /// J15: Stack's 16-bit TIFF as its own Photos item, named after the stack photo with "_16bit". A failure is shown as a
+    /// warning but never touches the stack photo, which is already saved.
+    @MainActor
+    func saveStackTIFF(_ tiff: Data, photoName: String?, geo: CaptureGeo?) async {
+        var item = CapturedPhoto(processed: tiff, raw: nil)
+        item.isTIFF16 = true
+        item.geo = geo
+        item.photoName = photoName.map { $0 + "_16bit" }
+        let error = await PhotoLibrary.save([item])
+        CaptureDiagnostics.mark(error == nil ? "stack 16-bit TIFF saved (\(LargeFileGuard.megabytes(Int64(tiff.count))))"
+                                             : "stack 16-bit TIFF save failed: \(error ?? "")", level: error == nil ? .info : .error)
+        if let error { warningMonitor.saveFailed("16-bit TIFF not saved – \(Self.shownReason(error))") }
     }
 
     /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone
@@ -4292,7 +4871,16 @@ final class CameraModel: NSObject, ObservableObject {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output, capture: capture), native, problems.first)
+            let saveOutcome = await PhotoLibrary.save(output, capture: capture)
+            // Shutter delay per photo, press to in Photos (ShutterDelay.swift): one SHUTTER_TIMING line each.
+            let savedAt = Self.hostNow()
+            for shot in output {
+                if let clock = shot.timing {
+                    CaptureDiagnostics.mark(ShutterDelay.line(capture: shot.captureID, clock: clock,
+                                                               saved: saveOutcome == nil ? savedAt : nil), capture: capture)
+                }
+            }
+            return (saveOutcome, native, problems.first)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
@@ -4335,13 +4923,13 @@ final class CameraModel: NSObject, ObservableObject {
     /// rewrites JPEG metadata to add a thumbnail and garbled it (2026-12-10, IMG_8538-8559: blank
     /// make/model/dates, shutter/aperture/focal length all 2.0013), proven by comparing the bytes
     /// handed to Photos (intact) with the library copy (rewritten APP1, misplaced IFD1).
-    private func photoSettings(raw: Bool, fast: Bool) -> AVCapturePhotoSettings {
+    private func photoSettings(raw: Bool, fast: Bool, rawKind: RawKind = .bayer, full: Bool = false) -> AVCapturePhotoSettings {
         let available = photoOutput.availablePhotoCodecTypes
         let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg,
                                                   available: available)
         let settings: AVCapturePhotoSettings
-        if raw, let rawFormat {
-            settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,
+        if raw, let format = rawPixelFormat(for: rawKind) {
+            settings = AVCapturePhotoSettings(rawPixelFormatType: format,
                                               processedFormat: [AVVideoCodecKey: codec])
         } else {
             settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codec])
@@ -4352,14 +4940,125 @@ final class CameraModel: NSObject, ObservableObject {
         // The rule in one place (PhotoQuality, checked on the Mac): .quality unless Fast shutter, a Burst frame or an
         // overlapped capture asks for speed. No scope's Photo default has Fast shutter off, so its Single photos get the
         // system's full processing (Deep Fusion / Smart HDR), as the Camera app's.
-        switch PhotoQuality.prioritization(fast: fast, overlapped: false, raw: settings.rawPhotoPixelFormatType != 0,
+        // The rule is Bayer's only (AVCapturePhotoOutput.h "Bayer RAW rules"): ProRAW keeps the full processing (J15).
+        let bayer = settings.rawPhotoPixelFormatType != 0 && AVCapturePhotoOutput.isBayerRAWPixelFormat(settings.rawPhotoPixelFormatType)
+        switch PhotoQuality.prioritization(fast: fast, overlapped: false, raw: bayer,
                                            speedDiagnostics: CaptureDiagnostics.singleSpeedPriority) {
         case .quality: settings.photoQualityPrioritization = .quality
         case .speed: settings.photoQualityPrioritization = .speed
         case .none: break
         }
-        settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
+        settings.maxPhotoDimensions = photoDimensions(full: full)
+        // "Shutter sound" off (ShutterSound, release plan R4): only where iOS allows it (setting it elsewhere throws).
+        let soundOn = UserDefaults.standard.object(forKey: ShutterSound.key) as? Bool ?? true
+        if ShutterSound.suppress(soundOn: soundOn, supported: photoOutput.isShutterSoundSuppressionSupported) {
+            settings.isShutterSoundSuppressionEnabled = true
+        }
         return settings
+    }
+
+    /// The RAW pixel format for a kind (sessionQueue): the kind asked, else the other the camera has (RawRule.kind).
+    private func rawPixelFormat(for kind: RawKind) -> OSType? {
+        switch RawRule.kind(chosen: kind, bayer: rawFormat != nil, proRAW: proRAWFormat != nil) {
+        case .proRAW?: return proRAWFormat
+        case .bayer?: return rawFormat
+        case nil: return nil
+        }
+    }
+
+    /// Per-photo size (sessionQueue): Standard (~12 MP) unless Full is asked and offered (ResolutionRule), always one of
+    /// the format's supportedMaxPhotoDimensions and never above the output's maximum.
+    private func photoDimensions(full: Bool) -> CMVideoDimensions {
+        let outMax = photoOutput.maxPhotoDimensions
+        guard let want = ResolutionRule.size(for: full ? .single : .burst, choice: full ? .full : .standard, sizes: photoSizesQ),
+              let supported = device?.activeFormat.supportedMaxPhotoDimensions,
+              let match = supported.first(where: { Int($0.width) == want.width && Int($0.height) == want.height }),
+              Int(match.width) * Int(match.height) <= Int(outMax.width) * Int(outMax.height) else { return outMax }
+        return match
+    }
+
+    /// Session queue, inside the configuration: Apple ProRAW on where the output supports it (Pro iPhones; adds the
+    /// ProRAW formats after the Bayer ones, AVCapturePhotoOutput.h). Never on other phones.
+    private func enableProRAWWhereSupported() {
+        if photoOutput.isAppleProRAWSupported {
+            photoOutput.isAppleProRAWEnabled = true
+        }
+    }
+
+    /// Session queue, after the configuration: the RAW formats and photo sizes of this camera, logged.
+    private func readRawAndSizes(_ device: AVCaptureDevice, when: String) {
+        let formats = photoOutput.availableRawPhotoPixelFormatTypes
+        rawFormat = formats.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+        proRAWFormat = photoOutput.isAppleProRAWEnabled ? formats.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) } : nil
+        photoSizesQ = device.activeFormat.supportedMaxPhotoDimensions.map { PixelSize(width: Int($0.width), height: Int($0.height)) }
+        CaptureDiagnostics.mark("raw formats [RAW_PLAN] \(when): Bayer \(rawFormat.map { String($0) } ?? "none"), ProRAW \(proRAWFormat.map { String($0) } ?? "none") (supported \(photoOutput.isAppleProRAWSupported), enabled \(photoOutput.isAppleProRAWEnabled)), camera \(device.localizedName)\(device.isVirtualDevice ? " (switches lenses)" : "")")
+        let mode = ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key)).rawValue
+        CaptureDiagnostics.mark(ResolutionRule.line(mode: mode, choice: PhotoResolution.from(UserDefaults.standard.string(forKey: PhotoResolution.key(mode: mode))),
+                                                    sizes: photoSizesQ, when: when))
+    }
+
+    /// Main: what the camera has, for the panel and the remote.
+    private func publishRawAndSizes(bayer: Bool, proRAW: Bool, sizes: [PixelSize], lensSwitching: Bool) {
+        bayerRawSupported = bayer
+        proRAWSupported = proRAW
+        photoSizes = sizes
+        cameraSwitchesLenses = lensSwitching
+    }
+
+    func setRawKind(_ kind: RawKind) {
+        rawKind = kind
+        UserDefaults.standard.set(kind.rawValue, forKey: RawKind.key)
+        CaptureDiagnostics.mark("raw kind: \(kind.logName) (camera has Bayer \(bayerRawSupported), ProRAW \(proRAWSupported))")
+    }
+
+    /// The resolution choice of the current Scope mode (kept per mode).
+    func setPhotoResolution(_ choice: PhotoResolution) {
+        photoResolution = choice
+        UserDefaults.standard.set(choice.rawValue, forKey: PhotoResolution.key(mode: scopeMode.rawValue))
+        CaptureDiagnostics.mark(ResolutionRule.line(mode: scopeMode.rawValue, choice: choice, sizes: photoSizes, when: "changed"))
+    }
+
+    /// Free storage in bytes (nil: unreadable); -diagFakeStorageMB in test mode.
+    nonisolated static func freeStorageBytes() -> Int64? {
+        if let fake = CaptureDiagnostics.fakeStorageMB { return Int64(fake) * 1_000_000 }
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        return (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+    }
+
+    /// Main: the RAW plan for one shot (RawRule), refused when the large files would leave under 1 GB free. Logged.
+    func rawPlanNow(_ shot: RawShot, burstShots: Int = 0) -> RawRule.Plan {
+        let deviceZoom = ScopeLens.deviceZoom(user: Double(zoom), wideFactor: lensInfo.wideFactor)
+        var plan = RawRule.plan(shot: shot, wanted: rawEnabled, chosen: rawKind, bayer: bayerRawSupported, proRAW: proRAWSupported,
+                                zoomed: abs(deviceZoom - 1) > 0.001, lensSwitching: cameraSwitchesLenses, burstShots: burstShots)
+        let pixels = (photoSizes.last ?? PixelSize(width: 4032, height: 3024)).pixels
+        let count = shot == .burst ? max(1, burstShots) : 1
+        let needed = plan.stackTIFF
+            ? LargeFileGuard.estimate(rawKind: nil, rawPixels: 0, tiffPixels: ResolutionRule.standard(photoSizes)?.pixels ?? pixels)
+            : LargeFileGuard.estimate(rawKind: plan.kind, rawPixels: pixels) * Int64(count)
+        if plan.takesRaw || plan.stackTIFF {
+            let free = Self.freeStorageBytes()
+            if !LargeFileGuard.allows(freeBytes: free, needed: needed) {
+                CaptureDiagnostics.mark("raw plan [RAW_PLAN] refused: \(LargeFileGuard.megabytes(needed)) needed, \(free.map { LargeFileGuard.megabytes($0) } ?? "?") free (1 GB must stay free)",
+                                        level: .warning)
+                plan = RawRule.Plan(skipped: .lowStorage)
+            }
+        }
+        CaptureDiagnostics.mark(RawRule.planLine(shot, plan, zoom: Double(zoom)))
+        return plan
+    }
+
+    /// Main: whether this shot asks for Full resolution (offered, chosen in this mode, Single / Repeat, storage allows).
+    private func fullResolutionNow(_ shot: RawShot) -> Bool {
+        guard photoResolution == .full, ResolutionRule.appliesFull(to: shot), let full = ResolutionRule.full(photoSizes) else { return false }
+        let free = Self.freeStorageBytes()
+        guard LargeFileGuard.allows(freeBytes: free, needed: LargeFileGuard.estimate(rawKind: nil, rawPixels: 0, fullPhotoPixels: full.pixels)) else {
+            CaptureDiagnostics.mark("photo resolution [PHOTO_RESOLUTION] Full refused: storage low (\(free.map { LargeFileGuard.megabytes($0) } ?? "?") free); Standard used",
+                                    level: .warning)
+            show("Storage low – photo taken at standard resolution")
+            return false
+        }
+        CaptureDiagnostics.mark("photo resolution [PHOTO_RESOLUTION] shot=\(shot.rawValue): Full \(full.text)")
+        return true
     }
 
     /// For the PHOTO_QUALITY lines.
@@ -4391,6 +5090,9 @@ final class CameraModel: NSObject, ObservableObject {
     private func prepareCapture() {
         var kinds = [photoSettings(raw: false, fast: false), photoSettings(raw: false, fast: true)]
         if rawFormat != nil { kinds.append(photoSettings(raw: true, fast: false)) }
+        // J15: ProRAW and Full resolution, where this camera has them, so their first shot does not pay the setup.
+        if proRAWFormat != nil { kinds.append(photoSettings(raw: true, fast: false, rawKind: .proRAW)) }
+        if ResolutionRule.offersFull(photoSizesQ) { kinds.append(photoSettings(raw: false, fast: false, full: true)) }
         photoOutput.setPreparedPhotoSettingsArray(kinds) { [log] prepared, error in
             if let error {
                 log.error("Preparing photo settings failed: \(error.localizedDescription, privacy: .public)")
@@ -4423,37 +5125,180 @@ final class CameraModel: NSObject, ObservableObject {
     /// Starts a photo and returns once the sensor has taken it; the returned task finishes when
     /// the photo's data is ready. Lets the shutter be pressed again during processing.
     @MainActor
-    private func startPhoto(raw: Bool, fast: Bool) async -> Task<CapturedPhoto, Error> {
+    private func startPhoto(raw: Bool, fast: Bool, rawKind: RawKind = .bayer, full: Bool = false,
+                            timing: ShutterDelay.Clock? = nil) async -> Task<CapturedPhoto, Error> {
+        let started = beginPhoto(raw: raw, fast: fast, rawKind: rawKind, full: full, timing: timing)
+        await started.taken.wait()
+        return started.task
+    }
+
+    /// A photo the camera has been asked for: `taken` is fulfilled once the sensor has taken it (or it failed), `task`
+    /// finishes with the photo's data.
+    struct StartedPhoto: Sendable {
+        let task: Task<CapturedPhoto, Error>
+        let taken: OneShot<Void>
+    }
+
+    /// Asks the camera for a photo now, without waiting (main actor, synchronous): with nothing to wait for, the request
+    /// reaches the session queue in this call, with no hop to another task first (Design/Shutter-Delay.md: the
+    /// baseline's press waited up to ~65 ms for the main actor before the camera heard of it, 2026-12-25).
+    @MainActor
+    private func beginPhoto(raw: Bool, fast: Bool, rawKind: RawKind = .bayer, full: Bool = false,
+                            timing: ShutterDelay.Clock?) -> StartedPhoto {
         // A RAW request waits for every earlier photo. Other requests can overlap unless
         // an earlier RAW photo is queued or still in flight.
         let waiting = photosInFlight.values.filter { raw || $0.raw }.map(\.task)
         let id = UUID()
-        var photo: Task<CapturedPhoto, Error>!
-        await withCheckedContinuation { (taken: CheckedContinuation<Void, Never>) in
-            let request = Task { @MainActor in
+        let taken = OneShot<Void>()
+        let request: Task<CapturedPhoto, Error>
+        if waiting.isEmpty {
+            let result = OneShot<Result<CapturedPhoto, Error>>()
+            askCamera(raw: raw, fast: fast, rawKind: rawKind, full: full, timing: timing,
+                      onCaptured: { taken.fulfil(()) }) { result.fulfil($0) }
+            request = Task { @MainActor in
                 defer { self.photosInFlight[id] = nil }
-                if !waiting.isEmpty {
-                    CaptureDiagnostics.mark("\(raw ? "RAW photo" : "photo") waits for \(waiting.count) earlier photo request(s) (RAW never overlaps)")
-                }
-                for earlier in waiting { _ = await earlier.result }
-                return try await self.takePhoto(raw: raw, fast: fast, onCaptured: { taken.resume() })
+                return try await result.wait().get()
             }
-            // Register before suspending for the sensor so rapid presses see queued requests too.
-            photosInFlight[id] = (request, raw)
-            photo = request
+        } else {
+            request = Task { @MainActor in
+                defer { self.photosInFlight[id] = nil }
+                CaptureDiagnostics.mark("\(raw ? "RAW photo" : "photo") waits for \(waiting.count) earlier photo request(s) (RAW never overlaps)")
+                for earlier in waiting { _ = await earlier.result }
+                return try await self.takePhoto(raw: raw, fast: fast, rawKind: rawKind, full: full, timing: timing,
+                                                onCaptured: { taken.fulfil(()) })
+            }
         }
-        return photo
+        // Registered before anything can suspend, so rapid presses see queued requests too (the task cannot run first:
+        // it is on the main actor, which this call holds).
+        photosInFlight[id] = (request, raw)
+        return StartedPhoto(task: request, taken: taken)
     }
 
     /// Queued and in-flight photo requests (main actor).
     private var photosInFlight: [UUID: (task: Task<CapturedPhoto, Error>, raw: Bool)] = [:]
 
-    /// Internal (not private): dark frames and long stacks take their frames with it, as Stack does.
-    func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
-        // The last guard before the camera is asked (any queue): every path above it should have stopped already.
-        try mountingRefusesPhoto()
-        return try await withCheckedThrowingContinuation { continuation in
+    /// A zoomed Single with Bayer RAW (J15, RawRule.Plan.sensorFrameAfter): iOS takes Bayer RAW only at zoom 1, so the
+    /// camera's zoom is set to 1 for one RAW capture of the whole sensor (its processed partner dropped), and the zoom put back when it is delivered
+    /// (the live picture shows 1x for a moment). Waits for every photo still in flight first (RAW
+    /// never overlaps). Returns the DNG, or nil (logged) if the camera could not take it; the photo is kept either way.
+    /// Only on a camera that does not switch lenses (Scope), where zoom 1 is the same lens.
+    @MainActor
+    private func takeSensorRaw() async -> Data? {
+        for earlier in photosInFlight.values.map(\.task) { _ = await earlier.result }
+        if (try? mountingRefusesPhoto()) == nil { return nil }
+        return await withCheckedContinuation { (done: CheckedContinuation<Data?, Never>) in
             sessionQueue.async {
+                guard let d = self.device, let format = self.rawFormat, !d.isVirtualDevice else {
+                    CaptureDiagnostics.mark("whole-sensor RAW not taken: no Bayer RAW on this camera, or it switches lenses", level: .warning)
+                    done.resume(returning: nil)
+                    return
+                }
+                let before = d.videoZoomFactor
+                do {
+                    try d.lockForConfiguration()
+                    d.videoZoomFactor = 1
+                    d.unlockForConfiguration()
+                } catch {
+                    CaptureDiagnostics.mark("whole-sensor RAW not taken: zoom could not be set to 1 (\(error.localizedDescription))", level: .error)
+                    done.resume(returning: nil)
+                    return
+                }
+                // Let the frames reach zoom 1 before the RAW is asked: asked at once, iOS delivered a RAW pixel buffer
+                // its DNG writer gave no data for (iPhone 12, 2026-12-30, three runs). Session queue only, 0.3 s.
+                Thread.sleep(forTimeInterval: 0.3)
+                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
+                   connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                // RAW with a small processed partner (thrown away): a RAW-only request delivered a RAW whose file writer
+                // gave no data (pixel buffer present, iPhone 12, 2026-12-30, twice); RAW + processed is the pairing every
+                // Single + RAW already uses successfully.
+                let codecs = self.photoOutput.availablePhotoCodecTypes
+                let settings = AVCapturePhotoSettings(rawPixelFormatType: format,
+                                                      processedFormat: [AVVideoCodecKey: codecs.contains(.hevc) ? AVVideoCodecType.hevc : .jpeg])
+                settings.flashMode = .off
+                settings.maxPhotoDimensions = self.photoDimensions(full: false)
+                // "Shutter sound" off applies to this second capture too (ShutterSound, R4; build 13 merge).
+                if ShutterSound.suppress(soundOn: UserDefaults.standard.object(forKey: ShutterSound.key) as? Bool ?? true,
+                                         supported: self.photoOutput.isShutterSoundSuppressionSupported) {
+                    settings.isShutterSoundSuppressionEnabled = true
+                }
+                let id = settings.uniqueID
+                let started = CACurrentMediaTime()
+                CaptureDiagnostics.mark(String(format: "capture %lld: whole-sensor RAW at 1x (zoom %.2fx -> 1 for this capture)", id, before))
+                // Put back when the capture has finished (delivered, failed or given up); never over a zoom the person
+                // changed meanwhile (then it is no longer 1).
+                let putBack = {
+                    self.sessionQueue.async {
+                        guard abs(d.videoZoomFactor - 1) < 0.001, abs(before - 1) > 0.001 else { return }
+                        do {
+                            try d.lockForConfiguration()
+                            d.videoZoomFactor = before
+                            d.unlockForConfiguration()
+                            CaptureDiagnostics.mark(String(format: "capture %lld: zoom put back to %.2fx after %.0f ms", id, before,
+                                                           (CACurrentMediaTime() - started) * 1000))
+                        } catch {
+                            CaptureDiagnostics.mark("capture \(id): zoom NOT put back (\(error.localizedDescription))", level: .error)
+                        }
+                        let at = CACurrentMediaTime()
+                        self.frameQueue.async {
+                            self.pictureSteadiness.reset()
+                            self.scopeFocusTracker.reset()
+                            self.ringDeviceZoom = Double(before)
+                            self.ringZoomChangedAt = at
+                        }
+                    }
+                }
+                // The zoom goes back only once the RAW is delivered: iOS says "don't change the zoom during RAW capture", and
+                // putting it back when the sensor had taken it (69 ms) lost the RAW ("no image data", iPhone 12, 2026-12-30).
+                let processor = PhotoCaptureProcessor(geo: nil, flip: self.photoFlip(captureAngle: captureAngle), rawKind: .bayer) { result in
+                    putBack()
+                    self.sessionQueue.async { self.processors[id] = nil }
+                    switch result {
+                    case .success(let shot):
+                        CaptureDiagnostics.mark("capture \(id): whole-sensor RAW \(shot.raw.map { LargeFileGuard.megabytes(Int64($0.count)) } ?? "missing")")
+                        done.resume(returning: shot.raw)
+                    case .failure(let error):
+                        CaptureDiagnostics.mark("capture \(id): whole-sensor RAW failed: \(error.localizedDescription)", level: .error)
+                        done.resume(returning: nil)
+                    }
+                }
+                self.processors[id] = processor
+                self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                self.sessionQueue.asyncAfter(deadline: .now() + 15) {
+                    guard let stuck = self.processors[id] else { return }
+                    CaptureDiagnostics.mark("capture \(id): whole-sensor RAW NOT DELIVERED in 15 s: given up", level: .error)
+                    if stuck.abandon() { self.processors[id] = nil }
+                }
+            }
+        }
+    }
+
+    /// Internal (not private): dark frames and long stacks take their frames with it, as Stack does.
+    func takePhoto(raw: Bool, fast: Bool, rawKind: RawKind = .bayer, full: Bool = false, timing: ShutterDelay.Clock? = nil,
+                   onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
+        // The last guard before the camera is asked (any queue): every path above it should have stopped already.
+        // A refusal still frees whoever waits for the sensor (startPhoto would otherwise wait for ever).
+        do { try mountingRefusesPhoto() } catch { onCaptured?(); throw error }
+        let result = OneShot<Result<CapturedPhoto, Error>>()
+        askCamera(raw: raw, fast: fast, rawKind: rawKind, full: full, timing: timing, onCaptured: onCaptured) { result.fulfil($0) }
+        return try await result.wait().get()
+    }
+
+    /// Asks the camera for one photo (any queue; returns at once): the session queue sets up and calls capturePhoto
+    /// before anything else (the per-shot log lines come after it). `completion` gets the photo or the error, once.
+    /// `rawKind` / `full`: J15's RAW kind and Full resolution for this photo.
+    func askCamera(raw: Bool, fast: Bool, rawKind: RawKind = .bayer, full: Bool = false, timing: ShutterDelay.Clock?,
+                   onCaptured: (() -> Void)?, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        do { try mountingRefusesPhoto() } catch { onCaptured?(); completion(.failure(error)); return }
+        var timing = timing
+        timing?.requested = Self.hostNow()
+        // (The block keeps its earlier indentation, from when it sat inside a continuation, so the change stays readable.)
+            sessionQueue.async { [timing] in
+                // Where a press's wait goes (SHUTTER_TIMING): the session queue may be busy with camera settings.
+                var timing = timing
+                timing?.onQueue = Self.hostNow()
                 let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
@@ -4465,16 +5310,20 @@ final class CameraModel: NSObject, ObservableObject {
                 // iOS throws (and the app closed) for Bayer RAW at any zoom but 1x: "When
                 // specifying Bayer raw capture, the videoZoomFactor of the video device must be
                 // set to 1.0" (iPhone 12, 2026-12-10). Zoomed in, the photo is taken without RAW.
+                // The rule is Bayer's only: ProRAW is taken at any zoom (AVCapturePhotoOutput.h, J15).
                 var raw = raw
-                if raw, let zoom = self.device?.videoZoomFactor, abs(zoom - 1) > 0.001 {
+                let rawFormatAsked = raw ? self.rawPixelFormat(for: rawKind) : nil
+                if raw, let f = rawFormatAsked, AVCapturePhotoOutput.isBayerRAWPixelFormat(f),
+                   let zoom = self.device?.videoZoomFactor, abs(zoom - 1) > 0.001 {
                     raw = false
                     CaptureDiagnostics.mark(String(format: "RAW skipped: zoom %.2fx (RAW needs 1x)", zoom))
                 }
+                let rawKindTaken: RawKind? = raw ? rawFormatAsked.map { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) ? .proRAW : .bayer } : nil
                 // A quality photo asked while another capture is still in flight is taken with
                 // speed priority: overlapped quality captures were once never delivered (device
                 // suite 2026-12-11 21:57), while speed captures never failed (22:08-22:18 runs).
                 let overlapped = !self.processors.isEmpty
-                var settings = self.photoSettings(raw: raw, fast: fast || overlapped)
+                var settings = self.photoSettings(raw: raw, fast: fast || overlapped, rawKind: rawKind, full: full)
                 // A manual shutter slower than the live view's 1/15 s (J3): one bracketed manual still at the photo's
                 // shutter and ISO, so the session's own exposure (the live view) is not touched.
                 var slowAsk: SlowStillAsk?
@@ -4483,6 +5332,11 @@ final class CameraModel: NSObject, ObservableObject {
                                                      codec: (settings.format?[AVVideoCodecKey] as? AVVideoCodecType) ?? .hevc,
                                                      rawFormat: settings.rawPhotoPixelFormatType != 0 ? settings.rawPhotoPixelFormatType : nil) {
                     settings = slow.settings
+                    // "Shutter sound" off applies to the slow still too (ShutterSound, R4).
+                    if ShutterSound.suppress(soundOn: UserDefaults.standard.object(forKey: ShutterSound.key) as? Bool ?? true,
+                                             supported: self.photoOutput.isShutterSoundSuppressionSupported) {
+                        settings.isShutterSoundSuppressionEnabled = true
+                    }
                     slowAsk = slow.ask
                     let live = d.exposureDuration.seconds
                     CaptureDiagnostics.mark(String(format: "[SLOW_SHUTTER] capture %lld asks %@ s ISO %.0f (%@, bracketed manual still), live view stays %@ s ISO %.0f, processing asked %@ (output max %@)",
@@ -4493,37 +5347,6 @@ final class CameraModel: NSObject, ObservableObject {
                     DispatchQueue.main.async { self.beginExposing(seconds) }
                 }
                 let id = settings.uniqueID
-                // Which processing was asked for: RAW captures get none (iOS refuses quality prioritisation
-                // with Bayer RAW), so their processed photo loses Apple's multi-frame low-light processing
-                // (worker-steady ef9f8e4, low-light investigation 2026-12-11).
-                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")")
-                if overlapped && !fast {
-                    CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
-                }
-                // Per shot (2026-12-30, No scope worse than the Camera app): what quality was asked and what shaped it.
-                if let d = self.device {
-                    let isRaw = settings.rawPhotoPixelFormatType != 0
-                    let asked = PhotoQuality.prioritization(fast: fast, overlapped: overlapped, raw: isRaw,
-                                                            speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)
-                    let maxQ = Self.prioritizationName(self.photoOutput.maxPhotoQualityPrioritization)
-                    let switching = Self.lensSwitchingName(d)
-                    let lens = d.isVirtualDevice ? d.activePrimaryConstituent.map { Self.lensKind($0.deviceType).rawValue } ?? "unknown" : "wide"
-                    let codec = (settings.format?[AVVideoCodecKey] as? AVVideoCodecType)?.rawValue ?? (isRaw ? "RAW + processed" : "default")
-                    CaptureDiagnostics.mark(PhotoQuality.line(
-                        // The mode as saved (thread-safe here; saved once its camera is in), the run that asked.
-                        id: id, mode: ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key)),
-                        kind: CaptureDiagnostics.currentCapture ?? "photo", asked: asked, maxQuality: maxQ,
-                        codec: codec, width: Int(settings.maxPhotoDimensions.width), height: Int(settings.maxPhotoDimensions.height),
-                        zeroShutterLag: self.photoOutput.isZeroShutterLagEnabled, responsive: self.photoOutput.isResponsiveCaptureEnabled,
-                        fastPrioritization: self.photoOutput.isFastCapturePrioritizationEnabled,
-                        constituentDelivery: self.photoOutput.isVirtualDeviceConstituentPhotoDeliveryEnabled,
-                        lensSwitching: switching, lens: lens,
-                        zoom: ScopeLens.userZoom(device: Double(d.videoZoomFactor), wideFactor: self.sessionLensInfo.wideFactor),
-                        deviceZoom: Double(d.videoZoomFactor), shutter: d.exposureDuration.seconds, iso: d.iso,
-                        pictureNeutral: self.pictureNeutralNow.withLock { $0 },
-                        why: PhotoQuality.why(fast: fast, overlapped: overlapped, raw: isRaw,
-                                              speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)))
-                }
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
                 let exposure = slowAsk?.duration ?? self.device?.exposureDuration.seconds ?? 0
@@ -4533,9 +5356,10 @@ final class CameraModel: NSObject, ObservableObject {
                 // arrives (a fix within 60 s and 50 m, waiting at most 1.5 s after the press on iOS's photo queue).
                 let shotGeo = self.captureGeo.shotGeo()
                 let geo = shotGeo.geo
-                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
                 let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
-                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: onCaptured) { result in
+                let processor = PhotoCaptureProcessor(geo: geo, resolveGeo: resolveGeo, flip: photoFlip, rawKind: rawKindTaken,
+                                                      timing: timing, frameClock: self.session.synchronizationClock,
+                                                      onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -4560,7 +5384,7 @@ final class CameraModel: NSObject, ObservableObject {
                             CaptureDiagnostics.mark("[SLOW_SHUTTER] capture \(id) failed: \(error.localizedDescription)", level: .error)
                         }
                     }
-                    continuation.resume(with: result.map { shot in
+                    completion(result.map { shot in
                         var shot = shot
                         shot.motionPeak = peak
                         shot.pictureSpeed = pictureSpeed
@@ -4572,7 +5396,43 @@ final class CameraModel: NSObject, ObservableObject {
                     })
                 }
                 self.processors[id] = processor
+                // The camera is asked before any per-shot log line is written (Design/Shutter-Delay.md; the Mac check
+                // ShutterDelayCheck keeps capturePhoto ahead of them).
                 self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                processor.asked(at: Self.hostNow())
+                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)\(shotGeo.pending ? " (waiting for a fresh fix)" : "")") }
+                // Which processing was asked for: RAW captures get none (iOS refuses quality prioritisation
+                // with Bayer RAW), so their processed photo loses Apple's multi-frame low-light processing
+                // (worker-steady ef9f8e4, low-light investigation 2026-12-11).
+                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")\(settings.isShutterSoundSuppressionEnabled ? ", shutter sound off" : "")")
+                if overlapped && !fast {
+                    CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
+                }
+                // Per shot (2026-12-30, No scope worse than the Camera app): what quality was asked and what shaped it.
+                if let d = self.device {
+                    // Only Bayer RAW changes the processing asked (ProRAW keeps it).
+                    let isRaw = rawKindTaken == .bayer
+                    let asked = PhotoQuality.prioritization(fast: fast, overlapped: overlapped, raw: isRaw,
+                                                            speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)
+                    let maxQ = Self.prioritizationName(self.photoOutput.maxPhotoQualityPrioritization)
+                    let switching = Self.lensSwitchingName(d)
+                    let lens = d.isVirtualDevice ? d.activePrimaryConstituent.map { Self.lensKind($0.deviceType).rawValue } ?? "unknown" : "wide"
+                    let codec = (settings.format?[AVVideoCodecKey] as? AVVideoCodecType)?.rawValue ?? (isRaw ? "RAW + processed" : "default")
+                    CaptureDiagnostics.mark(PhotoQuality.line(
+                        // The mode as saved (thread-safe here; saved once its camera is in), the run that asked.
+                        id: id, mode: ScopeMode.from(UserDefaults.standard.string(forKey: ScopeMode.key)),
+                        kind: CaptureDiagnostics.currentCapture ?? "photo", asked: asked, maxQuality: maxQ,
+                        codec: codec, width: Int(settings.maxPhotoDimensions.width), height: Int(settings.maxPhotoDimensions.height),
+                        zeroShutterLag: self.photoOutput.isZeroShutterLagEnabled, responsive: self.photoOutput.isResponsiveCaptureEnabled,
+                        fastPrioritization: self.photoOutput.isFastCapturePrioritizationEnabled,
+                        constituentDelivery: self.photoOutput.isVirtualDeviceConstituentPhotoDeliveryEnabled,
+                        lensSwitching: switching, lens: lens,
+                        zoom: ScopeLens.userZoom(device: Double(d.videoZoomFactor), wideFactor: self.sessionLensInfo.wideFactor),
+                        deviceZoom: Double(d.videoZoomFactor), shutter: d.exposureDuration.seconds, iso: d.iso,
+                        pictureNeutral: self.pictureNeutralNow.withLock { $0 },
+                        why: PhotoQuality.why(fast: fast, overlapped: overlapped, raw: isRaw,
+                                              speedDiagnostics: CaptureDiagnostics.singleSpeedPriority)))
+                }
                 // A capture iOS never finishes leaves its save, and every save queued after it,
                 // waiting for ever (fast shutter, device suite 2026-12-11 21:57: captures 8 and 9
                 // taken by the sensor, never delivered). Say so in the log.
@@ -4593,7 +5453,189 @@ final class CameraModel: NSObject, ObservableObject {
                     if stuck.abandon() { self.processors[id] = nil }
                 }
             }
+    }
+
+    // MARK: - Exposure bracketing (Design/Bracketing.md; rules in Bracketing.swift)
+
+    /// Single with the bracket on: the photos of one bracket, each saved as its own photo with the bracket's id and its
+    /// place and EV in the setup record. Taken as AVCapturePhotoBracketSettings requests of at most
+    /// maxBracketedCapturePhotoCount photos each (3 on an iPhone 12/13: 5 photos are 3 + 2), one after another. RAW is
+    /// not taken in a bracket; the photos get speed priority (no multi-frame fusion: iOS requires it for brackets, and
+    /// a later merge (E3) wants each photo's own exposure).
+    @MainActor
+    private func runBracket(_ b: BracketSettings, adjustments: PictureSettings, setup: SetupRecord?, crop: AspectCrop?) async throws {
+        let id = Bracketing.newId()
+        if rawEnabled { CaptureDiagnostics.mark("bracket \(id): RAW not taken in a bracket (processed photos only) [BRACKET]") }
+        CaptureDiagnostics.mark("bracket \(id) start: \(b.summary), exposure \(isManualExposure ? "manual" : "auto")\(isExposureLocked ? " (locked)" : ""), metering \(metering.recordName) [BRACKET]")
+        let started = Date()
+        var parts: [(shot: Bracketing.Shot, photo: CapturedPhoto)] = []
+        let plan = try await bracketPlan(b, id: id)
+        guard let requests = plan.requests else {
+            // A camera format that takes no bracket at all: one photo, said so.
+            CaptureDiagnostics.mark("bracket \(id): this camera takes no bracket (max 0 photos per bracket); one photo taken instead [BRACKET]", level: .warning)
+            show("This camera cannot bracket – one photo taken")
+            let photo = try await takePhoto(raw: false, fast: false)
+            await queueSave("single") {
+                await self.finishAndSave([photo], adjustments: adjustments, setup: setup, success: "Saved to Photos", crop: crop)
+            }
+            return
         }
+        for (r, request) in requests.enumerated() {
+            burstProgress = request.first?.index
+            let delivered = try await takeBracketRequest(request, manual: plan.manual, id: id, request: r + 1, of: requests.count)
+            // Matched by the order iOS delivered them (its sequence number), which is the order asked.
+            let sorted = delivered.bracketParts.sorted { $0.sequence < $1.sequence }
+            for (i, part) in sorted.enumerated() where i < request.count { parts.append((request[i], part)) }
+            if sorted.count < request.count {
+                CaptureDiagnostics.mark("bracket \(id): request \(r + 1) delivered \(sorted.count) of \(request.count) photos [BRACKET]", level: .error)
+            }
+        }
+        burstProgress = nil
+        CaptureDiagnostics.mark(String(format: "bracket %@ taken: %d of %d photos in %.2f s [BRACKET]", id, parts.count, plan.shots.count,
+                                       Date().timeIntervalSince(started)))
+        guard !parts.isEmpty else {
+            warningMonitor.saveFailed("Photo not saved – the camera returned no bracket photos")
+            return
+        }
+        let count = plan.shots.count
+        await queueSave("bracket", photos: parts.count) {
+            var delivered: [Bracketing.Delivered] = []
+            defer {
+                self.lastBracket = delivered
+                let verdict = Bracketing.checkDelivered(delivered)
+                CaptureDiagnostics.mark("bracket \(id): exposures \(verdict == nil ? "as asked" : "NOT as asked: \(verdict!)") ("
+                                        + delivered.map { String(format: "%@ EV → %+.2f", Bracketing.evText($0.offsetEV),
+                                                                 $0.exposureEV - (delivered.first?.exposureEV ?? 0)) }.joined(separator: ", ")
+                                        + ") [BRACKET]", level: verdict == nil ? .info : .warning)
+            }
+            for (shot, photo) in parts {
+                var photo = photo
+                // The photo's own exposure as the camera wrote it (EXIF), for the record and the log.
+                let exif = photo.processed.flatMap(Self.exifExposure)
+                photo.exposureSeconds = exif?.seconds ?? 0
+                if let exif {
+                    delivered.append(Bracketing.Delivered(offsetEV: shot.offsetEV, seconds: exif.seconds, iso: exif.iso,
+                                                          exifBias: exif.bias,
+                                                          limited: shot.limited || plan.range.atLimit(seconds: exif.seconds, iso: exif.iso,
+                                                                                                      towards: shot.offsetEV)))
+                }
+                CaptureDiagnostics.mark(String(format: "bracket %@: photo %d of %d at %@ EV delivered: %@ [BRACKET]", id, shot.index, count,
+                                               Bracketing.evText(shot.offsetEV),
+                                               exif.map { String(format: "EXIF 1/%.0f s ISO %.0f bias %+.2f", 1 / max($0.seconds, 1e-9), $0.iso, $0.bias) } ?? "no EXIF exposure"))
+                var record = setup
+                record?.mode = .bracket
+                record?.bracketId = id
+                record?.bracketIndex = shot.index
+                record?.bracketCount = count
+                record?.bracketEV = (shot.offsetEV * 100).rounded() / 100
+                await self.finishAndSave([photo], adjustments: adjustments, setup: record,
+                                         success: "Saved bracket \(shot.index) of \(count)", crop: crop)
+            }
+        }
+    }
+
+    /// The bracket's photos as the camera can take them now (session queue reads the device), logged per photo.
+    private func bracketPlan(_ b: BracketSettings, id: String) async throws -> (shots: [Bracketing.Shot], manual: Bool, requests: [[Bracketing.Shot]]?,
+                                                                                 range: Bracketing.Range) {
+        try await withCheckedThrowingContinuation { continuation in
+            sessionQueue.async {
+                guard let d = self.device else {
+                    continuation.resume(throwing: CaptureError.noData)
+                    return
+                }
+                let manual = d.exposureMode == .custom
+                let f = d.activeFormat
+                let shots = manual
+                    ? Bracketing.manualPlan(b, duration: d.exposureDuration.seconds, iso: Double(d.iso),
+                                            minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
+                                            minISO: Double(f.minISO), maxISO: Double(f.maxISO))
+                    : Bracketing.autoPlan(b, currentBias: Double(d.exposureTargetBias), minBias: Double(d.minExposureTargetBias),
+                                          maxBias: Double(d.maxExposureTargetBias))
+                let maxCount = self.photoOutput.maxBracketedCapturePhotoCount
+                for s in shots { CaptureDiagnostics.mark(Bracketing.shotLine(id: id, s, of: shots.count)) }
+                CaptureDiagnostics.mark("bracket \(id): camera takes at most \(maxCount) photos per bracket request [BRACKET]")
+                // How far the camera can go: auto exposure stops at its longest auto shutter, manual at the format's.
+                let range = Bracketing.Range(minSeconds: f.minExposureDuration.seconds,
+                                             maxSeconds: manual ? f.maxExposureDuration.seconds : d.activeMaxExposureDuration.seconds,
+                                             minISO: Double(f.minISO), maxISO: Double(f.maxISO))
+                CaptureDiagnostics.mark(String(format: "bracket %@: camera range 1/%.0f–1/%.0f s, ISO %.0f–%.0f [BRACKET]", id,
+                                               1 / max(range.minSeconds, 1e-9), 1 / max(range.maxSeconds, 1e-9), range.minISO, range.maxISO))
+                continuation.resume(returning: (shots, manual, Bracketing.requests(shots, maxPerRequest: maxCount), range))
+            }
+        }
+    }
+
+    /// One bracket request (session queue): returns when iOS has delivered every photo of it. Given up like a single
+    /// capture if never delivered.
+    private func takeBracketRequest(_ shots: [Bracketing.Shot], manual: Bool, id: String, request: Int, of requests: Int) async throws -> CapturedPhoto {
+        try mountingRefusesPhoto()
+        return try await withCheckedThrowingContinuation { continuation in
+            sessionQueue.async {
+                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
+                   connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                let photoFlip = self.photoFlip(captureAngle: captureAngle)
+                let available = self.photoOutput.availablePhotoCodecTypes
+                let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg, available: available)
+                let each: [AVCaptureBracketedStillImageSettings] = shots.map { s in
+                    if manual, let dur = s.duration, let iso = s.iso {
+                        return AVCaptureManualExposureBracketedStillImageSettings.manualExposureSettings(
+                            exposureDuration: CMTime(seconds: dur, preferredTimescale: 1_000_000), iso: Float(iso))
+                    }
+                    return AVCaptureAutoExposureBracketedStillImageSettings.autoExposureSettings(exposureTargetBias: Float(s.targetBias ?? 0))
+                }
+                let settings = AVCapturePhotoBracketSettings(rawPixelFormatType: 0, processedFormat: [AVVideoCodecKey: codec],
+                                                             bracketedSettings: each)
+                // iOS: brackets get no multi-frame processing; speed is always allowed (never above the output's maximum).
+                settings.photoQualityPrioritization = .speed
+                // Standard size like every photo but a Full-resolution Single (J15: the output's maximum is the 48 MP size on
+                // phones that have it; build 13 merge).
+                settings.maxPhotoDimensions = self.photoDimensions(full: false)
+                if self.photoOutput.isLensStabilizationDuringBracketedCaptureSupported { settings.isLensStabilizationEnabled = true }
+                // "Shutter sound" off applies to the bracket too (ShutterSound, R4; build 13 merge).
+                if ShutterSound.suppress(soundOn: UserDefaults.standard.object(forKey: ShutterSound.key) as? Bool ?? true,
+                                         supported: self.photoOutput.isShutterSoundSuppressionSupported) {
+                    settings.isShutterSoundSuppressionEnabled = true
+                }
+                let uid = settings.uniqueID
+                CaptureDiagnostics.mark("bracket \(id): request \(request) of \(requests) (capture \(uid)): \(shots.count) photos, \(manual ? "manual" : "auto") exposure, codec \(codec.rawValue), lens stabilization \(settings.isLensStabilizationEnabled ? "on" : "off") [BRACKET]")
+                let shotGeo = self.captureGeo.shotGeo()
+                let resolveGeo: (() -> CaptureGeo?)? = shotGeo.pending ? { [captureGeo = self.captureGeo] in captureGeo.resolve(shotGeo) } : nil
+                let motionToken = self.motionMonitor.beginPeak()
+                let processor = PhotoCaptureProcessor(geo: shotGeo.geo, resolveGeo: resolveGeo, flip: photoFlip, onCaptured: nil) { result in
+                    self.sessionQueue.async { self.processors[uid] = nil }
+                    let peak = self.motionMonitor.endPeak(motionToken)
+                    continuation.resume(with: result.map { shot in
+                        var shot = shot
+                        shot.bracketParts = shot.bracketParts.map { var p = $0; p.motionPeak = peak; return p }
+                        return shot
+                    })
+                }
+                self.processors[uid] = processor
+                self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                self.capturesAsked += 1
+                let longest = shots.compactMap(\.duration).max() ?? (self.device?.exposureDuration.seconds ?? 0) * 4
+                let limit = 15 + 4 * Double(shots.count) * max(0, longest.isFinite ? longest : 0)
+                self.sessionQueue.asyncAfter(deadline: .now() + limit) {
+                    guard let stuck = self.processors[uid] else { return }
+                    CaptureDiagnostics.mark(String(format: "bracket %@: capture %lld NOT DELIVERED %.0f s after it was asked: given up [BRACKET]", id, uid, limit), level: .error)
+                    if stuck.abandon() { self.processors[uid] = nil }
+                }
+            }
+        }
+    }
+
+    /// The exposure the camera wrote into a photo's EXIF: shutter (s), ISO and exposure bias (EV).
+    nonisolated static func exifExposure(_ data: Data) -> (seconds: Double, iso: Double, bias: Double)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              let t = (exif[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue else { return nil }
+        let iso = ((exif[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber])?.first?.doubleValue) ?? 0
+        let bias = (exif[kCGImagePropertyExifExposureBiasValue] as? NSNumber)?.doubleValue ?? 0
+        return (t, iso, bias)
     }
 
     // MARK: - Remote control
@@ -4657,7 +5699,7 @@ final class CameraModel: NSObject, ObservableObject {
             focusAutoOnly: true,
             eyepieceRing: eyepieceRing.map { r in
                 EyepieceRingInfo(fitZoom: EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)), offsetX: r.offsetX,
-                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias),
+                                 offsetY: r.offsetY, meteringCorrection: Double(meterBias),
                                  flip: flipMode == .off ? nil : flipMode.rawValue)
             },
             fitToEyepieceSupported: true,
@@ -4696,6 +5738,18 @@ final class CameraModel: NSObject, ObservableObject {
             customExposureSupported: customExposureSupported,
             aspectRatio: usableAspectRatio.rawValue,
             aspectCrop: aspectMaskNow?.sent,
+            metering: metering.rawValue,
+            meteringCorrection: (Double(meterBias) * 10).rounded() / 10,
+            bracket: bracket,
+            videoSettings: videoSettings,
+            videoOffered: videoOffered,
+            audioLevel: isRecording && videoSettings.sound ? audioLevel : nil,
+            videoCrop: captureMode == .video ? videoCrop : nil,
+            bayerRawSupported: bayerRawSupported,
+            proRAWSupported: proRAWSupported,
+            rawKind: rawKind.rawValue,
+            fullResolutionPixels: ResolutionRule.full(photoSizes),
+            photoResolution: photoResolution.rawValue,
             slowShutter: slowShutterState,
             liveComposite: liveComposite.map {
                 var state = $0.state
@@ -4735,7 +5789,11 @@ final class CameraModel: NSObject, ObservableObject {
         if refusedWhileMounting(command) { return }
         // No scope: the scope's own aids are not carried out (ScopeModeRules; logged and said).
         if refusedInScopeMode(command, source: source) { return }
+        // Recording: what the person set by hand stays (VideoRecordingHold; logged and said).
+        if refusedWhileRecording(command, source: source) { return }
         switch command {
+        case .setVideoSettings(let settings): setVideoSettings(settings, source: source)
+        case .setPhotoVideo(let video): setPhotoVideo(video, source: source)
         case .setMounting(let on): setMounting(on, source: source)
         case .setScopeMode(let raw): setScopeMode(raw: raw, source: source)
         case .shutter(let delay): shutter(delay: delay)
@@ -4837,6 +5895,14 @@ final class CameraModel: NSObject, ObservableObject {
             }
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setAspectRatio(let raw): setAspectRatio(raw: raw, source: source)
+        case .setMetering(let raw): setMetering(raw: raw, source: source)
+        case .setBracket(let b): setBracket(b, source: source)
+        case .setRawKind(let raw):
+            guard let kind = RawKind(rawValue: raw) else { CaptureDiagnostics.mark("raw kind: unknown value \"\(raw)\" ignored"); break }
+            setRawKind(kind)
+        case .setPhotoResolution(let raw):
+            guard let choice = PhotoResolution(rawValue: raw) else { CaptureDiagnostics.mark("photo resolution: unknown value \"\(raw)\" ignored"); break }
+            setPhotoResolution(choice)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)
@@ -5107,7 +6173,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
         let wantDetect = scopeFocusFrames == nil && detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
-        let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
+        // Also for Protect highlights (Metering.swift): its loop reads the blown share, even with the warnings off.
+        let wantAnalysis = (analysisEnabled || frameMetering.needsBlownShare) && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && !framePowerSaver && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
@@ -5318,8 +6385,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy). Not in No scope (no
         // eyepiece there: the whole frame is metered and lined up, and the search's cost is saved; E23).
+        // Twice a second in both modes. Up to build 12 the time was noted only when the ring was searched, so in No scope
+        // every frame counted as due and got the grey copy (about 30 a second for nothing; found 2026-12-30).
+        if wantRing { lastRingCheck = now }
         if wantRing && frameRingSearch {
-            lastRingCheck = now
             let t0 = CACurrentMediaTime()
             checkRing(frame, frameTime: frameTime, luma: sharedLuma)
             frameWork.ring += CACurrentMediaTime() - t0
@@ -5331,13 +6400,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
             let circle = frameRing.map { ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius) }
             let t0 = CACurrentMediaTime()
-            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle) }
-                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle)
+            let level = frameZebraLevel
+            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle, level: level) }
+                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle, level: level)
             frameWork.exposure += CACurrentMediaTime() - t0
             frameWork.exposureCount += 1
+            if let analysis { frameBlown = Double(analysis.clippedFraction) }
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
             }
+        }
+
+        // The metering choice (Metering.swift), at the ring's twice a second, on the same grey copy: Centre-weighted and
+        // Spot measure their area, Protect highlights takes the latest blown share. Whole picture needs nothing here.
+        if wantRing, frameMetering != .whole {
+            meterFrame(sharedLuma)
         }
 
         if wantLocal, let localSink = localFrameSink {
@@ -5549,10 +6626,8 @@ extension CameraModel {
         let out = ringWatch.measured(reading.result, frame: reading.frame, frameZoom: frameZoom, maxZoom: Double(maxZoom),
                                      autoExposure: !isManualExposure && !isExposureLocked)
         for line in reading.lines + out.lines { CaptureDiagnostics.mark(line) }
-        if out.biasChanged {
-            ringBias = Float(ringWatch.bias)
-            setExposureBias(exposureBias)
-        }
+        // The ring correction is one part of the metering choice's correction (Metering.swift MeteringWatch).
+        if out.biasChanged { updateMetering(area: nil, blown: nil) }
         // Published (and sent to the remote) only on a real change, not on every reading.
         if out.publishedChanged || out.biasChanged { eyepieceRing = ringWatch.published }
         let ringNow = ringWatch.published
@@ -5796,10 +6871,8 @@ extension CameraModel {
             // No ring in No scope: no metering correction, no ring on screen or on the remote, the drift arrow's field
             // is the whole picture.
             ringWatch = RingWatch()
-            if ringBias != 0 {
-                ringBias = 0
-                setExposureBias(exposureBias)
-            }
+            // The metering choice's correction without the ring part (Metering.swift).
+            updateMetering(area: nil, blown: nil)
             if eyepieceRing != nil { eyepieceRing = nil }
             driftRing.withLock { $0.ring = nil }
         }
@@ -5859,15 +6932,18 @@ extension CameraModel {
                 // The quality ceiling with the new camera (2026-12-30): .quality lets a shot ask for Deep Fusion / Smart
                 // HDR (Apple, AVCapturePhotoOutput.maxPhotoQualityPrioritization; a shot cannot ask above it).
                 self.photoOutput.maxPhotoQualityPrioritization = .quality
+                self.enableProRAWWhereSupported()
                 self.session.commitConfiguration()
                 CaptureDiagnostics.mark(self.photoOutputLine(when: "after the camera swap (\(mode.rawValue))", device: next))
-                self.rawFormat = self.photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+                self.readRawAndSizes(next, when: "after the camera swap (\(mode.rawValue))")
                 self.device = next
                 self.rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: next, previewLayer: nil)
                 self.observe(next)
                 self.prepareCapture()
                 self.applyVideoStabilization()
                 self.applyFlip(FlipMode.current, reason: "camera switched (\(mode.rawValue))")
+                // The new camera starts on the photo format; Video mode puts its own video format on it (below).
+                self.videoFormatActive = false
             }
             let info = Self.lensInfo(of: next)
             self.sessionLensInfo = info
@@ -5875,7 +6951,8 @@ extension CameraModel {
             self.observeActiveLens(next, mode: mode)
             let deviceMax = Double(next.maxAvailableVideoZoomFactor)
             let maxUser = CGFloat(CameraControlMapping.appMaxZoom(deviceMax: deviceMax / info.wideFactor))
-            let raw = self.rawFormat != nil
+            let raw = self.rawFormat != nil || self.proRAWFormat != nil
+            let rawFacts = (bayer: self.rawFormat != nil, pro: self.proRAWFormat != nil, sizes: self.photoSizesQ, lenses: next.isVirtualDevice)
             let active: ScopeLens.Kind = next.isVirtualDevice
                 ? next.activePrimaryConstituent.map { Self.lensKind($0.deviceType) } ?? info.lens(atUserZoom: userZoom) : .wide
             // This camera's exposure ranges (review 2026-12-29: read only at start, so manual exposure clamped to the
@@ -5893,6 +6970,8 @@ extension CameraModel {
                 // The new camera is in: the mode is saved now (a failed swap saved nothing).
                 UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)
                 self.lensInfo = info
+                // Video settings for this camera and mode (its formats, the mode's default stabilisation).
+                DispatchQueue.main.async { self.applyVideoFormat(reason: "camera switched (\(mode.rawValue))") }
                 self.minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
                 self.maxZoom = maxUser
                 self.activeLens = active
@@ -5903,6 +6982,9 @@ extension CameraModel {
                 self.maxISO = maxI
                 self.customExposureSupported = custom
                 self.rawSupported = raw
+                self.publishRawAndSizes(bayer: rawFacts.bayer, proRAW: rawFacts.pro, sizes: rawFacts.sizes, lensSwitching: rawFacts.lenses)
+                // The resolution choice is kept per mode.
+                self.photoResolution = PhotoResolution.from(UserDefaults.standard.string(forKey: PhotoResolution.key(mode: mode.rawValue)))
                 // The new preview connection starts unrotated and drawing: portrait rotation and a dark screen back.
                 SharedPreview.inputChanged(session: self.session, reason: "camera switched to \(mode.rawValue)")
                 // The new mode's own settings (ScopeModeSettings: its last ones, or the Photo default the first time in

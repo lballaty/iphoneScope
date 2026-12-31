@@ -20,6 +20,11 @@
 //               review-swipe): swipe left or right on the fitted photo for the next or previous one (ReviewSwipe), the
 //               photo following the finger; VoiceOver three-finger swipe does the same; every swipe logged
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): blinking blown areas on the fitted photo (BlownBlink; toolbar toggle, remembered)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): a video opens in the frame viewer (ReviewVideoView, E11); no 100 % or
+//               Edit for a video; Info shows "Video" and its length
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand button) for Stack, long stack and star-trail photos; the
 //               saved copy is shown afterwards
 //
@@ -45,14 +50,24 @@ struct ReviewPhotoView: View {
     @State private var holdTask: Task<Void, Never>?
     /// Swipe (fitted view): how far the photo follows the finger sideways before it moves to the next or previous one.
     @State private var swipeOffset: CGFloat = 0
+    /// Blinking blown areas (BlownBlink, Design/Zebras-And-Blinkies.md), remembered on this phone.
+    @AppStorage(BlownBlink.key) private var blinkBlown = false
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
+    /// Videos have no 100 % and no editor (their frames are saved as photos instead, ReviewVideoView).
+    private var isVideo: Bool { asset?.mediaType == .video }
 
     var body: some View {
         Group {
-            if let asset {
-                ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
+            if let asset, asset.mediaType == .video {
+                // A video: the frame viewer (E11), a new one for each video; previous/next, flag, reject, info and
+                // delete stay in the bar below. No swipe or hold on the picture: the scrubber and buttons drive it.
+                ReviewVideoView(library: library, asset: asset)
+                    .id(asset.localIdentifier)
+                    .safeAreaInset(edge: .bottom) { actions(asset) }
+            } else if let asset {
+                ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken, blinkBlown: blinkBlown)
                     // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
                     // the finger scrolls the photo, so no hold there; Info shows the same at any time.
                     // Swipe left or right (fitted view): the next or previous photo, the photo following the finger
@@ -89,18 +104,30 @@ struct ReviewPhotoView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // Blinking blown areas (fitted view; BlownBlink): lit while on.
+                Button {
+                    blinkBlown.toggle()
+                    log("blinking blown areas \(blinkBlown ? "on" : "off") (zebra level \(ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)) %)")
+                } label: {
+                    Image(systemName: blinkBlown ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
+                }
+                .nightAwareTint(role: blinkBlown ? .on : nil)
+                .accessibilityLabel(Text("Blink blown areas"))
+                .accessibilityValue(blinkBlown ? Text("On") : Text("Off"))
+                .accessibilityIdentifier("review.blinkBlown")
                 Button { fullSize.toggle(); log("100 % \(fullSize ? "on" : "off")") } label: {
                     Text(fullSize ? "Fit" : "100%").monospacedDigit()
                 }
                 .accessibilityIdentifier("review.zoom100")
                 .keyboardShortcut("z", modifiers: [])
+                .disabled(isVideo)
                 if stretchable {
                     Button { stretching = true } label: { Image(systemName: "wand.and.stars") }
                         .accessibilityLabel(Text("Stretch…"))
                         .accessibilityIdentifier("review.stretch")
                 }
                 Button("Edit") { editing = true }
-                    .disabled(asset == nil)
+                    .disabled(asset == nil || isVideo)
                     .accessibilityIdentifier("review.edit")
                     .reviewKey(.edit)
             }
@@ -159,8 +186,8 @@ struct ReviewPhotoView: View {
             reject: { library.setRejected(asset, !rejected) },
             rejected: rejected,
             compare: index < count - 1 ? compareWithNext.map { f in { f(index) } } : nil,
-            edit: { editing = true },
-            revert: { confirmRevert = true })
+            edit: isVideo ? nil : { editing = true },
+            revert: isVideo ? nil : { confirmRevert = true })
     }
 
     private func shownTitle(_ asset: PHAsset) -> String {
@@ -264,6 +291,9 @@ struct ReviewImageView: View {
     let asset: PHAsset
     let fullSize: Bool
     var reloadToken = 0
+    /// Blink the blown areas over the fitted photo (BlownBlink).
+    var blinkBlown = false
+    @State private var blownMask: UIImage?
     @State private var fitted: UIImage?
     @State private var full: UIImage?
     @State private var failed = false
@@ -302,6 +332,26 @@ struct ReviewImageView: View {
                 } else if let fitted {
                     Image(uiImage: fitted).resizable().scaledToFit()
                         .accessibilityIdentifier("review.image.fitted")
+                        .overlay {
+                            // Only the overlay's opacity changes twice a second; the mask is made once per photo.
+                            if blinkBlown, let blownMask {
+                                TimelineView(.periodic(from: .now, by: BlownBlink.period)) { tick in
+                                    Image(uiImage: blownMask).resizable().scaledToFit()
+                                        .opacity(BlownBlink.shown(at: tick.date.timeIntervalSinceReferenceDate) ? 1 : 0)
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        }
+                        .task(id: "\(asset.localIdentifier)-\(blinkBlown)-\(ObjectIdentifier(fitted))") {
+                            guard blinkBlown, let cg = fitted.cgImage else { blownMask = nil; return }
+                            let level = ZebraLevel.from(UserDefaults.standard.object(forKey: ZebraLevel.key) as? Int ?? ZebraLevel.standard)
+                            let made = await Task.detached(priority: .userInitiated) { BlownBlink.mask(cg, level: level) }.value
+                            // The mask in the photo's own orientation, so it lies on the photo as shown.
+                            blownMask = made.mask.map { UIImage(cgImage: $0, scale: 1, orientation: fitted.imageOrientation) }
+                            ReviewLog.mark(String(format: "blinking blown areas: photo %@ %.2f%% at or over the %d %% level (from %d of 255)",
+                                                  ReviewLog.ref(asset), made.share * 100, level, ZebraLevel.threshold(level)))
+                        }
                 } else if failed {
                     Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.themeText)
                 } else {
@@ -380,9 +430,10 @@ struct ReviewInfoView: View {
         NavigationStack {
             ThemedList {
                 if let info {
-                    Section("Photo") {
+                    Section(asset.mediaType == .video ? "Video" : "Photo") {
                         row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard) ?? "–")
                         row("Size", "\(info.pixelWidth) × \(info.pixelHeight) px")
+                        if asset.mediaType == .video { row("Duration", VideoFrameRecord.durationText(asset.duration)) }
                         row("Edited", info.isEdited ? String(localized: "Yes") : String(localized: "No"), id: "review.info.edited")
                     }
                     Section("Setup record") {

@@ -27,6 +27,8 @@
 //               FAILS when a path goes back to one shared set or a No scope Single stops asking for .quality
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): the source scan also fails a custom exposure set without isExposureModeSupported(.custom)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): the fast-shutter scan covers both ways a Single is asked for (at the press, in runCapture)
 //
 
 import Foundation
@@ -619,15 +621,27 @@ do {
     // Quality: the per-shot rule decides; .quality is set for it; the ceiling is .quality at start and after a swap.
     check("source: photo settings take PhotoQuality's rule", model.contains("switch PhotoQuality.prioritization(fast: fast, overlapped: false")
           && model.contains("case .quality: settings.photoQualityPrioritization = .quality"))
-    check("source: no other place sets a shot's prioritization", model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 3)
+    // One exception (build 13, Design/Bracketing.md): an exposure bracket asks for speed (no multi-frame fusion of
+    // brackets; each photo keeps its own exposure for a later merge). MeteringCheck checks that line itself.
+    check("source: no other place sets a shot's prioritization (bracket's speed aside)",
+          model.components(separatedBy: "settings.photoQualityPrioritization = .").count == 4
+          && model.components(separatedBy: "// iOS: brackets get no multi-frame processing; speed is always allowed").count == 2)
     check("source: quality ceiling at start and after a camera swap", model.components(separatedBy: "maxPhotoQualityPrioritization = .quality").count == 3)
     check("source: a Single takes the person's fast shutter only (Photo default: off => quality)",
-          model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)"))
+          // J15: the RAW in the capture comes from the shot's RAW plan (RawAndResolution.swift); fast is still the person's.
+          // Both ways a Single is asked for: at the press (shutter(delay:), Design/Shutter-Delay.md) and in runCapture.
+          model.components(separatedBy: "let fast = fastShutter\n").count == 3
+          && model.contains("photo = await startPhoto(raw: singleRaw.inCapture != nil, fast: fast,")
+          && model.contains("beginPhoto(raw: plan.inCapture != nil, fast: fast,"))
     check("source: PHOTO_QUALITY logged per shot and for the output", model.contains("CaptureDiagnostics.mark(PhotoQuality.line(")
           && model.contains("photo output [PHOTO_QUALITY]"))
     check("source: constituent photos never forced", !model.contains("isVirtualDeviceConstituentPhotoDeliveryEnabled = true"))
-    check("source: session preset .photo, no forced active format", model.contains("session.sessionPreset = .photo")
-          && !model.contains("activeFormat = "))
+    // Video settings (Design/Video-Settings.md, feat/videosettings): the one forced format is Video mode's, set in
+    // applyVideoFormat; leaving Video mode puts the .photo preset back, so photos always come from the photo format.
+    check("source: session preset .photo, a forced active format only in Video mode", model.contains("session.sessionPreset = .photo")
+          && model.components(separatedBy: "activeFormat = ").count == 2
+          && model.contains("if d.activeFormat != format { d.activeFormat = format }")
+          && model.contains("if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }"))
 }
 
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")

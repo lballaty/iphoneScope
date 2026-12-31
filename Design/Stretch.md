@@ -13,7 +13,7 @@ Review → a photo whose setup record says Stack, LongStack or StarTrails → **
 
 ## The maths (applied to every channel with the same numbers, so colours keep their ratios)
 
-Values are the file's samples scaled to 0…1: gamma-encoded for HEIC/JPEG (on the iPhone the picture's sRGB tone-curve values, which for a Display P3 photo differ from the file's own samples only in the primaries), linear for the 16-bit TIFF.
+Values are the samples scaled to 0…1, tone-curve encoded (on the iPhone the picture's sRGB tone-curve values, which for a Display P3 photo differ from the file's own samples only in the primaries): 8 bits from the photo, 16 bits from the Stack's TIFF. A linear-light source (a TIFF with a linear colour space) is stretched as linear.
 
 1. **Background flattening** (amount a, 0…1, default 0 = off). A background map is made from the picture: averaged down to a grid of 64 cells on the long side, a 3 × 3 median twice (stars and small bright objects removed), then a 5 × 5 box blur twice (≈ a Gaussian of σ 2 cells, about 1/32 of the picture). The map is enlarged bilinearly and `x' = max(0, x − a · (bg − median(bg)))`: the gradient is taken out and the average sky level stays, so the black point still means the same.
 2. **Black and white point** b (0…0.5) and w (b + 0.01…1): `n = clamp((x' − b) / (w − b), 0, 1)`.
@@ -25,7 +25,7 @@ The curve is applied as a 4096-entry table (Core Image `CIColorCurves` in the fi
 
 ## The source and the saved copy
 
-- **Source:** the 16-bit TIFF when the photo has one: on the iPhone a TIFF resource of the same Photos asset, on Android a `.tif`/`.tiff` with the same name beside the JPEG. No capture path writes one yet (release plan E7, "16-bit TIFF from stacks"); the search is in place so it is used as soon as E7 lands. Otherwise the photo itself (original version, not an edited one).
+- **Source:** the Stack's 16-bit TIFF when it has one (E7, saved with "RAW (DNG) too" on: its own Photos item `<photo name>_16bit` on the iPhone, found among the photos made within 10 minutes of the stack; `<name>_16bit.tif` beside the JPEG on Android; a TIFF resource of the same asset or a same-name `.tif` is accepted too). Both platforms write that TIFF tone-curve encoded (iPhone: Display P3 after the picture adjustments; Android: sRGB from the linear sums), so the stretch treats its samples as encoded, like the photo's, only with 16 bits. Otherwise the photo itself (original version, not an edited one).
 - **Saved:** a new photo in the library (iPhone: a new Photos asset, HEIC, `<name>-stretch.heic`, added to the original's justScope albums, 10-bit when the source was the 16-bit TIFF (measured on the Mac: ImageIO writes 10 bits from 16-bit pixels), 8-bit otherwise; Android: a new JPEG, quality 95, in the same folder, `<name>-stretch.jpg`; a TIFF source is stretched in 16 bits and rounded once). In test mode the iPhone records the copy's id like every saved photo, so a device test can delete exactly it. The original photo's metadata is copied (setup record, caption, location, camera data; orientation 1, pixel size of the copy), and the setup record gains `stretch` = "b 0.031 m 0.087 w 1 flat 0.5". The original is never touched; the new copy is selected in Review afterwards.
 
 ## Logging (always on, `review: stretch …`)

@@ -62,6 +62,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): volume up is the capture event's secondary action: a short press the shutter, a 0.5 s hold the
 //               AE/AF lock (VolumeHoldCapture.swift); its setting below "Side buttons take a photo"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): ⋯ → Screen and power → Zebra level (where the exposure warnings start marking)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): "Shutter sound" switch (ShutterSound.key), logged at launch and on change
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the result building up over the live view, with its label and Stop and keep
 //
@@ -76,6 +80,8 @@ struct CameraScreen: View {
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// Where the exposure warnings start marking (ZebraLevel; this phone's own, 98 % = blown, as before).
+    @AppStorage(ZebraLevel.key) private var zebraLevel = ZebraLevel.standard
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
@@ -137,6 +143,9 @@ struct CameraScreen: View {
     /// "Hold volume up to lock focus and exposure" (J6; on by default). Off, volume up is the shutter as before.
     @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
     @State private var volumeHoldTracker = VolumeHoldTracker()
+    /// "Shutter sound" (Shoot → More…; on by default): off, photos are taken silently where iOS allows it (ShutterSound,
+    /// release plan R4). Read by the camera for each photo; the switch shows only where iOS allows it.
+    @AppStorage(ShutterSound.key) private var shutterSound = true
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -199,6 +208,7 @@ struct CameraScreen: View {
                 if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
                 if peaking { CaptureDiagnostics.mark("peaking on (camera phone, restored at launch)") }
                 CaptureDiagnostics.mark("side buttons take a photo: \(sideButtons ? "on" : "off") (camera phone, at launch)")
+                CaptureDiagnostics.mark("shutter sound: \(shutterSound ? "on" : "off") (camera phone, at launch; the switch shows once iOS says it may be off)")
                 updatePeaking()
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
@@ -245,6 +255,7 @@ struct CameraScreen: View {
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
+            .onChange(of: zebraLevel) { _, level in camera.setZebraLevel(level, source: "⋯ menu (camera phone)") }
             .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "camera phone") }
             .onChange(of: driftArrowNoScope) { _, on in DriftArrowSetting.log(on, phone: "camera phone, No scope") }
             .onChange(of: levelLine) { _, on in
@@ -319,6 +330,12 @@ struct CameraScreen: View {
             })
             .onChange(of: sideButtons) { _, on in
                 CaptureDiagnostics.mark("side buttons take a photo: \(on ? "on" : "off (volume buttons and Camera Control left to iOS)") (camera phone)")
+            }
+            .onChange(of: shutterSound) { _, on in
+                CaptureDiagnostics.mark("shutter sound: \(on ? "on" : "off") (camera phone; iOS allows it off: \(camera.shutterSoundSwitchable))")
+            }
+            .onChange(of: camera.shutterSoundSwitchable) { _, allowed in
+                CaptureDiagnostics.mark("shutter sound: switch \(allowed ? "shown" : "hidden (iOS requires the sound here)"), sound \(shutterSound ? "on" : "off")")
             }
             .onChange(of: camera.mounting.isOn) { _, on in
                 guard on else { return }
@@ -726,7 +743,9 @@ struct CameraScreen: View {
                 // Photos' aspect ratio (AspectMaskView.swift): what a photo leaves out is shaded, the picture keeps its
                 // size; not while the loupe magnifies, nor in Video (aspectMaskNow is nil there).
                 if !loupe && !camera.screenDark {
-                    AspectMaskOverlay(crop: camera.aspectMaskNow?.sent, pictureRect: LoupeView.pictureRect(in: previewSize),
+                    // In Video mode the 16:9 video's part (Design/Video-Settings.md) is shaded the same way.
+                    AspectMaskOverlay(crop: camera.aspectMaskNow?.sent ?? (camera.captureMode == .video ? camera.videoCrop : nil),
+                                      pictureRect: LoupeView.pictureRect(in: previewSize),
                                       phone: "camera phone")
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
@@ -736,6 +755,14 @@ struct CameraScreen: View {
                                   bottomInset: fullScreen ? 96 : 8,
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
                                   phone: "camera phone")
+                // Photo / Video switch (Design/Video-Settings.md): bottom left of the photo; not in full screen, under the
+                // loupe, with the screen off or while mounting.
+                let switchRect = LoupeView.pictureRect(in: previewSize)
+                let switchHidden = fullScreen || loupe || camera.screenDark || camera.mounting.isOn || localScopeFocus != nil
+                if !switchHidden, case let snap = camera.snapshot, PhotoVideoSwitch.shown(snap, pictureRect: switchRect, hidden: false) {
+                    PhotoVideoSwitch(state: snap, phone: "camera phone") { camera.handle($0) }
+                        .position(PhotoVideoSwitch.centre(in: switchRect))
+                }
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
                     LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil,
@@ -925,6 +952,7 @@ struct CameraScreen: View {
                              lastPhotoMenu: reviewAllowedHere ? { [lastPhotoHold] done in lastPhotoHold.rows(done) } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                              sideButtons: $sideButtons,
+                             shutterSound: ShutterSound.showsSwitch(supported: camera.shutterSoundSwitchable, cameraPhone: true) ? $shutterSound : nil,
                              // Hold the shutter: the preset list (PresetHold.swift).
                              presetPhone: "camera phone", onAllSettings: { showSetups = true },
                              // Under the picture: the More… card slides up over the panel and the picture's bottom, up
@@ -1119,6 +1147,8 @@ struct CameraScreen: View {
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                               // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
+                               screen.append(ZebraLevelSetting.menuRow(level: $zebraLevel))
                                if ScopeAids.of(camera.scopeMode).levelIndicator {
                                    screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                    screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))

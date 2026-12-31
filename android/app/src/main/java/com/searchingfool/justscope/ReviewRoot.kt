@@ -23,6 +23,11 @@
 //               build 13 J1): ⋯ → Select photos first in the menu (the same select mode, nothing
 //               ticked) and the grid's one-time tip (Hold.REVIEW_SELECT)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): photo ⋯ → Blink blown areas (BlownBlinkOverlay, the zebra level's pixels, 0.5 s)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): justScope videos (E11): "▶ Video" on their grid cells, the frame viewer
+//               (ReviewVideoView) in the photo view, no 100 % / Edit / hold details for a video, shared and opened as video
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c): the photo's menu offers Stretch for stack and star photos (E8, ReviewStretch.kt; route Stretch)
 
 package com.searchingfool.justscope
@@ -805,6 +810,10 @@ private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: 
         bmp?.let {
             Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (rejected) 0.55f else 1f))
         }
+        // A video: "▶ Video" bottom left.
+        if (p.isVideo) Text("▶ " + stringResource(R.string.review_video_badge), color = th.text, fontSize = 10.sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(th.scrim(0.5f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp).testTag("review-cell-video-$index"))
         // In select mode the tick sits top-right, so the flag and reject marks move to the bottom.
         Row(Modifier.align(if (selecting) Alignment.BottomEnd else Alignment.TopEnd).padding(3.dp)) {
             if (p.favorite) Icon(Icons.Filled.Star, null, tint = ReviewAccent, modifier = Modifier.size(16.dp))
@@ -843,6 +852,8 @@ private fun PhotoScreen(
     val index = pager.currentPage.coerceIn(0, photos.size - 1)
     val photo = photos[index]
     var fullSize by remember { mutableStateOf(false) }
+    // Blinking blown areas (fitted view), kept while moving between photos until turned off.
+    var blinkBlown by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var holdDetails by remember { mutableStateOf(false) }   // press and hold: setup details while held
     var menu by remember { mutableStateOf(false) }
@@ -876,11 +887,12 @@ private fun PhotoScreen(
         ReviewTopBar(stringResource(R.string.review_position_of, index + 1, photos.size), left = {
             BarIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.review_back), "review-back", onClick = onBack)
         }, right = {
-            BarTextButton(stringResource(if (fullSize) R.string.fit else R.string.review_zoom_100), "review-zoom", maxWidth = 84.dp) {
+            // A video has no 100 % view and no Edit (its frames are saved as photos, which can be edited).
+            BarTextButton(stringResource(if (fullSize) R.string.fit else R.string.review_zoom_100), "review-zoom", enabled = !photo.isVideo, maxWidth = 84.dp) {
                 fullSize = !fullSize
                 DiagnosticsLog.info("review.zoom", mapOf("photo" to ReviewRules.ref(photo.id), "full_size" to fullSize))
             }
-            BarTextButton(stringResource(R.string.review_edit), "review-edit", maxWidth = 84.dp) { onEdit(photo) }
+            BarTextButton(stringResource(R.string.review_edit), "review-edit", enabled = !photo.isVideo, maxWidth = 84.dp) { onEdit(photo) }
             Box {
                 BarIconButton(Icons.Default.MoreVert, stringResource(R.string.review_more), "review-photo-more") { menu = true }
                 // A popup is its own window: the test names must be switched on again inside it.
@@ -889,14 +901,22 @@ private fun PhotoScreen(
                     modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                     if (stretchOffered) DropdownMenuItem(text = { Text(stringResource(R.string.stretch_open)) }, modifier = Modifier.testTag("review-stretch-open"),
                         onClick = { menu = false; DiagnosticsLog.info("review.stretch_menu", mapOf("photo" to ReviewRules.ref(photo.id))); onStretch(photo) })
+                    DropdownMenuItem(text = { Text((if (blinkBlown) "✓  " else "     ") + stringResource(R.string.blink_blown)) },
+                        modifier = Modifier.testTag("review-blink-toggle"), onClick = {
+                            menu = false
+                            blinkBlown = !blinkBlown
+                            if (blinkBlown) fullSize = false
+                            DiagnosticsLog.info("review.blink_toggle", mapOf("code" to "REVIEW_BLINK", "photo" to ReviewRules.ref(photo.id), "on" to blinkBlown,
+                                "line" to "review: blinking blown areas ${if (blinkBlown) "on" else "off"}"))
+                        })
                     DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, modifier = Modifier.testTag("review-share"), onClick = {
                         menu = false
-                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(if (photo.isVideo) "video/mp4" else "image/jpeg")
                             .putExtra(Intent.EXTRA_STREAM, Uri.parse(photo.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null), "share")
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.open_gallery)) }, modifier = Modifier.testTag("review-gallery"), onClick = {
                         menu = false
-                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(photo.uri), "image/*")
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(photo.uri), if (photo.isVideo) "video/*" else "image/*")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "gallery")
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_compare_next)) }, enabled = index < photos.size - 1,
@@ -963,10 +983,13 @@ private fun PhotoScreen(
             }
         }) {
             HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationX = swipeOffset }
-                .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
+                .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize && !photo.isVideo,
                 onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
                 userScrollEnabled = false, key = { photos[it].id }) { page ->
-                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+                // A justScope video: the frame viewer (ReviewVideo.kt, E11).
+                if (photos[page].isVideo) ReviewVideoView(photos[page], active = page == index, modifier = Modifier.fillMaxSize())
+                else ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize(),
+                    blink = blinkBlown && page == index)
             }
             if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))
             HoldHintChip(setOf(Hold.REVIEW_PHOTO), "review", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
@@ -1025,7 +1048,8 @@ private fun androidx.compose.foundation.layout.RowScope.ActionSlot(icon: ImageVe
  * memory than a 12 MP one.
  */
 @Composable
-internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, reloadToken: Int = 0, modifier: Modifier = Modifier) {
+internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, reloadToken: Int = 0, modifier: Modifier = Modifier,
+                         blink: Boolean = false) {
     BoxWithConstraints(modifier.background(th.background).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.roundToPx() }; val hPx = with(density) { maxHeight.roundToPx() }
@@ -1050,11 +1074,47 @@ internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, 
             }
             val b = bmp
             when {
-                b != null -> Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("review-image-fitted"))
+                b != null -> {
+                    Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("review-image-fitted"))
+                    if (blink) BlownBlinkOverlay(p, b)
+                }
                 failed -> Text(stringResource(R.string.photo_not_loaded), color = th.text, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
                 else -> CircularProgressIndicator(color = th.text)
             }
         }
+    }
+}
+
+/**
+ * Blinking blown areas (Design/Zebras-And-Blinkies.md, BlownBlink in ZebraLevel.kt): the shown photo's pixels at or over
+ * the phone's zebra level, red, on for half a second and off for half a second. The mask is made once per photo from
+ * a copy at most 480 px on its long side (cheap; never per frame), and logged with the share it marks.
+ */
+@Composable
+private fun BlownBlinkOverlay(p: ReviewPhoto, shown: Bitmap) {
+    val context = LocalContext.current
+    val level = remember { SettingsStore.load(context).zebraLevel }
+    var mask by remember(p.id, shown) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(p.id, shown, level) {
+        mask = withContext(Dispatchers.Default) {
+            val k = minOf(1f, 480f / maxOf(shown.width, shown.height))
+            val small = Bitmap.createScaledBitmap(shown, maxOf(1, (shown.width * k).toInt()), maxOf(1, (shown.height * k).toInt()), true)
+            val px = IntArray(small.width * small.height)
+            small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
+            val m = BlownBlink.mask(px, small.width, small.height, level)
+            DiagnosticsLog.info("review.blink", mapOf("code" to "REVIEW_BLINK", "photo" to ReviewRules.ref(p.id), "line" to String.format(java.util.Locale.US,
+                "review: blinking blown areas, %.2f%% of the photo at or over the %d %% zebra level (%d of 255)", m.share * 100, level, ZebraLevel.threshold(level))))
+            if (m.share == 0.0) null else {
+                val red = IntArray(px.size) { if (m.marked[it]) 0xD0FF0000.toInt() else 0 }
+                Bitmap.createBitmap(red, small.width, small.height, Bitmap.Config.ARGB_8888)
+            }
+        }
+    }
+    var on by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(BlownBlink.BLINK_MS); on = !on } }
+    mask?.let { m ->
+        Image(m.asImageBitmap(), null, contentScale = ContentScale.Fit, filterQuality = FilterQuality.None,
+            modifier = Modifier.fillMaxSize().alpha(if (on) 1f else 0f).testTag("review-blink"))
     }
 }
 

@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 struct StretchSource {
     /// Full size, upright.
     var image: CIImage
-    /// The 16-bit TIFF (linear samples) rather than the photo.
+    /// The 16-bit TIFF (E7) rather than the photo.
     var isTIFF: Bool
     /// Samples are linear light (the stretch works on them directly) rather than tone-curve encoded.
     var linear: Bool
@@ -62,16 +62,18 @@ extension ReviewPhotoLibrary {
             throw ReviewError.noImage(String(localized: "The original couldn't be read.", comment: "Review stretch: the photo could not be opened"))
         }
         let mode = SetupRecord.readFields(from: original).fields["mode"]
+        // The Stack's 16-bit TIFF (E7, StackTIFF.swift) is its own Photos item named "<photo name>_16bit"; a TIFF
+        // resource of the same asset is taken too.
         let tiff = PHAssetResource.assetResources(for: asset).first {
             UTType($0.uniformTypeIdentifier)?.conforms(to: .tiff) == true
-        }
+        } ?? Self.stackTIFFResource(for: asset)
         if let tiff {
             do {
                 let data = try await Self.resourceData(tiff)
                 if let image = CIImage(data: data, options: [.applyOrientationProperty: true]) {
                     // A TIFF the app writes holds linear light (as the dark-frame master); one with a tone-curve colour
                     // space is treated as encoded.
-                    let linear = image.colorSpace.map { CGColorSpaceUsesExtendedRange($0) || ($0.name as String?)?.contains("Linear") == true } ?? true
+                    let linear = image.colorSpace.map { CGColorSpaceUsesExtendedRange($0) || ($0.name as String?)?.contains("Linear") == true } ?? false
                     ReviewLog.mark("stretch open \(ReviewLog.ref(asset)): source 16-bit TIFF \(Int(image.extent.width))x\(Int(image.extent.height)), \(linear ? "linear" : "encoded") samples, mode \(mode ?? "none")")
                     return StretchSource(image: image, isTIFF: true, linear: linear, originalData: original, mode: mode)
                 }
@@ -86,6 +88,27 @@ extension ReviewPhotoLibrary {
         }
         ReviewLog.mark("stretch open \(ReviewLog.ref(asset)): source photo 8-bit \(Int(image.extent.width))x\(Int(image.extent.height)), mode \(mode ?? "none")")
         return StretchSource(image: image, isTIFF: false, linear: false, originalData: original, mode: mode)
+    }
+
+    /// The "<photo name>_16bit" TIFF saved beside a Stack photo (E7), looked for among photos made within 10 minutes of it.
+    static func stackTIFFResource(for asset: PHAsset) -> PHAssetResource? {
+        guard let name = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .photo })?.originalFilename else { return nil }
+        let wanted = (name as NSString).deletingPathExtension + "_16bit"
+        let options = PHFetchOptions()
+        if let d = asset.creationDate {
+            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
+                                            d.addingTimeInterval(-600) as NSDate, d.addingTimeInterval(600) as NSDate)
+        }
+        options.fetchLimit = 500
+        var found: PHAssetResource?
+        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { a, _, stop in
+            guard a.localIdentifier != asset.localIdentifier else { return }
+            if let r = PHAssetResource.assetResources(for: a).first(where: { ($0.originalFilename as NSString).deletingPathExtension == wanted }) {
+                found = r
+                stop.pointee = true
+            }
+        }
+        return found
     }
 
     private static func resourceData(_ resource: PHAssetResource) async throws -> Data {

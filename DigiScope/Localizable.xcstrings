@@ -434,6 +434,39 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld %%" : {
+      "comment" : "Zebra level: percent of full brightness",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "%lld dB" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld dB"
+          }
+        }
+      }
+    },
+    "%lld fps" : {
+      "comment" : "Frames per second",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld sn./s"
+          }
+        }
+      }
+    },
     "%lld frames" : {
       "comment" : "Configuration summary: Stack frame count",
       "localizations" : {
@@ -477,6 +510,23 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%lld imagens"
+          }
+        }
+      }
+    },
+    "%lld h %lld min" : {
+      "comment" : "Hours and minutes of video that fit",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h %lld min"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld h %2$lld min"
           }
         }
       }
@@ -570,7 +620,7 @@
       }
     },
     "%lld min" : {
-      "comment" : "A duration in minutes\nRepeat: stop after this many minutes",
+      "comment" : "A duration in minutes\nMinutes of video that fit\nRepeat: stop after this many minutes",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -696,7 +746,7 @@
       }
     },
     "%lld photos" : {
-      "comment" : "Repeat: stop after this many photos\nSession log text file: how many photos",
+      "comment" : "Exposure bracketing: photos per press (plural)\nRepeat: stop after this many photos\nSession log text file: how many photos",
       "localizations" : {
         "cs" : {
           "variations" : {
@@ -1318,6 +1368,16 @@
     "100%" : {
       "shouldTranslate" : false
     },
+    "16-bit TIFF not saved – %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16bitový TIFF neuložen – %@"
+          }
+        }
+      }
+    },
     "2 second timer" : {
       "localizations" : {
         "cs" : {
@@ -1482,6 +1542,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Uma fotografia acabada de tirar não está em Fotografias no comando. Rever não a mostraria lá."
+          }
+        }
+      }
+    },
+    "A scope on a tripod mostly hears wind and handling. Sound asks for the microphone the first time." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled na stativu nahraje hlavně vítr a manipulaci. Při prvním zapnutí zvuku se aplikace zeptá na mikrofon."
           }
         }
       }
@@ -1724,6 +1794,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Acerca de"
+          }
+        }
+      }
+    },
+    "About %lld MB a minute" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asi %lld MB za minutu"
           }
         }
       }
@@ -2306,6 +2386,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Permitir Fotografias neste %@"
+          }
+        }
+      }
+    },
+    "Allow the microphone in Settings to record sound" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro nahrávání zvuku povolte mikrofon v Nastavení"
           }
         }
       }
@@ -3074,6 +3164,16 @@
         }
       }
     },
+    "Bayer: the sensor’s own data, unprocessed; about 12 MB a photo; at 1× only (zoomed in: the whole sensor at 1×)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bayer: vlastní data snímače bez zpracování; asi 12 MB na fotku; jen při 1× (při přiblížení celý snímač při 1×)."
+          }
+        }
+      }
+    },
     "Bearing (°, from true north)" : {
       "localizations" : {
         "cs" : {
@@ -3250,6 +3350,17 @@
         }
       }
     },
+    "Blink blown areas" : {
+      "comment" : "Review: flash the overexposed parts of the photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blikat přepaly"
+          }
+        }
+      }
+    },
     "Blown %@%%" : {
       "comment" : "Share of the picture that is overexposed",
       "localizations" : {
@@ -3314,6 +3425,39 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Baixo"
+          }
+        }
+      }
+    },
+    "Bracket" : {
+      "comment" : "Shoot tab More…: exposure bracketing (several photos at different exposures per press)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expoziční řada"
+          }
+        }
+      }
+    },
+    "Bracket step" : {
+      "comment" : "Exposure bracketing: the exposure difference between its photos",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krok expoziční řady"
+          }
+        }
+      }
+    },
+    "Bracket: each press takes %lld photos, the metered one first, then darker and brighter by %@ steps. Each is saved on its own. No RAW." : {
+      "comment" : "Shoot tab note in Single with bracketing on; %@ is the step such as 1 EV",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expoziční řada: fotek na jedno stisknutí %lld, nejdřív změřená, pak tmavší a světlejší po krocích %@. Každá se uloží zvlášť. Bez RAW."
           }
         }
       }
@@ -3503,52 +3647,28 @@
         }
       }
     },
-    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Série nepodporuje RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Serie nimmt %1$lld Fotos in voller Auflösung auf und behält die %2$lld schärfsten. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. No RAW in burst."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O contínuo tira %1$lld fotografias em resolução total e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
           }
         }
       }
     },
-    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst." : {
+    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Série nepodporuje RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Serie nimmt %lld Fotos in voller Auflösung auf und behält alle. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O contínuo tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
           }
         }
       }
@@ -3599,6 +3719,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O contínuo tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW in bursts of up to 10 photos" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW jen v sérii nejvýš 10 fotek"
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW needs 1× zoom in Burst" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW v sérii potřebuje zoom 1×"
+          }
+        }
+      }
+    },
+    "Burst without RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: málo úložiště"
           }
         }
       }
@@ -4131,6 +4281,17 @@
         }
       }
     },
+    "Centre-weighted" : {
+      "comment" : "Metering: mostly the middle of the picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdůrazněný střed"
+          }
+        }
+      }
+    },
     "Change" : {
       "localizations" : {
         "cs" : {
@@ -4278,6 +4439,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Escolher várias"
+          }
+        }
+      }
+    },
+    "Cinematic" : {
+      "comment" : "Video stabilisation: strongest (iOS Cinematic)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmová"
           }
         }
       }
@@ -6491,6 +6663,16 @@
         }
       }
     },
+    "Duration" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délka"
+          }
+        }
+      }
+    },
     "EV" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -7294,6 +7476,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Exposição em automático"
+          }
+        }
+      }
+    },
+    "Exposure stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expozice zůstává při nahrávání, jak je nastavena"
           }
         }
       }
@@ -8479,6 +8671,16 @@
         }
       }
     },
+    "Focus stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaostření zůstává při nahrávání, jak je nastaveno"
+          }
+        }
+      }
+    },
     "Focus unlocked" : {
       "comment" : "Message after a volume-up hold ended the AF lock (exposure stays manual)",
       "localizations" : {
@@ -8586,6 +8788,44 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapomenout"
+          }
+        }
+      }
+    },
+    "Frame" : {
+      "comment" : "Review video viewer: the scrubber's VoiceOver name",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek"
+          }
+        }
+      }
+    },
+    "Frame %lld of %lld · %@" : {
+      "comment" : "Review video viewer: which frame is shown, of how many, and its time (minutes:seconds.hundredths)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek %1$lld z %2$lld · %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Frame %1$lld of %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Frame rate" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímková frekvence"
           }
         }
       }
@@ -8878,6 +9118,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Náklon vpřed a vzad"
+          }
+        }
+      }
+    },
+    "Full (%lld MP)" : {
+      "comment" : "Photo size choice: the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné (%lld MP)"
+          }
+        }
+      }
+    },
+    "Full resolution (%lld MP)" : {
+      "comment" : "Scope: switch for the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné rozlišení (%lld MP)"
           }
         }
       }
@@ -10693,12 +10955,6 @@
     "Long exposure · frames: %lld · %@" : {
       "comment" : "A long exposure building up: frames combined so far, elapsed time m:ss",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Long exposure · frames: %1$lld · %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10709,6 +10965,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Langzeitbelichtung · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Long exposure · frames: %1$lld · %2$@"
           }
         },
         "pt-PT" : {
@@ -10767,12 +11029,6 @@
     "Long stack · frames: %lld · %@" : {
       "comment" : "A long stack building up: frames combined so far, elapsed time m:ss",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Long stack · frames: %1$lld · %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10783,6 +11039,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Langer Stapel · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Long stack · frames: %1$lld · %2$@"
           }
         },
         "pt-PT" : {
@@ -11782,6 +12044,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meteory"
+          }
+        }
+      }
+    },
+    "Metering" : {
+      "comment" : "Exposure tab: how the exposure is measured",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Měření expozice"
+          }
+        }
+      }
+    },
+    "Microphone" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon"
           }
         }
       }
@@ -13025,6 +13308,17 @@
         }
       }
     },
+    "Next frame" : {
+      "comment" : "Review video viewer: one frame forward",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Další snímek"
+          }
+        }
+      }
+    },
     "Night" : {
       "comment" : "Ready-made configuration name (No scope mode): a short-shutter stack for night scenes without a scope\nTheme name: red on black, for astronomy",
       "localizations" : {
@@ -14253,7 +14547,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos",
+      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo stabilisation: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -14271,6 +14565,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Desl."
+          }
+        }
+      }
+    },
+    "Off suits a scope on a tripod. Standard and Cinematic smooth a hand-held phone; they crop a little and add delay." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyp. se hodí pro dalekohled na stativu. Standardní a Filmová vyhladí telefon v ruce; trochu oříznou obraz a přidají zpoždění."
           }
         }
       }
@@ -14647,6 +14951,17 @@
         }
       }
     },
+    "Pause" : {
+      "comment" : "Review video viewer: pause playback",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozastavit"
+          }
+        }
+      }
+    },
     "Peaking" : {
       "localizations" : {
         "cs" : {
@@ -14724,6 +15039,16 @@
         }
       }
     },
+    "Phone hot: the video may drop frames – try 1080p 30 fps" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je horký: video může vynechávat snímky – zkuste 1080p 30 sn./s"
+          }
+        }
+      }
+    },
     "Phone too hot – camera may stop. Enhanced view off; photos still enhanced" : {
       "localizations" : {
         "cs" : {
@@ -14765,6 +15090,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "iPhone demasiado quente – iniciar mesmo assim?"
+          }
+        }
+      }
+    },
+    "Phone too hot: iOS may stop the video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je příliš horký: iOS může video zastavit"
+          }
+        }
+      }
+    },
+    "Phone warm: 4K, 60 fps or Cinematic may stop – 1080p 30 fps is cooler" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon se zahřívá: 4K, 60 sn./s nebo Filmová se mohou zastavit – 1080p 30 sn./s hřeje méně"
           }
         }
       }
@@ -14905,6 +15250,17 @@
         }
       }
     },
+    "Photo not saved – the camera returned no bracket photos" : {
+      "comment" : "Warning when a bracket delivered nothing",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka neuložena – fotoaparát nevrátil žádnou fotku řady"
+          }
+        }
+      }
+    },
     "Photo of %@ pixels, date unknown" : {
       "comment" : "Approval card: which photo, when its date is unknown.",
       "localizations" : {
@@ -14924,6 +15280,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia de %@ píxeis, data desconhecida"
+          }
+        }
+      }
+    },
+    "Photo or video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka nebo video"
           }
         }
       }
@@ -15895,6 +16261,17 @@
         }
       }
     },
+    "Play" : {
+      "comment" : "Review video viewer: start playback",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přehrát"
+          }
+        }
+      }
+    },
     "Plug in the Mac's power adapter." : {
       "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
       "localizations" : {
@@ -16190,6 +16567,37 @@
         }
       }
     },
+    "Previous frame" : {
+      "comment" : "Review video viewer: one frame back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předchozí snímek"
+          }
+        }
+      }
+    },
+    "ProRAW keeps a processed RAW of what you see, zoom included. Picture adjustments apply to the normal photo only." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW uchová zpracovaný RAW toho, co vidíte, i se zoomem. Úpravy obrazu platí jen pro běžnou fotku."
+          }
+        }
+      }
+    },
+    "ProRAW: processed like a normal photo, works zoomed in; about 25 MB a photo (more at full resolution)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW: zpracovaný jako běžná fotka, funguje i při přiblížení; asi 25 MB na fotku (v plném rozlišení víc)."
+          }
+        }
+      }
+    },
     "Problem" : {
       "localizations" : {
         "cs" : {
@@ -16254,6 +16662,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Registos de problemas guardados (%lld) – enviar ou apagar"
+          }
+        }
+      }
+    },
+    "Protect highlights" : {
+      "comment" : "Metering: darker so bright parts (white birds, the Moon) keep detail",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chránit světla"
+          }
+        }
+      }
+    },
+    "Pure white only" : {
+      "comment" : "Zebra level 100 %: only fully blown parts are marked",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen čistě bílá"
           }
         }
       }
@@ -16413,25 +16843,13 @@
         }
       }
     },
-    "RAW is unavailable in %@ mode. Choose Single in Shoot. A DNG is saved only at 1× zoom." : {
-      "comment" : "The argument is a shooting mode (Burst, Stack, Video, Lucky)",
+    "RAW is unavailable in %@ mode. Choose Single, Burst or Stack in Shoot." : {
+      "comment" : "The argument is a shooting mode (Video, Lucky)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden na kartě Focení. DNG se ukládá jen při zoomu 1×."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "RAW ist im Modus %@ nicht verfügbar. Wähle Einzeln unter Aufnahme. Ein DNG wird nur bei 1× Zoom gesichert."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "O RAW não está disponível no modo %@. Escolha Simples em Captura. Um DNG só é guardado com zoom 1×."
+            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden, Série nebo Skládání na kartě Focení."
           }
         }
       }
@@ -16476,6 +16894,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O RAW guarda a imagem completa, sem zoom e sem processamento. Os ajustes de imagem aplicam-se só à fotografia normal."
+          }
+        }
+      }
+    },
+    "RAW kind" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druh RAW"
           }
         }
       }
@@ -17606,6 +18034,26 @@
         }
       }
     },
+    "Resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozlišení"
+          }
+        }
+      }
+    },
+    "Resolution and frame rate (fps)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozlišení a snímková frekvence (sn./s)"
+          }
+        }
+      }
+    },
     "Resume" : {
       "comment" : "Button: let assistants use justScope again after Stop.",
       "localizations" : {
@@ -17789,6 +18237,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Direita"
+          }
+        }
+      }
+    },
+    "Room for about %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Místo zhruba na %@"
           }
         }
       }
@@ -18148,6 +18606,17 @@
         }
       }
     },
+    "Save this frame as a photo" : {
+      "comment" : "Review video viewer: saves the frame shown as a new photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit snímek jako fotku"
+          }
+        }
+      }
+    },
     "Saved %@" : {
       "localizations" : {
         "cs" : {
@@ -18432,6 +18901,34 @@
         }
       }
     },
+    "Saved as a photo" : {
+      "comment" : "Review video viewer: the frame was saved as a new photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo jako fotka"
+          }
+        }
+      }
+    },
+    "Saved bracket %lld of %lld" : {
+      "comment" : "After saving one photo of an exposure bracket",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložena řada: %1$lld z %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved bracket %1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "Saved long exposure %@ s (%lld frames)" : {
       "comment" : "A long exposure was saved: total seconds and frames combined",
       "localizations" : {
@@ -18500,6 +18997,16 @@
         }
       }
     },
+    "Saved photo + RAW of the whole sensor (1×)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena + RAW celého snímače (1×)"
+          }
+        }
+      }
+    },
     "Saved photo – no RAW: RAW needs 1× zoom" : {
       "localizations" : {
         "cs" : {
@@ -18518,6 +19025,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia guardada – sem RAW: o RAW precisa de zoom 1×"
+          }
+        }
+      }
+    },
+    "Saved photo – no RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena – bez RAW: málo úložiště"
           }
         }
       }
@@ -20447,6 +20964,22 @@
         }
       }
     },
+    "Shutter 1/%lld s for %lld fps video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Závěrka 1/%lld s pro video %lld sn./s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shutter 1/%1$lld s for %2$lld fps video"
+          }
+        }
+      }
+    },
     "Shutter Timing" : {
       "localizations" : {
         "cs" : {
@@ -20502,6 +21035,29 @@
         }
       }
     },
+    "Shutter sound" : {
+      "comment" : "Shoot → More… switch (camera phone): on, photos make the shutter sound; off, silent where iOS allows it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zvuk spouště"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auslösegeräusch"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Som do obturador"
+          }
+        }
+      }
+    },
     "Side buttons" : {
       "comment" : "Shoot → More… row: what the volume buttons do",
       "localizations" : {
@@ -20544,6 +21100,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Simples"
+          }
+        }
+      }
+    },
+    "Single photos. Full resolution makes larger files and saves more slowly." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jednotlivé fotky. Plné rozlišení dává větší soubory a ukládá se pomaleji."
           }
         }
       }
@@ -20692,6 +21258,16 @@
         }
       }
     },
+    "Sound level" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hlasitost zvuku"
+          }
+        }
+      }
+    },
     "Source: 16-bit TIFF" : {
       "localizations" : {
         "cs" : {
@@ -20732,6 +21308,27 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Origem: a foto, 8 bits"
+          }
+        }
+      }
+    },
+    "Spot (tap point)" : {
+      "comment" : "Metering: a small spot where you tapped",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bodové (místo klepnutí)"
+          }
+        }
+      }
+    },
+    "Stabilisation" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabilizace"
           }
         }
       }
@@ -20809,30 +21406,18 @@
         }
       }
     },
-    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
+    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Bez RAW."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Stapel kombiniert die %1$lld schärfsten von %2$lld Fotos zu einem mit viel weniger Rauschen. Nur ruhige Motive. Kein RAW."
+            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Se zapnutým RAW se uloží i jako 16bitový TIFF."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. No RAW."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "A pilha combina as %1$lld mais nítidas de %2$lld fotografias numa só, com muito menos grão. Só motivos parados. Sem RAW."
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
           }
         }
       }
@@ -20928,12 +21513,6 @@
     "Stack · frames: %lld · %@" : {
       "comment" : "A Stack building up: frames taken so far, elapsed time m:ss",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Stack · frames: %1$lld · %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20944,6 +21523,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Stapeln · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack · frames: %1$lld · %2$@"
           }
         },
         "pt-PT" : {
@@ -20977,7 +21562,7 @@
       }
     },
     "Standard" : {
-      "comment" : "Theme name",
+      "comment" : "Theme name\nVideo stabilisation: standard",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -20995,6 +21580,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Padrão"
+          }
+        }
+      }
+    },
+    "Standard (12 MP)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardní (12 MP)"
           }
         }
       }
@@ -21090,12 +21685,6 @@
     "Star trails · photos: %lld · %@" : {
       "comment" : "Star trails building up: photos added so far, elapsed time m:ss",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Star trails · photos: %1$lld · %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21106,6 +21695,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sternspuren · Fotos: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Star trails · photos: %1$lld · %2$@"
           }
         },
         "pt-PT" : {
@@ -21311,6 +21906,17 @@
         }
       }
     },
+    "Step" : {
+      "comment" : "Exposure bracketing: the step between its photos",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krok"
+          }
+        }
+      }
+    },
     "Still" : {
       "comment" : "Steadiness of the phone",
       "localizations" : {
@@ -21442,6 +22048,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Parar com bateria"
+          }
+        }
+      }
+    },
+    "Stop first, then switch between photo and video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejdřív zastavte, pak přepněte mezi fotkou a videem"
           }
         }
       }
@@ -21603,6 +22219,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pouco espaço para fotos em espera"
+          }
+        }
+      }
+    },
+    "Storage low – photo taken at standard resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Málo úložiště – fotka pořízena ve standardním rozlišení"
           }
         }
       }
@@ -22496,6 +23122,17 @@
         }
       }
     },
+    "The frame couldn't be saved (log ref %@)." : {
+      "comment" : "Review video viewer: saving the frame failed; the ref matches the log line",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snímek se nepodařilo uložit (ref. protokolu %@)."
+          }
+        }
+      }
+    },
     "The justScope albums are empty." : {
       "localizations" : {
         "cs" : {
@@ -22818,6 +23455,26 @@
         }
       }
     },
+    "The video couldn't be opened." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video se nepodařilo otevřít."
+          }
+        }
+      }
+    },
+    "The video is the middle 16:9 part of the picture; the rest is shaded while you film." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video je prostřední část obrazu 16:9; zbytek je při natáčení ztmavený."
+          }
+        }
+      }
+    },
     "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
       "localizations" : {
         "cs" : {
@@ -22953,6 +23610,17 @@
         }
       }
     },
+    "This camera cannot bracket – one photo taken" : {
+      "comment" : "When the camera has no bracketed capture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát neumí expoziční řadu – pořízena jedna fotka"
+          }
+        }
+      }
+    },
     "This camera keeps auto exposure: brightness stays" : {
       "comment" : "Full-screen sideways drag readout note where the camera takes no custom exposure: the drag sets only the longest auto shutter",
       "localizations" : {
@@ -22972,6 +23640,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "This camera keeps auto exposure: brightness stays"
+          }
+        }
+      }
+    },
+    "This camera records %@ at %lld fps, stabilisation %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát nahrává %@ při %lld sn./s, stabilizace %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This camera records %1$@ at %2$lld fps, stabilisation %3$@"
           }
         }
       }
@@ -23136,6 +23820,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta semana"
+          }
+        }
+      }
+    },
+    "Through a scope this adds size, not detail: the eyepiece limits what the sensor can record." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přes dalekohled to přidá velikost, ne detail: okulár omezuje, co snímač zachytí."
           }
         }
       }
@@ -24397,6 +25091,17 @@
         }
       }
     },
+    "Video %lld" : {
+      "comment" : "VoiceOver: a video in the review grid",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %lld"
+          }
+        }
+      }
+    },
     "Video could not start: %@" : {
       "localizations" : {
         "cs" : {
@@ -24437,6 +25142,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo não guardado – %@"
+          }
+        }
+      }
+    },
+    "Video settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení videa"
+          }
+        }
+      }
+    },
+    "Video settings can't change while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nastavení videa nelze při nahrávání měnit"
           }
         }
       }
@@ -25089,6 +25814,16 @@
         }
       }
     },
+    "White balance stays as set while recording" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyvážení bílé zůstává při nahrávání, jak je nastaveno"
+          }
+        }
+      }
+    },
     "White balance: choose Manual to set these" : {
       "localizations" : {
         "cs" : {
@@ -25156,7 +25891,7 @@
       }
     },
     "Whole picture" : {
-      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)",
+      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)\nMetering: the whole image (inside the eyepiece circle in Scope)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -25453,6 +26188,17 @@
         }
       }
     },
+    "Zebra level" : {
+      "comment" : "Menu: how bright a part must be before the exposure warnings mark it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úroveň zeber"
+          }
+        }
+      }
+    },
     "Zoom" : {
       "comment" : "Camera Control button: the zoom slider\nControl panel tab",
       "localizations" : {
@@ -25472,6 +26218,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zoom"
+          }
+        }
+      }
+    },
+    "Zoomed in, the RAW is the whole sensor at 1×, taken right after the photo (the picture shows 1× for a moment)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při přiblížení je RAW celý snímač při 1×, pořízený hned po fotce (obraz na okamžik ukáže 1×)."
           }
         }
       }
@@ -26155,6 +26911,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "exposição auto, bloqueada"
+          }
+        }
+      }
+    },
+    "exposure bracketing on" : {
+      "comment" : "More… mark: a hidden setting not at its default",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "expoziční řada zapnuta"
           }
         }
       }
@@ -27901,6 +28668,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "malý jasný objekt"
+          }
+        }
+      }
+    },
+    "sound off" : {
+      "comment" : "Video settings summary: no sound",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bez zvuku"
+          }
+        }
+      }
+    },
+    "sound on" : {
+      "comment" : "Video settings summary: with sound",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "se zvukem"
           }
         }
       }

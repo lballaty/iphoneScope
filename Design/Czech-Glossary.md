@@ -6,6 +6,7 @@
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-31
 **Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): Stop and keep (Zastavit a ponechat), Stretch (Roztažení jasu, Černý bod, Střední tóny, Bílý bod, Vyrovnat pozadí). Before that (feat/scopeui): front/back tilt (náklon vpřed a vzad, nahoru / dolů, Vodorovně). Before that (feat/scopemode): Scope / No scope (Dalekohled / Bez dalekohledu, Dalek. / Bez), lens names, level line (vodováha). Before that (E30): Lucky targets Celý obraz / Malý jasný objekt. Before that (remotebattery): battery ring captions (Kamera / Ovladač), "údaj není k dispozici". Before that (presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a7ae900e54c0ea5b5): Shutter sound (Zvuk spouště)
 
 ## Form of address
 
@@ -82,6 +83,7 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 |---|---|---|
 | shutter (exposure time) | závěrka | "Rychlá závěrka", "Nejdelší automatická závěrka". |
 | shutter button, the press that takes a photo | spoušť | |
+| Shutter sound (the switch) | Zvuk spouště | The click of the shutter button (spoušť), not of the exposure (závěrka). |
 | exposure / Expo (tab) | expozice / Expozice (tab), "expoz." only where space is tight | |
 | EV, ISO, AE, AF, WB, RAW, DNG, HEIC, HDR | as English | "Zámek AE/AF" as Apple. |
 | white balance | vyvážení bílé | |

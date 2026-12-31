@@ -14,8 +14,12 @@
 //               iphone-review-hold): `all` (every photo of the source) and `assets` (those the filter shows, in its order;
 //               ReviewFilter.swift), `appIDs` (photos in justScope's albums: the only ones a selection may delete),
 //               flag/reject for a group in one change, the photos' files for Share
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): videos listed with the photos (E11), a video's setup record from its
+//               QuickTime metadata, its file as an AVAsset, and a saved frame as a new photo in justScope's album
 //
 
+import AVFoundation
 import CoreImage
 import CoreLocation
 import ImageIO
@@ -109,7 +113,12 @@ final class ReviewPhotoLibrary: ObservableObject {
     private static let rejectedKey = "reviewRejectedIDs"
     let imageManager = PHCachingImageManager()
 
-    init() {
+    /// Videos listed too (the review screen, E11). Off for the other users (the assistant connector, the shutter's
+    /// last-photo hold), which act on photos only.
+    let includesVideos: Bool
+
+    init(includesVideos: Bool = false) {
+        self.includesVideos = includesVideos
         rejected = Set(UserDefaults.standard.stringArray(forKey: Self.rejectedKey) ?? [])
     }
 
@@ -139,7 +148,11 @@ final class ReviewPhotoLibrary: ObservableObject {
         }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        // Photos, and videos when wanted (E11: videos open in the frame viewer, ReviewVideoView). Without videos the
+        // second type is images again, so one predicate serves both.
+        let image = PHAssetMediaType.image.rawValue
+        let video = includesVideos ? PHAssetMediaType.video.rawValue : image
+        options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d", image, video)
         var result: PHFetchResult<PHAsset>?
         var albumAssets: [PHAsset]?
         var albumCount = 0
@@ -148,8 +161,8 @@ final class ReviewPhotoLibrary: ObservableObject {
         case .library:
             result = PHAsset.fetchAssets(with: options)
         case .recent:
-            options.predicate = NSPredicate(format: "mediaType == %d AND creationDate > %@",
-                                            PHAssetMediaType.image.rawValue, Date().addingTimeInterval(-ReviewSource.recentWindow) as NSDate)
+            options.predicate = NSPredicate(format: "(mediaType == %d OR mediaType == %d) AND creationDate > %@",
+                                            image, video, Date().addingTimeInterval(-ReviewSource.recentWindow) as NSDate)
             result = PHAsset.fetchAssets(with: options)
         case .album:
             // Every justScope album: "justScope", each session's "justScope – …", and "justScope Tests" (2026-12-17).
@@ -175,7 +188,9 @@ final class ReviewPhotoLibrary: ObservableObject {
         appIDs = source == .album ? Set(list.map(\.localIdentifier)) : Self.appAlbumIDs()
         applyFilter(filter, index: nil)
         let newest = list.first?.creationDate.map { "newest taken \(Int(Date().timeIntervalSince($0))) s ago" } ?? "none"
-        ReviewLog.mark("open \(source.rawValue): \(list.count) photo(s), \(newest), access \(access)"
+        let videos = list.filter { $0.mediaType == .video }.count
+        // "N photo(s)" right after the colon: Tools/DeviceTests/photonames.sh reads it.
+        ReviewLog.mark("open \(source.rawValue): \(list.count - videos) photo(s), \(videos) video(s), \(newest), access \(access)"
                        + (source == .album ? (albumMissing ? ", no justScope album found" : ", from \(albumCount) justScope album(s)") : "")
                        + ", \(ReviewLog.ms(since: start)) ms")
     }
@@ -193,7 +208,8 @@ final class ReviewPhotoLibrary: ObservableObject {
     /// What the library knows of a photo without reading it (date, place, marks), for the filter.
     func facts(_ a: PHAsset) -> ReviewPhotoFacts {
         ReviewPhotoFacts(id: a.localIdentifier, date: a.creationDate, latitude: a.location?.coordinate.latitude,
-                         longitude: a.location?.coordinate.longitude, flagged: a.isFavorite, rejected: isRejected(a))
+                         longitude: a.location?.coordinate.longitude, flagged: a.isFavorite, rejected: isRejected(a),
+                         isVideo: a.mediaType == .video)
     }
 
     /// Shows the photos `filter` lets through (nil: all, newest first). `index`: the photo index (ReviewPhotoIndex).
@@ -240,6 +256,17 @@ final class ReviewPhotoLibrary: ObservableObject {
         var info = ReviewPhotoInfo(location: asset.location?.coordinate, taken: asset.creationDate,
                                    pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight)
         info.isEdited = PHAssetResource.assetResources(for: asset).contains { $0.type == .adjustmentData }
+        if asset.mediaType == .video {
+            // A video's setup record is in its QuickTime metadata (SetupRecord.quickTimeMetadata).
+            let av = await Self.avAsset(for: asset, purpose: "info")
+            if let av {
+                let r = await VideoSetupRecord.read(av)
+                info.caption = r.caption; info.fields = r.fields; info.framing = r.framingFields
+            }
+            ReviewLog.mark("info \(ReviewLog.ref(asset)) (video): setup record \(info.fields.isEmpty ? "none" : "\(info.fields.count) field(s)"), location \(info.location == nil ? "none" : "present"), edited \(info.isEdited), \(String(format: "%.2f", asset.duration)) s",
+                           level: av == nil ? .error : nil)
+            return info
+        }
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = true
         options.version = .original
@@ -253,6 +280,49 @@ final class ReviewPhotoLibrary: ObservableObject {
         ReviewLog.mark("info \(ReviewLog.ref(asset)): setup record \(info.fields.isEmpty ? "none" : "\(info.fields.count) field(s)"), location \(info.location == nil ? "none" : "present"), edited \(info.isEdited), original \(data?.count ?? -1) bytes",
                        level: data == nil ? .error : nil)
         return info
+    }
+
+    // MARK: Videos (E11)
+
+    /// The video's file as an AVAsset (its current version, from iCloud when needed). Nil, with an error line, when
+    /// Photos can't give it. Any thread (the photo index reads videos' records off the main thread).
+    nonisolated static func avAsset(for asset: PHAsset, purpose: String) async -> AVAsset? {
+        let start = Date()
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.version = .current
+        let (av, info) = await withCheckedContinuation { (c: CheckedContinuation<(AVAsset?, [AnyHashable: Any]?), Never>) in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { a, _, info in c.resume(returning: (a, info)) }
+        }
+        if av == nil {
+            let error = (info?[PHImageErrorKey] as? Error).map(ReviewLog.describe) ?? "no error given"
+            ReviewLog.mark("video \(ReviewLog.ref(asset)) file for \(purpose) FAILED: \(error), in iCloud only: \((info?[PHImageResultIsInCloudKey] as? Bool) == true), \(ReviewLog.ms(since: start)) ms",
+                           level: .error)
+        }
+        return av
+    }
+
+    /// Saves a frame photo (VideoFrameRecord.encode's bytes) as a new Photos item named `name`, with the video's
+    /// location and the frame's moment as its date, then files it in justScope's album as every saved photo is
+    /// (PhotoAlbums). Returns the new item's identifier; throws PhotoKit's error.
+    func saveFramePhoto(_ data: Data, heic: Bool, name: String, location: CLLocation?, date: Date?) async throws -> String {
+        let created = JustTakenCheck.IDBox()
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCreationRequest.forAsset()
+            let options = PHAssetResourceCreationOptions()
+            options.originalFilename = name + (heic ? ".heic" : ".jpg")
+            options.uniformTypeIdentifier = (heic ? UTType.heic : UTType.jpeg).identifier
+            request.addResource(with: .photo, data: data, options: options)
+            if let location { request.location = location }
+            if let date { request.creationDate = date }
+            created.add(request.placeholderForCreatedAsset?.localIdentifier)
+        }
+        guard let id = created.values.first else { throw ReviewError.render("Photos gave the new photo no identifier.") }
+        // Test launches: remembered, so the device test deletes exactly what it made.
+        PhotoLibrary.recordTestPhotos([id], capture: nil)
+        await PhotoAlbums.file([id], name: name, settings: TransferSettings.load())
+        return id
     }
 
     // MARK: Flag, reject, delete
@@ -295,6 +365,24 @@ final class ReviewPhotoLibrary: ObservableObject {
         }
         var urls: [URL] = []
         for (i, a) in list.enumerated() {
+            if a.mediaType == .video {
+                // A video: its file as it is in Photos (the edited one when edited), under its own name.
+                let resources = PHAssetResource.assetResources(for: a)
+                guard let r = resources.first(where: { $0.type == .fullSizeVideo }) ?? resources.first(where: { $0.type == .video }) else {
+                    ReviewLog.mark("share: video \(ReviewLog.ref(a)) has no file in Photos", level: .error)
+                    continue
+                }
+                let url = dir.appendingPathComponent(r.originalFilename.isEmpty ? "video-\(i + 1).mov" : r.originalFilename)
+                let options = PHAssetResourceRequestOptions()
+                options.isNetworkAccessAllowed = true
+                do {
+                    try await PHAssetResourceManager.default().writeData(for: r, toFile: url, options: options)
+                    urls.append(url)
+                } catch {
+                    ReviewLog.mark("share: write video \(ReviewLog.ref(a)) FAILED: \(ReviewLog.describe(error))", level: .error)
+                }
+                continue
+            }
             let options = PHImageRequestOptions()
             options.isNetworkAccessAllowed = true
             options.version = .current

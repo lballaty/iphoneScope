@@ -124,6 +124,7 @@ class StretchMathTest {
         assertEquals("IMG_0001-stretch.jpg", StretchMath.copyName("IMG_0001.jpg"))
         assertEquals("IMG_0001-stretch-2.jpg", StretchMath.copyName("IMG_0001.jpg") { it == "IMG_0001-stretch.jpg" })
         assertTrue(StretchMath.tiffNames("Stack_3.jpg").containsAll(listOf("Stack_3.tif", "Stack_3.tiff")))
+        assertEquals("Stack_3_16bit.tif", StretchMath.tiffNames("Stack_3.jpg").first())
     }
 
     @Test fun offeredForStacksOnly() {

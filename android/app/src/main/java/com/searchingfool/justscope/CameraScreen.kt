@@ -73,6 +73,17 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): Shoot → More… → "Hold volume up to lock focus and exposure" under "Side buttons take a photo"
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): Exposure tab metering button (beside the camera's values), Shoot → More…
+//               Bracketing and Step (Single), ⋯ → Zebra level › (100 / 98 / 95 / 90 %)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): J10 video settings: the Photo / Video switch bottom left of the live picture (a hold
+//               opens Shoot → More…), the video settings first in the Shoot card in Video mode (VideoSettingsSection;
+//               the old Stabilize video switch is gone, its stored value feeds the stabilisation), the sound level bar
+//               beside REC; the drift arrow sits above the switch on narrow pictures
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): the last-photo slot shows the quick preview of a Single shot before it
+//               is saved (QuickPreview.kt), then the saved photo's thumbnail
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the result of a Long exposure, Stack or star-trail run builds up over
 //               the live view with its label and Stop and keep (LiveCompositeOverlay)
 
@@ -96,6 +107,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -400,7 +412,13 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                     pictureAreaPx = it; if (!cardShown) pictureClosedPx = it }, warnings, hot, screenOff,
                 moreCard = moreCard && !s.fullScreen && !ui.mounting, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen && !ui.mounting, onCloseRepeat = { repeatCard = false }, onHelp = onHelp,
-                hintHolds = if (ui.mounting) emptySet() else hintHolds)
+                hintHolds = if (ui.mounting) emptySet() else hintHolds,
+                onVideoSettings = {
+                    // The switch's hold: the Shoot tab's More… card, where Video mode shows the video settings first.
+                    repeatCard = false
+                    controller.updateSettings { it.copy(tab = CameraSettings.TABS.indexOf("Shoot")) }
+                    moreCard = true
+                })
           if (ui.mounting) {
             Spacer(Modifier.height(MOUNTING_DONE_ROW_DP.dp))
           } else {
@@ -628,6 +646,14 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                 pick { c.setBrightView(n, "menu") }
                             }
                         }
+                        // Zebra level (ZebraLevel.kt): how bright a part must be to be marked; choosing one turns the
+                        // exposure warnings on (the level only shows with them).
+                        tag.startsWith("zebra-") -> {
+                            val level = tag.removePrefix("zebra-").toInt()
+                            MenuToggle(stringResource(R.string.zebra_percent, level), s.zebraLevel == level, tag) {
+                                pick { c.setZebraLevel(level, "menu") }
+                            }
+                        }
                         // Language: one choice for everything shown (app, remote page, manual); Android 13 and later.
                         tag.startsWith("language-") -> {
                             val code = tag.removePrefix("language-").takeIf { it != "phone" }
@@ -656,6 +682,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                     // Short form beside the › (Zrcadlo, Převráceně, Půl otáčky), so neither the row's name
                                     // nor the value is cut at 320 dp in Czech (review E13 2026-12-27).
                                     MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipShortName(it) }
+                                    MenuPage.ZEBRA -> "${s.zebraLevel} %"
                                     else -> null
                                 }
                                 MenuSubmenu(menuPageTitle(page), tag, on = page == MenuPage.BRIGHT && s.brightView > 0, value = value) {
@@ -767,6 +794,7 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.FLIP -> stringResource(R.string.flip_picture)
+    MenuPage.ZEBRA -> stringResource(R.string.zebra_level)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
 }
@@ -901,7 +929,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
 @Composable
 private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean, screenOff: Boolean,
                     moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit,
-                    onHelp: (String) -> Unit, hintHolds: Set<Hold>) {
+                    onHelp: (String) -> Unit, hintHolds: Set<Hold>, onVideoSettings: () -> Unit = {}) {
     val s = ui.settings
     val caps = ui.caps
     val view = pictureView(ui)
@@ -1011,7 +1039,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             }
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
-                ui.recordingSince?.let { RecBadge(it) }
+                ui.recordingSince?.let { RecBadge(it, c) }
                 when (ui.triggerState) {
                     TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
                     TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
@@ -1046,6 +1074,16 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // The one-time "Tip: hold … to …" line, one hold at a time.
             if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
                 HoldHintChip(hintHolds, "camera", Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
+            }
+            // The Photo / Video switch (J10), bottom left of the live picture: Video picks Video mode, Photo the photo
+            // mode used last; a hold opens the video settings. Not over the loupe's position box, a card or mounting, nor
+            // during a Repeat run (its status line takes the bottom of the picture; the switch is refused then anyway).
+            val pvShown = !s.loupe && !moreCard && !repeatCard && !ui.mounting && !s.fullScreen && ui.repeatStatus == null
+            if (pvShown) {
+                PhotoVideoSwitch(s.shootMode == ShootMode.VIDEO, enabled = ui.recordingSince == null,
+                    onSwitch = { video -> c.setPhotoVideo(video, "screen") },
+                    onHold = { c.setPhotoVideo(true, "screen hold"); onVideoSettings() },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp))
             }
             if (repeatCard) RepeatCard(s, c, onCloseRepeat, onHelp, Modifier.align(Alignment.BottomCenter))
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
@@ -1093,7 +1131,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
             val density = androidx.compose.ui.platform.LocalDensity.current
             val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
-            val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
+            val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f) +
+                // Clear of the Photo / Video switch where the picture is too narrow for both side by side.
+                (if (pvShown && pictureWidthDp < PV_BESIDE_DRIFT_DP) 32f else 0f)
             DriftArrowBadge(if (driftOn && !ui.scopeFocusOn && !moreCard && !repeatCard) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
@@ -1331,15 +1371,127 @@ private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: 
     }
 }
 
-/** REC with the running time, updated every second. */
+/** REC with the running time, updated every second, and the sound level bar beside it while sound is recorded. */
 @Composable
-private fun RecBadge(since: Long) {
+private fun RecBadge(since: Long, c: CameraController) {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(since) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(500) } }
     val secs = ((now - since) / 1000).coerceAtLeast(0)
-    Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = th.onError, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp).background(th.error, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp).testTag("rec"))
+    val level by c.videoControls.audioLevel.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = th.onError, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.background(th.error, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp).testTag("rec"))
+        level?.let { LevelBar(it, Modifier.padding(start = 6.dp)) }
+    }
+}
+
+/** The sound level (dBFS): good (green), warning (amber) above −12, error (red) above −3 (AudioLevelRule), in the theme's roles. */
+@Composable
+private fun LevelBar(dbfs: Double, modifier: Modifier = Modifier) {
+    val desc = stringResource(R.string.video_level_desc, dbfs.roundToInt())
+    val colour = when (AudioLevelRule.band(dbfs)) {
+        AudioLevelRule.Band.NORMAL -> th.good
+        AudioLevelRule.Band.LOUD -> th.warning
+        AudioLevelRule.Band.CLIPPING -> th.error
+    }
+    Box(modifier.size(width = 56.dp, height = 8.dp).clip(RoundedCornerShape(3.dp)).background(th.chip)
+        .semantics { contentDescription = desc }.testTag("audio-level")) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(AudioLevelRule.fill(dbfs).toFloat()).background(colour))
+    }
+}
+
+/**
+ * Video settings in Shoot → More… (Video mode): Resolution, Frame rate, Sound, Microphone (only when an external one is
+ * attached), Stabilisation (only what the camera offers at that size and rate), the "About N MB a minute · X fit" line,
+ * and what a recording uses when a stored choice fell back. Each label sits above its choice and the choices scroll
+ * sideways if needed, so the section fits 320 dp in Czech. The microphone permission is asked only when sound is turned on.
+ */
+@Composable
+private fun VideoSettingsSection(c: CameraController) {
+    val vs by c.videoControls.settings.collectAsStateWithLifecycle()
+    val offered by c.videoControls.offered.collectAsStateWithLifecycle()
+    val mode = c.state.collectAsStateWithLifecycle().value.settings.cameraMode.key
+    val o = offered
+    if (o == null) { Note(stringResource(R.string.video_not_ready)); return }
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        DiagnosticsLog.info("video.mic_permission", mapOf("granted" to granted))
+        if (granted) c.setVideoSettings(vs.copy(sound = true), "screen") else c.micPermissionDenied()
+    }
+    val used = o.used ?: vs
+    @Composable fun label(id: Int) = Text(stringResource(id), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    @Composable fun scrollRow(content: @Composable () -> Unit) =
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) { content() }
+    label(R.string.video_resolution)
+    scrollRow {
+        Choice(o.resolutions.map { it.shownName }, o.resolutions.indexOf(used.resolution).coerceAtLeast(0), "video-resolution", compact = true) { i ->
+            c.setVideoSettings(vs.copy(resolution = o.resolutions[i]), "screen")
+        }
+    }
+    label(R.string.video_frame_rate)
+    scrollRow {
+        Choice(o.frameRates.map { "$it" }, o.frameRates.indexOf(used.fps).coerceAtLeast(0), "video-fps", compact = true) { i ->
+            c.setVideoSettings(vs.copy(fps = o.frameRates[i]), "screen")
+        }
+    }
+    label(R.string.video_stabilisation)
+    val stabLabels = mapOf(VideoStabilization.OFF to stringResource(R.string.video_stab_off),
+        VideoStabilization.STANDARD to stringResource(R.string.video_stab_standard), VideoStabilization.CINEMATIC to stringResource(R.string.video_stab_cinematic))
+    val usedStab = used.effectiveStabilization(mode)
+    scrollRow {
+        Choice(o.stabilization.map { stabLabels.getValue(it) }, o.stabilization.indexOf(usedStab).coerceAtLeast(0), "video-stab", compact = true) { i ->
+            c.setVideoSettings(vs.copy(stabilization = o.stabilization[i]), "screen")
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        Toggle(stringResource(R.string.video_sound), vs.sound, "video-sound") {
+            if (!vs.sound && !c.videoControls.hasMicPermission()) askMic.launch(android.Manifest.permission.RECORD_AUDIO)
+            else c.setVideoSettings(vs.copy(sound = !vs.sound), "screen")
+        }
+    }
+    if (vs.sound && o.microphones.isNotEmpty()) {
+        label(R.string.video_microphone)
+        val chosen = o.microphones.indexOfFirst { it.id == (vs.microphone ?: VideoControls.BUILT_IN) }.coerceAtLeast(0)
+        scrollRow {
+            Choice(o.microphones.map { it.name }, chosen, "video-mic", compact = true) { i ->
+                val id = o.microphones[i].id
+                c.setVideoSettings(vs.copy(microphone = if (id == VideoControls.BUILT_IN) null else id), "screen")
+            }
+        }
+    }
+    val mb = o.megabytesPerMinute.roundToInt()
+    val fit = o.minutesFit
+    Text(if (fit == null) stringResource(R.string.video_size_line_unknown, mb)
+        else stringResource(R.string.video_size_line, mb, if (fit >= 60) stringResource(R.string.video_hours_minutes, fit / 60, fit % 60)
+            else stringResource(R.string.video_minutes, fit)),
+        color = th.text, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp).testTag("video-size-line"))
+    // A stored choice the camera cannot do: say what a recording uses.
+    if (used.resolution != vs.resolution || used.fps != vs.fps || (vs.stabilization != null && usedStab != vs.stabilization)) {
+        Note(stringResource(R.string.video_used, "${used.resolution.shownName} ${used.fps} fps · ${stabLabels.getValue(usedStab)}"))
+    }
+}
+
+/** Below this picture width (dp) the drift arrow sits above the Photo / Video switch rather than beside it. */
+private const val PV_BESIDE_DRIFT_DP = 420f
+
+/**
+ * Photo / Video (J10): two segments on the live picture; the chosen one filled. Disabled while recording or during a
+ * Repeat run; a hold opens the video settings.
+ */
+@Composable
+private fun PhotoVideoSwitch(video: Boolean, enabled: Boolean, onSwitch: (Boolean) -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier) {
+    val desc = stringResource(R.string.pv_desc)
+    Row(modifier.clip(RoundedCornerShape(14.dp)).background(th.chip)
+        .pressAndHold(stringResource(R.string.video_settings_title), enabled = enabled) { onHold() }
+        .semantics { contentDescription = desc }.testTag("photo-video")) {
+        listOf(false to stringResource(R.string.pv_photo), true to stringResource(R.string.pv_video)).forEach { (isVideo, label) ->
+            val on = isVideo == video
+            Text(label, color = if (on) th.onOn else th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Yellow else Color.Transparent)
+                    .clickable(enabled = enabled && !on) { onSwitch(isVideo) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp).testTag(if (isVideo) "pv-video" else "pv-photo"))
+        }
+    }
 }
 
 @Composable
@@ -1472,7 +1624,9 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                         }
                         Spacer(Modifier.width(if (narrow) 4.dp else 6.dp))
                         MoreButton(if (narrow) "⋯" else stringResource(R.string.more_card), "shoot-more", "Shoot",
-                            s.hiddenChanges("Shoot", ui.darkInfo != null), onMore)
+                            s.hiddenChanges("Shoot", ui.darkInfo != null) +
+                                (if (c.videoControls.settings.collectAsStateWithLifecycle().value != VideoSettings()) listOf("video settings changed") else emptyList()),
+                            onMore)
                     }
                 }
                 Text(stringResource(R.string.timer), color = Dim, fontSize = 12.sp)
@@ -1782,6 +1936,8 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             SmallButton(stringResource(R.string.done), "shoot-done", onClose)
         }
     }) {
+        // Video mode: the video settings first (J10, Design/Video-Settings.md).
+        if (s.shootMode == ShootMode.VIDEO) VideoSettingsSection(c)
         // The chosen mode's own settings first, as on the iPhone: Lucky's target.
         // E30: Whole picture / Small bright object (were Moon / Planet), with what the chosen one is for under them. The
         // label sits above the choice so the two longer names fit 320 dp in Czech too.
@@ -1840,9 +1996,6 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }
-            Toggle(stringResource(R.string.stabilize_video), s.videoStabilization, "stabilize") {
-                c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
-            }
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
             Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
         }
@@ -1872,6 +2025,29 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre", compact = true) { i ->
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
+        }
+        // Exposure bracketing (Bracketing.kt), a Single drive option: Off / 3 / 5 photos, then the step. Each row scrolls
+        // sideways if it does not fit beside its label (Czech at 320 dp).
+        if (s.shootMode == ShootMode.SINGLE) {
+            val b = s.bracket
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.bracketing), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                val off = stringResource(R.string.off)
+                Choice(BracketSettings.SHOT_CHOICES.map { if (it == 0) off else pluralStringResource(R.plurals.photos_count, it, it) },
+                    BracketSettings.SHOT_CHOICES.indexOf(b.shots).coerceAtLeast(0), "bracket-shots", compact = true) { i ->
+                    c.setBracket(b.copy(shots = BracketSettings.SHOT_CHOICES[i]), "screen")
+                }
+            }
+            if (b.isOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.bracket_step), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                Choice(BracketSettings.STEP_CHOICES.map { BracketSettings.stepText(it) },
+                    BracketSettings.STEP_CHOICES.indexOf(b.stepThirds).coerceAtLeast(0), "bracket-step", compact = true) { i ->
+                    c.setBracket(b.copy(stepThirds = BracketSettings.STEP_CHOICES[i]), "screen")
+                }
+            }
+            if (b.isOn) Note(stringResource(R.string.bracket_note))
         }
         // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
         // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.
@@ -2184,8 +2360,42 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
                 }
             }
         }
+        // The metering choice (Metering.kt) shares the row with the values the camera chose, so the panel keeps its
+        // height: a small button showing the choice, opening the four.
         val r = ui.readout
-        if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MeteringMenu(s.metering) { c.setMetering(it, "screen") }
+            Spacer(Modifier.width(8.dp))
+            if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso), lines = 1)
+        }
+    }
+}
+
+@Composable
+private fun meteringName(m: MeteringMode): String = stringResource(when (m) {
+    MeteringMode.WHOLE -> R.string.metering_whole
+    MeteringMode.CENTRE -> R.string.metering_centre
+    MeteringMode.SPOT -> R.string.metering_spot
+    MeteringMode.HIGHLIGHTS -> R.string.metering_highlights
+})
+
+/** "Metering: Whole picture ▾": the choice, opening Whole picture / Centre-weighted / Spot / Protect highlights. */
+@Composable
+private fun MeteringMenu(current: MeteringMode, onPick: (MeteringMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val desc = stringResource(R.string.metering) + ": " + meteringName(current)
+    Box {
+        Text(meteringName(current) + " ▾", color = th.text, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier.border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                .semantics { contentDescription = desc }.clickable { open = true }
+                .padding(horizontal = 10.dp, vertical = 4.dp).testTag("metering"))
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.metering), fontWeight = FontWeight.Bold) }, onClick = {}, enabled = false)
+            MeteringMode.entries.forEach { m ->
+                DropdownMenuItem(text = { Text((if (m == current) "✓  " else "     ") + meteringName(m)) },
+                    modifier = Modifier.testTag("metering-${m.raw}"), onClick = { open = false; onPick(m) })
+            }
+        }
     }
 }
 
@@ -2289,7 +2499,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                 MountingButton { c.setMounting(true, "camera phone") }
                 if (ui.afLocked || ui.aeLocked) {
                     Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
-                        modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+                        modifier = Modifier.clickable { c.unlockTap("screen") }.padding(8.dp).testTag("unlock"))
                 }
             }
         }
@@ -2328,7 +2538,10 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     else -> stringResource(R.string.timer_seconds, s.timerSeconds)
                 }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
             }
-            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri, c) { onReview(uri) } }
+            // The quick preview (QuickPreview.kt) shows the newest shot before it is saved, then its saved thumbnail.
+            if (ui.lastPhoto != null || ui.quickPreview != null) {
+                LastPhotoThumb(ui.lastPhoto, ui, c) { ui.lastPhoto?.let(onReview) }
+            }
         }
     }
 }
@@ -2387,15 +2600,19 @@ private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen:
 }
 
 @Composable
-private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: () -> Unit) {
+private fun LastPhotoThumb(uri: android.net.Uri?, ui: CameraUiState, c: CameraController, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var saved by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var holdMenu by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
-        thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (uri == null) return@LaunchedEffect
+        saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
         }
     }
+    val quick = ui.quickPreview
+    val quickImage = remember(quick) { quick?.asImageBitmap() }
+    val thumb = if (QuickPreview.shows(quick != null, ui.quickPreviewSeq, ui.lastPhotoSeq, saved != null)) quickImage else saved
     Box {
         // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
         Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
@@ -2408,7 +2625,8 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
             thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
-        LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
+        // The hold menu acts on a saved photo only (none yet while only the quick preview shows).
+        if (uri != null) LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
     }
 }
 

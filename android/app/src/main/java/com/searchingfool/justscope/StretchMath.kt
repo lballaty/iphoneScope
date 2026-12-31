@@ -330,7 +330,8 @@ object StretchMath {
     fun tiffNames(original: String): List<String> {
         val dot = original.lastIndexOf('.')
         val base = if (dot > 0) original.substring(0, dot) else original
-        return listOf("$base.tif", "$base.tiff", "$base.TIF", "$base.TIFF")
+        // The Stack's 16-bit TIFF (StackTiff.kt, E7) is "<stack name>_16bit.tif"; a same-name TIFF is accepted too.
+        return listOf("${base}_16bit.tif", "${base}_16bit.tiff", "$base.tif", "$base.tiff", "$base.TIF", "$base.TIFF")
     }
 
     /**

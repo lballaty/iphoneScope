@@ -49,7 +49,7 @@ object Tiff16 {
      * Writes a [w] x [h] RGB image whose sample i (0 until w x h x 3, R G B per pixel, rows top first) is
      * [sample](i), 0..65535. [bigEndian]: 'MM' instead of 'II' (for tests of the reader).
      */
-    fun write(out: OutputStream, w: Int, h: Int, bigEndian: Boolean = false, sample: (Int) -> Int) {
+    fun write(out: OutputStream, w: Int, h: Int, bigEndian: Boolean = false, orientation: Int = 1, sample: (Int) -> Int) {
         require(w > 0 && h > 0) { "image size $w x $h" }
         val dataBytes = w.toLong() * h * 6
         require(dataBytes + 8 + 256 < 0xFFFFFFFFL) { "image $w x $h too large for one TIFF" }
@@ -85,7 +85,8 @@ object Tiff16 {
         b.entry(PHOTOMETRIC, SHORT, 1, 2)
         b.entry(FILL_ORDER, SHORT, 1, 1)
         b.entry(STRIP_OFFSETS, LONG, 1, 8)
-        b.entry(ORIENTATION, SHORT, 1, 1)
+        // EXIF/TIFF orientation 1..8 (Stack's TIFF carries its photo's, J15); 1 for the dark-frame master.
+        b.entry(ORIENTATION, SHORT, 1, orientation.coerceIn(1, 8).toLong())
         b.entry(SAMPLES_PER_PIXEL, SHORT, 1, 3)
         sizeEntry(ROWS_PER_STRIP, h)
         b.entry(STRIP_BYTE_COUNTS, LONG, 1, dataBytes)

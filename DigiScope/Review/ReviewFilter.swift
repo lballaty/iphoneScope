@@ -13,6 +13,9 @@
 // Last Updated: 2026-12-29
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopemode):
 //               the index keeps each photo's scope mode (E23)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 Review video frames): videos are Kind: Video (ReviewPhotoFacts.isVideo); a frame saved from a
+//               video (mode VideoFrame) is a single photo
 //
 
 import Foundation
@@ -27,7 +30,8 @@ enum ReviewKind: String, Codable, CaseIterable, Hashable {
     /// SetupRecord.Mode raw value -> kind (the Build 4/5 modes join the kind people know them as).
     static func from(mode: String?) -> ReviewKind? {
         switch mode {
-        case "Single": return .single
+        // A photo saved from a video's frame in Review (VideoFrameRecord.mode) is a single photo.
+        case "Single", "VideoFrame": return .single
         case "Burst", "HighSpeedBurst", "PreCapture": return .burst
         case "Stack", "LongStack": return .stack
         case "Lucky": return .lucky
@@ -126,7 +130,12 @@ struct ReviewPhotoFacts: Equatable {
     var longitude: Double?
     var flagged = false
     var rejected = false
+    /// A video in the library (PHAsset.mediaType): its kind is Video whatever its name or record says, so a video
+    /// justScope did not take also answers Kind: Video.
+    var isVideo = false
     var hasLocation: Bool { latitude != nil && longitude != nil }
+    /// The kind: Video for every video, else the one the index read (setup record, else the justScope name).
+    func kind(_ entry: ReviewIndexEntry?) -> ReviewKind? { isVideo ? .video : entry?.kind }
 }
 
 // MARK: - Search
@@ -252,7 +261,7 @@ enum ReviewFilter {
             guard let d = facts.date, dateMatches(d, s, now: now, calendar: calendar) else { return false }
         }
         if !s.kinds.isEmpty {
-            guard let k = entry?.kind, s.kinds.contains(k) else { return false }
+            guard let k = facts.kind(entry), s.kinds.contains(k) else { return false }
         }
         if !s.marked.isEmpty {
             let ok = (s.marked.contains(.flagged) && facts.flagged) || (s.marked.contains(.rejected) && facts.rejected)
@@ -400,8 +409,8 @@ struct ReviewFacets: Equatable {
         var configs: [String: Int] = [:], sectors: [ReviewSector: Int] = [:], tilts: [ReviewTilt: Int] = [:]
         for (facts, entry) in items {
             if facts.hasLocation { f.withLocation += 1 } else { f.withoutLocation += 1 }
+            if let k = facts.kind(entry) { kinds[k, default: 0] += 1 }
             guard let e = entry else { continue }
-            if let k = e.kind { kinds[k, default: 0] += 1 }
             if let v = e.session { sessions[v, default: 0] += 1 }
             if let v = e.framing { framings[v, default: 0] += 1 }
             if let v = e.configuration { configs[v, default: 0] += 1 }

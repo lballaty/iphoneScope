@@ -37,6 +37,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J4): each configuration's mount, the current mount (set on load), its migration, the hold list ordered
 //               by it, setConfigurationMount (MountRules.swift, Design/Mount-In-Presets.md)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): a configuration's metering and bracket count as changes
 //               feat/aspectratio): "aspect ratio" in a configuration's differences
 //
 
@@ -111,6 +113,8 @@ struct CameraConfiguration: Codable, Equatable {
         if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
         if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
         if AspectRatio.from(a.aspectRatio) != AspectRatio.from(b.aspectRatio) { out.append("aspect ratio") }
+        if MeteringMode.from(a.metering) != MeteringMode.from(b.metering) { out.append("metering") }
+        if a.bracket != b.bracket { out.append("bracket") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

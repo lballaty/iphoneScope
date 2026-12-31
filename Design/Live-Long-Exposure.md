@@ -51,7 +51,7 @@ Measured on a Mac in `LiveCompositeCheck` and logged on the phone with each rend
 - `[LIVE_COMPOSITE] end: <kind>, <n> refreshes in <s> s, frames <n>, average render <ms> ms, shortest gap <s> s`
 - `[LIVE_COMPOSITE] SELF-CHECK PASS|FAIL: no two refreshes closer than 0.98 s (shortest <s> s)`, and `SELF-CHECK PASS|FAIL: preview mean <a> within 0.03 of the result's mean <b>` for mean runs (the preview shows what is saved).
 
-## Platform differences (android/PARITY.md, section 0j)
+## Platform differences (android/PARITY.md, section 0n)
 
 - **Android star trails** are made from the run's photos when the run ends, so the live trail there is a separate preview-size lighten fed with each photo as it is saved (≈ 8 MB); the iPhone renders its own running maximum.
 - **Android 12-frame Stack** is one burst request: Stop and keep cancels the rest of the burst (photos already on their way are dropped). On both platforms the shutter does not stop a 12-frame Stack; only Stop and keep does. Neither platform runs the preview-mean self-check for it (its saved photo is the sharpest frames lined up, not the plain mean).

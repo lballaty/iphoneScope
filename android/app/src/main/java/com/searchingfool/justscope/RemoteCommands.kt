@@ -19,6 +19,11 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): {"cmd":"aspectRatio","value":"16:9"} (photos' aspect ratio, AspectRatio.kt raw values)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): {"cmd":"metering","value":"spot"}, {"cmd":"bracket","shots":3,"stepThirds":3}
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): {"cmd":"videoSettings","value":{...}} (the whole VideoSettings value, checked strictly)
+//               and {"cmd":"photoVideo","value":"video"|"photo"} (J10, Design/Video-Settings.md)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c): StopAndKeep (stopAndKeep, J18 Stop and keep from the remote)
 
 package com.searchingfool.justscope
@@ -154,6 +159,20 @@ sealed class RemoteCommand {
 
     /** Photos' aspect ratio (AspectRatio.kt): "4:3", "3:2", "16:9", "1:1", "eyepiece" (Scope; 1:1 in No scope). */
     data class SetAspectRatio(val ratio: AspectRatio) : RemoteCommand()
+    /** The metering choice (Metering.kt): "whole", "centre", "spot", "highlights" (the iPhone's setMetering raw values). */
+    data class SetMetering(val mode: MeteringMode) : RemoteCommand()
+    /** Single's exposure bracketing (Bracketing.kt): shots 0 / 3 / 5, stepThirds 1 / 2 / 3 / 6 (the iPhone's setBracket). */
+    data class SetBracket(val bracket: BracketSettings) : RemoteCommand()
+
+    /**
+     * Video settings (J10, VideoSettings.kt): {"cmd":"videoSettings","value":{"resolution":"1080p","fps":30,"sound":false,
+     * "stabilization":"Off","microphone":"usb-1"}}, the whole value as the state's videoSettings carries it (no
+     * stabilization = the mode default). Unknown names and absurd rates are refused here, before the phone sees them.
+     */
+    data class SetVideoSettings(val settings: VideoSettings) : RemoteCommand() { override fun toString() = "SetVideoSettings(${settings.logText(null)})" }
+
+    /** The Photo / Video switch: {"cmd":"photoVideo","value":"video"} or "photo". */
+    data class PhotoVideo(val video: Boolean) : RemoteCommand()
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
@@ -167,7 +186,8 @@ sealed class RemoteCommand {
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
-        is SetAspectRatio -> "aspectRatio"
+        is SetAspectRatio -> "aspectRatio"; is SetMetering -> "metering"; is SetBracket -> "bracket"
+        is SetVideoSettings -> "videoSettings"; is PhotoVideo -> "photoVideo"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -215,6 +235,10 @@ sealed class RemoteCommand {
                 })
                 "aspectRatio" -> SetAspectRatio(AspectRatio.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "not one of the aspect ratios"))
+                "metering" -> SetMetering(MeteringMode.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "not one of the metering choices"))
+                "bracket" -> SetBracket(BracketSettings(int(o, "shots").also { if (it !in BracketSettings.SHOT_CHOICES) bad("shots", "0, 3 or 5") },
+                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") }))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())
@@ -308,12 +332,29 @@ sealed class RemoteCommand {
                     powerMode = if (!o.has("powerMode")) null
                         else FieldPowerMode.fromKey(o.opt("powerMode") as? String) ?: bad("powerMode", "not one of the choices"),
                 ).also { if (it == Options()) bad("options", "nothing to change") }
+                "videoSettings" -> SetVideoSettings(videoSettings(o.opt("value") as? JSONObject ?: bad("value", "object needed")))
+                "photoVideo" -> PhotoVideo(when (o.opt("value")) {
+                    "video" -> true; "photo" -> false; else -> bad("value", "photo or video needed") })
                 "" -> throw CommandError("NO_COMMAND", "cmd missing")
                 else -> throw CommandError("UNKNOWN_COMMAND", "unknown command")
             }
         }
 
         private fun bad(field: String, why: String): Nothing = throw CommandError("BAD_VALUE", "$field: $why")
+
+        /** A remote's video settings, checked strictly (a stored value is read leniently by VideoSettings.fromJson). */
+        private fun videoSettings(v: JSONObject): VideoSettings {
+            if (v.has("resolution") && VideoResolution.of(v.opt("resolution") as? String) == null) bad("resolution", "unknown choice")
+            if (v.has("fps")) range(v, "fps", 1..240)
+            if (v.has("sound")) bool(v, "sound")
+            if (v.has("stabilization") && !v.isNull("stabilization") && VideoStabilization.of(v.opt("stabilization") as? String) == null)
+                bad("stabilization", "unknown choice")
+            if (v.has("microphone") && !v.isNull("microphone")) {
+                val m = v.opt("microphone") as? String ?: bad("microphone", "text needed")
+                if (m.isEmpty() || m.length > 64) bad("microphone", "empty or too long")
+            }
+            return VideoSettings.fromJson(v)
+        }
 
         private fun num(o: JSONObject, k: String, lo: Double, hi: Double): Double {
             val v = o.opt(k) as? Number ?: bad(k, "number needed")

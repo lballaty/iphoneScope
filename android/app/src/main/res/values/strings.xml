@@ -158,7 +158,7 @@
     <string name="dark_failed">Dark frames failed: %1$s</string>
     <string name="dark_not_kept">Dark frames could not be kept: %1$s</string>
     <string name="dark_removed">Dark frames removed</string>
-    <string name="stack_note">Stack combines the 9 sharpest of 12 photos into one with much less grain. Still subjects only. No RAW.</string>
+    <string name="stack_note">Stack combines the 9 sharpest of 12 photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF.</string>
     <string name="long_stack_note">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: %2$s.</string>
     <string name="long_stack_note_no_dark">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: none kept.</string>
     <string name="stack_saved_of">Saved stack of %1$d</string>
@@ -186,6 +186,8 @@
     <string name="err_video">Video not saved – %1$s</string>
     <string name="raw_saved">Saved photo + RAW</string>
     <string name="raw_needs_1x">Saved photo – no RAW: RAW needs 1× zoom</string>
+    <string name="raw_storage_low">Saved photo – no RAW: storage low</string>
+    <string name="raw_whole_sensor_saved">Saved photo + RAW of the whole sensor (1×)</string>
 
     <string name="repeat">Repeat</string>
     <string name="every">Every</string>
@@ -420,4 +422,16 @@
     <string name="aspect_ratio">Aspect ratio</string>
     <string name="aspect_eyepiece">Eyepiece square</string>
     <string name="aspect_note">Photos only: video and timelapse keep the whole picture.</string>
-</resources>
+    <!-- Build 13 (Metering.kt, Bracketing.kt, ZebraLevel.kt; Design/Metering.md, Bracketing.md, Zebras-And-Blinkies.md). -->
+    <string name="metering">Metering</string>
+    <string name="metering_whole">Whole picture</string>
+    <string name="metering_centre">Centre-weighted</string>
+    <string name="metering_spot">Spot</string>
+    <string name="metering_highlights">Protect highlights</string>
+    <string name="bracketing">Bracketing</string>
+    <string name="bracket_step">Step</string>
+    <string name="bracket_note">Each press takes the photos darker and brighter around the exposure, saved separately.</string>
+    <string name="bracket_saved">Bracket saved (%1$d photos)</string>
+    <string name="zebra_level">Zebra level</string>
+    <string name="zebra_percent">%1$d %%</string>
+    <string name="blink_blown">Blink blown areas</string></resources>

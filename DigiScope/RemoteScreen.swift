@@ -73,6 +73,8 @@
 //               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
 //               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
 //               feat/loglonger): "Problem logs kept (N) – send or delete" next to Send diagnostics while any are kept
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): ⋯ → Screen and power → Zebra level (this phone's marking of the live picture)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the camera phone's run building up: label and Stop and keep over the picture
 //
@@ -87,6 +89,8 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// Where the exposure warnings start marking (ZebraLevel; this phone's own, read by RemoteLink's analysis).
+    @AppStorage(ZebraLevel.key) private var zebraLevel = ZebraLevel.standard
     @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
@@ -652,7 +656,8 @@ struct RemoteScreen: View {
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext,
-                      aspectCrop: link.connectedPeer != nil && !loupe ? state.aspectCrop : nil)
+                      // Photos' aspect ratio, or in Video mode the 16:9 video's part (Design/Video-Settings.md).
+                      aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
                 if levelLine && !loupe {
@@ -682,6 +687,18 @@ struct RemoteScreen: View {
                                              },
                                              cancel: { calibratingScopeLevel = false })
                     .padding(.top, 60)
+            }
+        }
+        // Photo / Video switch (Design/Video-Settings.md): bottom left of the picture, as on the camera phone; outside the
+        // live-picture reader, so it is not redrawn with every picture.
+        .overlay {
+            GeometryReader { geo in
+                let rect = LoupeView.pictureRect(in: geo.size)
+                if link.connectedPeer != nil,
+                   PhotoVideoSwitch.shown(state, pictureRect: rect, hidden: fullScreen || loupe || state.mounting == true || state.scopeFocus != nil) {
+                    PhotoVideoSwitch(state: state, phone: "remote") { link.send($0) }
+                        .position(PhotoVideoSwitch.centre(in: rect))
+                }
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
@@ -973,6 +990,11 @@ struct RemoteScreen: View {
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                                   // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
+                                   screen.append(ZebraLevelSetting.menuRow(level: Binding(get: { zebraLevel }, set: { l in
+                                       zebraLevel = l
+                                       CaptureDiagnostics.mark("zebras: level \(l) % (marked from \(ZebraLevel.threshold(l)) of 255) (asked by ⋯ menu (remote)) [ZEBRA]")
+                                   })))
                                }
                                // Both modes (operator 2026-12-30); a camera phone before that sends no tilt in Scope, so no switch for nothing.
                                if connected, link.remoteState?.shownScopeMode == .noScope || link.remoteState?.levelTilt != nil {

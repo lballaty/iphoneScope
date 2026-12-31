@@ -121,6 +121,10 @@ class StackAccumulator(val w: Int, val h: Int) {
 
     fun frameDone() { frames++ }
 
+    /** Linear-light average of sample [i] (pixel i / 3, channel i % 3, R G B), 0..1, for Stack's 16-bit TIFF (J15). */
+    fun linearSample(i: Int): Double =
+        (sum[i].toInt() and 0xFFFF) / (count[i / 3].toInt().coerceAtLeast(1) * SCALE.toDouble())
+
     /** Averaged rows [y0, y0 + rows) as ARGB into [out]. */
     fun averageBand(out: IntArray, y0: Int, rows: Int) {
         for (r in 0 until rows) for (x in 0 until w) {

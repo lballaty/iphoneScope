@@ -57,6 +57,23 @@
 //               J6): volume-up hold to lock (volumeHold setting, volumeHoldToggleLock, volumeUpReleased; event
 //               side_button.volume_hold with heldMs)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 meterbracket): metering choice (meterStep twice a second; meterBiasEv in the AE compensation, Spot
+//               as a full-weight AE region at the tap point), exposure bracketing in Single (takeBracket: one burst of
+//               manual exposures, or stepped compensation without manual sensor control; each photo saved with its
+//               bracket fields), the zebra level in the statistics' mask; [METERING] / [BRACKET] / [ZEBRA_LEVEL] lines
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/videosettings): video settings (J10 + E11, Design/Video-Settings.md, VideoControls.kt): the recording
+//               uses VideoFormatRules' choice (16:9 recorder size, exact frame rate as the AE target range, bitrate, HEVC
+//               where there is an encoder, stabilisation Off / Standard / Cinematic, sound with the chosen microphone);
+//               setVideoSettings (refused while recording), setPhotoVideo (the Photo / Video switch); manual exposure,
+//               white balance and focus held while recording (shutter at most 1/fps, the switch back to auto refused:
+//               VideoRecordingHold); the level meter 5 a second (getMaxAmplitude → dBFS) with a per-second log line;
+//               the thermal status while recording with the heat warning before throttling (heatAdvice); the
+//               "recording finished" line with frames, dropped frames, thermal start -> end, file size, codec, audio
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shot.timing gains pressToAskedMs and pressToPreviewMs; a Single photo's
+//               quick preview on the thumbnail before it is saved (showQuickPreview, shot.preview / shot.preview_failed)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 (Design/Slow-Shutter.md, SlowShutterRules.kt): in manual
 //               exposure the repeating request never runs slower than 1/15 s (ISO raised, liveExposure); the press takes a
 //               slower shutter as its own TEMPLATE_STILL_CAPTURE request (AE off, the photo's shutter and ISO, frame
@@ -144,6 +161,11 @@ data class CameraCaps(
     /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
     val raw: Boolean = false,
     val rawSize: Size? = null,
+    /** J15: the sensor's maximum-resolution mode (ULTRA_HIGH_RESOLUTION_SENSOR, Android 12): its largest JPEG and RAW
+     *  sizes from SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION; null on phones without it. Detected and logged;
+     *  capture in that mode is not built yet (Design/RAW-And-High-Resolution.md), so no Full choice is offered. */
+    val maxResJpeg: Size? = null,
+    val maxResRaw: Size? = null,
     /** Zero shutter lag can be asked for on a still request (CONTROL_ENABLE_ZSL among the capture request keys). */
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
@@ -152,6 +174,8 @@ data class CameraCaps(
     val fpsRanges: List<Pair<Int, Int>> = emptyList(),
     /** Larger live-frame size used during Lucky runs (CameraMath.luckyStreamSize); null: Lucky uses [analysisSize]. */
     val luckySize: Size? = null,
+    /** CONTROL_MAX_REGIONS_AE: how many AE metering regions the camera takes (0 = none; Spot is then metered by the app). */
+    val aeRegions: Int = 0,
     /** E23 No scope: the logical camera's whole zoom ratio range ([zoomMin] below 1 = its ultra wide) and its lens
      *  buttons (LensChoice; empty when the phone shows apps one back lens). [zoomMax] stays the main-lens limit (Scope). */
     val zoomMin: Float = 1f,
@@ -212,6 +236,11 @@ data class CameraUiState(
     /** Photos taken but still being adjusted and saved (shown on the shutter). */
     val pendingSaves: Int = 0,
     val lastPhoto: android.net.Uri? = null,
+    /** Quick preview (QuickPreview.kt): the newest Single photo's thumbnail from the camera's JPEG, before it is saved.
+     *  [quickPreviewSeq] numbers the previews; [lastPhotoSeq] is the preview number of the photo saved as [lastPhoto]. */
+    val quickPreview: android.graphics.Bitmap? = null,
+    val quickPreviewSeq: Int = 0,
+    val lastPhotoSeq: Int = 0,
     /** Burst/Stack progress on the shutter ("3/10", "Combining…"). */
     val progress: String? = null,
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
@@ -375,6 +404,16 @@ class CameraController(private val context: Context) {
     @Volatile private var hwCaps: CameraCaps? = null
     private val video = VideoRecorder(context)
     @Volatile private var recording = false
+    /** Video settings, offered choices and the sound level (VideoControls.kt; J10). */
+    val videoControls = VideoControls(context).apply { load(_state.value.settings.videoStabilization) }
+    /** The format the current recording uses (null when not recording). */
+    @Volatile private var videoChoice: VideoFormatChoice? = null
+    /** Thermal state (0..3) at the start of the recording, the highest during it, and the advice already given. */
+    private var videoThermalStart = 0
+    private var videoThermalNow = 0
+    private var videoHeatWarned: VideoFormatRules.HeatAdvice? = null
+    private var shutterClampSaid = false
+    private val levelSamples = mutableListOf<Double>()
     private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
@@ -432,6 +471,9 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
         refreshAspectMask()
         DiagnosticsLog.info("camera.open", capsDetails(caps))
+        runCatching { videoControls.readCamera(manager.getCameraCharacteristics(caps.cameraId)) }
+            .onFailure { DiagnosticsLog.warn("video.camera_unreadable", mapOf("exception" to it.javaClass.simpleName, "message" to it.message)) }
+        videoControls.refreshOffered(_state.value.settings.cameraMode.key)
         if (profile != null) DiagnosticsLog.info("camera.profile_applied", capsDetails(shown) + mapOf("profile" to profile.name))
         // E23: the camera as each mode uses it, the scenes per mode (they need this phone's lenses; offered once), then
         // the mode's self-check.
@@ -523,6 +565,13 @@ class CameraController(private val context: Context) {
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
                             "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
+                        // J15: what the camera offers for RAW and high resolution, in the iPhone's words.
+                        val sizes = listOfNotNull(PixelSize(caps.jpegSize.width, caps.jpegSize.height),
+                            caps.maxResJpeg?.let { PixelSize(it.width, it.height) })
+                        DiagnosticsLog.info("photo.resolution", mapOf("maxResJpeg" to caps.maxResJpeg?.toString(), "maxResRaw" to caps.maxResRaw?.toString(),
+                            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, PhotoResolution.STANDARD, sizes, "at open") +
+                                " (maximum-resolution capture not built on Android yet: Full not offered)",
+                            "rawLine" to "raw formats [RAW_PLAN] at open: Bayer ${caps.rawSize ?: "none"}, ProRAW none (Android), camera ${caps.cameraId}"))
                         updateRepeating()
                         onReady?.invoke()
                     }
@@ -554,13 +603,40 @@ class CameraController(private val context: Context) {
         val caps = _state.value.caps ?: return
         warnings.checkStorage()
         try {
-            val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
-            val sizes = VideoSize.recordable(map)
-            val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
+            val st = _state.value.settings
+            val vs = videoControls.settings.value
+            val mode = st.cameraMode.key
+            // The video settings' format (VideoSettings.kt): the 16:9 recorder size, the exact rate, the stabilisation.
+            val choice = VideoFormatRules.choose(vs, mode, videoControls.candidates)
+            val (w, h) = if (choice != null) choice.resolution.width to choice.resolution.height else {
+                // No usable recorder size by the rules (an unusual camera): the size chosen before video settings.
+                val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+                (VideoSize.choose(VideoSize.recordable(map)) ?: throw java.io.IOException("no video size")).also {
+                    DiagnosticsLog.warn("video.format", mapOf("code" to "VIDEO_FORMAT", "line" to "video format [VIDEO_FORMAT]: no 16:9 recorder size: ${it.first}x${it.second} at 30 fps")) }
+            }
+            val fps = choice?.fps ?: 30
+            val hevc = videoControls.hevc
+            // Sound only with the microphone permission (asked when the person turns sound on); else without, said once.
+            val sound = vs.sound && videoControls.hasMicPermission()
+            if (vs.sound && !sound) {
+                DiagnosticsLog.warn("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to "video audio [VIDEO_AUDIO]: no microphone permission: recording without sound"))
+                _state.update { it.copy(message = str(R.string.video_no_mic_permission)) }
+            }
+            val mic = if (sound) videoControls.device(vs.microphone) else null
+            val bitrate = VideoFormatRules.bitrate(w, h, fps, hevc)
+            videoChoice = choice
+            shutterClampSaid = false
+            DiagnosticsLog.info("video.settings", mapOf("code" to "VIDEO_SETTINGS", "line" to VideoFormatRules.settingsLine(vs, mode, "record start")))
+            choice?.let { DiagnosticsLog.info("video.format", mapOf("code" to "VIDEO_FORMAT", "line" to VideoFormatRules.logLine(it, videoControls.codecName, hevc, sound),
+                "recorder" to "${w}x$h", "bitrate" to bitrate, "aeRange" to VideoCandidates.aeRange(videoControls.aeRanges, fps).toString())) }
+            if (sound) DiagnosticsLog.info("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to String.format(java.util.Locale.US,
+                "video audio [VIDEO_AUDIO]: microphone %s, 48000 Hz 1 ch, AAC %d kb/s", mic?.productName ?: "built-in", VideoFormatRules.AUDIO_BITRATE / 1000)))
+            logExposureHeld(st, fps)
             val g = snapshotGeo("video")
             shotScope = scopeNow()   // E23: the video's record carries the mode and lens at its start
-            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, _state.value.settings.adjustments,
-                { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g)
+            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, st.adjustments,
+                { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g,
+                VideoRecorder.Format(fps, bitrate, hevc, sound, mic))
             _state.update { it.copy(capturing = true) }
             configureSession(camera, caps, surface) {
                 try {
@@ -568,9 +644,12 @@ class CameraController(private val context: Context) {
                     recording = true
                     updateRepeating()   // now with the video surface as a target
                     _state.update { it.copy(capturing = false, recordingSince = SystemClock.elapsedRealtime()) }
-                    DiagnosticsLog.info("video.start", mapOf("size" to "${w}x$h", "stabilization" to _state.value.settings.videoStabilization))
+                    DiagnosticsLog.info("video.start", mapOf("size" to "${w}x$h", "fps" to fps, "codec" to videoControls.codecName,
+                        "bitrate" to bitrate, "stabilization" to (choice?.stabilization?.raw ?: "Off"), "sound" to sound))
+                    startVideoMonitor()
                 } catch (e: Exception) {
                     video.cancel()
+                    videoChoice = null
                     _state.update { it.copy(capturing = false, recordingSince = null) }
                     fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
                     configureSession(camera, caps, null)
@@ -578,9 +657,142 @@ class CameraController(private val context: Context) {
             }
         } catch (e: Exception) {
             video.cancel()
+            videoChoice = null
             _state.update { it.copy(capturing = false, recordingSince = null) }
             fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
+    }
+
+    /** "video exposure held [VIDEO_EXPOSURE]: manual 1/60 s ISO 200, white balance locked 4800 K, focus locked 0.92". */
+    private fun logExposureHeld(s: CameraSettings, fps: Int) {
+        val ui = _state.value
+        val parts = mutableListOf<String>()
+        if (s.exposureMode == ExposureMode.MANUAL) {
+            val ns = minOf(s.exposureNs, 1_000_000_000L / fps)
+            parts += String.format(java.util.Locale.US, "manual 1/%d s ISO %d", Math.round(1e9 / ns), s.iso)
+        } else if (ui.aeLocked) parts += "exposure locked"
+        if (s.wbManual) parts += "white balance manual ${s.wbKelvin} K"
+        else if (s.wbLocked) parts += "white balance locked${ui.readout.kelvin?.let { " $it K" } ?: ""}"
+        if (s.focusMode == FocusMode.MANUAL) parts += String.format(java.util.Locale.US, "focus manual %.2f", s.focusDiopters)
+        else if (ui.afLocked) parts += "focus locked${ui.readout.focusDiopters?.let { String.format(java.util.Locale.US, " %.2f", it) } ?: ""}"
+        if (parts.isNotEmpty()) DiagnosticsLog.info("video.exposure", mapOf("code" to "VIDEO_EXPOSURE", "line" to "video exposure held [VIDEO_EXPOSURE]: ${parts.joinToString(", ")}"))
+    }
+
+    /**
+     * While recording: the sound level 5 a second (getMaxAmplitude since the last poll → dBFS, 2 dB steps for the
+     * screen and remotes; a log line each second with its average and peak) and the thermal status once a second
+     * (heatAdvice: warned before the phone throttles). Cost: one recorder call every 200 ms, no per-frame work.
+     */
+    private fun startVideoMonitor() {
+        videoThermalStart = VideoFormatRules.thermalStateOf(runCatching { powerManager.currentThermalStatus }.getOrDefault(0))
+        videoThermalNow = videoThermalStart
+        videoHeatWarned = null
+        levelSamples.clear()
+        var ticks = 0
+        val tick = object : Runnable {
+            override fun run() {
+                if (!recording) { videoControls.setLevel(null); return }
+                ticks++
+                if (video.recordingSound) {
+                    val db = AudioLevelRule.dbfs(video.maxAmplitude())
+                    levelSamples += db
+                    videoControls.setLevel(AudioLevelRule.quantised(db))
+                }
+                if (ticks % 5 == 0) {
+                    if (levelSamples.isNotEmpty()) {
+                        val avg = levelSamples.average(); val peak = levelSamples.max()
+                        DiagnosticsLog.info("video.audio_level", mapOf("line" to String.format(java.util.Locale.US, "level avg %.0f dBFS peak %.0f dBFS", avg, peak)))
+                        levelSamples.clear()
+                    }
+                    checkVideoHeat()
+                }
+                mainHandler.postDelayed(this, 200)
+            }
+        }
+        mainHandler.postDelayed(tick, 200)
+    }
+
+    private fun checkVideoHeat() {
+        val now = VideoFormatRules.thermalStateOf(runCatching { powerManager.currentThermalStatus }.getOrDefault(0))
+        if (now != videoThermalNow) {
+            DiagnosticsLog.info("video.thermal", mapOf("from" to VideoFormatRules.thermalName(videoThermalNow), "to" to VideoFormatRules.thermalName(now)))
+            videoThermalNow = now
+        }
+        val c = videoChoice ?: return
+        val advice = VideoFormatRules.heatAdvice(now, c.resolution, c.fps, c.stabilization) ?: return
+        if (videoHeatWarned != null && videoHeatWarned!!.ordinal >= advice.ordinal) return
+        videoHeatWarned = advice
+        val vs = videoControls.settings.value.copy(resolution = c.resolution, fps = c.fps, stabilization = c.stabilization)
+        DiagnosticsLog.warn("video.heat", mapOf("code" to "VIDEO_HEAT", "line" to VideoFormatRules.heatLine(now, vs, advice)))
+        val l = VideoFormatRules.lighter(vs)
+        _state.update { it.copy(message = when (advice) {
+            VideoFormatRules.HeatAdvice.WARM_HEAVY -> str(R.string.video_heat_warm, c.resolution.raw, c.fps, l.resolution.raw, l.fps)
+            VideoFormatRules.HeatAdvice.HOT -> str(R.string.video_heat_hot)
+            VideoFormatRules.HeatAdvice.CRITICAL -> str(R.string.video_heat_critical)
+        }) }
+    }
+
+    // ---- video settings and the Photo / Video switch (J10) ----------------------------------------------------------
+
+    /** New video settings (screen, remote); refused while recording. Returns false when refused. */
+    fun setVideoSettings(new: VideoSettings, source: String): Boolean {
+        if (recording) {
+            DiagnosticsLog.info("video.settings_refused", mapOf("code" to "VIDEO_SETTINGS", "line" to "video settings [VIDEO_SETTINGS]: change refused while recording, from $source"))
+            _state.update { it.copy(message = str(R.string.video_settings_recording)) }
+            return false
+        }
+        val old = videoControls.settings.value
+        if (new == old) return true
+        videoControls.store(new)
+        val mode = _state.value.settings.cameraMode.key
+        videoControls.refreshOffered(mode)
+        DiagnosticsLog.info("video.settings", mapOf("code" to "VIDEO_SETTINGS", "line" to VideoFormatRules.settingsLine(new, mode, source),
+            "used" to videoControls.offered.value?.used?.logText(mode)))
+        // Video mode's preview runs at the chosen rate (exact), so the picture matches the recording.
+        handler?.post { updateRepeating() }
+        return true
+    }
+
+    /** The microphone permission was refused when sound was turned on: sound stays off, said and logged. */
+    fun micPermissionDenied() {
+        DiagnosticsLog.info("video.audio", mapOf("code" to "VIDEO_AUDIO", "line" to "video audio [VIDEO_AUDIO]: microphone permission refused: sound stays off"))
+        _state.update { it.copy(message = str(R.string.video_mic_denied)) }
+    }
+
+    /** The Photo / Video switch: Video picks Video mode, Photo the photo mode used last. Refused while busy. */
+    fun setPhotoVideo(video: Boolean, source: String): Boolean {
+        val st = _state.value
+        if (recording || repeatRun != null) {
+            DiagnosticsLog.info("video.switch_refused", mapOf("to" to if (video) "video" else "photo", "source" to source,
+                "why" to if (recording) "recording" else "Repeat running"))
+            _state.update { it.copy(message = str(if (recording) R.string.video_settings_recording else R.string.mode_refused_repeating)) }
+            return false
+        }
+        val from = st.settings.shootMode
+        val to = if (video) ShootMode.VIDEO else videoControls.lastPhotoMode
+        if (from != ShootMode.VIDEO) videoControls.lastPhotoMode = from
+        DiagnosticsLog.info("video.switch", mapOf("from" to from.name, "to" to to.name, "source" to source))
+        if (to != from) updateSettings { it.copy(shootMode = to) }
+        return true
+    }
+
+    /**
+     * While recording, a switch back to automatic is refused when exposure, white balance or focus was set by hand
+     * (VideoRecordingHold). [kind]: the iPhone's command name. Returns true when refused (message and log given).
+     */
+    private fun refusedWhileRecording(kind: String, source: String): Boolean {
+        if (!recording) return false
+        val ui = _state.value
+        val s = ui.settings
+        val held = VideoRecordingHold.refusal(kind, s.exposureMode == ExposureMode.MANUAL, ui.aeLocked,
+            !s.wbManual && !s.wbLocked, s.focusMode == FocusMode.MANUAL || ui.afLocked) ?: return false
+        DiagnosticsLog.info("video.exposure_refused", mapOf("code" to "VIDEO_EXPOSURE", "line" to VideoRecordingHold.logLine(held, kind, source)))
+        _state.update { it.copy(message = str(when (held) {
+            VideoRecordingHold.Held.EXPOSURE -> R.string.video_held_exposure
+            VideoRecordingHold.Held.WHITE_BALANCE -> R.string.video_held_wb
+            VideoRecordingHold.Held.FOCUS -> R.string.video_held_focus
+        })) }
+        return true
     }
 
     /** Stops and saves the video; [reconfigure] = false when the camera is closing anyway. */
@@ -592,13 +804,26 @@ class CameraController(private val context: Context) {
         try {
             val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo, published = false) }
             checkJustTaken(uri)
-            DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(),
-                "seconds" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }))
-            _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
+            val seconds = since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }
+            DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(), "seconds" to seconds))
+            // "recording finished: ... frames N, dropped D (x %), thermal fair -> serious, file 1920x1080 30.0 fps HEVC, audio yes"
+            val f = video.lastFacts
+            val fps = videoChoice?.fps ?: 30
+            val dropped = (f?.framesShort ?: 0L).toInt()
+            val pct = VideoFormatRules.droppedPercent(dropped, (f?.ms ?: 0L) / 1000.0, fps)
+            DiagnosticsLog.info("video.finished", mapOf("line" to String.format(java.util.Locale.US,
+                "recording finished: %.1f s, frames %s, dropped %d (%.1f %%), thermal %s -> %s, file %sx%s %s fps %s, audio %s",
+                seconds ?: 0.0, f?.frames?.toString() ?: "?", dropped, pct, VideoFormatRules.thermalName(videoThermalStart),
+                VideoFormatRules.thermalName(videoThermalNow), f?.width ?: "?", f?.height ?: "?", f?.fps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "?",
+                videoControls.codecName, if (f?.audio == true) "yes" else "no")))
+            val note = if (VideoFormatRules.droppedWorthWarning(dropped)) " " + str(R.string.video_dropped, dropped) else ""
+            _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved) + note, lastVideo = uri) }
         } catch (e: Exception) {
             _state.update { it.copy(recordingSince = null) }
             fail("VIDEO_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
+        videoChoice = null
+        videoControls.setLevel(null)
         val camera = device; val caps = _state.value.caps
         if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
     }
@@ -631,7 +856,12 @@ class CameraController(private val context: Context) {
         saver.execute {
             try {
                 val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position, rawFlip)
-                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
+                // J15: [PHOTO_SAVED] for the DNG (its photo is a separate gallery item with the same name, logged by photo.saved).
+                val bytes = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
+                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}", "bytes" to bytes,
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "$name.dng"), null,
+                        SavedPhotoLine.Part("DNG", PixelSize(img.width, img.height), bytes), RawKind.BAYER,
+                        if (rawWholeSensorZoomed) "whole sensor, taken in the zoomed photo's capture" else null)))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
                 fail("RAW_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -736,6 +966,8 @@ class CameraController(private val context: Context) {
                 c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 &&
                 !map.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty(),
             rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
+            maxResJpeg = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width * it.height },
+            maxResRaw = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toSet() ?: emptySet(),
@@ -760,6 +992,7 @@ class CameraController(private val context: Context) {
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
             luckySize = lucky,
+            aeRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
             // Below 1× only with an ultra wide button (E23 review): otherwise there is no lens below 1× to reach.
             zoomMin = if (zoomKind == ZoomKind.RATIO && lensInfo?.second?.any { it.kind == LensKind.ULTRA_WIDE } == true) zoomRange!!.lower else 1f,
             zoomMaxAll = if (zoomKind == ZoomKind.RATIO) zoomRange!!.upper else zoomMax,
@@ -810,6 +1043,13 @@ class CameraController(private val context: Context) {
         return limit
     }
 
+    /** J15: the maximum-resolution stream map, only on a camera declaring ULTRA_HIGH_RESOLUTION_SENSOR (Android 12+). */
+    private fun maxResMap(c: CameraCharacteristics, capsList: List<Int>): android.hardware.camera2.params.StreamConfigurationMap? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+        if (!capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)) return null
+        return runCatching { c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION) }.getOrNull()
+    }
+
     private fun pickFourByThree(sizes: List<Size>, maxPixels: Int): Size {
         val fourThree = sizes.filter { abs(it.width * 3 - it.height * 4) <= it.height / 50 && it.width * it.height <= maxPixels }
         return (fourThree.ifEmpty { sizes.filter { it.width * it.height <= maxPixels }.ifEmpty { sizes } })
@@ -855,7 +1095,7 @@ class CameraController(private val context: Context) {
     fun updateSettings(change: (CameraSettings) -> CameraSettings) {
         val caps = _state.value.caps
         val before = _state.value.settings
-        var next = change(before)
+        var next = holdManualWhileRecording(before, change(before))
         // Each mode keeps its own camera settings (ScopeModeSettings, operator 2026-12-30: Scope's Action carried into No
         // scope): a switch brings the new mode's own last ones (No scope without any: the Photo default). A configuration
         // being loaded (or the framing that loaded it) has set everything itself and wins.
@@ -940,9 +1180,28 @@ class CameraController(private val context: Context) {
                 "line" to AspectRatioLog.changed(before.aspectRatio, next.aspectRatio, aspectAskedBy,
                     if (next.shootMode == ShootMode.VIDEO) "Video mode: applies to photos only" else "")))
         }
+        // Metering choice and bracketing (build 13): one always-on line each when they change, with what applies.
+        if (next.metering != before.metering) {
+            val c = caps
+            val note = when {
+                next.exposureMode == ExposureMode.MANUAL -> "manual exposure: applies when exposure is auto"
+                next.metering == MeteringMode.SPOT && c != null && c.aeRegions < 1 -> "no AE region on this camera: the app meters the spot"
+                next.metering == MeteringMode.SPOT -> "camera meters the tap point (AE region, weight 1000)"
+                else -> ""
+            }
+            DiagnosticsLog.info("metering.change", mapOf("code" to "METERING", "from" to before.metering.raw, "to" to next.metering.raw,
+                "line" to MeteringLog.changed(before.metering, next.metering, next.cameraMode.key, aspectAskedBy, note)))
+        }
+        if (next.bracket != before.bracket) {
+            DiagnosticsLog.info("bracket.change", mapOf("code" to "BRACKET", "line" to
+                "bracket: ${before.bracket.summary} → ${next.bracket.summary} (asked by $aspectAskedBy)" +
+                    (if (next.bracket.isOn && next.shootMode != ShootMode.SINGLE) "; applies in Single" else "") + " [BRACKET]"))
+        }
         // The live mask follows the ratio, the mode (Video hides it) and the zoom (Eyepiece square's circle).
         if (next.aspectRatio != before.aspectRatio || next.shootMode != before.shootMode || next.zoom != before.zoom ||
             next.cameraMode != before.cameraMode) refreshAspectMask()
+        // The video stabilisation's default follows the Scope mode (Off in Scope, Standard in No scope).
+        if (next.cameraMode != before.cameraMode || next.shootMode != before.shootMode) videoControls.refreshOffered(next.cameraMode.key)
         // Scope focus moved off infinity (slider, −/+, Auto, a remote): one line, by the user or by the rule's profile.
         if (next.cameraMode == CameraMode.SCOPE && before.cameraMode == CameraMode.SCOPE && !mountingFlag &&
             scopeAtInfinity(before) && !scopeAtInfinity(next)) {
@@ -965,7 +1224,8 @@ class CameraController(private val context: Context) {
      * Tap at (nx, ny) on the camera's picture (upright, 0..1; the screen has already undone in-app zoom and the
      * loupe): focus and/or meter there as the Tap setting says, then lock. Focus set by hand is never moved.
      */
-    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false) {
+    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false, source: String = "screen") {
+        if (!fromHold && forceMode == null && refusedWhileRecording("focusAt", source)) return
         val caps = _state.value.caps ?: return
         val s = session ?: return
         val st0 = _state.value.settings
@@ -1017,6 +1277,7 @@ class CameraController(private val context: Context) {
 
     /** Focus once on the centre, then lock (the Focus tab's "AF centre"). Switches manual focus back to auto. */
     fun afCentre() {
+        if (refusedWhileRecording("focusAndLockCentre", "screen")) return
         if (_state.value.settings.focusMode == FocusMode.MANUAL) updateSettings { it.copy(focusMode = FocusMode.AUTO) }
         handler?.post { tapToFocus(0.5f, 0.5f, TapMode.FOCUS) }
     }
@@ -1035,8 +1296,9 @@ class CameraController(private val context: Context) {
     }
 
     /** Lock or unlock the current auto exposure (the Exposure tab's Lock AE). */
-    fun setAeLock(locked: Boolean) {
+    fun setAeLock(locked: Boolean, source: String = "screen") {
         if (_state.value.caps?.aeLock != true) return
+        if (!locked && refusedWhileRecording("toggleExposureLock", source)) return
         _state.update { it.copy(aeLocked = locked) }
         if (!locked) aeRegion = null
         updateSettings { it.copy(aeLocked = locked) }   // kept between launches
@@ -1045,13 +1307,29 @@ class CameraController(private val context: Context) {
     }
 
     /** The Focus tab's "Auto": continuous auto focus and auto exposure, every lock cleared. */
-    fun allAuto() {
+    fun allAuto(source: String = "screen") {
+        if (refusedWhileRecording("unlock", source)) return
         updateSettings { it.copy(focusMode = FocusMode.AUTO, exposureMode = ExposureMode.AUTO) }
         unlockTap()
     }
 
+    /** The person's switch of exposure / white balance / focus to automatic while recording, refused (updateSettings). */
+    private fun holdManualWhileRecording(before: CameraSettings, next: CameraSettings): CameraSettings {
+        if (!recording) return next
+        var out = next
+        if (before.exposureMode == ExposureMode.MANUAL && next.exposureMode == ExposureMode.AUTO &&
+            refusedWhileRecording("autoExposure", "settings")) out = out.copy(exposureMode = ExposureMode.MANUAL)
+        if ((before.wbManual && !next.wbManual || before.wbLocked && !next.wbLocked && !next.wbManual) &&
+            refusedWhileRecording("autoWhiteBalance", "settings")) out = out.copy(wbManual = before.wbManual, wbLocked = before.wbLocked)
+        if (before.focusMode == FocusMode.MANUAL && next.focusMode == FocusMode.AUTO &&
+            refusedWhileRecording("autoFocusOnly", "settings")) out = out.copy(focusMode = FocusMode.MANUAL)
+        return out
+    }
+
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
-    fun unlockTap() {
+    fun unlockTap(source: String? = null) {
+        // The person's own unlock (screen, remote) is refused while recording with locks held; the app's own is not.
+        if (source != null && refusedWhileRecording("unlock", source)) return
         afRegion = null; aeRegion = null; forgetPauseLock("unlock")
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
@@ -1079,6 +1357,7 @@ class CameraController(private val context: Context) {
      * yellow "AE/AF LOCK" label. Manual focus or exposure is kept, and the message says which one stays manual.
      */
     fun holdLockAt(nx: Float, ny: Float, source: String) {
+        if (refusedWhileRecording("lockAEAFAt", source)) return
         val st = _state.value
         val caps = st.caps ?: return
         val plan = HoldLock.plan(st.settings.focusMode == FocusMode.MANUAL, st.settings.exposureMode == ExposureMode.MANUAL, caps.aeLock)
@@ -1284,7 +1563,9 @@ class CameraController(private val context: Context) {
 
     /** The last photo was deleted (from the thumbnail's hold menu): the thumbnail goes. */
     fun forgetLastPhoto(uri: android.net.Uri) {
-        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null) else it }
+        // Its quick preview goes with it (QuickPreview.kt), unless a newer photo's preview is already showing.
+        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null,
+            quickPreview = if (it.quickPreviewSeq <= it.lastPhotoSeq) null else it.quickPreview) else it }
     }
 
     /** A message from the hold menus (Flagged, Deleted, …). */
@@ -1868,10 +2149,13 @@ class CameraController(private val context: Context) {
             logSlowLive(s, live)
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-            // The person's EV plus the eyepiece ring's metering correction (0 without a ring; EyepieceRing.kt).
-            val ringSteps = if (caps.evStep > 0f) kotlin.math.round(ringBiasEv / caps.evStep).toInt() else 0
-            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (s.evIndex + ringSteps).coerceIn(caps.evMin, caps.evMax))
-            aeRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
+            // The person's EV plus the metering choice's correction (Metering.kt: the eyepiece ring's for Whole picture,
+            // the area's for Centre-weighted, ring + guard for Protect highlights; 0 for Spot and without a ring).
+            val meterSteps = if (caps.evStep > 0f) kotlin.math.round(meterBiasEv / caps.evStep).toInt() else 0
+            // A bracket on a camera without manual sensor control steps the compensation itself (takeBracket).
+            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (s.evIndex + meterSteps + bracketCompSteps).coerceIn(caps.evMin, caps.evMax))
+            // Spot: the camera meters the tap/focus point (centre until a tap) with a full-weight AE region.
+            (aeRegion ?: spotRegion(s, caps))?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
             if (caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, st.aeLocked)
         }
         // White balance: Manual sets the gains from Temp/Tint and keeps the camera's own colour matrix (the last
@@ -2100,11 +2384,18 @@ class CameraController(private val context: Context) {
             }
             if (videoSurface != null) {
                 b.addTarget(videoSurface)
-                val stab = _state.value.settings.videoStabilization
-                b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    if (stab) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                // The chosen stabilisation (VideoFormatRules.choose already fell back to what this camera offers):
+                // Standard = video stabilisation where offered, else optical; Cinematic = preview stabilisation (API 33).
+                when (videoChoice?.stabilization ?: VideoStabilization.OFF) {
+                    VideoStabilization.OFF -> b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                    VideoStabilization.STANDARD -> if (videoControls.videoStabOn)
+                        b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+                        else b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)
+                    VideoStabilization.CINEMATIC -> b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, VideoControls.PREVIEW_STABILIZATION)
+                }
             }
             applySaverFrameRate(b)
+            applyVideoFrameRate(b)
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
@@ -2256,6 +2547,36 @@ class CameraController(private val context: Context) {
         }
     }
 
+    /**
+     * In Video mode (and while recording) the frame rate is exact (Design/Video-Settings.md decision 5): the AE target
+     * range [fps, fps] where offered, and with manual exposure a frame duration of 1/fps and a shutter at most 1/fps
+     * (said once: "Shutter 1/30 s for 30 fps video"). The power saver's cap never applies here (busyForSaver).
+     */
+    private fun applyVideoFrameRate(b: CaptureRequest.Builder) {
+        val st = _state.value
+        if (!recording && st.settings.shootMode != ShootMode.VIDEO) return
+        val fps = videoChoice?.fps ?: videoControls.offered.value?.used?.fps ?: return
+        val caps = hwCaps ?: st.caps
+        val s = st.settings
+        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
+            val frameNs = 1_000_000_000L / fps
+            val clamped = VideoFormatRules.shutterForRecording(s.exposureNs / 1e9, fps)
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, frameNs)
+            if (clamped != null) {
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, frameNs)
+                if (recording && !shutterClampSaid) {
+                    shutterClampSaid = true
+                    DiagnosticsLog.info("video.exposure", mapOf("code" to "VIDEO_EXPOSURE", "line" to String.format(java.util.Locale.US,
+                        "video exposure held [VIDEO_EXPOSURE]: shutter %.4f s shortened to 1/%d s for %d fps", s.exposureNs / 1e9, fps, fps)))
+                    _state.update { it.copy(message = str(R.string.video_shutter_clamped, fps, fps)) }
+                }
+            }
+        } else {
+            val r = VideoCandidates.aeRange(videoControls.aeRanges, fps)
+            b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(r.first, r.second))
+        }
+    }
+
     /** The repeating request at 15 fps while the saver is on and nothing is being taken, else the camera's own rate. */
     private fun applySaverFrameRate(b: CaptureRequest.Builder) {
         val capped = saverCapNow()
@@ -2318,6 +2639,11 @@ class CameraController(private val context: Context) {
     private val startRotations = java.util.ArrayDeque<Float>()
     @Volatile private var lastShotMoved = false
     @Volatile private var rawSkippedForZoom = false
+    /** J15: this Single's RAW is the whole sensor while zoomed in Scope (said on screen); RAW refused for storage. */
+    @Volatile private var rawWholeSensorZoomed = false
+    @Volatile private var rawSkippedStorage = false
+    /** J15: this Stack saves a 16-bit TIFF too (RAW on, storage allowing), decided at the press. */
+    @Volatile private var stackTiffAtPress = false
     /** The RAW was skipped in No scope (the screen says so in the iPhone's words). */
     @Volatile private var rawSkippedNoScope = false
 
@@ -2330,6 +2656,9 @@ class CameraController(private val context: Context) {
         @Volatile var sensorNs: Long? = null
         @Volatile var startedNs: Long? = null
         @Volatile var zslResult: Boolean? = null
+        /** When CameraCaptureSession.capture was called, and when the quick preview was on the thumbnail. */
+        @Volatile var askedNs: Long? = null
+        @Volatile var previewNs: Long? = null
     }
     @Volatile private var shotClock: ShotClock? = null
 
@@ -2337,9 +2666,44 @@ class CameraController(private val context: Context) {
     private fun logShotTiming(c: ShotClock?, savedNs: Long?) {
         c ?: return
         val details = ShutterTiming.event(c.source, c.mode.name, c.reference, c.refNs, c.sensorNs, c.timestampSource, c.startedNs,
-            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode)
+            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode, askedNs = c.askedNs, previewNs = c.previewNs)
         ShutterTiming.last = details
         DiagnosticsLog.info("shot.timing", details)
+    }
+
+    // Shutter sound (RegionShutterSound, R4): silent, except where the region requires the sound (Android 13+).
+    private val regionSound: android.media.MediaActionSound? by lazy {
+        val must = android.os.Build.VERSION.SDK_INT >= RegionShutterSound.FIRST_SDK && android.media.MediaActionSound.mustPlayShutterSound()
+        val plays = RegionShutterSound.plays(android.os.Build.VERSION.SDK_INT, must)
+        DiagnosticsLog.info("shutter.sound", mapOf("plays" to plays, "regionRequires" to must, "sdk" to android.os.Build.VERSION.SDK_INT,
+            "line" to if (plays) "shutter sound: played for every photo (required in this region)" else "shutter sound: off (photos are silent)"))
+        if (plays) android.media.MediaActionSound().apply { load(android.media.MediaActionSound.SHUTTER_CLICK) } else null
+    }
+
+    // Quick preview (QuickPreview.kt, J5): decoded on its own thread, never the camera's or the save thread.
+    private val previewer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-preview") }
+    private val previewCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Shows the Single photo's [bytes] on the thumbnail at once (preview number [seq]); logs shot.preview with its times. */
+    private fun showQuickPreview(bytes: ByteArray, clock: ShotClock?, seq: Int) {
+        previewer.execute {
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val decoded = try {
+                QuickPreview.decode(bytes)
+            } catch (e: Throwable) {   // includes OutOfMemoryError: the photo is still saved; only its early thumbnail is lost
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+                null
+            }
+            if (decoded == null) {
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("why" to "JPEG not decodable", "bytes" to bytes.size))
+                return@execute
+            }
+            val now = SystemClock.elapsedRealtimeNanos()
+            clock?.previewNs = now
+            _state.update { if (seq > it.quickPreviewSeq) it.copy(quickPreview = decoded.first, quickPreviewSeq = seq) else it }
+            DiagnosticsLog.info("shot.preview", mapOf("how" to decoded.second, "px" to "${decoded.first.width}x${decoded.first.height}",
+                "decodeMs" to ShutterTiming.ms(t0, now), "pressToPreviewMs" to clock?.let { ShutterTiming.ms(it.refNs, now) }))
+        }
     }
 
     /** Camera shots since launch, for the PHOTO_QUALITY line's capture number. */
@@ -2432,18 +2796,52 @@ class CameraController(private val context: Context) {
         }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(stillFrame(plan, caps)); return }
         if (mode == ShootMode.SINGLE && plan is SlowShutterRules.Still.Stack) { startLongExposure(plan, st.exposureNs / 1e9, caps); return }
+        // Exposure bracketing (Bracketing.kt): a Single drive option; its photos are taken and saved by takeBracket. After
+        // the Long exposure: a shutter past the camera's longest cannot be bracketed.
+        if (mode == ShootMode.SINGLE && st.bracket.isOn) {
+            if (st.preCaptureS > 0f) savePreCapture(caps)
+            takeBracket(s, reader, caps, st)
+            return
+        }
         val slowFrame = stillFrame(plan, caps)
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
-        // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
+        // RAW too (J15, RawAndResolution.kt, the iPhone's rules): Single and Repeat at 1x, and zoomed in Scope (the zoom
+        // stays on the main lens there and Camera2's RAW_SENSOR is always the whole sensor, so the same capture carries
+        // it); never off 1x in No scope: below 1x No scope is on the ultra wide, whose RAW the DNG would label with the
+        // main lens's calibration (RawSaver writes the logical camera's characteristics). Burst RAW is not built on
+        // Android yet (design note); Stack saves a 16-bit TIFF.
         val raw = rawReader
+        val rawShot = when (mode) {
+            ShootMode.SINGLE -> if (repeatRun != null) RawShot.REPEAT_SINGLE else RawShot.SINGLE
+            ShootMode.BURST -> RawShot.BURST
+            ShootMode.STACK -> RawShot.STACK
+            else -> RawShot.VIDEO
+        }
+        var rawPlan = RawPlanRule.plan(rawShot, st.raw, RawKind.BAYER, raw != null, false, !RawRule.allowed(st.zoom),
+            st.cameraMode == CameraMode.NO_SCOPE, if (mode == ShootMode.BURST) count else 0)
+        if (rawPlan.takesRaw || rawPlan.stackTiff) {
+            val px = caps.rawSize?.let { it.width * it.height } ?: (caps.activeWidth * caps.activeHeight)
+            val needed = if (rawPlan.stackTiff) LargeFileGuard.estimate(null, 0, tiffPixels = px) else LargeFileGuard.estimate(RawKind.BAYER, px)
+            val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+            if (!LargeFileGuard.allows(free, needed)) {
+                DiagnosticsLog.warn("raw.refused", mapOf("code" to "RAW_STORAGE_LOW", "needed" to needed, "free" to free,
+                    "line" to "raw plan [RAW_PLAN] refused: ${LargeFileGuard.megabytes(needed)} needed, ${free?.let { LargeFileGuard.megabytes(it) } ?: "?"} free (1 GB must stay free)"))
+                rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.LOW_STORAGE)
+            }
+        }
+        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(rawShot, rawPlan, st.zoom.toDouble())))
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
-        // E23 review: at 1× only (the main lens): below 1× No scope is on the ultra wide, whose RAW the DNG would label
-        // with the main lens's calibration (RawSaver writes the logical camera's characteristics).
-        val withRaw = wantRaw && RawRule.allowed(st.zoom)
-        rawSkippedForZoom = wantRaw && !withRaw
+        val withRaw = mode == ShootMode.SINGLE && raw != null && rawPlan.takesRaw
+        rawWholeSensorZoomed = withRaw && rawPlan.sensorFrameAfter
+        stackTiffAtPress = rawPlan.stackTiff
+        rawSkippedForZoom = wantRaw && !withRaw && rawPlan.skipped != RawPlanRule.Skip.LOW_STORAGE
         rawSkippedNoScope = rawSkippedForZoom && st.cameraMode == CameraMode.NO_SCOPE
+        rawSkippedStorage = wantRaw && rawPlan.skipped == RawPlanRule.Skip.LOW_STORAGE
         if (rawSkippedForZoom) DiagnosticsLog.info("raw.skipped", mapOf("zoom" to st.zoom, "mode" to st.cameraMode.key,
             "why" to if (rawSkippedNoScope) "No scope off the main lens (RAW only at 1x)" else "zoomed (RAW only at 1x)"))
+        if (mode == ShootMode.BURST && st.raw && raw != null) {
+            DiagnosticsLog.info("raw.burst_not_built", mapOf("line" to "Burst taken without RAW: Burst RAW is not built on Android yet (Design/RAW-And-High-Resolution.md)"))
+        }
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
@@ -2521,7 +2919,10 @@ class CameraController(private val context: Context) {
             if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
-                    if (clock.startedNs == null) clock.startedNs = SystemClock.elapsedRealtimeNanos()   // first frame only
+                    if (clock.startedNs == null) {   // first frame only
+                        clock.startedNs = SystemClock.elapsedRealtimeNanos()
+                        regionSound?.play(android.media.MediaActionSound.SHUTTER_CLICK)
+                    }
                     synchronized(startRotations) { startRotations.add(motion.rotationSpeed) }
                 }
 
@@ -2569,6 +2970,7 @@ class CameraController(private val context: Context) {
                 }
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
+            clock.askedNs = SystemClock.elapsedRealtimeNanos()
             DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
             logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw, slowest?.first,
                 if (zsl.on) "yes" else "no (${zsl.reason})")
@@ -2578,6 +2980,151 @@ class CameraController(private val context: Context) {
             stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
             _state.update { it.copy(capturing = false, progress = null, exposing = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    // ---- exposure bracketing (Bracketing.kt, Design/Bracketing.md) --------------------------------
+
+    /** A bracket being taken: its id and plan, the photos received (in the order taken) and each one's capture result. */
+    private class BracketRun(val id: String, val shots: List<Bracketing.Shot>, val manual: Boolean) {
+        val photos = ArrayList<ByteArray>()
+        val results = arrayOfNulls<Pair<Long?, Int?>>(shots.size)
+    }
+    @Volatile private var bracketRun: BracketRun? = null
+    /** Compensation steps added while a bracket without manual sensor control steps the auto exposure (0 otherwise). */
+    @Volatile private var bracketCompSteps = 0
+    /** Camera without manual sensor control: wait this long after each compensation step for auto exposure to settle. */
+    private val bracketSettleMs = 700L
+
+    /**
+     * Camera thread. With manual sensor control: one burst of still requests at manual exposures around the exposure the
+     * camera has now (auto: the live readout, which already includes the person's EV and the metering correction;
+     * manual: the set shutter and ISO), shutter × 2^offset at the same ISO (Bracketing.manualPlan). Without it: one photo
+     * per step with the AE compensation stepped and [bracketSettleMs] to settle (Bracketing.autoPlan in compensation
+     * steps). RAW is not taken in a bracket. Each photo is logged with its asked and actual exposure.
+     */
+    private fun takeBracket(s: CameraCaptureSession, reader: android.media.ImageReader, caps: CameraCaps, st: CameraSettings) {
+        val set = st.bracket
+        val id = Bracketing.newId()
+        val r = _state.value.readout
+        val manualMode = st.exposureMode == ExposureMode.MANUAL && caps.manualExposure
+        val baseNs = if (manualMode) st.exposureNs else r.exposureNs
+        val baseIso = if (manualMode) st.iso else r.iso
+        val manual = caps.manualExposure && baseNs != null && baseIso != null
+        val shots = if (manual) Bracketing.manualPlan(set, baseNs!! / 1e9, baseIso!!.toDouble(), caps.exposureMinNs / 1e9,
+                caps.exposureMaxNs / 1e9, caps.isoMin.toDouble(), caps.isoMax.toDouble())
+            else {
+                val step = caps.evStep.toDouble().takeIf { it > 0 } ?: 1.0
+                val now = (st.evIndex * step) + meterBiasEv
+                Bracketing.autoPlan(set, now, caps.evMin * step, caps.evMax * step)
+            }
+        DiagnosticsLog.info("bracket.start", mapOf("code" to "BRACKET", "line" to "bracket $id: ${set.summary}, " +
+            (if (manual) "manual exposures around ${if (manualMode) "the set" else "the auto"} exposure 1/${(1e9 / (baseNs ?: 1L)).toInt()} s ISO $baseIso (one burst)"
+             else "AE compensation steps, ${bracketSettleMs} ms to settle each (no manual sensor control)") +
+            (if (st.raw) "; RAW not taken in a bracket" else "") + " [BRACKET]"))
+        shots.forEach { DiagnosticsLog.info("bracket.shot", mapOf("code" to "BRACKET", "line" to Bracketing.shotLine(id, it, shots.size))) }
+        val run = BracketRun(id, shots, manual)
+        bracketRun = run
+        _state.update { it.copy(capturing = true, progress = "0/${shots.size}") }
+        fun request(shot: Bracketing.Shot): CaptureRequest? {
+            val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return null
+            b.addTarget(reader.surface)
+            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, false)
+            if (caps.awbLock && !st.wbManual) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+            if (manual) {
+                val ns = (shot.duration!! * 1e9).toLong()
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, ns)
+                b.set(CaptureRequest.SENSOR_SENSITIVITY, kotlin.math.round(shot.iso!!).toInt())
+                b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(ns, 33_333_333L))
+            }
+            b.setTag(shot.index - 1)
+            return b.build()
+        }
+        val callback = object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                val i = request.tag as? Int ?: return
+                if (i in run.results.indices) run.results[i] = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) to result.get(CaptureResult.SENSOR_SENSITIVITY)
+            }
+            override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                bracketRun = null; bracketCompSteps = 0
+                _state.update { it.copy(capturing = false, progress = null) }
+                handler?.post { updateRepeating() }
+                fail("CAPTURE_FAILED", str(R.string.err_capture_reason, failure.reason), fatal = false)
+            }
+        }
+        try {
+            if (manual) {
+                s.captureBurst(shots.mapNotNull { request(it) }, callback, handler)
+            } else {
+                val h = handler ?: return
+                val step = caps.evStep.toDouble().takeIf { it > 0 } ?: 1.0
+                val baseSteps = st.evIndex + kotlin.math.round(meterBiasEv / step).toInt()
+                shots.forEachIndexed { k, shot ->
+                    h.postDelayed({
+                        if (bracketRun !== run) return@postDelayed
+                        try {
+                            bracketCompSteps = (kotlin.math.round(shot.targetBias!! / step).toInt() - baseSteps)
+                            updateRepeating()
+                            h.postDelayed({
+                                if (bracketRun !== run) return@postDelayed
+                                try { request(shot)?.let { s.capture(it, callback, h) } } catch (e: Exception) {
+                                    fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+                                }
+                            }, bracketSettleMs)
+                        } catch (e: Exception) { fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false) }
+                    }, k * (bracketSettleMs + 300))
+                }
+            }
+            DiagnosticsLog.info("shot.start", mapOf("mode" to "BRACKET", "frames" to shots.size, "bracketId" to id))
+        } catch (e: Exception) {
+            bracketRun = null; bracketCompSteps = 0
+            _state.update { it.copy(capturing = false, progress = null) }
+            fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    /** A bracket photo arrived; when all are in, each is saved as its own photo with its place and EV in its record. */
+    private fun bracketFrame(run: BracketRun, bytes: ByteArray) {
+        run.photos += bytes
+        _state.update { it.copy(progress = "${run.photos.size}/${run.shots.size}") }
+        if (run.photos.size < run.shots.size) return
+        bracketRun = null
+        if (bracketCompSteps != 0) { bracketCompSteps = 0; handler?.post { updateRepeating() } }
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val flip = shotFlip
+        val sc = shotScope
+        val crop = shotCrop
+        _state.update { it.copy(capturing = false, progress = null, pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                var first: android.net.Uri? = null
+                run.photos.forEachIndexed { i, jpeg ->
+                    val shot = run.shots[i]
+                    val (ns, iso) = run.results[i] ?: (null to null)
+                    val out = PhotoSaver.process(context.cacheDir, jpeg, swZoom, adjust, dark, crop)
+                    val uri = PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+                    if (first == null) first = uri
+                    recordSetup(uri, ShootMode.SINGLE, g, record = "justScope " + Bracketing.caption(shot, run.shots.size),
+                        extra = Bracketing.recordFields(run.id, shot, run.shots.size) + mapOf("mode" to "Bracket",
+                            "exposureSeconds" to ns?.let { it / 1e9 }, "iso" to iso), scope = sc)
+                    DiagnosticsLog.info("bracket.saved", mapOf("code" to "BRACKET", "line" to String.format(java.util.Locale.US,
+                        "bracket %s: photo %d of %d saved at %s EV, actual 1/%.0f s ISO %s (%s) [BRACKET]", run.id, shot.index, run.shots.size,
+                        Bracketing.evText(shot.offsetEV), if (ns != null && ns > 0) 1e9 / ns else 0.0, iso?.toString() ?: "?",
+                        PhotoNaming.logName(context, PhotoNaming.nameOf(context, uri) ?: "?"))))
+                }
+                _state.update { it.copy(message = str(R.string.bracket_saved, run.shots.size), photosSaved = it.photosSaved + 1,
+                    lastPhoto = first ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("BRACKET_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
         }
     }
 
@@ -2781,6 +3328,7 @@ class CameraController(private val context: Context) {
         val sc = shotScope
         val crop = shotCrop
         val whole = timelapseCopyFor(run, crop)
+        val stackTiff = stackTiffAtPress
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -2789,7 +3337,8 @@ class CameraController(private val context: Context) {
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole) else null
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole,
+                        tiff = stackTiff) else null
                 val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
@@ -2831,6 +3380,7 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.info("stack.cancelled_frame_dropped", mapOf("left" to discardStackJpegs))
             return
         }
+        bracketRun?.let { bracketFrame(it, bytes); return }
         synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
@@ -2838,6 +3388,8 @@ class CameraController(private val context: Context) {
         val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
         val noRawNoScope = rawSkippedNoScope
+        val noRawStorage = rawSkippedStorage
+        val wholeSensor = rawWholeSensorZoomed
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -2849,6 +3401,9 @@ class CameraController(private val context: Context) {
         val whole = timelapseCopyFor(run, crop)
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
+        // On the thumbnail now, while it is adjusted and saved behind (QuickPreview.kt).
+        val seq = previewCount.incrementAndGet()
+        showQuickPreview(bytes, clock, seq)
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
@@ -2859,17 +3414,27 @@ class CameraController(private val context: Context) {
                 recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
-                    "processMs" to SystemClock.elapsedRealtime() - t0))
+                    "processMs" to SystemClock.elapsedRealtime() - t0,
+                    // J15: format, pixel size (header only) and bytes; its RAW, when taken, is logged by raw.saved.
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, name), SavedPhotoLine.Part("JPEG",
+                        android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            .also { android.graphics.BitmapFactory.decodeByteArray(out, 0, out.size, it) }
+                            .let { if (it.outWidth > 0) PixelSize(it.outWidth, it.outHeight) else null }, out.size.toLong()),
+                        null, null)))
                 _state.update { it.copy(message = str(when {
                         moved -> R.string.moved_during_shot
                         noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
+                        noRawStorage -> R.string.raw_storage_low
+                        wholeSensor -> R.string.raw_whole_sensor_saved
                         else -> R.string.photo_saved
                     }),
-                    photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                    photosSaved = it.photosSaved + 1, lastPhoto = uri, lastPhotoSeq = seq,
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
-                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                // The quick preview of a photo that was not saved goes: the thumbnail must not show a photo that is not there.
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1,
+                    quickPreview = if (it.quickPreviewSeq == seq) null else it.quickPreview) }
                 fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
@@ -2937,6 +3502,13 @@ class CameraController(private val context: Context) {
             // Scope only (E23): No scope has no eyepiece, so the ring is not looked for at all (less work, not more).
             if (ScopeModeRules.readsEyepieceRing(_state.value.settings.cameraMode) && now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS &&
                 checkRing(bytes, image.width, image.height, plane.rowStride, image.timestamp, now, caps)) lastRingCheckMs = now
+            // The metering choice (Metering.kt), twice a second in both modes.
+            if (now - lastMeterMs >= EyepieceRing.CHECK_EVERY_MS) {
+                lastMeterMs = now
+                try { meterStep(bytes, image.width, image.height, plane.rowStride, now, caps) } catch (e: Exception) {
+                    DiagnosticsLog.warn("metering.failed", mapOf("code" to "METERING_FAILED", "exception" to e.javaClass.simpleName, "message" to e.message))
+                }
+            }
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             // With the remote's "frame seen" switch on and a browser watching, the ring keeps exactly the frames sent
@@ -2975,7 +3547,7 @@ class CameraController(private val context: Context) {
                 // Always measured: Haze needs the picture's dark level, for the live view and the photo.
                 // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
                 val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation, circle = frameRing?.let {
-                    FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) })
+                    FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) }, zebraLevel = ui.settings.zebraLevel)
                 // Peaking at its own rate (halved when the phone is hot); between passes the last mask stays shown.
                 if (!ui.settings.peaking) {
                     _state.update { it.copy(frameStats = stats, peakMask = null, peakArea = null) }
@@ -3014,8 +3586,52 @@ class CameraController(private val context: Context) {
     @Volatile private var frameRing: EyepieceRing.Ring? = null
     /** The ring as published (screen, remote), in zoom-1 terms: what Fit to eyepiece uses, from any zoom. */
     @Volatile private var publishedRing: EyepieceRing.Ring? = null
-    /** Metering correction (EV) added to the person's EV in baseRequest; the person's EV setting is never changed. */
+    /** The eyepiece ring's metering correction (EV): one part of the metering choice's (meterBiasEv). */
     @Volatile private var ringBiasEv = 0.0
+    /** Metering choice's correction (EV) added to the person's EV in baseRequest (Metering.kt); the EV setting is never changed. */
+    @Volatile private var meterBiasEv = 0.0
+    /** Analysis thread: the metering choice's parts and log lines (Metering.kt MeteringWatch), twice a second. */
+    private val meteringWatch = MeteringWatch()
+    private var lastMeterMs = 0L
+
+    /**
+     * Analysis thread, twice a second: the metering choice's correction from the ring's, the area measured in a 120 px
+     * grey copy (Centre-weighted; Spot only on a camera without AE regions, else for the log) and the blown share of the
+     * last statistics (Protect highlights). Applied to the repeating request only when it changes (≥ 0.15 EV).
+     */
+    private fun meterStep(y: ByteArray, w: Int, h: Int, stride: Int, now: Long, caps: CameraCaps) {
+        val ui = _state.value
+        val s = ui.settings
+        val mode = s.metering
+        meteringWatch.setMode(mode)
+        meteringWatch.appSpot = caps.aeRegions < 1
+        val area = if (mode.needsAreaMeasure) {
+            val (small, smallH) = EyepieceRing.downsample(y, w, h, stride)
+            val circle = frameRing?.let { Metering.Circle(it.centreX, it.centreY, it.radius) }
+            val (sx, sy) = spotPoint(s, caps)
+            Metering.measure(mode, small, EyepieceRing.SEARCH_WIDTH, smallH, circle, sx.toDouble(), sy.toDouble())
+        } else null
+        val blown = if (mode.needsBlownShare) ui.frameStats?.blownFraction?.toDouble() else null
+        val out = meteringWatch.update(ringBiasEv, area, blown, s.exposureMode == ExposureMode.AUTO && !ui.aeLocked, now / 1000.0)
+        out.lines.forEach { DiagnosticsLog.info("metering", mapOf("code" to "METERING", "line" to it, "mode" to mode.raw)) }
+        if (out.biasChanged || meterBiasEv != meteringWatch.bias) {
+            meterBiasEv = meteringWatch.bias
+            handler?.post { updateRepeating() }
+        }
+    }
+
+    /** The spot's centre in the analysis frame's sensor layout (0..1): the tap point, else the picture's centre. */
+    private fun spotPoint(s: CameraSettings, caps: CameraCaps): Pair<Float, Float> {
+        val (nx, ny) = _state.value.tapPoint ?: (0.5f to 0.5f)
+        return CameraMath.viewToSensor(nx, ny, caps.sensorOrientation)
+    }
+
+    /** Spot on a camera with AE regions: a full-weight region at the spot (null otherwise: the camera meters as usual). */
+    private fun spotRegion(s: CameraSettings, caps: CameraCaps): Array<MeteringRectangle>? {
+        if (s.metering != MeteringMode.SPOT || caps.aeRegions < 1) return null
+        val (sx, sy) = spotPoint(s, caps)
+        return arrayOf(MeteringRectangle(sensorRect(sx, sy, caps), MeteringRectangle.METERING_WEIGHT_MAX))
+    }
 
     /** Camera thread: the zoom a capture result says its frame was taken at (frames are never zoomed in the app). */
     private fun appliedZoom(request: CaptureRequest, result: CaptureResult): Double {
@@ -3072,10 +3688,8 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.info("eyepiece.ring", mapOf("line" to line, "frameZoom" to frameZoom, "screenOffset" to screen?.let {
                 String.format(java.util.Locale.US, "%+.2f,%+.2f", it.first, it.second) }))
         }
-        if (out.biasChanged) {
-            ringBiasEv = ringWatch.bias
-            handler?.post { updateRepeating() }
-        }
+        // The ring's correction is one part of the metering choice's (meterStep applies it within half a second).
+        if (out.biasChanged) ringBiasEv = ringWatch.bias
         if (out.publishedChanged || out.biasChanged) {
             publishedRing = ring
             val info = if (ring == null || screen == null) null else EyepieceRing.Info(
@@ -3136,6 +3750,29 @@ class CameraController(private val context: Context) {
     fun setAspectRatio(ratio: AspectRatio, source: String) {
         aspectSource = source
         try { updateSettings { it.copy(aspectRatio = ratio) } } finally { aspectSource = null }
+    }
+
+    /** The metering choice (Metering.kt) from the Exposure tab ("screen") or a remote: per mode; updateSettings logs it. */
+    fun setMetering(mode: MeteringMode, source: String) {
+        aspectSource = source
+        try { updateSettings { it.copy(metering = mode) } } finally { aspectSource = null }
+    }
+
+    /** Single's exposure bracketing (Bracketing.kt) from the Shoot tab's More… card or a remote; updateSettings logs it. */
+    fun setBracket(b: BracketSettings, source: String) {
+        val c = b.clamped()
+        aspectSource = source
+        try { updateSettings { it.copy(bracketShots = c.shots, bracketStepThirds = c.stepThirds) } } finally { aspectSource = null }
+    }
+
+    /** The zebra level (ZebraLevel.kt), per phone; choosing one turns the exposure warnings on, so it shows. */
+    fun setZebraLevel(level: Int, source: String) {
+        val l = ZebraLevel.from(level)
+        val before = _state.value.settings
+        DiagnosticsLog.info("zebra.level", mapOf("code" to "ZEBRA_LEVEL", "line" to
+            "zebras: level ${before.zebraLevel} % → $l % (marked from ${ZebraLevel.threshold(l)} of 255, solid from ${ZebraLevel.solid(l)}; asked by $source)" +
+                (if (!before.exposureWarnings) "; exposure warnings turned on" else "") + " [ZEBRA_LEVEL]"))
+        updateSettings { it.copy(zebraLevel = l, exposureWarnings = true) }
     }
 
     /**

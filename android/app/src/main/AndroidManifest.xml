@@ -6,6 +6,8 @@
                storage permission on Android 10 and later. Photo read access only for Review's "All photos".
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+               feat/videosettings): RECORD_AUDIO for video sound, asked only when sound is turned on (microphone optional)
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -17,6 +19,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Video settings' "Sound" (off by default, Design/Video-Settings.md): asked for only when the user turns sound on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Review, "All photos" only (asked when chosen): the app reads its own photos without any permission.
          Android 14+ lets the user allow only some photos (READ_MEDIA_VISUAL_USER_SELECTED). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
