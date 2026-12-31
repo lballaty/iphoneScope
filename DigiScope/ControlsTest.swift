@@ -31,6 +31,10 @@
 //               longer saves the field power saver's dark screen as the user's screen-off choice
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               morecardoverlay): the layout walk compares the photo's frame with the More… card open too (an overlay)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a3417d015d3a76998, regression 2): margin taps check the lens only with the focus locked
+//               (continuous autofocus moves it by itself); readback wait 10 s with slow readbacks logged and timed on the
+//               camera phone; fast-adjustment-same-instant waits for Off to show before its presses
 //
 
 import SwiftUI
@@ -158,12 +162,18 @@ extension CameraModel {
             CaptureDiagnostics.mark("controls test step \(id) begin (asked by \(source))")
             return
         }
+        // Timed (always on): a readback that took seconds (regression 2, R11: 3.2 s, iPhone 12 hot after RAW photos) says
+        // which queue held it, the camera's (session queue) or the live frames' (frame queue).
+        let asked = CACurrentMediaTime()
         deviceReadback { text, d in
+            let cameraRead = CACurrentMediaTime()
             self.streamLoupeReadback { on, area in
                 var app = self.snapshot
                 app.controlsReadback = nil
                 let data = (try? JSONEncoder().encode(app)) ?? Data()
-                CaptureDiagnostics.mark("controls test step \(id) readback (asked by \(source)): \(text); app: \(ControlsTest.appSummary(app)); stream loupe \(on ? "on" : "off") at \(area.logText)")
+                let done = CACurrentMediaTime()
+                let timing = ControlsTest.readbackTiming(cameraMs: (cameraRead - asked) * 1000, frameMs: (done - cameraRead) * 1000)
+                CaptureDiagnostics.mark("controls test step \(id) readback (asked by \(source)): \(text); app: \(ControlsTest.appSummary(app)); stream loupe \(on ? "on" : "off") at \(area.logText); \(timing)")
                 self.controlsReadback = ControlsReadback(
                     step: id, zoom: d?.zoom ?? 0, lens: d?.lens ?? -1, focus: d.map { $0.focusLocked ? "locked" : "auto" } ?? "no camera",
                     exposure: d?.exposure ?? "no camera", duration: d?.duration ?? 0, iso: d?.iso ?? 0, bias: d?.bias ?? 0,
@@ -465,6 +475,10 @@ final class ControlsTest {
         log(String(format: "step %@ lens still moving after 4.0 s (%d moves seen): reading back anyway", id, moves))
     }
 
+    /// How long a step waits for the camera's readback, and over how long the wait is logged as slow.
+    static let readbackWait: Double = 10
+    static let slowReadback: Double = 2
+
     /// One step: begin mark on both phones, the action, settle, the camera's readback, then the
     /// checks (expectations + agreement), retried for up to 1 s for the screen to catch up.
     private func step(_ name: String, settle: Double = 1.0,
@@ -504,15 +518,26 @@ final class ControlsTest {
             if d.shown()?.isFocusLocked == true { await waitForStillLens(id) }
         }
         d.mark(id, true)
+        // Up to readbackWait s. Was 4 s: in regression 2 (2026-12-31, iPhone 12 "thermal serious" right after four
+        // Single + RAW photos, CPU 114 %) the camera answered R11 in 5.7 s (its main thread 0.8 s late taking the request,
+        // 3.2 s reading the camera back, 1.7 s on the link), so the step FAILED with "no readback within 4 s" although the
+        // camera had applied the change. A readback slower than 2 s is logged with its time (always on).
         var rb: ControlsReadback?
-        for _ in 0..<40 {
+        let asked = Date()
+        while Date().timeIntervalSince(asked) < Self.readbackWait {
             if let r = d.readback(), r.step == id { rb = r; break }
             await sleep(0.1)
         }
+        let waited = Date().timeIntervalSince(asked)
         guard let rb else {
             failed.append(id)
-            log("step \(id) FAIL – no readback from the camera within 4 s (last readback: \(d.readback()?.step ?? "none"))")
+            log(String(format: "step %@ FAIL – no readback from the camera within %.0f s (last readback: %@)",
+                       id, Self.readbackWait, d.readback()?.step ?? "none"))
             return
+        }
+        if waited > Self.slowReadback {
+            log(String(format: "step %@ slow readback: the camera answered after %.1f s (over %.0f s; see its readback line's timing)",
+                       id, waited, Self.slowReadback))
         }
         let cam = rb.appState
         let shownAt = Date()
@@ -1148,7 +1173,14 @@ final class ControlsTest {
         // change). The first photo must keep Off (check-shutter-logs.py: "fast-adjustment-same-instant").
         _ = await choose("Haze", HazeLevel.off)
         await fastShots("fast-adjustment-same-instant", taps: 2, shots: 2, presses: {
-            guard let now = self.d.shown()?.picture, now.haze == .off else { return "haze is not Off before the presses" }
+            // The remote shows the camera's state, so Off shows once the camera has sent it back: wait for it (≤ 8 s).
+            // Checked at once, 0.5 s after Off was sent, it still showed High (regression 2, 2026-12-31, R13 on a hot
+            // iPhone 12: the round trip took over 1 s), and the step FAILED before any press.
+            let asked = Date()
+            while self.d.shown()?.picture.haze != .off, Date().timeIntervalSince(asked) < 8 { await self.sleep(0.1) }
+            self.log(String(format: "fast shutter fast-adjustment-same-instant: haze %@ shown %.1f s after Off was asked",
+                            self.d.shown()?.picture.haze.rawValue ?? "unknown", Date().timeIntervalSince(asked)))
+            guard let now = self.d.shown()?.picture, now.haze == .off else { return "haze is not Off before the presses (8 s after it was asked)" }
             var high = now
             high.haze = .high
             self.d.send(.shutter(delay: 0))
@@ -1398,7 +1430,7 @@ final class ControlsTest {
                     }
                     return await self.gesture("Screen tap", p)
                 } expect: { c in
-                    same(c, frameToo: frameToo) + [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f")]
+                    same(c, frameToo: frameToo) + Self.marginTapFocusChecks(c)
                 }
             }
         }
@@ -1412,6 +1444,21 @@ final class ControlsTest {
         await sleep(0.5)
         _ = await choose("Loupe on", false)
         _ = await showTab(.focus)
+    }
+
+    /// What a tap in a margin (an ignored tap) must leave alone of the focus. With the focus locked the lens must not move.
+    /// With continuous autofocus the camera moves the lens by itself, so the lens is no measure: the tap must leave the
+    /// focus in continuous autofocus (a tap that focused would lock it). Regression 2 (2026-12-31, iPhone 12, C119): the
+    /// tap was logged "tap ignored", yet the step failed on "lens unchanged: expected 0.7686, got 0.7725" with focus
+    /// auto; at the next step the lens was back at 0.769.
+    static func marginTapFocusChecks(_ c: Ctx) -> [Check] {
+        if c.prev?.focus == "locked" {
+            return [near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f"),
+                    same("focus", "locked", c.rb.focus)]
+        }
+        let drift = String(format: "%.4f -> %.4f, continuous autofocus moves it by itself", c.prev?.lens ?? -1, c.rb.lens)
+        return [Check(what: "focus stays in continuous autofocus (lens \(drift))", expected: c.prev?.focus ?? "auto",
+                      actual: c.rb.focus, ok: c.rb.focus == (c.prev?.focus ?? "auto"))]
     }
 
     private func screenSteps(_ initial: RemoteState) async {
@@ -1551,6 +1598,14 @@ final class ControlsTest {
         }
         _ = await tap("Setups done")
         await sleep(1.0)
+    }
+
+    /// How long a readback took on the camera phone, for the end of its readback line: "read in N ms (camera N ms, live
+    /// frames N ms)", with "SLOW" in front when the whole took over 1 s (regression 2, R11: 3.2 s on a hot iPhone 12).
+    nonisolated static func readbackTiming(cameraMs: Double, frameMs: Double) -> String {
+        let total = cameraMs + frameMs
+        return String(format: "%@read in %.0f ms (camera %.0f ms, live frames %.0f ms)", total > 1000 ? "SLOW " : "",
+                      total, cameraMs, frameMs)
     }
 
     /// The camera's non-device settings in one line (logged with each readback).
