@@ -74,6 +74,8 @@
 //               worktree-agent-a7ae900e54c0ea5b5): shot.timing gains pressToAskedMs and pressToPreviewMs; a Single photo's
 //               quick preview on the thumbnail before it is saved (showQuickPreview, shot.preview / shot.preview_failed)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 (Design/Slow-Shutter.md, SlowShutterRules.kt): in manual
 //               exposure the repeating request never runs slower than 1/15 s (ISO raised, liveExposure); the press takes a
 //               slower shutter as its own TEMPLATE_STILL_CAPTURE request (AE off, the photo's shutter and ISO, frame
@@ -257,6 +259,8 @@ data class CameraUiState(
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
     val recordingSince: Long? = null,
     val lastVideo: android.net.Uri? = null,
+    /** Video pre-roll is armed (J11): the "Pre-roll armed" badge. */
+    val preRollArmed: Boolean = false,
     /** Set when a camera profile is in use (emulator testing), shown on screen. */
     val profileName: String? = null,
     /** Set while a Repeat series runs, for the blue status line. */
@@ -460,6 +464,18 @@ class CameraController(private val context: Context) {
     private var videoHeatWarned: VideoFormatRules.HeatAdvice? = null
     private var shutterClampSaid = false
     private val levelSamples = mutableListOf<Double>()
+    // ---- video pre-roll (PreRoll.kt, PreRollRecorder.kt, J11) ----
+    /** The armed pre-roll encoder (camera thread); its surface is in the session while armed. */
+    @Volatile private var preRoll: PreRollRecorder? = null
+    /** A press while armed is being recorded (recording is true too). */
+    @Volatile private var preRollClip = false
+    /** Why pre-roll was disarmed automatically; it stays off until a length is chosen again. */
+    @Volatile private var preRollDisarmed: PreRollRules.DisarmReason? = null
+    private var preRollArmedAtMs = 0L
+    private var preRollBatteryAtArm = -1
+    private var preRollPlan: Pair<PreRollRules.SavePlan, Double>? = null
+    private var preRollTicks = 0
+    private val preCaptureBestTally = PreCaptureBest.Tally()
     private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
@@ -505,6 +521,13 @@ class CameraController(private val context: Context) {
         // Macro J16: the plan from the characteristics (once), and the close-focus camera's own id when Macro needs it.
         if (macroPlan == null) macroPlan = computeMacroPlan()
         macroOpenId = macroPlan?.takeIf { macroWanted() && it.plan == MacroPlan.ULTRA_WIDE && it.access == MacroRules.Access.STANDALONE }?.cameraId
+        h.postDelayed(object : Runnable {
+            override fun run() {
+                if (handler !== h) return
+                updatePreRoll("check")
+                h.postDelayed(this, 5_000)
+            }
+        }, 5_000)
         val caps = try {
             readCaps(macroOpenId)
         } catch (e: Exception) {
@@ -599,8 +622,10 @@ class CameraController(private val context: Context) {
      * (Re)builds the capture session: preview + analysis, plus either the photo outputs (JPEG, and RAW where the
      * camera supports that combination) or, while recording, the video surface. [onReady] runs once configured.
      */
-    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, photoRaw: Boolean = true,
+    private fun configureSession(camera: CameraDevice, caps: CameraCaps, asked: Surface?, photoRaw: Boolean = true,
                                  onReady: (() -> Unit)? = null) {
+        // While pre-roll is armed its encoder is the video surface of every session (J11).
+        val videoSurface = asked ?: preRoll?.surface
         val preview = previewSurface ?: return
         val analysis = analysisReader ?: return
         fun build(withRaw: Boolean): SessionConfiguration {
@@ -655,6 +680,7 @@ class CameraController(private val context: Context) {
         val camera = device ?: return
         val caps = _state.value.caps ?: return
         warnings.checkStorage()
+        if (preRoll != null && !preRollClip) { pressPreRoll(caps); return }
         try {
             val st = _state.value.settings
             val vs = videoControls.settings.value
@@ -853,6 +879,7 @@ class CameraController(private val context: Context) {
         if (!recording) return
         recording = false
         val since = _state.value.recordingSince
+        if (preRollClip) { stopPreRollClip(since); return }
         try { session?.stopRepeating() } catch (_: Exception) {}
         try {
             val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo, published = false) }
@@ -879,6 +906,231 @@ class CameraController(private val context: Context) {
         videoControls.setLevel(null)
         val camera = device; val caps = _state.value.caps
         if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
+    }
+
+    // ---- video pre-roll (PreRoll.kt, PreRollRecorder.kt, J11) ----------------------------------------
+
+    /** The pre-roll encoder could not start: off until a length is chosen again. */
+    @Volatile private var preRollBroken = false
+    private var preRollGeo: CaptureGeo? = null
+    @Volatile private var preRollWaiting: String? = null
+
+    /** Camera thread: arms or disarms pre-roll for the mode, the camera, heat and battery (every 5 s, settings changes). */
+    private fun updatePreRoll(reason: String) {
+        val st = _state.value
+        val s = st.settings
+        val rec = preRoll
+        if (s.preRollS <= 0 && rec == null) { preRollBroken = false; return }
+        val video = s.shootMode == ShootMode.VIDEO
+        val battery = warnings.batteryPercent.takeIf { it >= 0 }
+        val heat = PreRollRules.heat(thermalStatus())
+        val hazard = if (video || rec != null) PreRollRules.disarmReason(battery, warnings.charging, heat) else null
+        if (hazard != null) {
+            if (rec != null && !preRollClip) disarmPreRoll("${hazard.name.lowercase()} ($reason)")
+            if (preRollDisarmed == null) {
+                preRollDisarmed = hazard
+                val hot = hazard == PreRollRules.DisarmReason.HEAT
+                DiagnosticsLog.warn("preroll.disarmed_auto", mapOf("why" to hazard.name, "battery" to battery, "heat" to heat.label,
+                    "charging" to warnings.charging,
+                    "line" to "pre-roll: not armed – ${if (hot) "phone hot" else "battery low"}; stays off until a length is chosen again"))
+                _state.update { it.copy(message = str(if (hot) R.string.preroll_off_hot else R.string.preroll_off_battery)) }
+            }
+            return
+        }
+        if (rec != null && !preRollClip && rec.keepSeconds != s.preRollS) disarmPreRoll("length changed")
+        val want = s.preRollS > 0 && preRollDisarmed == null && !preRollBroken && video && st.ready && device != null &&
+            !mountingFlag && !st.scopeFocusOn
+        // Why a chosen length is not armed, logged once per change (as the iPhone).
+        val waiting = if (want || s.preRollS == 0) null else when {
+            !video -> "not in Video mode"; !st.ready || device == null -> "camera not running"; mountingFlag -> "mounting mode on"
+            st.scopeFocusOn -> "scope focus assistant running"; preRollBroken -> "the encoder could not start"
+            preRollDisarmed != null -> "disarmed until a length is chosen again"; else -> null
+        }
+        if (waiting != preRollWaiting) {
+            preRollWaiting = waiting
+            if (waiting != null) DiagnosticsLog.info("preroll.waiting", mapOf("seconds" to s.preRollS, "why" to waiting,
+                "line" to "pre-roll: ${s.preRollS} s chosen, not armed ($waiting)"))
+        }
+        val armed = preRoll != null
+        if (want && !armed && !recording) armPreRoll(reason)
+        else if (!want && armed && !preRollClip) disarmPreRoll(reason)
+        if (preRoll != null && !preRollClip && reason == "check" && ++preRollTicks % 12 == 0) logPreRollMeasure()
+    }
+
+    private fun armPreRoll(reason: String) {
+        val camera = device ?: return
+        val caps = _state.value.caps ?: return
+        val s = _state.value.settings
+        val t0 = SystemClock.elapsedRealtime()
+        try {
+            // The video settings' 16:9 size and rate (VideoFormatRules, as startVideo), H.264's bitrate (the pre-roll encoder
+            // is AVC); without a usable choice the size chosen before video settings at 30 fps (build 13 merge).
+            val choice = VideoFormatRules.choose(videoControls.settings.value, s.cameraMode.key, videoControls.candidates)
+            val (w, h) = if (choice != null) choice.resolution.width to choice.resolution.height else {
+                val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+                VideoSize.choose(VideoSize.recordable(map)) ?: throw java.io.IOException("no video size")
+            }
+            val fps = choice?.fps ?: 30
+            val bitRate = if (choice != null) VideoFormatRules.bitrate(w, h, fps, hevc = false) else PreRollRules.BIT_RATE
+            val rec = PreRollRecorder(context, s.preRollS)
+            rec.start(Size(w, h), s.adjustments, { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f },
+                fps = fps, bitRate = bitRate)
+            preRoll = rec
+            preRollArmedAtMs = SystemClock.elapsedRealtime()
+            preRollBatteryAtArm = warnings.batteryPercent
+            preRollTicks = 0
+            _state.update { it.copy(preRollArmed = true) }
+            DiagnosticsLog.info("preroll.armed", mapOf("seconds" to s.preRollS, "size" to "${w}x$h", "fps" to fps, "bitrate" to bitRate,
+                "videoSettings" to (choice != null), "adjusting" to rec.adjusting,
+                "setupMs" to SystemClock.elapsedRealtime() - t0, "battery" to warnings.batteryPercent,
+                "heat" to PreRollRules.heat(thermalStatus()).label, "reason" to reason,
+                "line" to "pre-roll armed: keeping the last ${s.preRollS} s of video ($reason)"))
+            configureSession(camera, caps, null)   // the encoder joins the session as its video surface
+        } catch (e: Exception) {
+            preRoll?.release(); preRoll = null
+            preRollBroken = true
+            _state.update { it.copy(preRollArmed = false) }
+            fail("PREROLL_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** Stops an armed pre-roll that has not been pressed (what it held is discarded). [reconfigure] false: the camera closes. */
+    private fun disarmPreRoll(reason: String, reconfigure: Boolean = true) {
+        val rec = preRoll ?: return
+        if (preRollClip) return
+        preRoll = null
+        try { session?.stopRepeating() } catch (_: Exception) {}
+        rec.release()
+        _state.update { it.copy(preRollArmed = false) }
+        DiagnosticsLog.info("preroll.disarmed", mapOf("reason" to reason, "armedS" to (SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000,
+            "line" to "pre-roll disarmed: $reason (armed ${(SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000} s)"))
+        val camera = device; val caps = _state.value.caps
+        if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
+    }
+
+    /** The press while armed: the kept seconds and everything until the stop become one clip. */
+    private fun pressPreRoll(caps: CameraCaps) {
+        val rec = preRoll ?: return
+        val g = snapshotGeo("video")
+        shotScope = scopeNow()
+        try {
+            val held = rec.held()
+            val (plan, actual) = rec.press(PhotoNaming.next(context, ShootMode.VIDEO), caps.sensorOrientation, g?.position)
+            preRollPlan = plan to actual
+            preRollGeo = g
+            preRollClip = true
+            recording = true
+            _state.update { it.copy(recordingSince = SystemClock.elapsedRealtime()) }
+            DiagnosticsLog.info("preroll.press", mapOf("asked" to rec.keepSeconds, "planS" to plan.preRollSeconds, "keptS" to actual,
+                "ringS" to held.first, "ringBytes" to held.second, "groups" to held.third,
+                "line" to "pre-roll press: %.2f s from before the press kept (asked %d s; the clip starts at a key frame %.2f s before the press; ring held %d groups, %.1f s, %.1f MB)"
+                    .format(java.util.Locale.ROOT, plan.preRollSeconds, rec.keepSeconds, actual, held.third, held.first, held.second / 1048576.0)))
+        } catch (e: Exception) {
+            fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** The stop of a pre-roll clip: closed, setup record written, published; the encoder carries on, armed again. */
+    private fun stopPreRollClip(since: Long?) {
+        preRollClip = false
+        val rec = preRoll
+        if (rec == null) { _state.update { it.copy(recordingSince = null) }; return }
+        val (plan, actual) = preRollPlan ?: (PreRollRules.SavePlan(0, 0.0, 0.0, 0.0) to 0.0)
+        try {
+            val clip = rec.stop { recordSetup(it, ShootMode.VIDEO, preRollGeo, extra = mapOf("preRollSeconds" to Math.round(actual * 100) / 100.0),
+                published = false) }
+            checkJustTaken(clip.uri)
+            val after = maxOf(0.0, clip.seconds - actual)
+            DiagnosticsLog.info("preroll.clip", mapOf("uri" to clip.uri.toString(), "seconds" to clip.seconds, "beforeS" to actual,
+                "afterS" to after, "frames" to clip.frames, "fileMs" to clip.fileMs, "fileFrames" to clip.fileFrames,
+                "pressedForS" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 },
+                "line" to "pre-roll clip: %.2f s saved = %.2f s before the press + %.2f s after (file %s ms, %s frames; asked %d s, plan %.2f s)"
+                    .format(java.util.Locale.ROOT, clip.seconds, actual, after, clip.fileMs, clip.fileFrames, rec.keepSeconds, plan.preRollSeconds)))
+            DiagnosticsLog.info("preroll.rearmed", mapOf("line" to "pre-roll armed again after the clip (same encoder)"))
+            _state.update { it.copy(recordingSince = null, lastVideo = clip.uri,
+                message = str(R.string.preroll_saved, "%d:%02d".format(clip.seconds.toInt() / 60, clip.seconds.toInt() % 60), Math.round(actual).toInt())) }
+        } catch (e: Exception) {
+            _state.update { it.copy(recordingSince = null) }
+            fail("VIDEO_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** Once a minute while armed: the heat and battery measurement (Design/Pre-Capture.md, section 4). */
+    private fun logPreRollMeasure() {
+        val rec = preRoll ?: return
+        val elapsedS = (SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000.0
+        val minutes = elapsedS / 60
+        val b = warnings.batteryPercent
+        val change = if (b >= 0 && preRollBatteryAtArm >= 0) b - preRollBatteryAtArm else null
+        val (secs, bytes, groups) = rec.held()
+        val fps = if (elapsedS > 0) rec.framesOut / elapsedS else 0.0
+        val status = thermalStatus()
+        DiagnosticsLog.info("preroll.measure", mapOf("minutes" to minutes, "battery" to b, "batteryChange" to change,
+            "charging" to warnings.charging, "thermalStatus" to status, "heat" to PreRollRules.heat(status).label,
+            "ringS" to secs, "ringBytes" to bytes, "groups" to groups, "framesOut" to rec.framesOut, "fpsOut" to fps,
+            "line" to "pre-roll measure: armed %.1f min, battery %d%% (%s%s), thermal %s, ring %d groups %.1f s %.1f MB (%.1f Mbit/s), %d frames encoded (%.1f a second)"
+                .format(java.util.Locale.ROOT, minutes, b, change?.let { "%+d%% since arming, %.2f %%/min".format(java.util.Locale.ROOT, it, it / maxOf(minutes, 0.01)) } ?: "change unknown",
+                    if (warnings.charging) ", charging" else "", PreRollRules.heat(status).label, groups, secs, bytes / 1048576.0,
+                    if (secs > 0) bytes * 8 / secs / 1e6 else 0.0, rec.framesOut, fps)))
+    }
+
+    /**
+     * Sharpest from before the press (J11): the live frames from the last second before [pressMs] are scored with the
+     * burst's measure (Laplacian variance, on a quarter-size grey copy), the best is compared with the first frame after the
+     * press (same live size), the tally is logged, and the best is saved marked "from before the press".
+     */
+    private fun savePreCaptureSharpest(caps: CameraCaps, pressMs: Long, alsoSavedAll: Boolean) {
+        val before = preRing.peek().filter { it.atMs in (pressMs - (PreCaptureBest.WINDOW_S * 1000).toLong())..pressMs }
+        if (before.isEmpty()) {
+            DiagnosticsLog.info("precapture.sharpest", mapOf("line" to "sharpest from before the press: no frames kept yet (the ring fills in 1 s)"))
+            return
+        }
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val flip = shotFlip
+        val sc = shotScope
+        val crop = shotCrop?.forLiveFrames
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                Thread.sleep(150)   // the ring keeps 10 a second: the first frame after the press, to compare with
+                val after = preRing.peek().firstOrNull { it.atMs > pressMs }
+                val t0 = SystemClock.elapsedRealtime()
+                fun score(f: LiveFrame): Double {
+                    val w = f.w / 4; val h = f.h / 4
+                    val grey = IntArray(w * h) { i -> f.nv21[(i / w) * 4 * f.w + (i % w) * 4].toInt() and 0xFF }
+                    return Sharpness.laplacianVariance(grey, w, h)
+                }
+                val scores = before.map(::score)
+                val best = PreCaptureBest.sharpest(scores) ?: 0
+                val atPress = after?.let(::score)
+                val tally = synchronized(preCaptureBestTally) { preCaptureBestTally.add(scores[best], atPress); preCaptureBestTally.line }
+                val ago = (pressMs - before[best].atMs) / 1000.0
+                DiagnosticsLog.info("precapture.sharpest", mapOf("frame" to best + 1, "of" to before.size, "secondsBefore" to ago,
+                    "sharpness" to scores[best], "atPress" to atPress, "scoreMs" to SystemClock.elapsedRealtime() - t0,
+                    "line" to "sharpest from before the press: frame %d of %d, %.2f s before, sharpness %.1f vs %s at the press (%s); %s"
+                        .format(java.util.Locale.ROOT, best + 1, before.size, ago, scores[best], atPress?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "no frame",
+                            atPress?.let { if (scores[best] > it) "before is sharper" else "the press is as sharp or sharper" } ?: "not compared", tally)))
+                if (alsoSavedAll) {
+                    DiagnosticsLog.info("precapture.sharpest_not_saved", mapOf("line" to "sharpest from before the press: not saved again (pre-capture saved every frame from before the press)"))
+                    _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                    return@execute
+                }
+                val f = before[best]
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+                recordSetup(uri, ShootMode.SINGLE, g, record = str(R.string.sharpest_before_press),
+                    extra = mapOf("precapture" to "PreCaptureSharpest", "fromBeforePress" to true,
+                        "secondsBeforePress" to Math.round(ago * 100) / 100.0), scope = sc)
+                _state.update { it.copy(message = str(R.string.sharpest_saved), pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
+        }
     }
 
     // ---- RAW -------------------------------------------------------------------------------------
@@ -938,6 +1190,7 @@ class CameraController(private val context: Context) {
         pauseLockCheckDue = pauseLockedFocus != null
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
+        disarmPreRoll("camera closed", reconfigure = false)
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
         // A Lucky run ends with the frames it has (they are copies, the camera is not needed to combine them).
         if (lucky != null) finishLucky("camera interrupted")
@@ -1305,6 +1558,10 @@ class CameraController(private val context: Context) {
         // Battery package: a change of settings counts as activity, so the camera leaves the still-picture 10 fps at once.
         stillResetAsked = true; pictureStill = false
         handler?.post { updateRepeating() }
+        if (next.shootMode != before.shootMode || next.preRollS != before.preRollS) {
+            if (next.preRollS != before.preRollS) preRollDisarmed = null
+            handler?.post { updatePreRoll("settings") }
+        }
     }
 
     /**
@@ -2475,7 +2732,7 @@ class CameraController(private val context: Context) {
         val s = session ?: return
         val surface = previewSurface ?: return
         try {
-            val videoSurface = if (recording) video.surface else null
+            val videoSurface = (if (recording) video.surface else null) ?: preRoll?.surface
             val b = baseRequest(if (videoSurface != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW) ?: return
             // Battery package: while the screen is dark the camera stops drawing the preview nobody sees (the analysis
             // frames, the remote stream and capture carry on). A request needs a target, so without an analysis
@@ -2954,6 +3211,9 @@ class CameraController(private val context: Context) {
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
+        // Sharpest from before the press (J11): Burst, or Single with Fast shutter; read before pre-capture empties the ring.
+        if (st.preCaptureBest && (mode == ShootMode.BURST || (mode == ShootMode.SINGLE && st.fastShutter)))
+            savePreCaptureSharpest(caps, SystemClock.elapsedRealtime(), alsoSavedAll = st.preCaptureS > 0f)
         if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps)
         // High-speed burst: the frames come from the live stream (collected on the analysis thread).
         if (mode == ShootMode.BURST && st.highSpeedBurst) {
@@ -3632,9 +3892,10 @@ class CameraController(private val context: Context) {
             } else if (seenWanted) {
                 if (sentToRemote) preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp),
                     SeenFrame.ringSeconds(if (preMode) st0.preCaptureS else 0f, true))
-            } else if (preMode && st0.preCaptureS > 0f) {
-                if (preRing.wants(now, st0.preCaptureS))
-                    preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp), st0.preCaptureS)
+            } else if (preMode && (st0.preCaptureS > 0f || st0.preCaptureBest)) {
+                val keepS = maxOf(st0.preCaptureS, if (st0.preCaptureBest) PreCaptureBest.WINDOW_S else 0f)
+                if (preRing.wants(now, keepS))
+                    preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp), keepS)
             } else {
                 preRing.clear()   // nothing keeps live frames now (e.g. the browser left): free their memory
             }

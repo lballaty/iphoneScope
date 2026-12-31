@@ -50,6 +50,9 @@
 //               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): RemoteCommand.setMetering / setBracket, RemoteState.metering, meteringCorrection, bracket
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): RemoteCommand.setISOAuto / setISOCeiling, RemoteState.slowShutter
 //               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
@@ -88,6 +91,11 @@ enum RemoteCommand: Codable, Equatable {
     case setShutterLimit(Double?)
     case setPreCapture(Double)
     case setHighSpeedBurst(Bool)
+    /// Video pre-roll length in seconds, 0 = off (PreRoll.swift, J11). Sent only to a camera phone whose
+    /// fastShooting has preRollSeconds.
+    case setPreRoll(Int)
+    /// "Sharpest from before the press" (J11). Sent only to a camera phone whose fastShooting has preCaptureBest.
+    case setPreCaptureBest(Bool)
     case focusAndLockCentre
     case unlock
     /// Focus only back to continuous auto; exposure stays as it is (the Focus tab's Auto, 2026-12-18). Sent only to a

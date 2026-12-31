@@ -21,6 +21,8 @@
 //               feat/videosettings): videoStabilization is no longer a Shoot More… change of its own (the video settings,
 //               VideoControls.kt, read it once and own the stabilisation now)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): ISO Auto in manual exposure (isoAuto, key "isoAuto") and its ceiling
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
@@ -110,6 +112,10 @@ data class CameraSettings(
     val highSpeedBurst: Boolean = false,
     /** Seconds of live frames kept and saved with a Single or Burst shot (0 = off). */
     val preCaptureS: Float = 0f,
+    /** "Sharpest from before the press" (J11): Burst and Single with Fast shutter save the sharpest live frame of the last second. */
+    val preCaptureBest: Boolean = false,
+    /** Video pre-roll in seconds (J11, PreRollRules.CHOICES; 0 = off, the default). */
+    val preRollS: Int = 0,
     /** Exposure locked (Lock AE), kept between launches as on the iPhone. */
     val aeLocked: Boolean = false,
     /** Screen off (tap to show), kept between launches as on the iPhone. */
@@ -159,6 +165,8 @@ data class CameraSettings(
                 if (burstShots != d.burstShots || burstKeep != d.burstKeep) add("burst size or keep count changed")
                 if (highSpeedBurst) add("high-speed burst on")
                 if (preCaptureS > 0f) add("pre-capture on")
+                if (preCaptureBest) add("sharpest from before the press on")
+                if (preRollS > 0) add("video pre-roll $preRollS s")
                 if (stackFrames != d.stackFrames) add("stack frames $stackFrames")
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
@@ -224,6 +232,8 @@ data class CameraSettings(
         "fastShutter" to fastShutter,
         "highSpeedBurst" to highSpeedBurst,
         "preCaptureS" to preCaptureS,
+        "preCaptureBest" to preCaptureBest,
+        "preRollS" to preRollS,
         "aeLocked" to aeLocked,
         "screenOff" to screenOff,
         "luckyTarget" to luckyTarget.name,
@@ -323,6 +333,8 @@ data class CameraSettings(
                 highSpeedBurst = get("highSpeedBurst", d.highSpeedBurst) { it as Boolean },
                 preCaptureS = get("preCaptureS", d.preCaptureS) { (it as Number).toFloat() }
                     .let { v -> PRE_CAPTURE_CHOICES.minBy { kotlin.math.abs(it - v) } },
+                preCaptureBest = get("preCaptureBest", d.preCaptureBest) { it as Boolean },
+                preRollS = get("preRollS", d.preRollS) { (it as Number).toInt() }.let { PreRollRules.rounded(it) },
                 aeLocked = get("aeLocked", d.aeLocked) { it as Boolean },
                 screenOff = get("screenOff", d.screenOff) { it as Boolean },
                 luckyTarget = get("luckyTarget", d.luckyTarget) { LuckyImaging.Target.valueOf(it as String) },
