@@ -690,13 +690,12 @@ final class ReviewTopBar {
     private var generation = 0
     private static let settle = 0.4
     private var lastLine = ""
-    /// Something is pushed over the grid (a photo, Compare, the connector): not checked until it is closed.
+    /// Something is pushed over the grid (a photo, Compare, Merge exposures, the connector): not checked until it is
+    /// closed. During the push iOS slides the grid about 30 % to the left, which read as "Done (select) outside the
+    /// screen -96–224 pt" (layout matrix run, 2026-12-26).
     var covered = false { didSet { if covered != oldValue { schedule() } } }
     /// "browsing", "selecting", "browsing, with quick check".
     var state = "browsing" { didSet { if state != oldValue { schedule() } } }
-    /// A photo, Compare or Merge exposures is pushed over the grid: no check. During the push iOS slides the grid about
-    /// 30 % to the left, which read as "Done (select) outside the screen -96–224 pt" (layout matrix run, 2026-12-26).
-    var covered = false { didSet { if covered != oldValue && !covered { schedule() } } }
 
     func report(_ name: String, _ frame: CGRect?) {
         guard frames[name] != frame else { return }
