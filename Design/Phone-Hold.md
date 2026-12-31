@@ -5,14 +5,14 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a206325089ad82cf3)
 **Created:** 2026-12-31
 **Last Updated:** 2026-12-31
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a206325089ad82cf3)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb: straightening decision recorded)
 
 ## Why (the operator's words, 2026-12-31, verbatim)
 
 - "in scope mode it makes sense that it all stays upright, in camera mode it doesn't right?"
 - "since the aspect ration that makes most sense in scope is square it probably doesn't make sense to have the user to have to think about what position the phone is in ... it will be mostly upright but can be at some angle due to the ways in which scopes are made and also moving iwth the scope"
 - "but for zooming in a different aspect ration might make sense"
-- On straightening (proposed, **not built**): "I'm not clear about the straightenin you are talking about i don't know that it's needed". Straightening waits for the operator's decision; nothing of it is in this build.
+- On straightening (proposed, **not built**): "I'm not clear about the straightenin you are talking about i don't know that it's needed". **Decided 2026-12-31 (~18:58 UTC): not in this release.** After a plain explanation the operator answered "ok agree" to leaving it out; revisit only if they see tilted photos in field use. See "Straightening: proposal kept, not built" below.
 
 The lead proposed the design below and said it would go ahead unless told otherwise; the operator did not object.
 
@@ -97,4 +97,15 @@ The lead proposed the design below and said it would go ahead unless told otherw
 - **Front/back tilt kept while flat** (the line alone hides): differs from Android, which hides both; recorded for the Android worker.
 - **The loupe is not turned** on the remote (its drag and mini-map work in the camera's own picture).
 - **Brackets, Burst frames** take the hold at each photo; only Stack, long stack, dark frames and Repeat keep one hold for the run.
-- Straightening (spec item 3): not built.
+- Straightening (spec item 3): not built; the operator decided on 2026-12-31 to leave it out of this release.
+
+## Straightening: proposal kept, not built
+
+Kept from the build 13 spec so the idea is not lost; the operator decided on 2026-12-31 to leave it out of this release.
+
+- **What it is:** a phone clamped on a scope is often a few degrees crooked, so photos come out slightly tilted. Straightening would read the small tilt from the motion sensor at the press (the level line's roll relative to the calibrated quarter turn) and turn the saved photo by that angle, one angle for the whole run (Stack, Lucky, long stack, trails, timelapse, live long exposure and brackets all use it, so frames still line up).
+- **Eyepiece square:** turn about the square's centre; the circle stays whole; corners outside it black; no limit.
+- **Whole picture or another ratio:** only up to 5 degrees, cropped to the largest upright rectangle of the same ratio; above 5 degrees saved as is.
+- **Skipped:** when the scope points 60 degrees or more up or down (no horizon), and for video. Log angle, pitch, crop percent, or why skipped; the setup record in the photo would carry the angle.
+- **Proposed switch:** on by default in Scope, under ⋯ -> Screen and power -> Picture aids, "Straighten photos" / Czech "Vyrovnat fotky".
+- **Workarounds today:** re-clamp the phone straighter, or straighten afterwards in Photos.
