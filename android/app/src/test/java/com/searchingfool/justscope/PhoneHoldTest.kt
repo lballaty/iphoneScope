@@ -39,15 +39,16 @@ class PhoneHoldTest {
         assertEquals(180.0, kotlin.math.abs(PhoneHold.rollOf(270)), 1e-9)
     }
 
-    @Test fun noScopeHoldChangesOnlyTenDegreesPastHalfway() {
+    @Test fun noScopeHoldChangesOnlyFifteenDegreesPastHalfway() {
         assertEquals(90, PhoneHold.next(null, 10.0))
-        assertEquals(90, PhoneHold.next(90, 50.0))       // past 45 but inside the margin
-        assertEquals(90, PhoneHold.next(90, 55.0))
-        assertEquals(180, PhoneHold.next(90, 56.0))
-        assertEquals(180, PhoneHold.next(180, 40.0))     // back towards upright, still inside the margin
-        assertEquals(90, PhoneHold.next(180, 34.0))
-        assertEquals(0, PhoneHold.next(90, -60.0))
-        assertEquals(270, PhoneHold.next(0, -150.0))
+        assertEquals(90, PhoneHold.next(90, 50.0))       // past 45 but inside the margin (the iPhone's 15°)
+        assertEquals(90, PhoneHold.next(90, 60.0))
+        assertEquals(180, PhoneHold.next(90, 61.0))
+        assertEquals(180, PhoneHold.next(180, 35.0))     // back towards upright, still inside the margin
+        assertEquals(90, PhoneHold.next(180, 29.0))
+        assertEquals(0, PhoneHold.next(90, -61.0))
+        assertEquals(0, PhoneHold.next(0, -150.0))      // 60° from the hold's middle: still inside
+        assertEquals(270, PhoneHold.next(0, -155.0))
         assertEquals(270, PhoneHold.next(90, 179.0))
     }
 
@@ -139,10 +140,23 @@ class PhoneHoldTest {
         assertNull(PhoneHold.previewFix(0f, 0f, 1440, 1080, 0, 90))
     }
 
-    @Test fun logLinesCarryTheCode() {
-        val l = PhoneHold.pressLine("single", ShotHold(180, HoldSource.HORIZON, 88.46), 180)
-        assertEquals("phone hold: 180° (No scope, horizon level, roll +88.5°) for single; orientation 180 [PHONE_HOLD]", l)
-        assertTrue(PhoneHold.changedLine(90, 180, 57.0).endsWith("[PHONE_HOLD]"))
+    @Test fun logLinesAreTheIphones() {
+        // Design/Phone-Hold.md section 5, word for word.
+        assertEquals("phone hold: 0° (sideways, top to the left) from the scope level calibration, Scope, for single [PHONE_HOLD]",
+            PhoneHold.pressLine("single", ShotHold(0, HoldSource.SCOPE_CALIBRATION, -88.0), true))
+        assertEquals("phone hold: 180° (sideways, top to the right) from the phone's hold, No scope, for burst [PHONE_HOLD]",
+            PhoneHold.pressLine("burst", ShotHold(180, HoldSource.HORIZON, 88.46), false))
+        assertEquals("phone hold: 90° (upright) from no scope level calibration: portrait, Scope, for single [PHONE_HOLD]",
+            PhoneHold.pressLine("single", PhoneHold.scope(false, null), true))
+        assertEquals("phone hold: 270° (upside down) from -diagFakeHold (test), No scope, for video [PHONE_HOLD]",
+            PhoneHold.pressLine("video", ShotHold(270, HoldSource.FAKE), false))
+        assertEquals("phone hold changed: 90° -> 0° (sideways, top to the left), roll -64.0° [PHONE_HOLD]", PhoneHold.changedLine(90, 0, -64.0))
+        assertEquals("phone hold changed: none -> 90° (upright), roll 3.0° [PHONE_HOLD]", PhoneHold.changedLine(null, 90, 3.0))
+        assertEquals("photo orientation [PHOTO_ORIENTATION] name=a.jpg stored=4032x3024 exif=6 upright=3024x4032 portrait",
+            PhotoOrientationLine.text("a.jpg", 4032, 3024, 6))
+        assertEquals("photo orientation [PHOTO_ORIENTATION] name=b.jpg stored=1280x960 exif=1 upright=1280x960 landscape",
+            PhotoOrientationLine.text("b.jpg", 1280, 960, 1))
+        assertTrue(PhotoOrientationLine.text(null, 0, 0, 1).endsWith("unreadable"))
         assertTrue(PhoneHold.displayLine(0, 0, 900, 1280).contains("WARNING"))
         assertFalse(PhoneHold.displayLine(90, 0, 411, 891).contains("WARNING"))
     }
@@ -188,9 +202,12 @@ class PhoneHoldTest {
         assertEquals(AspectRatio.EYEPIECE_SQUARE, AutoAspect.decide(AspectRatio.FOUR_THREE, 0.89).shape)
         val none = AutoAspect.decide(AspectRatio.EYEPIECE_SQUARE, null)
         assertEquals(AspectRatio.FOUR_THREE, none.shape); assertEquals("no eyepiece circle seen", none.reason)
-        assertEquals("aspect ratio: Auto -> Eyepiece square (eyepiece circle visible, coverage 0.48) for single [ASPECT_AUTO]",
-            AutoAspect.line(AutoAspect.decide(null, 0.48), "for single"))
-        assertTrue(AutoAspect.line(none, "x").contains("whole picture"))
+        // The iPhone's lines and codes (coverage in place of its zoom).
+        assertEquals("aspect ratio: Auto now Eyepiece square: eyepiece circle visible (coverage 0.48, the circle fills the frame from 1.00) [ASPECT_RATIO]",
+            AutoAspect.changedLine(AutoAspect.decide(null, 0.48)))
+        assertEquals("aspect ratio: Auto at the press (single): 4:3, no eyepiece circle seen [ASPECT_CROP]", AutoAspect.pressLine(none, "single"))
+        assertTrue(AutoAspect.decide(AspectRatio.FOUR_THREE, 0.93).reason.startsWith("inside the change-over margin"))
+        assertTrue(AutoAspect.decide(null, 1.2).reason.startsWith("zoomed in to fill the frame"))
     }
 
     @Test fun autoIsScopesDefaultAndOnlyThere() {
@@ -242,7 +259,7 @@ class PhoneHoldTest {
         // Held sideways (hold 0) the photo is landscape: the square lands in the sensor's own layout.
         val r = c.photoRect(4032, 3024)
         assertEquals(r.width, r.height)
-        assertTrue(AspectRatioLog.cropped(c.copy(auto = true), 4032, 3024, r).contains("Eyepiece square (Auto)"))
+        assertTrue(AspectRatioLog.cropped(c.copy(auto = true), 4032, 3024, r).startsWith("aspect ratio: photo cropped Auto as Eyepiece square, "))
     }
 
     // ---- every output path writes the press's hold (source scan) -----------------------------------------------------

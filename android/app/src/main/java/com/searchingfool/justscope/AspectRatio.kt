@@ -281,7 +281,7 @@ object AspectRatioLog {
             "centre" -> "no eyepiece circle seen, frame centre"
             else -> "centred"
         }
-        return "aspect ratio: photo cropped ${crop.ratio.recordName}${if (crop.auto) " (Auto)" else ""}, ${photoWidth}x$photoHeight -> ${rect.width}x${rect.height} " +
+        return "aspect ratio: photo cropped ${if (crop.auto) "Auto as " else ""}${crop.ratio.recordName}, ${photoWidth}x$photoHeight -> ${rect.width}x${rect.height} " +
             "at ${rect.x},${rect.y} ($how, hold ${crop.captureAngle.toInt()}°) [ASPECT_CROP]"
     }
 

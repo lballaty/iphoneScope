@@ -604,9 +604,10 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             "cameraToScopeDeg" to Math.round(c.offsetDeg * 10) / 10.0, "samples" to gravity.size,
             "spreadDeg" to spread?.let { Math.round(it * 10) / 10.0 },
             "rollDeg" to roll?.let { Math.round(it * 10) / 10.0 }, "hold" to hold.angle, "code" to PhoneHold.CODE,
-            "line" to ScopeLevelCalibration.succeededLine(source, c.offsetDeg, spread) + "; " +
-                (roll?.let { String.format(java.util.Locale.US, "phone roll %+.1f°: Scope photos at hold %d°", it, hold.angle) }
-                    ?: "phone nearly flat, no roll: Scope photos portrait") + " [${PhoneHold.CODE}]"))
+            // The iPhone's ending (Design/Phone-Hold.md section 5), the roll on the screen in place of its capture angle.
+            "line" to ScopeLevelCalibration.succeededLine(source, c.offsetDeg, spread) + ", phone hold on the mount " +
+                (roll?.let { String.format(java.util.Locale.US, "roll %+.1f° (photos saved at %d°, %s)", it, hold.angle, PhoneHold.name(hold.angle)) }
+                    ?: "unknown, the phone lay nearly flat (photos saved upright)") + " [${PhoneHold.CODE}]"))
         return CalibrateResult.OK to spread
     }
 

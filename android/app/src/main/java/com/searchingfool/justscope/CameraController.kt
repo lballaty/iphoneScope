@@ -127,7 +127,7 @@
 //               (JPEG_ORIENTATION, live-frame JPEGs, Lucky, long stack / Long exposure, brackets, RAW and Burst RAW, video
 //               and pre-roll; a Repeat series keeps its first press's), logged hold.press [PHONE_HOLD]; D5: the camera's
 //               upright orientation is the sensor's less the display's rotation (setDisplayRotation), the level's roll
-//               on the screen; Aspect ratio Auto (AutoAspect, ASPECT_AUTO) with the crop at the shot's hold;
+//               on the screen; Aspect ratio Auto (AutoAspect; ASPECT_RATIO / ASPECT_CROP) with the crop at the shot's hold;
 //               phoneHold / displayRotation for the screen's icons, the preview and the remote
 
 package com.searchingfool.justscope
@@ -602,6 +602,7 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
         refreshAspectMask()
         DiagnosticsLog.info("camera.open", capsDetails(caps))
+        logDisplayAtOpen(caps)
         runCatching { videoControls.readCamera(manager.getCameraCharacteristics(caps.cameraId)) }
             .onFailure { DiagnosticsLog.warn("video.camera_unreadable", mapOf("exception" to it.javaClass.simpleName, "message" to it.message)) }
         videoControls.refreshOffered(_state.value.settings.cameraMode.key)
@@ -5111,7 +5112,7 @@ class CameraController(private val context: Context) {
 
     /**
      * Auto (Scope's default): the shape for the eyepiece circle now, with the margin from the shape shown before; a
-     * change is logged (ASPECT_AUTO). Null when Auto is not in use.
+     * change is logged (ASPECT_RATIO, the iPhone's line). Null when Auto is not in use.
      */
     private fun autoShapeNow(s: CameraSettings, caps: CameraCaps?): AutoShape? {
         if (AspectRatio.usable(s.aspectRatio, s.cameraMode.key) != AspectRatio.AUTO || s.shootMode == ShootMode.VIDEO) {
@@ -5121,9 +5122,9 @@ class CameraController(private val context: Context) {
         val before = autoShape
         val next = AutoAspect.decide(before?.shape, AutoAspect.coverage(aspectRing(s, caps), AspectCrop.FRAME_ASPECT))
         autoShape = next
-        if (before?.shape != next.shape) DiagnosticsLog.info("aspect_ratio.auto", mapOf("code" to "ASPECT_AUTO", "shape" to next.shape.recordName,
+        if (before?.shape != next.shape) DiagnosticsLog.info("aspect_ratio.auto", mapOf("code" to "ASPECT_RATIO", "shape" to next.shape.recordName,
             "from" to before?.shape?.recordName, "coverage" to next.coverage?.let { Math.round(it * 100) / 100.0 },
-            "line" to AutoAspect.line(next, "for the live picture")))
+            "line" to AutoAspect.changedLine(next)))
         return next
     }
 
@@ -5139,22 +5140,22 @@ class CameraController(private val context: Context) {
 
     /**
      * At a press: the crop this shot's photos get (taken now, never at save time) at the shot's hold (holdAtPress runs
-     * first), logged with the circle used; Auto's choice and why logged too (ASPECT_AUTO).
+     * first), logged with the circle used; Auto's choice and why logged too (ASPECT_CROP, the iPhone's line).
      */
     private fun aspectCropAtPress(shot: String): AspectCrop? {
         val s = _state.value.settings
         if (AspectRatio.usable(s.aspectRatio, s.cameraMode.key) == AspectRatio.AUTO && s.shootMode != ShootMode.VIDEO) {
             val shape = autoShapeNow(s, _state.value.caps)
-            if (shape != null) DiagnosticsLog.info("aspect_ratio.auto_press", mapOf("code" to "ASPECT_AUTO", "shot" to shot,
+            if (shape != null) DiagnosticsLog.info("aspect_ratio.auto_press", mapOf("code" to "ASPECT_CROP", "shot" to shot,
                 "shape" to shape.shape.recordName, "coverage" to shape.coverage?.let { Math.round(it * 100) / 100.0 },
-                "line" to AutoAspect.line(shape, "at the press for $shot")))
+                "line" to AutoAspect.pressLine(shape, shot)))
         }
         val (plain, ring) = aspectCropNow(s) ?: return null
         val crop = plain.atHold(shotHold.angle)
         DiagnosticsLog.info("aspect_ratio.press", mapOf("code" to "ASPECT_CROP", "ratio" to crop.ratio.recordName,
             "cropSource" to crop.source, "crop" to crop.sent.joinToString(","), "ring" to ring?.text, "clamped" to crop.clamped,
             "auto" to crop.auto, "hold" to shotHold.angle,
-            "shot" to shot, "line" to "aspect ratio: ${crop.ratio.recordName}${if (crop.auto) " (Auto)" else ""} taken at the press for $shot (" + when (crop.source) {
+            "shot" to shot, "line" to "aspect ratio: ${if (crop.auto) "Auto as " else ""}${crop.ratio.recordName} taken at the press for $shot (" + when (crop.source) {
                 "ring" -> "around the eyepiece circle ${ring?.text}" + if (crop.clamped) ", clamped to the frame" else ""
                 "centre" -> "no eyepiece circle seen, frame centre"
                 else -> "centred"
@@ -7441,6 +7442,13 @@ class CameraController(private val context: Context) {
             hwCaps = hwCaps?.let { it.copy(sensorOrientation = PhoneHold.uprightOrientation(it.rawSensorOrientation, deg)) }
             _state.update { s -> s.copy(caps = s.caps?.let { it.copy(sensorOrientation = PhoneHold.uprightOrientation(it.rawSensorOrientation, deg)) }) }
         }
+        if (changed) {
+            // The level line and No scope's hold were worked out with the old rotation (found on the tablet emulator: the
+            // line stood vertical after the display turned back): both start afresh from the next reading.
+            if (levelMonitor.running) { levelMonitor.stop(); levelMonitor.start() }
+            holdMonitor.reset()
+            if (holdMonitor.running) { holdMonitor.stop(); holdMonitor.start() }
+        }
         val sensor = c?.rawSensorOrientation
         if (changed || why == "resume" && displayLogged != Triple(deg, windowWdp, windowHdp)) {
             displayLogged = Triple(deg, windowWdp, windowHdp)
@@ -7453,6 +7461,19 @@ class CameraController(private val context: Context) {
         }
     }
     private var displayLogged: Triple<Int, Int, Int>? = null
+
+    /**
+     * D5: at each camera open, the sensor, the display's rotation and the upright orientation the live picture and the
+     * photos use; a WARNING when the camera's picture comes out landscape on this portrait layout (it is then
+     * centre-cropped into the 3:4 picture box).
+     */
+    private fun logDisplayAtOpen(caps: CameraCaps) {
+        val (w, h) = displayLogged?.let { it.second to it.third } ?: (0 to 0)
+        val line = PhoneHold.displayLine(caps.rawSensorOrientation, displayRotationDeg, w, h)
+        val details = mapOf("code" to PhoneHold.CODE, "displayRotation" to displayRotationDeg, "sensorOrientation" to caps.rawSensorOrientation,
+            "upright" to caps.sensorOrientation, "windowDp" to "${w}x$h", "why" to "camera open", "line" to line)
+        if (line.contains("WARNING")) DiagnosticsLog.warn("hold.display", details) else DiagnosticsLog.info("hold.display", details)
+    }
 
     /** No scope's hold from gravity (HoldMonitor, about 5 readings a second); never runs in Scope. */
     private val holdMonitor = HoldMonitor(context, displayRotation = { displayRotationDeg }) { hold, roll -> onHoldChanged(hold, roll) }
@@ -7472,7 +7493,7 @@ class CameraController(private val context: Context) {
         if (LaunchFlags.fakeHold == null) _phoneHold.value = hold
         DiagnosticsLog.info("hold.changed", mapOf("code" to PhoneHold.CODE, "hold" to hold, "from" to before,
             "rollDeg" to Math.round(roll * 10) / 10.0, "fake" to LaunchFlags.fakeHold,
-            "line" to PhoneHold.changedLine(before, hold, roll) + (LaunchFlags.fakeHold?.let { " (diagFakeHold $it° in use)" } ?: "")))
+            "line" to PhoneHold.changedLine(before, hold, roll) + (LaunchFlags.fakeHold?.let { " (-diagFakeHold $it° in use)" } ?: "")))
     }
 
     /** Starts or stops No scope's hold sensor: No scope, the camera running, the screen lit; [why] is logged. */
@@ -7513,7 +7534,7 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("hold.press", mapOf("code" to PhoneHold.CODE, "shot" to shot, "hold" to h.angle, "source" to h.source.name,
             "rollDeg" to h.rollDeg?.let { Math.round(it * 10) / 10.0 }, "orientation" to orientation,
             "mode" to _state.value.settings.cameraMode.logName,
-            "line" to PhoneHold.pressLine(shot, h, orientation ?: -1)))
+            "line" to PhoneHold.pressLine(shot, h, _state.value.settings.cameraMode == CameraMode.SCOPE)))
         return h
     }
 

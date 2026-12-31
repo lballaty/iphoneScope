@@ -8,14 +8,15 @@
 //                  sideways on the scope: photos saved landscape); with no calibration, or one without a roll (the
 //                  phone lay flat, or an older calibration), portrait (90).
 //                - No scope: horizon level, as the phone's own camera: the quarter turn nearest the live roll, changed
-//                  only 10 degrees past the half-way line (no flicker), the last hold kept while the phone lies
-//                  nearly flat (LevelMath's cut-off: more than ~32 degrees from upright, no roll).
+//                  only 15 degrees past the half-way line (no flicker; the iPhone's margin), the last hold kept while
+//                  the phone lies nearly flat (LevelMath's cut-off |z|/|g| > 0.85, about 32 degrees from flat).
 //                - Orientation values: JPEG_ORIENTATION / DNG / TIFF / video orientation hint for a hold, from the
 //                  sensor's orientation and the display's rotation (a landscape-native tablet shown in portrait, D5);
 //                  the upright (screen) orientation all live-picture maths use; the level's roll on the screen.
 //                - AutoAspect: Aspect ratio Auto (Scope default): the Eyepiece square while the eyepiece circle is
 //                  visible, the whole picture once zoomed in so far that the picture fills the frame, with a margin.
-//                - Log lines "PHONE_HOLD" and "ASPECT_AUTO" (always on).
+//                - Log lines with the iPhone's words and codes (Design/Phone-Hold.md section 5): "PHONE_HOLD" at each
+//                  press and each No scope change; Auto's "ASPECT_RATIO" change and "ASPECT_CROP" press lines.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 13 Android hold)
 // Created: 2026-12-31
 
@@ -26,22 +27,25 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Where a hold came from (the log says it at every press). */
+/** Where a hold came from (the log says it at every press; the iPhone's PhoneHold.Source words, Design/Phone-Hold.md). */
 enum class HoldSource(val word: String) {
     /** Scope: the roll "Calibrate scope level" measured, rounded to a quarter turn. */
-    SCOPE_CALIBRATION("Scope, from the scope level calibration"),
+    SCOPE_CALIBRATION("the scope level calibration"),
     /** Scope without a calibration: portrait. */
-    SCOPE_PORTRAIT("Scope, not calibrated: portrait"),
-    /** Scope with a calibration that has no roll (phone flat while calibrating, or calibrated by an older build). */
-    SCOPE_NO_ROLL("Scope, the calibration has no phone roll: portrait"),
+    SCOPE_PORTRAIT("no scope level calibration: portrait"),
+    /**
+     * Scope with a calibration that has no roll: made before build 13 (the iPhone's words), or (Android) with the phone
+     * lying nearly flat while calibrating (its calibration line says so).
+     */
+    SCOPE_NO_ROLL("a scope level calibration made before build 13 (no hold recorded): portrait"),
     /** No scope: the live horizon-level reading. */
-    HORIZON("No scope, horizon level"),
+    HORIZON("the phone's hold"),
     /** No scope with the phone nearly flat: the hold before it lay flat. */
-    HORIZON_FLAT("No scope, phone nearly flat: last hold kept"),
-    /** No scope before the first reading (or no accelerometer): portrait. */
-    NO_READING("No scope, no gravity reading: portrait"),
+    HORIZON_FLAT("kept from before the phone faced up or down"),
+    /** No scope before the first reading (or no accelerometer): portrait (Android only). */
+    NO_READING("no gravity reading yet: portrait"),
     /** Debug builds: the device test's diagFakeHold. */
-    FAKE("diagFakeHold");
+    FAKE("-diagFakeHold (test)");
 }
 
 /** A hold with its source and the roll it came from (degrees, clockwise positive; null when none). */
@@ -58,8 +62,8 @@ data class ShotHold(val angle: Int, val source: HoldSource, val rollDeg: Double?
 object PhoneHold {
     const val UPRIGHT = 90
     const val CODE = "PHONE_HOLD"
-    /** No scope: how far past the half-way line (45 degrees) the roll must go before the hold changes. */
-    const val SWITCH_PAST_DEG = 10.0
+    /** No scope: how far past the half-way line (45 degrees) the roll must go before the hold changes (the iPhone's 15). */
+    const val SWITCH_PAST_DEG = 15.0
 
     /** 0..359. */
     fun norm(deg: Int): Int = ((deg % 360) + 360) % 360
@@ -168,16 +172,25 @@ object PhoneHold {
 
     // ---- log lines (always on) ---------------------------------------------------------------------------------------
 
-    /** "phone hold: 180° (No scope, horizon level, roll +88.5°) for single; orientation 180 [PHONE_HOLD]". */
-    fun pressLine(shot: String, hold: ShotHold, orientation: Int): String {
-        val roll = hold.rollDeg?.let { String.format(java.util.Locale.US, ", roll %+.1f°", it) } ?: ""
-        return "phone hold: ${hold.angle}° (${hold.source.word}$roll) for $shot; orientation $orientation [$CODE]"
+    /** "upright", "sideways, top to the left", "upside down", "sideways, top to the right" (the iPhone's words). */
+    fun name(hold: Int): String = when (norm(hold)) {
+        0 -> "sideways, top to the left"
+        180 -> "sideways, top to the right"
+        270 -> "upside down"
+        else -> "upright"
     }
 
-    /** "phone hold: 90° -> 180° (No scope, horizon level, roll +57.0°) [PHONE_HOLD]". */
-    fun changedLine(from: Int?, to: Int, rollDeg: Double?): String =
-        "phone hold: ${from?.let { "$it°" } ?: "none"} -> $to° (No scope, horizon level" +
-            (rollDeg?.let { String.format(java.util.Locale.US, ", roll %+.1f°", it) } ?: "") + ") [$CODE]"
+    /**
+     * One press, the iPhone's line: "phone hold: 0° (sideways, top to the left) from the phone's hold, No scope, for
+     * single [PHONE_HOLD]" (the orientation written and the roll are in the event's own fields).
+     */
+    fun pressLine(shot: String, hold: ShotHold, scope: Boolean): String =
+        "phone hold: ${hold.angle}° (${name(hold.angle)}) from ${hold.source.word}, ${if (scope) "Scope" else "No scope"}, for $shot [$CODE]"
+
+    /** Once per No scope change, the iPhone's line: "phone hold changed: 90° -> 0° (sideways, top to the left), roll -64.0° [PHONE_HOLD]". */
+    fun changedLine(from: Int?, to: Int, rollDeg: Double): String =
+        String.format(java.util.Locale.US, "phone hold changed: %s -> %d° (%s), roll %.1f° [%s]",
+            from?.let { "$it°" } ?: "none", to, name(to), rollDeg, CODE)
 
     /** The display and sensor at camera open (D5): what the live-picture maths and the photos use. */
     fun displayLine(sensorOrientation: Int, displayRotationDeg: Int, windowWdp: Int, windowHdp: Int): String {
@@ -185,6 +198,19 @@ object PhoneHold {
         val landscapePicture = upright == 0 || upright == 180
         return "phone hold: sensor $sensorOrientation°, display rotation $displayRotationDeg°, upright $upright°, window ${windowWdp}x$windowHdp dp" +
             (if (landscapePicture) "; WARNING the camera's picture is landscape on this portrait screen" else "") + " [$CODE]"
+    }
+}
+
+/** Every saved photo's way up, the iPhone's line (Design/Phone-Hold.md section 5). */
+object PhotoOrientationLine {
+    /** "photo orientation [PHOTO_ORIENTATION] name=… stored=4032x3024 exif=6 upright=3024x4032 portrait". */
+    fun text(name: String?, storedW: Int, storedH: Int, exif: Int): String {
+        if (storedW <= 0 || storedH <= 0) return "photo orientation [PHOTO_ORIENTATION] name=${name ?: "-"} unreadable"
+        val turned = exif in 5..8
+        val uw = if (turned) storedH else storedW
+        val uh = if (turned) storedW else storedH
+        val shape = if (uw > uh) "landscape" else if (uw == uh) "square" else "portrait"
+        return "photo orientation [PHOTO_ORIENTATION] name=${name ?: "-"} stored=${storedW}x$storedH exif=$exif upright=${uw}x$uh $shape"
     }
 }
 
@@ -211,17 +237,29 @@ object AutoAspect {
         return circle.radius / far
     }
 
-    /** The shape from the one shown before ([previous], null at first) and the circle's coverage now. */
+    /**
+     * The shape from the one shown before ([previous], null at first) and the circle's coverage now. Coverage grows
+     * with the zoom in step (the radius scales with it), so these are the iPhone's rules in its terms: whole from the
+     * fit zoom, square again below 0.9 of it; no circle seen: the whole picture (nothing cut on a guess). The reasons
+     * use the iPhone's words with coverage in place of the zoom.
+     */
     fun decide(previous: AspectRatio?, coverage: Double?): AutoShape {
         if (coverage == null) return AutoShape(AspectRatio.FOUR_THREE, "no eyepiece circle seen", null)
-        val c = String.format(java.util.Locale.US, "%.2f", coverage)
-        val whole = if (previous == AspectRatio.FOUR_THREE) coverage >= SQUARE_BELOW else coverage >= WHOLE_FROM
-        return if (whole) AutoShape(AspectRatio.FOUR_THREE, "the picture fills the frame, circle coverage $c", coverage)
-        else AutoShape(AspectRatio.EYEPIECE_SQUARE, "eyepiece circle visible, coverage $c", coverage)
+        val f = { v: Double -> String.format(java.util.Locale.US, "%.2f", v) }
+        return when {
+            coverage >= WHOLE_FROM -> AutoShape(AspectRatio.FOUR_THREE,
+                "zoomed in to fill the frame (coverage ${f(coverage)}, the circle fills it from ${f(WHOLE_FROM)})", coverage)
+            previous == AspectRatio.FOUR_THREE && coverage >= SQUARE_BELOW -> AutoShape(AspectRatio.FOUR_THREE,
+                "inside the change-over margin (coverage ${f(coverage)}, square again below ${f(SQUARE_BELOW)})", coverage)
+            else -> AutoShape(AspectRatio.EYEPIECE_SQUARE,
+                "eyepiece circle visible (coverage ${f(coverage)}, the circle fills the frame from ${f(WHOLE_FROM)})", coverage)
+        }
     }
 
-    /** "aspect ratio: Auto -> Eyepiece square (eyepiece circle visible, coverage 0.62) for single [ASPECT_AUTO]". */
-    fun line(shape: AutoShape, at: String): String =
-        "aspect ratio: Auto -> ${if (shape.shape == AspectRatio.FOUR_THREE) "whole picture" else shape.shape.recordName} " +
-            "(${shape.reason}) $at [ASPECT_AUTO]"
+    /** A change of Auto's shape, the iPhone's line: "aspect ratio: Auto now Eyepiece square: eyepiece circle visible (…) [ASPECT_RATIO]". */
+    fun changedLine(shape: AutoShape): String = "aspect ratio: Auto now ${shape.shape.recordName}: ${shape.reason} [ASPECT_RATIO]"
+
+    /** At a press, the iPhone's line: "aspect ratio: Auto at the press (single): 4:3, zoomed in to fill the frame (…) [ASPECT_CROP]". */
+    fun pressLine(shape: AutoShape, shot: String): String =
+        "aspect ratio: Auto at the press ($shot): ${shape.shape.recordName}, ${shape.reason} [ASPECT_CROP]"
 }
