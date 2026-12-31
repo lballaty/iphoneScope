@@ -9,6 +9,9 @@
 //              Pure Kotlin (no Android types), unit-tested in RawAndResolutionTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): BurstRawRule (reader slots, storage, notices, timestamp pairing) and FullResolutionRule
+//               (offered, per-press decision, session stream, in-app processing memory rule, log line)
 
 package com.searchingfool.justscope
 
@@ -140,6 +143,114 @@ object ResolutionRule {
     fun line(mode: String, choice: PhotoResolution, sizes: List<PixelSize>, `when`: String): String =
         "photo resolution [PHOTO_RESOLUTION] $`when`: mode=$mode choice=${choice.key} standard=${standard(sizes)?.text ?: "none"} " +
             "full=${full(sizes)?.text ?: "not offered"} sizes=${sizes.joinToString(",") { it.text }}"
+}
+
+/**
+ * Burst RAW on Android (build 13, Design/RAW-And-High-Resolution.md §6): every frame of a burst of up to 10 carries a
+ * RAW_SENSOR image in the same capture; each DNG is written to the app's cache as it arrives (the RAW reader's images
+ * are released as soon as written, so memory holds at most [readerImages] RAW frames), paired with its photo by the
+ * sensor timestamp, and the kept photos' DNGs are moved into the gallery under the photo's own name.
+ */
+object BurstRawRule {
+    /** Graphics memory the RAW reader may hold at once (its images are allocated only as the camera fills them). */
+    const val READER_BUDGET_BYTES = 200_000_000L
+    const val MIN_READER_IMAGES = 2
+
+    /** RAW reader slots: as many frames of [w] x [h] (2 bytes a pixel) as fit the budget, 2 to 10. */
+    fun readerImages(w: Int, h: Int): Int {
+        val frame = w.toLong() * h * 2
+        if (frame <= 0) return MIN_READER_IMAGES
+        return (READER_BUDGET_BYTES / frame).toInt().coerceIn(MIN_READER_IMAGES, RawPlanRule.BURST_MAX_SHOTS)
+    }
+
+    /** Storage a RAW burst needs at the press: every frame's DNG is written before the ranking (the rest removed after). */
+    fun storageNeeded(shots: Int, rawPixels: Int): Long = LargeFileGuard.estimate(RawKind.BAYER, rawPixels) * shots.coerceAtLeast(1)
+
+    /** What the screen says when a Burst with RAW on is taken without it (the iPhone's words), or null. */
+    enum class Notice { TOO_LONG, ZOOMED, STORAGE }
+
+    fun notice(skip: RawPlanRule.Skip?): Notice? = when (skip) {
+        RawPlanRule.Skip.BURST_TOO_LONG -> Notice.TOO_LONG
+        RawPlanRule.Skip.ZOOMED_BURST, RawPlanRule.Skip.ZOOMED_LENS -> Notice.ZOOMED
+        RawPlanRule.Skip.LOW_STORAGE -> Notice.STORAGE
+        else -> null
+    }
+
+    /**
+     * Which RAW goes with which photo: frame index -> RAW index. By equal sensor timestamps (Image.getTimestamp of the
+     * JPEG and of the RAW of the same capture are both SENSOR_TIMESTAMP). Only when no timestamp matches at all (a camera
+     * that stamps its streams differently) and every photo and RAW arrived (equal counts) are they paired in order (both
+     * arrive in request order); otherwise a photo without a match goes without RAW rather than with another frame's.
+     */
+    fun pair(frameTimestamps: List<Long>, rawTimestamps: List<Long>): Map<Int, Int> {
+        val byTs = HashMap<Long, Int>()
+        rawTimestamps.forEachIndexed { i, t -> if (t > 0) byTs[t] = i }
+        val out = HashMap<Int, Int>()
+        frameTimestamps.forEachIndexed { i, t -> if (t > 0) byTs[t]?.let { out[i] = it } }
+        if (out.isEmpty() && frameTimestamps.isNotEmpty() && frameTimestamps.size == rawTimestamps.size)
+            frameTimestamps.indices.forEach { out[it] = it }
+        return out
+    }
+
+    fun savedLine(burstName: String, kept: Int, withRaw: Int, missing: Int, removed: Int): String =
+        "raw burst [RAW_PLAN] $burstName: $kept kept, $withRaw with RAW" +
+            (if (missing > 0) ", $missing without (RAW not delivered)" else "") + ", $removed unkept RAW removed"
+}
+
+/**
+ * Full resolution on Android (build 13): the sensor's maximum-resolution mode (SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION,
+ * Android 12+, cameras declaring ULTRA_HIGH_RESOLUTION_SENSOR with a maximum-resolution JPEG size), for Single photos
+ * at 1x only, without RAW in that capture (a maximum-resolution request may target only maximum-resolution streams).
+ */
+object FullResolutionRule {
+    const val MIN_SDK = 31
+
+    /** The Full size offered, or null: Android 12+, the capability, a maximum-resolution JPEG at least 1.5 x Standard. */
+    fun offered(sdk: Int, ultraHighRes: Boolean, standard: PixelSize, maxRes: PixelSize?): PixelSize? {
+        if (sdk < MIN_SDK || !ultraHighRes || maxRes == null) return null
+        return ResolutionRule.full(listOf(standard, maxRes))
+    }
+
+    enum class Why(val text: String) {
+        FULL("full resolution"),
+        NOT_CHOSEN("Standard chosen"),
+        NOT_OFFERED("not offered on this camera"),
+        MODE("Single photos only"),
+        ZOOMED("zoomed (Full needs 1x)"),
+        BRACKET("bracketing (Standard)"),
+        LONG_EXPOSURE("Long exposure (frames are combined)"),
+        NOT_IN_SESSION("the camera refused the maximum-resolution stream"),
+        LOW_STORAGE("storage low"),
+    }
+
+    /** Whether this press takes the photo at Full, and why not. */
+    fun decide(offered: Boolean, choice: PhotoResolution, shot: RawShot, zoomed: Boolean, bracket: Boolean,
+               longExposure: Boolean, inSession: Boolean, storageOk: Boolean): Why = when {
+        !offered -> Why.NOT_OFFERED
+        choice != PhotoResolution.FULL -> Why.NOT_CHOSEN
+        !ResolutionRule.appliesFull(shot) -> Why.MODE
+        longExposure -> Why.LONG_EXPOSURE
+        bracket -> Why.BRACKET
+        zoomed -> Why.ZOOMED
+        !inSession -> Why.NOT_IN_SESSION
+        !storageOk -> Why.LOW_STORAGE
+        else -> Why.FULL
+    }
+
+    /** The session carries the maximum-resolution stream only while Full could be used (Single, chosen, offered). */
+    fun wantsStream(offered: Boolean, choice: PhotoResolution, shoot: ShootMode, recording: Boolean): Boolean =
+        offered && choice == PhotoResolution.FULL && shoot == ShootMode.SINGLE && !recording
+
+    /**
+     * The app adjusts, crops or zooms a Full photo only when a decode, its rotated copy and one pixel array (4 bytes a
+     * pixel each) fit in 60 % of the heap; otherwise it is saved as the camera made it (logged), never an OutOfMemoryError.
+     */
+    fun processInApp(pixels: Long, maxHeapBytes: Long): Boolean = pixels * 4 * 3 <= maxHeapBytes * 0.6
+
+    fun captureLine(why: Why, size: PixelSize?, standard: PixelSize, zoom: Double): String =
+        "photo resolution [PHOTO_RESOLUTION] shot=single zoom=${"%.2f".format(Locale.US, zoom)}: " +
+            if (why == Why.FULL) "Full ${size?.text ?: "?"} (maximum-resolution mode, no RAW in this capture)"
+            else "Standard ${standard.text} (${why.text})"
 }
 
 object SavedPhotoLine {

@@ -188,6 +188,19 @@
     <string name="raw_needs_1x">Saved photo – no RAW: RAW needs 1× zoom</string>
     <string name="raw_storage_low">Saved photo – no RAW: storage low</string>
     <string name="raw_whole_sensor_saved">Saved photo + RAW of the whole sensor (1×)</string>
+    <!-- Build 13: Burst RAW and Full resolution (the iPhone's words, Design/RAW-And-High-Resolution.md) -->
+    <string name="burst_saved_raw">Burst saved + RAW</string>
+    <string name="burst_raw_too_long">Burst without RAW: RAW in bursts of up to 10 photos</string>
+    <string name="burst_raw_needs_1x">Burst without RAW: RAW needs 1× zoom in Burst</string>
+    <string name="burst_raw_storage_low">Burst without RAW: storage low</string>
+    <string name="full_resolution_label">Resolution</string>
+    <string name="full_resolution_standard">Standard (%1$d MP)</string>
+    <string name="full_resolution_full">Full (%1$d MP)</string>
+    <string name="full_resolution_note">Single photos. Full resolution makes larger files and saves more slowly.</string>
+    <string name="full_resolution_switch">Full resolution (%1$d MP)</string>
+    <string name="full_resolution_scope_note">Through a scope this adds size, not detail: the eyepiece limits what the sensor can record.</string>
+    <string name="full_storage_low">Storage low – photo taken at standard resolution</string>
+    <string name="raw_skipped_full">Saved photo at full resolution – no RAW</string>
 
     <string name="repeat">Repeat</string>
     <string name="every">Every</string>

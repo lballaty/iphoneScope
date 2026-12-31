@@ -7,6 +7,8 @@
 //              iPhone's words), and the per-shot quality rule (No scope Single without fast shutter => quality).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): Scope Single HIGH_QUALITY with zero shutter lag, Burst FAST, Stack template
 
 package com.searchingfool.justscope
 
@@ -223,15 +225,33 @@ class ScopeModeSettingsTest {
         }
     }
 
-    @Test fun scopeShotsAreBuiltAsBefore() {
-        for (shoot in listOf(ShootMode.SINGLE, ShootMode.BURST, ShootMode.STACK)) {
-            val q = PhotoQuality.plan(CameraMode.SCOPE, shoot, fastShutter = false)
+    @Test fun scopeSingleIsHighQualityWithZeroShutterLag() {
+        // Build 13 still-quality check: explicit HIGH_QUALITY (not the template's default), zero shutter lag kept, JPEG 95.
+        val q = PhotoQuality.plan(CameraMode.SCOPE, ShootMode.SINGLE, fastShutter = false)
+        assertEquals(PhotoQuality.Prioritization.QUALITY, q.prioritization)
+        assertEquals("HIGH_QUALITY", q.processing)
+        assertTrue(q.zslAllowed)
+        assertEquals(95, q.jpegQuality)
+    }
+
+    @Test fun burstFramesAreSpeedInBothModes() {
+        // As the iPhone's Burst frames (.speed): FAST noise reduction and sharpening so the frames follow sooner.
+        for (m in CameraMode.entries) {
+            val q = PhotoQuality.plan(m, ShootMode.BURST, fastShutter = false)
+            assertEquals(PhotoQuality.Prioritization.SPEED, q.prioritization)
+            assertEquals("FAST", q.processing)
+            assertTrue(q.zslAllowed)
+            assertEquals(95, q.jpegQuality)
+        }
+    }
+
+    @Test fun stackFramesKeepTheTemplate() {
+        for (m in CameraMode.entries) {
+            val q = PhotoQuality.plan(m, ShootMode.STACK, fastShutter = false)
             assertNull("template's own processing", q.processing)
             assertTrue(q.zslAllowed)
             assertEquals(95, q.jpegQuality)
         }
-        // No scope Burst / Stack: unchanged too (only the Single is the plain photo).
-        assertNull(PhotoQuality.plan(CameraMode.NO_SCOPE, ShootMode.BURST, fastShutter = false).processing)
         assertEquals(PhotoQuality.Prioritization.SPEED, PhotoQuality.liveFrames().prioritization)
     }
 
@@ -242,8 +262,11 @@ class ScopeModeSettingsTest {
             "zoom=1.00 zoomKind=ratio exposure=auto EV 0 raw=no picture=as the camera made it",
             PhotoQuality.line(7, CameraMode.NO_SCOPE, "single", q, "STILL_CAPTURE", "HIGH_QUALITY", "HIGH_QUALITY",
                 "no (No scope full quality)", 4000, 3000, "wide", 1f, "ratio", "auto EV 0", false, pictureNeutral = true, softwareZoom = false))
-        val adjusted = PhotoQuality.line(8, CameraMode.SCOPE, "burst", PhotoQuality.plan(CameraMode.SCOPE, ShootMode.BURST, false),
-            "STILL_CAPTURE", "template", "template", "no (burst)", 4000, 3000, "wide", 2f, "ratio", "auto EV 0", false, false, false)
+        val adjusted = PhotoQuality.line(8, CameraMode.SCOPE, "stack", PhotoQuality.plan(CameraMode.SCOPE, ShootMode.STACK, false),
+            "STILL_CAPTURE", "template", "template", "no (stack)", 4000, 3000, "wide", 2f, "ratio", "auto EV 0", false, false, false)
+        val burst = PhotoQuality.line(9, CameraMode.SCOPE, "burst", PhotoQuality.plan(CameraMode.SCOPE, ShootMode.BURST, false),
+            "STILL_CAPTURE", "FAST", "FAST", "yes", 4000, 3000, "wide", 1f, "ratio", "auto EV 0", true, true, false)
+        assertTrue(burst, "prioritization=speed (burst frame)" in burst && "nr=FAST edge=FAST" in burst && "raw=yes" in burst)
         assertTrue(adjusted, adjusted.endsWith("picture=adjusted by the app") && "prioritization=quality (still-capture template)" in adjusted)
     }
 }

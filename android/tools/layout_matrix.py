@@ -53,6 +53,9 @@
 #               feat/scopeui): AND-NOSCOPE-MENU-SCREEN also expects the Front/back tilt row (menu-level-pitch)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 13 J1): AND-REVIEW-SELECT-MENU (select mode from ⋮ → Select photos)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               android-rawgaps): step "relaunch" (extra launch switches) and AND-CARD-SHOOT-MORE-FULL-NOSCOPE / -SCOPE
+#               (the Full resolution choice and switch, shown by diagFakeFullResolution on the emulator)
 
 import argparse
 import datetime
@@ -118,6 +121,14 @@ entry("AND-WB-PRESET-TUNGSTEN", "Colour tab, white balance Tungsten chosen from 
       cleanup=[("tap_if", "wb-preset"), ("tap_if", "wb-preset-auto"), ("sleep", 0.5)])
 entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
 entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "repeat")])
+# Build 13 Full resolution (Single only, on cameras with a maximum-resolution mode): the emulator has none, so the app is
+# started with diagFakeFullResolution (debug builds), which shows the choice as a 50 MP sensor would. No scope: the
+# "Resolution: Standard / Full" choice; Scope: the switch with the "adds size, not detail" note.
+FULL_FAKE = [("relaunch", "--ez diagFakeFullResolution true")]
+entry("AND-CARD-SHOOT-MORE-FULL-NOSCOPE", "No scope: Shoot More… card with the Full resolution size choice (fake 50 MP)",
+      FULL_FAKE + [("noscope",), ("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more"), ("expect", "resolution-1")])
+entry("AND-CARD-SHOOT-MORE-FULL-SCOPE", "Scope: Shoot More… card with the Full resolution switch and its note (fake 50 MP)",
+      FULL_FAKE + [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more"), ("expect", "full-resolution")])
 entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
 entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
@@ -448,6 +459,13 @@ def run_steps(d, steps):
             set_scope_mode(d, op == "noscope")
         elif op == "profile":
             load_profile(d, st[1])
+        elif op == "relaunch":
+            # Restart the app with extra launch switches (debug builds only), e.g. diagFakeFullResolution.
+            d.shell(f"am force-stop {PKG}")
+            d.shell(f"am start -n {PKG}/.MainActivity {d.LAUNCH_EXTRAS} {st[1]}")
+            if not wait_find(d, "shutter", timeout=8.0):
+                raise RuntimeError("camera screen not back after the relaunch")
+            time.sleep(2.0)
         elif op == "hold_long":
             # Mounting mode's Done needs a 1.5 s hold.
             n = wait_find(d, st[1])
