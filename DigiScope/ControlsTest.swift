@@ -887,10 +887,23 @@ final class ControlsTest {
         }
         let stab = !(d.shown()?.stabilizeVideo ?? false)
         await openMore()
-        await step("stabilize-\(stab ? "on" : "off")") { await self.choose("Stabilize video", stab) } expect: { c in
+        // Build 13: a camera phone with video settings shows a Video settings row instead of the Stabilize video switch
+        // (Design/Video-Settings.md; device run 2026-12-31: C61/C62 "Stabilize video" not on screen). Its stabilisation
+        // is then set through the same command the switch and older remotes send.
+        let hasVideoSettings = d.shown()?.videoSettings != nil
+        func setStab(_ on: Bool) async -> String? {
+            if hasVideoSettings {
+                log("stabilize \(on ? "on" : "off") through the stabilize command (the switch is the Video settings sheet's choice now)")
+                d.send(.setStabilizeVideo(on))
+                await sleep(1.0)
+                return nil
+            }
+            return await choose("Stabilize video", on)
+        }
+        await step("stabilize-\(stab ? "on" : "off")") { await setStab(stab) } expect: { c in
             [Self.same("stabilize", stab, c.cam?.stabilizeVideo)]
         }
-        await step("stabilize-\(stab ? "off" : "on")") { await self.choose("Stabilize video", !stab) } expect: { c in
+        await step("stabilize-\(stab ? "off" : "on")") { await setStab(!stab) } expect: { c in
             [Self.same("stabilize", !stab, c.cam?.stabilizeVideo)]
         }
         await closeMore()
