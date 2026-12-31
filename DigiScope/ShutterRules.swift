@@ -15,11 +15,23 @@
 // Created: 2026-12-14
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): PreCaptureClaims (a window is
 //               claimed before its frames are fetched: remote presses 1 ms apart took the same frames)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the bound is a memory load, 12 units, a photo with RAW counting 2 (was 6 photos):
+//               8 Single presses at 5.5 a second were refused at the 8th ("6 photos still being saved", build 13 C05)
 //
 
 import Foundation
 
 enum ShutterRules {
+    /// The memory bound on saves waiting behind the shutter, in units: a processed photo (HEIC/JPEG, about 1–4 MB) is 1,
+    /// one with RAW (DNG 25 MB, ProRAW 75 MB and more) 2. Was 6 photos whatever they were: each save takes about 1.2 s
+    /// (adjust, review to the remote, Photos), so 8 Single presses at 5.5 a second reached 6 waiting at the 8th press and
+    /// it was refused (build 13 device run 2026-12-31, C05-fast-single-8, at night and by day alike: the photos wait in
+    /// the save queue whatever the light). 12 units keep RAW at the old 6 photos and let 12 processed photos wait
+    /// (about 50 MB at most).
+    static let maxLoad = 12
+    static let rawWeight = 2
+
     /// What a save holds in memory.
     enum SaveKind {
         /// Full-size photos from the camera (Single, Burst, Stack, RAW).
@@ -31,13 +43,19 @@ enum ShutterRules {
     /// Why a photo press is not taken now; nil: it is taken. A Single press while the previous picture is still
     /// being taken starts another, overlapping capture (field test 2026-12-12); Burst and Stack finish their
     /// frames first. `heldPhotos` counts only the saves that hold the shutter (see `holdsShutter`).
+    /// `load`: the saves' memory load (`load(_:items:raw:)` summed); nil: `heldPhotos` (each photo 1).
     static func busyReason(countingDown: Bool, waitingForSteady: Bool, capturing: Bool, single: Bool,
-                           heldPhotos: Int, limit: Int) -> String? {
+                           heldPhotos: Int, load: Int? = nil, limit: Int) -> String? {
         if countingDown { return "timer counting down" }
         if waitingForSteady { return "waiting for steady" }
         if capturing && !single { return "previous picture still being taken" }
-        if heldPhotos >= limit { return "\(heldPhotos) photos still being saved" }
+        if (load ?? heldPhotos) >= limit { return "\(heldPhotos) photos still being saved" }
         return nil
+    }
+
+    /// A save's memory load toward `maxLoad`: the photos that hold the shutter, a photo with RAW counting `rawWeight`.
+    static func load(_ kind: SaveKind, items: Int, raw: Bool) -> Int {
+        holdsShutter(kind, items: items) * (raw ? rawWeight : 1)
     }
 
     /// How many of a save's items count toward the shutter's memory bound.

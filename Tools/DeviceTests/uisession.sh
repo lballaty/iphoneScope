@@ -26,6 +26,8 @@
 #              ONESESSION_DRY_RUN=1: xcodebuild runs are printed (and written to $OUT/dry-run-plan.txt), not started.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession)
 # Created: 2026-12-29
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b13 layout fixes): the dry-run plan strips every pair name ((@) inside the quotes)
 
 ONESESSION=${ONESESSION:-1}
 ONESESSION_DRY_RUN=${ONESESSION_DRY_RUN:-0}
@@ -409,7 +411,7 @@ onesession_plan() {
         *)
           # Already one run (its class, or its list) between the part's own device steps: one session, now with the wait.
           old[$role]=$(( old[$role] + 1 )); new[$role]=$(( new[$role] + 1 ))
-          ui_xcodebuild "$dev" "$OUT/plan-$t-$role.xcresult" "$OUT/plan-$t-$role.txt" "${(j: :)${pairs#*=}}" ;;
+          ui_xcodebuild "$dev" "$OUT/plan-$t-$role.xcresult" "$OUT/plan-$t-$role.txt" "${(j: :)${(@)pairs#*=}}" ;;
       esac
     done
   done

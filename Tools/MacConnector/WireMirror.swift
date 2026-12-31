@@ -266,5 +266,6 @@ enum MessageKind: UInt8 {
 enum AssistantCamera {
     static let steadyDelay = -1
     static let stackCount = 12
-    static let maxPendingSaves = 6
+    /// Load units since the build 13 fixes (a photo 1, with RAW 2; ShutterRules.maxLoad).
+    static let maxPendingSaves = 12
 }

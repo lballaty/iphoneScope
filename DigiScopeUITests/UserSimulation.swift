@@ -25,6 +25,9 @@
 //               sendCommand types a named test command into diag.set (CrashLoggingTests)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               "Drift arrow" (Šipka pohybu) is a row of ⋯ → Screen and power
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the drift arrow, zebra level, level line, tilt, Flip picture and Tips are in
+//               ⋯ → Screen and power → Picture aids (menuSubmenus' parent)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): Send feedback is a row of About and diagnostics (menuSubmenus)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
@@ -779,14 +782,18 @@ extension XCUIApplication {
     /// English and Czech: the top level is Grid, Exposure warnings, Night mode, Appearance…, Screen and power ›,
     /// Save photos on, Use this phone as camera/remote, About and diagnostics ›, so the whole menu fits a 320 x 693 pt
     /// phone. The role switch moved to the top level on 2026-12-27 (operator: it could not be found in About).
-    static let menuSubmenus: [(group: [String], rows: [String])] = [
+    /// Picture aids is a submenu inside Screen and power (build 13 regression fix, 2026-12-31): `parent` names the group
+    /// opened first.
+    static let menuSubmenus: [(group: [String], rows: [String], parent: [String]?)] = [
         (["Screen and power", "Displej a napájení"],
          ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Power saver setting", "Bright view (screen only)",
-          "Drift arrow",
-          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Nastavení úspory energie", "Šipka pohybu"]),
+          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Nastavení úspory energie"], nil),
+        (["Picture aids", "Pomůcky v obraze"],
+         ["Drift arrow", "Zebra level", "Level line", "Front/back tilt", "Flip picture", "Tips", "Suggestions",
+          "Šipka pohybu", "Úroveň zeber"], ["Screen and power", "Displej a napájení"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
          ["About justScope", "Send diagnostics", "Send feedback", "View the log",
-          "O aplikaci justScope", "Odeslat diagnostiku", "Odeslat zpětnou vazbu", "Zobrazit protokol"]),
+          "O aplikaci justScope", "Odeslat diagnostiku", "Odeslat zpětnou vazbu", "Zobrazit protokol"], nil),
     ]
 
     /// The ⋯ menu's top row, proof that it is open (Grid; Mřížka in Czech).
@@ -796,6 +803,12 @@ extension XCUIApplication {
     func menuRow(_ label: String, timeout: TimeInterval = 3) -> XCUIElement? {
         let row = buttons[label].firstMatch
         if let sub = Self.menuSubmenus.first(where: { $0.rows.contains(label) }) {
+            if let parent = sub.parent {
+                let outer = buttons.matching(NSPredicate(format: "label IN %@", parent)).firstMatch
+                let inner = buttons.matching(NSPredicate(format: "label IN %@", sub.group)).firstMatch
+                guard outer.waitForExistence(timeout: timeout) || inner.exists else { return nil }
+                if !inner.exists && !row.exists { outer.tap() }
+            }
             let group = buttons.matching(NSPredicate(format: "label IN %@", sub.group)).firstMatch
             guard group.waitForExistence(timeout: timeout) else { return nil }
             if !row.exists { group.tap() }

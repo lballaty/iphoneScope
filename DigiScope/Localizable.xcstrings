@@ -7704,6 +7704,29 @@
         }
       }
     },
+    "Exposure set here – focus stays at infinity" : {
+      "comment" : "Message after a tap on the picture in Scope with focus at infinity: the tap set the exposure only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expozice nastavena zde – ostření zůstává na nekonečnu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung hier gesetzt – Fokus bleibt auf unendlich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição definida aqui – o foco mantém-se no infinito"
+          }
+        }
+      }
+    },
     "Exposure set to automatic" : {
       "localizations" : {
         "cs" : {
@@ -8988,6 +9011,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zaostření zůstává při nahrávání, jak je nastaveno"
+          }
+        }
+      }
+    },
+    "Focus stays at infinity – exposure is manual" : {
+      "comment" : "Message after a tap on the picture in Scope with focus at infinity and manual exposure: nothing was set",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření zůstává na nekonečnu – expozice je ruční"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus bleibt auf unendlich – Belichtung ist manuell"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O foco mantém-se no infinito – a exposição é manual"
           }
         }
       }
@@ -16783,6 +16829,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ajustes de imagem (fotografias guardadas e vista ao vivo melhorada)"
+          }
+        }
+      }
+    },
+    "Picture aids" : {
+      "comment" : "⋯ menu, inside Screen and power: submenu with the drift arrow, zebra level, level line, front/back tilt, flip picture and tips (Czech: Pomůcky v obraze)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pomůcky v obraze"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bildhilfen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ajudas na imagem"
           }
         }
       }

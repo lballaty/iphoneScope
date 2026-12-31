@@ -632,7 +632,10 @@ struct FullScreenGesturesModifier: ViewModifier {
         .padding(.leading, 12).padding(.vertical, 4).padding(.trailing, 4)
         .foregroundStyle(.themeText)
         .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 8)
+        // Clear of the "!" tips at the photo's top right (44 pt and its 4 pt inset): its × lay over the tip badge in full
+        // screen (build 13 layout matrix, IOS-CAM-STATE-FULLSCREEN: tip.badge × fullScreen.gestureTip.dismiss).
+        .padding(.leading, 8)
+        .padding(.trailing, 56)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("fullScreen.gestureTip")
         .photoOverlay("full-screen drag tip", userOpened: true)

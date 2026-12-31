@@ -14,6 +14,8 @@
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
 #               UI tests built once per run (ui_build); the session through xcui_test, which waits for the passcode
 #               (ONE-SESSION.md); the test list from uisession.sh onesession_pairs
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b13 layout fixes): every camera test reaches xcodebuild (the list was joined before the names were stripped)
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -33,7 +35,9 @@ if [[ ${#tests} -eq 0 ]]; then
 fi
 say "UI tests: press and hold, themes (camera phone): ${(j:, :)tests}"
 # One session for all of them (as before), now with the automation wait and retry of xcui_test (ONE-SESSION.md).
-xcui_test "$C" "$OUT/ui-holds.xcresult" "$OUT/ui-holds.txt" "${(j: :)${pairs#*=}}"
+# (@): inside the quotes the list was joined before #*= ran, so only the first name lost its "ui-holds-…=" and the
+# other three -only-testing names matched no test: 1 of 4 ran (build 13 device run 2026-12-31, holds-themes 0 of 4).
+xcui_test "$C" "$OUT/ui-holds.xcresult" "$OUT/ui-holds.txt" "${(j: :)${(@)pairs#*=}}"
 rc=$?
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/holds-app-log.jsonl"
 python3 -I "$HERE/check-holds-themes-logs.py" "$OUT/holds-app-log.jsonl" "$since" > "$OUT/holds-logs.txt" 2>&1

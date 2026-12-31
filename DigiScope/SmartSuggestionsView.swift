@@ -5,7 +5,7 @@
 //              360 pt wide, one or two lines of reason with the real value, the action button and × (not now). A tap on
 //              the reason opens a small card with one more sentence, "Don't suggest this again" and OK. Shown on the
 //              camera phone and on the iPhone/iPad/Mac remote from the camera phone's state; every answer goes to the
-//              camera phone as .suggestion, which carries it out. The switch is ⋯ → Screen and power → Suggestions (each
+//              camera phone as .suggestion, which carries it out. The switch is ⋯ → Screen and power → Picture aids → Suggestions (each
 //              phone its own, on by default; the remote's hides the chip there). Logged: the chip drawn (which phone).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
@@ -14,7 +14,7 @@
 import SwiftUI
 
 enum SuggestionsSetting {
-    /// The ⋯ menu's row (in Screen and power, after Tips).
+    /// The ⋯ menu's row (in Screen and power → Picture aids, after Tips).
     static func menuRow(isOn: Binding<Bool>) -> HoldMenuItem {
         .toggle(String(localized: "Suggestions", comment: "⋯ menu switch: smart suggestions, a small chip that offers a better way to take the picture (e.g. Burst when hand-held)"),
                 image: "lightbulb", isOn: isOn)

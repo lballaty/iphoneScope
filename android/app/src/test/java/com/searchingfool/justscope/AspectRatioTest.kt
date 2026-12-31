@@ -282,4 +282,13 @@ class AspectRatioTest {
         assertTrue(AspectRatioLog.cropped(AspectCrop.eyepiece(null, null, null, 0.75), 10, 10, PhotoRect(0, 0, 10, 10))
             .contains("no eyepiece circle seen, frame centre"))
     }
+
+    // Build 13 layout fixes: the label beside the choice and the note only while a crop is chosen, on both platforms, so
+    // the Shoot More… card fits 320 dp with No scope's Full resolution row (AND-CARD-SHOOT-MORE-FULL-NOSCOPE).
+    @Test fun noteOnlyWhileACropIsChosen() {
+        val card = java.io.File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
+        org.junit.Assert.assertTrue(card.contains("if (shownRatio != AspectRatio.STANDARD) Note(stringResource(R.string.aspect_note))"))
+        val panel = java.io.File("../../DigiScope/ControlPanel.swift").readText()
+        org.junit.Assert.assertTrue(Regex("if current != \\.standard \\{\\s*Text\\(\"Photos only").containsMatchIn(panel))
+    }
 }

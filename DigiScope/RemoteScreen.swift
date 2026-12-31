@@ -79,6 +79,8 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): the camera phone's run building up: label and Stop and keep over the picture
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): the remote's Suggestions switch (hides the chip here) and the chip's answers sent to the camera phone
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout; ⋯ → Screen and power → Picture aids
 //
 
 import SwiftUI
@@ -642,6 +644,11 @@ struct RemoteScreen: View {
                   shaking: s.shake == .shaking)
     }
 
+    /// The Photo / Video switch is not shown over the picture now (full screen, loupe, mounting, the focus helper).
+    private func photoVideoSwitchHidden(_ state: RemoteState) -> Bool {
+        fullScreen || loupe || state.mounting == true || state.scopeFocus != nil
+    }
+
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
         // Only this reader follows the live picture (E21): a new picture redraws the picture and its marks, not the screen.
         LiveFrameReader(store: link.live) { image, exposure in
@@ -657,6 +664,7 @@ struct RemoteScreen: View {
                       onHold: link.connectedPeer != nil ? pictureHold : nil,
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
                       driftArrow: driftArrowOn.wrappedValue ? state.driftArrow : nil,
+                      photoVideoSwitchShown: link.connectedPeer != nil && state.videoSettings != nil && !photoVideoSwitchHidden(state),
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext,
@@ -701,9 +709,9 @@ struct RemoteScreen: View {
             GeometryReader { geo in
                 let rect = LoupeView.pictureRect(in: geo.size)
                 if link.connectedPeer != nil,
-                   PhotoVideoSwitch.shown(state, pictureRect: rect, hidden: fullScreen || loupe || state.mounting == true || state.scopeFocus != nil) {
-                    PhotoVideoSwitch(state: state, phone: "remote") { link.send($0) }
-                        .position(PhotoVideoSwitch.centre(in: rect))
+                   let place = PhotoVideoSwitch.place(state, pictureRect: rect, hidden: photoVideoSwitchHidden(state), phone: "remote") {
+                    PhotoVideoSwitch(state: state, phone: "remote", placement: place.placement) { link.send($0) }
+                        .position(place.centre)
                 }
             }
         }
@@ -994,29 +1002,33 @@ struct RemoteScreen: View {
                                    screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold))
                                }
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
+                               // What is drawn on the picture, one row deeper (MenuGroups.pictureAids), as on the camera phone.
+                               var aids: [HoldMenuItem] = []
                                if connected, link.remoteState?.driftArrowSupported == true {
-                                   screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                                   aids.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
                                    // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
-                                   screen.append(ZebraLevelSetting.menuRow(level: Binding(get: { zebraLevel }, set: { l in
+                                   aids.append(ZebraLevelSetting.menuRow(level: Binding(get: { zebraLevel }, set: { l in
                                        zebraLevel = l
                                        CaptureDiagnostics.mark("zebras: level \(l) % (marked from \(ZebraLevel.threshold(l)) of 255) (asked by ⋯ menu (remote)) [ZEBRA]")
                                    })))
                                }
                                // Both modes (operator 2026-12-30); a camera phone before that sends no tilt in Scope, so no switch for nothing.
                                if connected, link.remoteState?.shownScopeMode == .noScope || link.remoteState?.levelTilt != nil {
-                                   screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
+                                   aids.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
                                    if link.remoteState?.levelPitch != nil || !levelPitchOn {
-                                       screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
+                                       aids.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
                                    }
                                }
-                               if connected { screen.append(TipsSetting.menuRow(isOn: $tipsOn)) }
-                               // Smart suggestions (E29): this remote's switch only hides the camera phone's chip here.
+                               if connected { aids.append(TipsSetting.menuRow(isOn: $tipsOn)) }
+                               // Smart suggestions (E29): this remote's switch only hides the camera phone's chip here;
+                               // with the other picture aids.
                                if connected {
-                                   screen.append(SuggestionsSetting.menuRow(isOn: Binding(get: { suggestionsOn }, set: { on in
+                                   aids.append(SuggestionsSetting.menuRow(isOn: Binding(get: { suggestionsOn }, set: { on in
                                        suggestionsOn = on
                                        CaptureDiagnostics.mark("smart suggestions switched \(on ? "on" : "off") (remote; hides or shows the camera phone's chip here)")
                                    })))
                                }
+                               if !aids.isEmpty { screen.append(.submenu(MenuGroups.pictureAids, image: "square.on.square.dashed", aids)) }
                                // Older phones as the remote (E6): fewer live pictures, less work on both phones.
                                screen.append(.toggle(String(localized: "Light remote (older phones)",
                                                             comment: "Remote ⋯ menu, Screen and power: fewer live pictures a second for an older remote phone"),

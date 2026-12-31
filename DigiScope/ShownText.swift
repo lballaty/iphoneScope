@@ -24,6 +24,8 @@
 //              feat/scopemode): the E23 scenes' names; Action shown as Birds in flight in Scope; the mode names (ScopeMode)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/aspectratio): AspectRatio.shownName; "photos 16:9" in a configuration's summary
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): FocusReading.shortText (numbers only)
 //
 import Foundation
 
@@ -388,6 +390,13 @@ extension FocusReading {
             return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(starSize, decimals: 1)) px"
         }
         return "Focus \(n(score)) · best \(n(best))"
+    }
+
+    /// The numbers only ("1124 · 1124"), where the words do not fit beside the loupe's position box (Czech on a 320 pt
+    /// phone: "Ostrost 1124 · nejlepší 1124" was 210 pt and lay over the box; build 13 layout matrix, IOS-CAM-STATE-LOUPE).
+    var shortText: String {
+        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
+        return starSize.map { "\(n(score)) · \(n(best)) · \(ShownNumber.fixed($0, decimals: 1)) px" } ?? "\(n(score)) · \(n(best))"
     }
 }
 

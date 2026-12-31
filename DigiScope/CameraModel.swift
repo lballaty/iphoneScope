@@ -112,6 +112,8 @@
 //               Stack and star trails feed the preview, Stop and keep (stopAndKeep command)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): smart suggestions: the chip state, the rules' inputs (suggestionInputs), run twice a second from handleMotion, .suggestion answers
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): a tap in Scope at infinity says what it did; the save bound is a load (ShutterRules.maxLoad, RAW counts 2)
 //
 
 import AVFoundation
@@ -327,6 +329,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Photos (or bursts) taken and still being adjusted and saved, in order. At
     /// maxPendingSaves the shutter waits, so memory stays bounded. Full-size photos only (ShutterRules).
     @Published var pendingSaves = 0
+    /// The waiting saves' memory load (ShutterRules.load: a photo with RAW counts 2); the shutter waits at maxPendingSaves.
+    private var pendingSaveLoad = 0
     /// iOS lets this phone take photos without the shutter sound (ShutterSound; false in regions that require it, and
     /// until the camera has started). The "Shutter sound" switch shows only when true.
     @Published var shutterSoundSwitchable = false
@@ -347,7 +351,9 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var shotsTaken = 0
     /// The newest photo as it was taken (ShotRecords.swift), sent in the state for an assistant's picture tools.
     @Published var lastShot: ShotInfo?
-    static let maxPendingSaves = 6
+    /// In load units (ShutterRules.maxLoad: 12, a photo with RAW 2), so 12 processed or 6 RAW photos may wait. A literal,
+    /// because the Mac connector's mirror (Tools/MacConnector/WireMirror.swift) is checked against it.
+    static let maxPendingSaves = 12
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
     @Published var message: String?
@@ -2572,8 +2578,15 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         // Scope at infinity: a tap sets the exposure only, never the focus (ScopeFocusRule.tapSetsFocus, 2026-12-30).
+        // Said on screen as the manual-focus tap below is: build 13's overlay sweep tapped in Scope at infinity and nothing
+        // told the user what the tap did (overlays-remote: "overlay 'message' never reported").
         if scopeTapSetsExposureOnly() {
-            if !isManualExposure { exposeAt(point) }
+            if !isManualExposure {
+                exposeAt(point)
+                show("Exposure set here – focus stays at infinity")
+            } else {
+                show("Focus stays at infinity – exposure is manual")
+            }
             return
         }
         if tapAction == .exposureOnly {
@@ -4621,7 +4634,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// As many photos are waiting to be saved as the app holds in memory.
-    var savesFull: Bool { pendingSaves >= Self.maxPendingSaves }
+    var savesFull: Bool { pendingSaveLoad >= Self.maxPendingSaves }
 
     /// Why a press is not taken now, for the log (nil: it is taken). ShutterRules.swift, tested on the Mac:
     /// a Single press overlaps a picture still being taken (field test 2026-12-12); Burst and Stack finish
@@ -4630,7 +4643,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var busyReason: String? {
         ShutterRules.busyReason(countingDown: countdown != nil, waitingForSteady: isWaitingForSteady,
                                 capturing: isCapturing, single: captureMode == .single,
-                                heldPhotos: pendingSaves, limit: Self.maxPendingSaves)
+                                heldPhotos: pendingSaves, load: pendingSaveLoad, limit: Self.maxPendingSaves)
     }
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
@@ -4936,7 +4949,7 @@ final class CameraModel: NSObject, ObservableObject {
                                                Date().timeIntervalSince(burstStarted),
                                                Double(frames.count) / max(Date().timeIntervalSince(burstStarted), 0.001)))
                 // Counted in the save queue as the photos it will save (memory bound).
-                await queueSave("burst", photos: plan.saved) {
+                await queueSave("burst", photos: plan.saved, raw: burstRaw.inCapture != nil) {
                     var shots: [CapturedPhoto] = []
                     for frame in frames {
                         do {
@@ -5017,7 +5030,7 @@ final class CameraModel: NSObject, ObservableObject {
                     sensorRaw = await takeSensorRaw()
                 }
                 let wholeSensorRaw = sensorRaw
-                await queueSave("single") {
+                await queueSave("single", raw: singleRaw.inCapture != nil || wholeSensorRaw != nil) {
                     var shot: CapturedPhoto
                     do {
                         shot = try await photo.value
@@ -5407,15 +5420,17 @@ final class CameraModel: NSObject, ObservableObject {
     /// before it (so photos reach Photos in the order taken). A Repeat run waits for its save,
     /// because the run's end collects the timelapse frames and reports the result.
     @MainActor
-    private func queueSave(_ label: String, photos: Int = 1, kind: ShutterRules.SaveKind = .photos,
+    private func queueSave(_ label: String, photos: Int = 1, kind: ShutterRules.SaveKind = .photos, raw: Bool = false,
                            _ work: @escaping @MainActor () async -> Void) async {
         // A burst counts as the photos it saves, so a large keep-all burst holds the shutter
         // until there is room (maxPendingSaves bounds the memory held by waiting photos). Pre-capture's
         // live frames are already in memory and never hold the shutter (ShutterRules.holdsShutter).
         let held = ShutterRules.holdsShutter(kind, items: photos)
         pendingSaves += held
+        let load = ShutterRules.load(kind, items: photos, raw: raw)
+        pendingSaveLoad += load
         pendingFrameSaves += photos - held
-        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting\(pendingFrameSaves > 0 ? ", \(pendingFrameSaves) live frames" : ""))")
+        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting\(pendingFrameSaves > 0 ? ", \(pendingFrameSaves) live frames" : ""); load \(pendingSaveLoad) of \(Self.maxPendingSaves)\(raw ? ", RAW counts \(ShutterRules.rawWeight)" : ""))")
         let previous = saveChain
         let started = Date()
         // The save runs after the capture has ended: its lines keep the capture's ID.
@@ -5426,6 +5441,7 @@ final class CameraModel: NSObject, ObservableObject {
                 await work()
             }
             self.pendingSaves -= held
+            self.pendingSaveLoad -= load
             self.pendingFrameSaves -= photos - held
             // Outside the block above, so the capture's ID is given here (device test 2026-12-11:
             // "save done" lines had none).

@@ -17,6 +17,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): About and diagnostics also holds Send feedback (translator comment)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): MenuGroups.pictureAids (inside Screen and power)
 //
 
 import SwiftUI
@@ -27,6 +29,9 @@ import UIKit
 /// about/diagnostics rows each sit behind one row, so the top level is seven rows.
 enum MenuGroups {
     static var screenAndPower: String { String(localized: "Screen and power", comment: "⋯ menu: submenu with screen off, field power saver, bright view") }
+    /// Inside Screen and power (build 13 regression fix, 2026-12-31): the drift arrow, zebra level, level line and tilt,
+    /// Flip picture and Tips ran past the bottom of a 320 x 693 pt phone (eleven rows; Czech two rows below the fold).
+    static var pictureAids: String { String(localized: "Picture aids", comment: "⋯ menu, inside Screen and power: submenu with the drift arrow, zebra level, level line, front/back tilt, flip picture and tips (Czech: Pomůcky v obraze)") }
     static var aboutAndDiagnostics: String { String(localized: "About and diagnostics", comment: "⋯ menu: submenu with About, Send diagnostics, Send feedback, View the log, switch role") }
 }
 

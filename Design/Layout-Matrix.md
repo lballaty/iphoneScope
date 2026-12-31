@@ -173,7 +173,7 @@ Every launch adds `-diagFakeDrift 18,-9` (2026-12-26, drift arrow), so the drift
 | `<p>-TAB-<TAB>-MORE` | More… page (Focus, Colour, Shoot, wherever the button shows) | Taps `more`, closes with `more.done` | a b c d |
 | `<p>-SHEET-REPEAT` | Repeat sheet | Shoot tab → Repeat (Opakovat); SKIP in Video mode | a b c d |
 | `<p>-MENU` | ⋯ menu open | Taps `menu`, waits for its top row Grid | a b c d, **fits** |
-| `<p>-MENU-SCREEN`, `<p>-MENU-ABOUT` | ⋯ → Screen and power, ⋯ → About and diagnostics (the two submenus) | Taps `menu`, then the submenu's row | a b c d, **fits** |
+| `<p>-MENU-SCREEN`, `<p>-MENU-AIDS`, `<p>-MENU-ABOUT` | ⋯ → Screen and power, ⋯ → Screen and power → Picture aids (drift arrow, zebra level, level line, tilt, Flip picture, Tips, Suggestions; moved there in the build 13 layout fixes: eleven rows had run past 693 pt, Czech two rows), ⋯ → About and diagnostics | Taps `menu`, then the submenu's row (Picture aids: Screen and power first) | a b c d, **fits** |
 | `<p>-STATE-WARNINGS` | Exposure warnings on (histogram) | ⋯ → Exposure warnings, off again afterwards | a b c d |
 | `<p>-STATE-NIGHT` | Night mode on | ⋯ → Night mode (red), off again afterwards | a b c d |
 | `<p>-SHEET-ABOUT` | About | ⋯ → About justScope, closes with `about.done` | a b c d |

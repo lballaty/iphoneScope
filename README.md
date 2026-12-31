@@ -108,7 +108,7 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 **Exposure warnings** (⋯ menu)
 - A small **brightness graph** (histogram) at the top right: dark tones on the left, bright on the right.
 - Areas that are **blown out** (pure white, no detail left) are marked **red** on the picture, and the graph says how much, e.g. "Blown 2.4%". Lower EV or the shutter speed until the red disappears from your subject. Watch for this on white birds, sunlit water, snow and the Moon.
-- **Zebra level** (⋯ → Screen and power): mark earlier, from 90 %, 95 % or 98 % of full brightness (98 % is the plain blown marking), or only pure white (100 %). Parts between the level and blown get **red stripes**; blown parts stay solid red.
+- **Zebra level** (⋯ → Screen and power → Picture aids): mark earlier, from 90 %, 95 % or 98 % of full brightness (98 % is the plain blown marking), or only pure white (100 %). Parts between the level and blown get **red stripes**; blown parts stay solid red.
 - In Review, the **triangle** button at the top of a photo makes its blown parts **blink**.
 - For white birds and the Moon, try **Protect highlights** (the metering button in the Expo tab) and **Bracket** (Shoot → More…).
 

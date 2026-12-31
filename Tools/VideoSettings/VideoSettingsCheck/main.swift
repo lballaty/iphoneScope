@@ -8,9 +8,12 @@
 //              The same cases run on Android in VideoSettingsTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): where the Photo / Video switch sits (PhotoVideoSwitchLayout)
 //
 
 import Foundation
+import CoreGraphics
 
 var failures = 0
 func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
@@ -178,6 +181,47 @@ check("an absurd frame rate is clamped", VideoSettings.load(#"{"fps":10000}"#.da
 check("log text names the mode default",
       VideoSettings().logText(scopeMode: "scope") == "1080p 30 fps, sound off, stabilisation Off (mode default)",
       VideoSettings().logText(scopeMode: "scope"))
+
+// Where the Photo / Video switch sits (build 13 device regression 2026-12-31: on the iPhone 12 at 320 x 693 pt it covered
+// 10 % of the 187 x 249 pt photo and lay under the drift arrow).
+do {
+    let phone = CGRect(x: 66, y: 134, width: 187, height: 249)   // camera phone, panel open, measured on the iPhone 12
+    let p = PhotoVideoSwitchLayout.place(picture: phone)
+    check("320 pt camera phone: in the left margin", p?.placement == .margin, "\(String(describing: p))")
+    if let p {
+        let frame = CGRect(x: p.centre.x - p.size.width / 2, y: p.centre.y - p.size.height / 2, width: p.size.width, height: p.size.height)
+        check("margin: covers none of the photo", frame.intersection(phone).isNull || frame.intersection(phone).width <= 0, "\(frame)")
+        check("margin: inside the screen (x >= 0)", frame.minX >= 0, "\(frame)")
+        check("margin: bottom at the photo's bottom", abs(frame.maxY - phone.maxY) < 0.01, "\(frame)")
+        check("margin: buttons at least 44 pt", PhotoVideoSwitchLayout.button >= 44)
+        check("margin: the drift arrow is not lifted", PhotoVideoSwitchLayout.driftLift(p) == 0)
+    }
+    let full = CGRect(x: 0, y: 139, width: 320, height: 427)    // a photo the full width: no margin
+    let q = PhotoVideoSwitchLayout.place(picture: full)
+    check("full-width photo: inside", q?.placement == .inside, "\(String(describing: q))")
+    if let q {
+        check("inside: under 4 % of the photo (so never an overlay ERROR at 5 %)", q.share < 0.04 && (q.share * 100).rounded() < 5, "\(q.share)")
+        check("inside: drift arrow lifted by its height and the gap", PhotoVideoSwitchLayout.driftLift(q) == Double(q.size.height) + PhotoVideoSwitchLayout.gap)
+        let frame = CGRect(x: q.centre.x - q.size.width / 2, y: q.centre.y - q.size.height / 2, width: q.size.width, height: q.size.height)
+        check("inside: wholly inside the photo", full.contains(frame), "\(frame)")
+    }
+    let small = CGRect(x: 0, y: 100, width: 240, height: 320)   // no margin, and 92 x 48 would be 5.8 %
+    check("small photo with no margin: not shown", PhotoVideoSwitchLayout.place(picture: small) == nil)
+    check("not shown: the drift arrow stays", PhotoVideoSwitchLayout.driftLift(nil) == 0)
+    check("log line: margin", PhotoVideoSwitchLayout.logText(p, picture: phone, phone: "camera phone")
+          == "photo/video switch [PHOTO_VIDEO_PLACE] (camera phone): in the margin left of the photo 187x249 pt, 48x92 pt, covers 0 % of it",
+          PhotoVideoSwitchLayout.logText(p, picture: phone, phone: "camera phone"))
+    check("log line: not shown names the share", PhotoVideoSwitchLayout.logText(nil, picture: small, phone: "remote").contains("5.8 %"),
+          PhotoVideoSwitchLayout.logText(nil, picture: small, phone: "remote"))
+    // The E29 suggestion chip (bottom centre) clears the drift arrow, else an inside switch, else sits at the bottom.
+    check("chip above the drift arrow", PhotoVideoSwitchLayout.chipLift(driftShown: true, driftLift: 0, switchResult: p) == 38)
+    check("chip above a lifted drift arrow and the inside switch",
+          PhotoVideoSwitchLayout.chipLift(driftShown: true, driftLift: PhotoVideoSwitchLayout.driftLift(q), switchResult: q) == 54 + 38)
+    check("chip above the inside switch, no drift arrow", PhotoVideoSwitchLayout.chipLift(driftShown: false, driftLift: 0, switchResult: q) == 54)
+    check("chip at the bottom: nothing there", PhotoVideoSwitchLayout.chipLift(driftShown: false, driftLift: 0, switchResult: p) == 0)
+    let ipad = CGRect(x: 129, y: 60, width: 623, height: 831)  // iPad Air remote, sideways
+    check("iPad remote: in the margin", PhotoVideoSwitchLayout.place(picture: ipad)?.placement == .margin)
+}
 
 print(failures == 0 ? "VideoSettingsCheck: all passed" : "VideoSettingsCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

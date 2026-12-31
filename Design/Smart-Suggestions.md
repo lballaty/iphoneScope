@@ -12,7 +12,7 @@
 - A slim chip at the **bottom of the live picture**, centred, at most 360 pt wide: one or two lines of reason with the real value ("The air is shimmering at 4×: …"), an **action button** ("Use Lucky") and **×** (not now).
 - A tap on the reason (or the ⓘ) opens a small card: one more sentence, **Don't suggest this again** and **OK**.
 - Nothing changes until the action is tapped. The action does exactly what the Shoot or Exposure tab would do, and the usual confirmation shows.
-- **⋯ → Screen and power → Suggestions** (CS **Návrhy**) switches them all on or off, next to Tips. On by default; each phone its own.
+- **⋯ → Screen and power → Picture aids → Suggestions** (CS **Návrhy**; Picture aids since the build 13 layout fixes, 2026-12-31: Screen and power had eleven rows, past a 320 x 693 pt phone) switches them all on or off, next to Tips. On by default; each phone its own.
 - **Remote:** the iPhone/iPad/Mac remote shows the same chip from the camera phone's state; its buttons act on the camera phone. The remote's own Suggestions switch hides the chip on the remote only.
 
 The operator's request, verbatim (2026-12-29): *"if a phone is handheld do we really want to stack? maybe not? so ask the user"*. The chip is that question: it asks, the person decides.
@@ -80,7 +80,7 @@ The rules read values the app already keeps on the main thread (sensor level at 
 
 - Android has the same rules, chip, switch, strings and logging, except **shimmer**: Android computes no shimmer measure (its drift measure follows the whole picture only). Adding one would be new per-frame work, which this feature must not add, so Android has no `shimmer` rule (android/PARITY.md).
 - Browser remote (Android's web remote): no chip yet.
-- **Android's switch is one tap deeper:** Screen and power was at its 10-row limit at 320 dp, so Tips and Suggestions share a page there: ⋯ → Screen and power → Tips and suggestions › (CS "Tipy a návrhy"). iPhone: Suggestions is a row after Tips.
+- **Android's switch is one tap deeper:** Screen and power was at its 10-row limit at 320 dp, so Tips and Suggestions share a page there: ⋯ → Screen and power → Tips and suggestions › (CS "Tipy a návrhy"). iPhone: Suggestions is a row after Tips in Screen and power → Picture aids (build 13 layout fixes).
 - Android test hook: debug launch extras `diagFakeSuggestion <kind>` and `diagSuggestionAnswer …` (answers 1 s after the chip). Its "very shaky / hand-held" input needs a gyroscope; without one, neither hand-held nor mounted is decided (power and backlit still work). Android's power text says "Low Power Mode" where Android calls it "Battery saver" (to reword at the text review).
 
 ## Decisions made for the operator (overnight, 2026-12-31)

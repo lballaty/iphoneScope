@@ -23,6 +23,8 @@
 //               feat/aspectratio): the camera phone's aspect-ratio mask over the picture (AspectMaskView.swift)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): the camera phone's smart-suggestion chip on the remote's picture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the drift arrow rises above the Photo/Video switch when that sits inside the photo
 //
 
 import SwiftUI
@@ -53,6 +55,9 @@ struct RemotePreview: View {
     var aeafLabel: String? = nil
     /// The drift arrow to show (the camera phone's measurement, this device's switch on); nil: none.
     var driftArrow: DriftArrowReading? = nil
+    /// The Photo / Video switch is shown over this picture (RemoteScreen): the drift arrow rises above it when the switch
+    /// has to sit inside the photo (PhotoVideoSwitchLayout.driftLift; build 13 device run: they overlapped).
+    var photoVideoSwitchShown = false
     /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
     var tipInputs: TipInputs? = nil
     var histogramHeight: CGFloat = 0
@@ -133,13 +138,18 @@ struct RemotePreview: View {
                     TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
                 }
                 // Smart suggestions (SmartSuggestionsView.swift, E29): the camera phone's chip, answered there.
+                let switchPlace = photoVideoSwitchShown ? PhotoVideoSwitchLayout.place(picture: rect) : nil
+                let driftLift = loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : PhotoVideoSwitchLayout.driftLift(switchPlace)
                 if image != nil {
-                    SuggestionOverlay(chip: suggestion, pictureRect: rect, bottomInset: bottomInset, phone: "remote",
-                                      answer: onSuggestion)
+                    // Above the drift arrow and an inside Photo/Video switch (all three sat at the bottom middle).
+                    SuggestionOverlay(chip: suggestion, pictureRect: rect,
+                                      bottomInset: bottomInset + PhotoVideoSwitchLayout.chipLift(driftShown: false,
+                                                                                                driftLift: driftLift, switchResult: switchPlace),
+                                      phone: "remote", answer: onSuggestion)
                 }
-                DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
-                                  bottomInset: bottomInset,
-                                  lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : 0, phone: "remote")
+                // Not while a smart-suggestion chip shows, as on the camera phone.
+                DriftArrowOverlay(reading: image != nil && suggestion == nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
+                                  bottomInset: bottomInset, lift: driftLift, phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(
                         onDrag: { delta in
