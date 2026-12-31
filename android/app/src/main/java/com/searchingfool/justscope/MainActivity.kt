@@ -17,7 +17,8 @@
 //               debug launch switch diagFakeFullResolution (layout checks of the Full choice)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 13 Android hold): debug extra diagFakeHold (0 / 90 / 180 / 270, iOS -diagFakeHold); the display's
-//               rotation passed to the camera at start and on every configuration change (D5)
+//               rotation passed to the camera at start and on every configuration change (D5); debug extra
+//               diagResetHoldHints (the one-time hold hints shown again, layout matrix only)
 
 package com.searchingfool.justscope
 
@@ -79,6 +80,8 @@ class MainActivity : ComponentActivity() {
             // Build 13 phone hold: photos as if held this way (device test of sideways photos; iOS -diagFakeHold).
             LaunchFlags.fakeHold = intent?.takeIf { it.hasExtra("diagFakeHold") }?.getIntExtra("diagFakeHold", 90)
                 ?.takeIf { it in setOf(0, 90, 180, 270) }
+            // Build 13 leftovers: the one-time hold hints shown again (the layout matrix captures a hint over the picture).
+            if (intent?.getBooleanExtra("diagResetHoldHints", false) == true) HoldHintStore.reset(applicationContext, "diagResetHoldHints")
             if (LaunchFlags.testLaunch || LaunchFlags.fakeHold != null) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting,
                 "fakeSuggestion" to LaunchFlags.fakeSuggestion, "suggestionAnswer" to LaunchFlags.fakeSuggestionAnswer,
                 "fakeFullResolution" to LaunchFlags.fakeFullResolution, "messageSeconds" to LaunchFlags.messageSeconds,

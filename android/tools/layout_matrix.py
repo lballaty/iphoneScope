@@ -65,7 +65,8 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 13 Android hold): AND-NOSCOPE-HOLD-SIDEWAYS / -UPSIDE-DOWN (No scope with diagFakeHold 0 / 270:
 #               the top bar's icons and the thumbnail turned, layout unchanged) and AND-CARD-SHOOT-MORE expects the Auto
-#               aspect ratio choice (aspect-ratio-0) in Scope
+#               aspect ratio choice (aspect-ratio-0) in Scope; AND-STATE-HOLD-HINT (the one-time hold hint shown on
+#               purpose with diagResetHoldHints, so check (a) catches it covering the drift arrow badge)
 
 import argparse
 import datetime
@@ -131,6 +132,11 @@ entry("AND-WB-PRESET-TUNGSTEN", "Colour tab, white balance Tungsten chosen from 
       cleanup=[("tap_if", "wb-preset"), ("tap_if", "wb-preset-auto"), ("sleep", 0.5)])
 entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open (Scope: Aspect ratio Auto first, build 13)",
       [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more"), ("expect", "aspect-ratio-0")])
+# Build 13 leftovers: the one-time "Tip: hold …" line over the picture, shown on purpose (diagResetHoldHints) with the
+# Shoot tab open, as on the first screen after the app's data is cleared, where it had covered the drift arrow badge
+# (check (a) overlap, AND-TAB-SHOOT 320 dp EN). The emulator's moving scene shows the drift badge in Scope.
+entry("AND-STATE-HOLD-HINT", "The one-time hold hint over the picture, with the drift arrow badge (Shoot tab)",
+      [("relaunch", "--ez diagResetHoldHints true"), ("tap", "tab-Shoot"), ("expect", "hold-hint")])
 # Build 13 phone hold: No scope with the phone held sideways / upside down (diagFakeHold, debug builds): the top bar's
 # icons, AF/AE/WB and the last-photo thumbnail turn to stay readable; the layout must not change (nothing overlaps).
 entry("AND-NOSCOPE-HOLD-SIDEWAYS", "No scope held sideways (diagFakeHold 0): icons turned, layout unchanged",
