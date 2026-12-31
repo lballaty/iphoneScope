@@ -73,6 +73,8 @@
 //               worktree-agent-a7ae900e54c0ea5b5): Shoot → More… → Shutter sound (camera phone, where iOS allows it off)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): No scope's Macro button (Focus tab) and Autofocus range (its More…)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import SwiftUI
@@ -1470,6 +1472,32 @@ struct ControlPanel: View {
                     }
                     .stable()
                 }
+                // J11: the sharpest live frame from just before the press, saved beside the photo (Burst, Single + Fast shutter).
+                if let best = fast.preCaptureBest, state.captureMode == .burst || (state.captureMode == .single && fast.fastShutter) {
+                    Toggle(isOn: Binding(get: { best }, set: { send(.setPreCaptureBest($0)) })) {
+                        Text("Sharpest from before the press")
+                    }
+                    .accessibilityIdentifier("preCaptureBestToggle")
+                }
+                // J11: video pre-roll, the last seconds before the press kept in the clip.
+                if let preRoll = fast.preRollSeconds, state.captureMode == .video {
+                    StableMenu(key: "pre-roll \(preRoll)") {
+                        Picker("Pre-roll", selection: Binding(
+                            get: { preRoll }, set: { send(.setPreRoll($0)) }
+                        )) {
+                            ForEach(PreRollRules.offered, id: \.self) { seconds in
+                                if seconds == 0 {
+                                    Text("Off", comment: "Video pre-roll: off").tag(seconds)
+                                } else {
+                                    Text("\(seconds) s", comment: "Video pre-roll: seconds kept from before the press").tag(seconds)
+                                }
+                            }
+                        }
+                        .disabled(state.isRecording)
+                        .accessibilityIdentifier("preRollPicker")
+                    }
+                    .stable()
+                }
             }
             // Exposure bracketing (Design/Bracketing.md): Single's drive option, offered only by a camera phone that has it.
             if let b = state.bracket, state.captureMode == .single {
@@ -2032,6 +2060,21 @@ struct ShutterButton: View {
                 .foregroundStyle(.themeInk(on: .text))
             }
             .frame(width: 64, height: 64)
+            // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
+            .overlay(alignment: .top) {
+                if state.fastShooting?.preRollArmed == true && !state.isRecording && !mounting {
+                    Text("Pre-roll armed")
+                        .font(.caption2.bold())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(.themeInk(on: .error))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(.themeError))
+                        .offset(y: -14)
+                        .accessibilityIdentifier("preRollArmedBadge")
+                }
+            }
             // Photos still being saved behind the shutter (the shutter stays usable).
             .overlay(alignment: .topTrailing) {
                 if let saving = state.pendingSaves, saving > 0 {

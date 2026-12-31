@@ -27,6 +27,9 @@
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): setMetering and setBracket refused while mounting (capture settings)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J14): setISOAuto and setISOCeiling refused while mounting
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): setMacro and setFocusRange refused while mounting
@@ -169,7 +172,7 @@ enum MountingRules {
     /// Commands that change the camera or its capture settings: refused (logged) so the camera stays at 1×, focus ∞.
     static let refusedCommands: Set<String> = captureCommands.union([
         "setRepeat", "setLensPosition", "focusAtInfinity", "setScopeFocus", "setTapAction", "setBurst", "setFastShutter",
-        "setShutterLimit", "setPreCapture", "setHighSpeedBurst", "focusAndLockCentre", "unlock", "autoFocusOnly",
+        "setShutterLimit", "setPreCapture", "setHighSpeedBurst", "setPreRoll", "setPreCaptureBest", "focusAndLockCentre", "unlock", "autoFocusOnly",
         "fitZoomToEyepiece", "toggleExposureLock", "setExposureBias", "setManualExposure", "autoExposure",
         "autoWhiteBalance", "lockWhiteBalance", "setWhiteBalance", "setZoom", "focusAt", "setRaw", "setCaptureMode",
         "setLuckyTarget", "setStackFrames", "setStabilizeVideo", "setMotionTrigger", "setArmed", "setPicture", "setups",

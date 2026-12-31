@@ -26,6 +26,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
 //               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -147,7 +149,9 @@ sealed class RemoteCommand {
     data class ShootOptions(val burstShots: Int? = null, val burstKeep: Int? = null, val stackFrames: Int? = null,
                             val luckyTarget: LuckyImaging.Target? = null, val raw: Boolean? = null,
                             val videoStabilization: Boolean? = null, val fastShutter: Boolean? = null,
-                            val highSpeedBurst: Boolean? = null, val preCapture: Float? = null) : RemoteCommand()
+                            val highSpeedBurst: Boolean? = null, val preCapture: Float? = null,
+                            /** J11: video pre-roll seconds (PreRollRules.CHOICES) and "Sharpest from before the press". */
+                            val preRoll: Int? = null, val preCaptureBest: Boolean? = null) : RemoteCommand()
     /** Screen and tap options; null fields stay as they are. */
     data class Options(val peaking: Boolean? = null, val exposureWarnings: Boolean? = null, val nightMode: Boolean? = null,
                        val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null,
@@ -326,6 +330,8 @@ sealed class RemoteCommand {
                     preCapture = if (!o.has("preCapture")) null else num(o, "preCapture", 0.0, 10.0).toFloat().let { v ->
                         CameraSettings.PRE_CAPTURE_CHOICES.firstOrNull { kotlin.math.abs(it - v) < 1e-4f } ?: bad("preCapture", "not one of the choices")
                     },
+                    preRoll = optChoice(o, "preRoll", PreRollRules.offered),
+                    preCaptureBest = optBool(o, "preCaptureBest"),
                 ).also { if (it == ShootOptions()) bad("shootOptions", "nothing to change") }
                 "options" -> Options(
                     peaking = optBool(o, "peaking"),

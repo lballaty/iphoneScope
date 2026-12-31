@@ -80,6 +80,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): customExposureSupported read with the exposure ranges, logged, in the state
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): in Scope with a scope calibration the front/back tilt is the scope's elevation
 //               (levelPitchCalibrated, remoteLevelPitchCalibrated; logged once per change)
 //               feat/fsdragfix): exposure commands traced (ExposureResponse.swift): the camera's frame confirmation and
@@ -203,8 +205,18 @@ final class CameraModel: NSObject, ObservableObject {
     var cameraSwitchesLenses = false
     @Published var captureMode: CaptureMode = .single {
         // Photo names carry the mode even when no setup record is written (PhotoAlbums.swift).
-        didSet { PhotoNaming.cameraMode = captureMode.rawValue }
+        didSet {
+            PhotoNaming.cameraMode = captureMode.rawValue
+            // Video pre-roll is armed only in Video mode (PreRoll.swift).
+            if captureMode != oldValue { DispatchQueue.main.async { self.updatePreRoll("mode \(self.captureMode.rawValue)") } }
+        }
     }
+    /// Video pre-roll (PreRoll.swift, J11): the length chosen (0 = off, the default), kept between launches.
+    @Published private(set) var preRollSeconds = PreRollSettings.seconds
+    /// Pre-roll is armed: the last preRollSeconds of video are being kept (the "Pre-roll armed" indicator).
+    @Published private(set) var preRollArmed = false
+    /// "Sharpest from before the press" (photo pre-capture, J11), kept between launches.
+    @Published private(set) var preCaptureBest = PreRollSettings.preCaptureBest
     /// Lucky mode: Moon or planet (frames taken and kept). Saved with the camera settings.
     @Published var luckyTarget: LuckyImaging.Target = .moon
     /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.
@@ -516,13 +528,14 @@ final class CameraModel: NSObject, ObservableObject {
     /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
     /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
     func applyCameraFrameCap(reason: String, force: Bool = false) {
-        // Video mode: the video's own frame rate, exactly, and never the power saver's cap (Design/Video-Settings.md).
+        // Video mode: the video's own frame rate, exactly, and never the power saver's cap (Design/Video-Settings.md);
+        // an armed pre-roll is in Video mode, so it records at that rate too.
         if captureMode == .video, let fps = videoChoice?.fps {
             appliedFrameCap = nil
             withDevice { d in Self.setFrameRate(d, fps: fps, reason: "Video mode, \(reason)") }
             return
         }
-        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording,
+        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording || preRollArmed,
                                                 still: sceneStill)
         guard force || cap != appliedFrameCap else { return }
         appliedFrameCap = cap
@@ -943,6 +956,18 @@ final class CameraModel: NSObject, ObservableObject {
     /// (frameQueue), and their settings as read at start and at each press (any queue).
     private let frameCollector = FrameCollector()
     private let frameSettings = OSAllocatedUnfairLock(initialState: (preCapture: 0.0, highSpeed: false))
+    /// "Sharpest from before the press" on (frameQueue reads it for the ring's length; any queue).
+    private let preCaptureBestOn = OSAllocatedUnfairLock(initialState: PreRollSettings.preCaptureBest)
+
+    /// "Sharpest from before the press" (J11): in Burst and in Single with Fast shutter, the last second of the live
+    /// picture is kept and the sharpest frame before the press is saved beside the photo.
+    private func setPreCaptureBest(_ on: Bool) {
+        CaptureDiagnostics.mark("sharpest from before the press: asked \(on ? "on" : "off"), was \(preCaptureBest ? "on" : "off") (from the \(commandSource))")
+        UserDefaults.standard.set(on, forKey: PreRollSettings.preCaptureBestKey)
+        let now = PreRollSettings.preCaptureBest
+        preCaptureBestOn.withLock { $0 = now }
+        preCaptureBest = now
+    }
 
     /// Reads the fast-shooting frame settings (FrameBurstSettings) into frameSettings.
     @discardableResult
@@ -1055,6 +1080,22 @@ final class CameraModel: NSObject, ObservableObject {
     private var recordingHazeBlack: HazeFilter.BlackLevels?
     /// Frames are being fed to the recording (frameQueue only).
     private var recordingActive = false
+    /// Frames are being fed to an armed pre-roll's segmented recorder (frameQueue only); recordingActive joins it after the press.
+    private var preRollActive = false
+    /// The armed pre-roll's segments (main).
+    private var preRollRing: PreRollRing?
+    /// Bumped at each arm and disarm, so a late arming step of an earlier arm does nothing (any queue).
+    private let preRollGeneration = OSAllocatedUnfairLock(initialState: 0)
+    /// Why pre-roll was disarmed automatically (main); it stays off until the user chooses a length again.
+    private var preRollDisarmed: PreRollRules.DisarmReason?
+    /// When pre-roll was armed and the battery then (main), for the once-a-minute heat and battery line.
+    private var preRollArmedAt: Date?
+    private var preRollBatteryAtArm: Int?
+    private var preRollWatch: Task<Void, Never>?
+    /// Why a chosen pre-roll length is not armed now, as last logged (main).
+    private var preRollWaiting: String?
+    /// Sharpest-from-before-the-press tally since launch (main).
+    private var preCaptureBestTally = PreCaptureBest.Tally()
     /// Size of the latest camera frame (frameQueue), so the writer can be made when recording
     /// starts instead of on its first frame.
     private var lastFrameSize: (width: Int, height: Int)?
@@ -3229,6 +3270,11 @@ final class CameraModel: NSObject, ObservableObject {
                 self.applyVideoStabilization()
                 self.applyFlip(FlipMode.current, reason: "video format")
                 self.applyCameraFrameCap(reason: reason, force: true)
+                // An armed pre-roll's writer was made for the format before: made again for this one (build 13 merge).
+                if self.preRollArmed, !self.isRecording {
+                    self.disarmPreRoll("video format changed (\(reason))")
+                    self.updatePreRoll("video format changed")
+                }
             }
         }
     }
@@ -3493,7 +3539,10 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.beginCapture("video", detail: "limit \(maxSeconds.map { "\($0) s" } ?? "none")")
         CaptureDiagnostics.mark("recording start")
         recordingStopFlag.withLock { $0 = false }
+        // The video settings' plan, the manual settings held, heat and the microphone (Design/Video-Settings.md), for a
+        // pre-roll press too (its writer was made with the same plan when it was armed; its clip has no sound).
         prepareVideoRecording()
+        if pressPreRoll(id: id, maxSeconds: maxSeconds) { return }
         frameQueue.async {
             self.recordingPicture = settings
             self.frameStats = FrameStats()
@@ -3606,6 +3655,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func endRecording(reportIfEmpty: Bool) {
         let wasActive = recordingActive
         recordingActive = false
+        preRollActive = false
         let summary = frameStats.summary + ", most waiting \(recordingPendingMax.withLock { $0 }) of \(Self.recordingQueueLimit)"
         let skipped = frameStats.encoderBusy + frameStats.dropped
         recordingQueue.async {
@@ -3623,6 +3673,10 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 DispatchQueue.main.async { self.show("No video was recorded") }
             }
+            return
+        }
+        if let ring = recorder.ring {
+            finishPreRollRecording(recorder, ring: ring, frameSummary: frameSummary, skippedFrames: skippedFrames)
             return
         }
         // The recording's capture ID, for its file and save lines (a new capture may start meanwhile).
@@ -3682,7 +3736,7 @@ final class CameraModel: NSObject, ObservableObject {
                 if let capture {
                     CaptureDiagnostics.endCapture(capture, outcome: "video file failed: \(error.localizedDescription)", level: .error)
                 }
-                try? FileManager.default.removeItem(at: recorder.url)
+                if let url = recorder.url { try? FileManager.default.removeItem(at: url) }
                 DispatchQueue.main.async {
                     self.warningMonitor.saveFailed("Video not saved – \(error.localizedDescription)")
                 }
@@ -3713,6 +3767,296 @@ final class CameraModel: NSObject, ObservableObject {
                 self.show("Video could not start: \(error.localizedDescription)")
             }
             return false
+        }
+    }
+
+    // MARK: - Video pre-roll (PreRoll.swift, J11)
+
+    /// Sets the pre-roll length (0 = off). Choosing a length again also re-arms after an automatic disarm.
+    func setPreRoll(_ seconds: Int) {
+        let applied = PreRollRules.rounded(seconds)
+        CaptureDiagnostics.mark("pre-roll setting: asked \(seconds) s, applied \(applied == 0 ? "off" : "\(applied) s") (from the \(commandSource))")
+        UserDefaults.standard.set(applied, forKey: PreRollSettings.secondsKey)
+        let now = PreRollSettings.seconds   // a launch argument (-preRollSeconds) wins for that launch
+        preRollDisarmed = nil
+        if now != preRollSeconds {
+            if preRollArmed && !isRecording { disarmPreRoll("length changed") }
+            preRollSeconds = now
+        }
+        updatePreRoll("setting")
+    }
+
+    /// Main: arms or disarms pre-roll for the current mode, camera, heat and battery. Called on every change that matters
+    /// and every 5 s while a length is chosen.
+    func updatePreRoll(_ reason: String) {
+        guard preRollSeconds > 0 || preRollArmed else { return }
+        startPreRollWatch()
+        let video = captureMode == .video
+        if video || preRollArmed, let why = preRollHazard() {
+            if preRollArmed && !isRecording {
+                disarmPreRoll("\(why.rawValue) (\(reason))")
+            }
+            if preRollDisarmed == nil {
+                preRollDisarmed = why
+                CaptureDiagnostics.mark("pre-roll: not armed – \(why == .heat ? "phone hot" : "battery low"); stays off until a length is chosen again",
+                                        level: .warning)
+                show(why == .heat ? "Pre-roll off – phone hot" : "Pre-roll off – battery low")
+            }
+            return
+        }
+        var running = false
+        if case .running = status { running = true }
+        let want = preRollSeconds > 0 && preRollDisarmed == nil && video && running && !mounting.isOn && scopeFocusTicket == nil
+        // Why a chosen length is not armed, logged once per change (device run 2026-12-30: mounting mode left on by an
+        // earlier test kept it off with nothing in the log).
+        let waiting: String? = want || preRollSeconds == 0 ? nil
+            : !video ? "not in Video mode" : !running ? "camera not running" : mounting.isOn ? "mounting mode on"
+            : scopeFocusTicket != nil ? "scope focus assistant running" : preRollDisarmed != nil ? "disarmed until a length is chosen again" : nil
+        if waiting != preRollWaiting {
+            preRollWaiting = waiting
+            if let waiting { CaptureDiagnostics.mark("pre-roll: \(preRollSeconds) s chosen, not armed (\(waiting))") }
+        }
+        if want, !preRollArmed, !isRecording {
+            armPreRoll(reason)
+        } else if !want, preRollArmed, !isRecording {
+            disarmPreRoll(reason)
+        }
+    }
+
+    /// Serious heat or a low battery not charging (PreRollRules.disarmReason).
+    private func preRollHazard() -> PreRollRules.DisarmReason? {
+        updateBattery()
+        let state = UIDevice.current.batteryState
+        let charging = CaptureDiagnostics.fakeBattery == nil && (state == .charging || state == .full)
+        return PreRollRules.disarmReason(batteryPercent: batteryPercent, charging: charging, heat: Self.preRollHeat())
+    }
+
+    private static func preRollHeat() -> PreRollRules.Heat {
+        switch CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState {
+        case .nominal: return .nominal
+        case .fair: return .fair
+        case .serious: return .serious
+        default: return .critical
+        }
+    }
+
+    private func armPreRoll(_ reason: String) {
+        let keep = Double(preRollSeconds)
+        let ring = PreRollRing(keepSeconds: keep)
+        preRollRing = ring
+        preRollArmed = true
+        preRollArmedAt = Date()
+        preRollBatteryAtArm = batteryPercent
+        let generation = preRollGeneration.withLock { g -> Int in g += 1; return g }
+        CaptureDiagnostics.mark("pre-roll armed: keeping the last \(Int(keep)) s of video (\(reason)); battery \(batteryPercent.map { "\($0)%" } ?? "unknown"), thermal \(Self.preRollHeat().name)")
+        applyCameraFrameCap(reason: "pre-roll armed")
+        let settings = picture
+        // The video settings' crop, size, rate and bitrate (Design/Video-Settings.md); no sound in the segments.
+        let plan = preRollPlan()
+        frameQueue.async {
+            self.recordingPicture = settings
+            self.frameStats = FrameStats()
+            let size = self.lastFrameSize
+            self.recordingPendingMax.withLock { $0 = 0 }
+            self.recordingQueue.async {
+                guard self.preRollGeneration.withLock({ $0 }) == generation else { return }
+                guard let size, self.recorder == nil else {
+                    CaptureDiagnostics.mark("pre-roll: not armed yet (\(size == nil ? "no camera frame yet" : "a recording is still finishing")); trying again shortly")
+                    DispatchQueue.main.async { if self.preRollRing === ring { self.preRollArmed = false; self.preRollRing = nil } }
+                    return
+                }
+                self.recordingFinished = false
+                self.recordingWork = (0, 0)
+                self.recordingSlowest = (0, 0)
+                self.recordingHazeBlack = nil
+                let started = CACurrentMediaTime()
+                do {
+                    let made = try VideoRecorder(ring: ring, segmentSeconds: PreRollRules.segmentSeconds, sourceWidth: size.width,
+                                                 sourceHeight: size.height, transform: CGAffineTransform(rotationAngle: .pi / 2),
+                                                 plan: plan)
+                    self.recorder = made
+                    self.recordingWriterSetupMs = (CACurrentMediaTime() - started) * 1000
+                    CaptureDiagnostics.mark(String(format: "pre-roll writer %dx%d -> %dx%d %@, crop %dx%d, %d fps, bitrate %@, %.0f s segments, made in %.1f ms",
+                                                   size.width, size.height, made.width, made.height, made.codec.rawValue,
+                                                   Int(made.sourceCrop.width), Int(made.sourceCrop.height), made.fps,
+                                                   made.bitrate.map { String(format: "%.1f Mb/s", Double($0) / 1_000_000) } ?? "encoder's choice",
+                                                   PreRollRules.segmentSeconds, self.recordingWriterSetupMs))
+                } catch {
+                    CaptureDiagnostics.mark("pre-roll writer failed: \(error.localizedDescription)", level: .error)
+                    DispatchQueue.main.async {
+                        self.preRollArmed = false
+                        self.preRollRing = nil
+                        self.preRollSeconds = 0
+                        UserDefaults.standard.set(0, forKey: PreRollSettings.secondsKey)
+                        self.show(verbatim: error.localizedDescription)
+                    }
+                    return
+                }
+                self.frameQueue.async {
+                    guard self.preRollGeneration.withLock({ $0 }) == generation else { return }
+                    self.preRollActive = true
+                }
+            }
+        }
+    }
+
+    /// The video settings' crop, size, rate and bitrate for the pre-roll's writer (main); nil without a video format
+    /// (the live frames as they are). Never sound: the segments carry video only (build 13 merge).
+    private func preRollPlan() -> VideoRecorder.Plan? {
+        guard let c = videoChoice else { return nil }
+        let rate = VideoFormatRules.bitrate(width: c.resolution.width, height: c.resolution.height, fps: c.fps, hevc: true)
+        return VideoRecorder.Plan(width: c.resolution.width, height: c.resolution.height, fps: c.fps, bitrate: rate, sound: false)
+    }
+
+    /// Stops an armed pre-roll that has not been pressed; what it held is discarded.
+    private func disarmPreRoll(_ reason: String) {
+        guard preRollArmed else { return }
+        preRollArmed = false
+        preRollRing = nil
+        preRollGeneration.withLock { $0 += 1 }
+        let armedFor = preRollArmedAt.map { Date().timeIntervalSince($0) } ?? 0
+        CaptureDiagnostics.mark(String(format: "pre-roll disarmed: %@ (armed %.0f s)", reason, armedFor))
+        applyCameraFrameCap(reason: "pre-roll disarmed")
+        frameQueue.async {
+            guard !self.recordingActive else { return }   // pressed: the recording goes on and is saved
+            self.preRollActive = false
+            self.recordingQueue.async {
+                guard let r = self.recorder, let ring = r.ring, !ring.pressed else { return }
+                r.cancelSegments()
+                self.recorder = nil
+            }
+        }
+    }
+
+    /// The press while pre-roll is armed: the kept seconds and everything until the stop become one clip. false: not armed.
+    private func pressPreRoll(id: Int, maxSeconds: Int?) -> Bool {
+        guard preRollArmed, let ring = preRollRing, !ring.pressed else { return false }
+        let press = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        let held = ring.held
+        let plan = ring.press(at: press, directory: FileManager.default.temporaryDirectory)
+        CaptureDiagnostics.mark(String(format: "pre-roll press: %.2f s from before the press kept (asked %d s; ring held %d segments, %.1f s, %.1f MB), clip starts %.2f s into its first segment",
+                                       plan.preRollSeconds, preRollSeconds, held.segments, held.seconds, Double(held.bytes) / 1_048_576,
+                                       PreRollRules.trimOffset(plan)))
+        if recordingPlan?.sound == true {
+            CaptureDiagnostics.mark("pre-roll clip: no sound (the pre-roll records video only; sound is on in the video settings)", level: .warning)
+        }
+        frameQueue.async {
+            // The segmented recorder keeps running and now also ends with the stop.
+            self.recordingActive = true
+        }
+        Task { @MainActor in
+            while self.isRecording && self.recordingID == id {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard self.isRecording && self.recordingID == id else { break }
+                self.recordingSeconds += 1
+                if let maxSeconds, self.recordingSeconds >= maxSeconds { self.stopRecording() }
+            }
+        }
+        return true
+    }
+
+    /// Finishes a pressed pre-roll (recordingQueue): the last segment, the trimmed .mov with the setup record, Photos.
+    /// Pre-roll is armed again at once, so the next moment is caught while this clip is being saved.
+    private func finishPreRollRecording(_ recorder: VideoRecorder, ring: PreRollRing, frameSummary: String, skippedFrames: Int) {
+        let capture = CaptureDiagnostics.currentCapture.flatMap { $0.hasPrefix("video-") ? $0 : nil }
+        recordingFinished = true
+        self.recorder = nil
+        guard ring.pressed else {
+            recorder.cancelSegments()
+            return
+        }
+        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted), segments \(recorder.segmentsOut)"
+        CaptureDiagnostics.mark("recording finished (pre-roll): \(stats); \(frameSummary)")
+        let lastFrame = recorder.lastFrameSeconds ?? 0
+        let geo = recordingShot.map { captureGeo.resolve($0) } ?? recordingGeo
+        let metadata = recordingMetadata
+        DispatchQueue.main.async {
+            if self.preRollRing === ring {
+                self.preRollArmed = false
+                self.preRollRing = nil
+            }
+            self.updatePreRoll("re-armed after the press")
+        }
+        recorder.finishSegments { error in
+            let closed = ring.close()
+            func failed(_ why: String) {
+                CaptureDiagnostics.mark("pre-roll clip failed: \(why)", level: .error, capture: capture)
+                if let capture { CaptureDiagnostics.endCapture(capture, outcome: "video not saved: \(why)", level: .error) }
+                if let url = closed.url { try? FileManager.default.removeItem(at: url) }
+                DispatchQueue.main.async { self.warningMonitor.saveFailed("Video not saved – \(why)") }
+            }
+            guard error == nil, closed.error == nil, let file = closed.url, let plan = closed.plan else {
+                failed(error?.localizedDescription ?? closed.error ?? "no pre-roll file")
+                return
+            }
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
+            Task {
+                let seconds: Double
+                do {
+                    seconds = try await VideoRecorder.exportPreRoll(file: file, trimOffset: PreRollRules.trimOffset(plan), metadata: metadata, to: out)
+                } catch {
+                    failed(error.localizedDescription)
+                    return
+                }
+                try? FileManager.default.removeItem(at: file)
+                let expected = PreRollRules.expectedSeconds(plan, lastFrame: lastFrame)
+                CaptureDiagnostics.mark(String(format: "pre-roll clip: %.2f s saved = %.2f s before the press + %.2f s after (expected %.2f s)",
+                                               seconds, plan.preRollSeconds, max(0, seconds - plan.preRollSeconds), expected),
+                                        level: abs(seconds - expected) > 0.5 ? .warning : .info, capture: capture)
+                CaptureDiagnostics.keepCopy(of: out)
+                let saveError = await PhotoLibrary.saveVideo(out, capture: capture, geo: geo)
+                CaptureDiagnostics.mark(saveError == nil ? "video saved" : "video save failed: \(saveError ?? "")", capture: capture)
+                let whole = Int(seconds.rounded()), before = Int(plan.preRollSeconds.rounded())
+                if let capture {
+                    CaptureDiagnostics.endCapture(capture, outcome: saveError == nil ? "video saved (\(whole) s, \(before) s pre-roll)" : "video not saved: \(saveError ?? "")",
+                                                  level: saveError == nil ? .info : .error)
+                }
+                await MainActor.run {
+                    if let saveError {
+                        self.warningMonitor.saveFailed("Video not saved – \(Self.shownReason(saveError))")
+                    } else {
+                        self.show("Saved video (\(String(format: "%d:%02d", whole / 60, whole % 60))) with \(before) s before the press")
+                    }
+                    self.warningMonitor.videoSkipped(skippedFrames)
+                }
+            }
+        }
+    }
+
+    /// While a length is chosen: re-checks every 5 s (mode, camera, heat, battery) and, while armed, writes the
+    /// once-a-minute heat and battery line (the 10-minute measurement, Design/Pre-Capture.md section 4).
+    private func startPreRollWatch() {
+        guard preRollWatch == nil else { return }
+        preRollWatch = Task { @MainActor in
+            var ticks = 0
+            while !Task.isCancelled, self.preRollSeconds > 0 || self.preRollArmed {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                ticks += 1
+                self.updatePreRoll("check")
+                if self.preRollArmed, !self.isRecording {
+                    let settings = self.picture
+                    self.frameQueue.async { if self.preRollActive && !self.recordingActive { self.recordingPicture = settings } }
+                }
+                if ticks % 12 == 0, self.preRollArmed, let since = self.preRollArmedAt, let ring = self.preRollRing {
+                    let minutes = Date().timeIntervalSince(since) / 60
+                    let battery = self.batteryPercent, start = self.preRollBatteryAtArm
+                    let held = ring.held
+                    let heat = Self.preRollHeat().name
+                    var fall = "change unknown"
+                    if let battery, let start {
+                        fall = String(format: "%+d%% since arming, %.2f %%/min", battery - start, Double(battery - start) / max(minutes, 0.01))
+                    }
+                    let batteryText = battery.map { "\($0)%" } ?? "unknown"
+                    self.frameQueue.async {
+                        let s = self.frameStats
+                        let bitRate = held.seconds > 0 ? Double(held.bytes) * 8 / held.seconds / 1e6 : 0
+                        CaptureDiagnostics.mark(String(format: "pre-roll measure: armed %.1f min, battery %@ (%@), thermal %@, ring %d segments %.1f s %.1f MB (%.1f Mbit/s), frames offered %d, skipped (encoder busy) %d, dropped by the camera %d",
+                                                       minutes, batteryText, fall, heat, held.segments, held.seconds,
+                                                       Double(held.bytes) / 1_048_576, bitRate, s.offered, s.encoderBusy, s.dropped))
+                    }
+                }
+            }
+            self.preRollWatch = nil
         }
     }
 
@@ -4351,6 +4695,17 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
         }
+        // Sharpest from before the press (J11): Burst, or Single with Fast shutter. Not again when pre-capture saved them all.
+        if preCaptureBestOn.withLock({ $0 }), captureMode == .burst || (captureMode == .single && fastShutter) {
+            let press = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+            let alsoAll = fast.preCapture > 0
+            let bestGeo = frameShot ?? captureGeo.shotGeo()
+            let bestSetup = recordSetupInPhotos ? setupRecord(mode: .preCaptureSharpest, framesTaken: nil, trigger: trigger) : nil
+            Task { @MainActor in
+                await self.savePreCaptureSharpest(press: press, alsoSavedAll: alsoAll, adjustments: adjustments, setup: bestSetup,
+                                                  geo: self.captureGeo.resolve(bestGeo), crop: crop?.forLiveFrames)
+            }
+        }
         do {
             switch captureMode {
             case .video:
@@ -4791,6 +5146,52 @@ final class CameraModel: NSObject, ObservableObject {
         guard !shots.isEmpty else { return }
         await finishAndSave(shots, adjustments: adjustments, setup: setup,
                             success: "Saved \(shots.count) photos from before the press", timelapse: false, crop: crop)
+    }
+
+    /// Sharpest from before the press (J11): scores the ring's frames from the last second before `press` with the burst's
+    /// sharpness measure, compares the best with the frame at the press (same live-picture size), logs the running tally,
+    /// and saves the best marked "from before the press" (setup record mode PreCaptureSharpest, secondsBeforePress).
+    @MainActor
+    private func savePreCaptureSharpest(press: Double, alsoSavedAll: Bool, adjustments: PictureSettings, setup: SetupRecord?,
+                                        geo: CaptureGeo?, crop: AspectCrop?) async {
+        let before = await frameCollector.preCapture(from: press - PreCaptureBest.windowSeconds, to: press, on: frameQueue)
+        // The ring runs at 10 a second: wait for the first frame after the press, to compare with.
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        let after = await frameCollector.preCapture(from: press + 0.000_1, to: press + 0.25, on: frameQueue).first
+        guard !before.isEmpty else {
+            CaptureDiagnostics.mark("sharpest from before the press: no frames kept yet (the ring fills in 1 s)")
+            return
+        }
+        let context = processingContext
+        let started = CACurrentMediaTime()
+        let scored = await Task.detached(priority: .userInitiated) { () -> (scores: [Float], atPress: Float?) in
+            func score(_ f: KeptFrame) -> Float { PhotoTools.sharpness(image: CIImage(cvPixelBuffer: f.buffer).oriented(.right), context: context) }
+            return (before.map(score), after.map(score))
+        }.value
+        guard let best = PreCaptureBest.sharpest(scored.scores) else { return }
+        preCaptureBestTally.add(before: scored.scores[best], atPress: scored.atPress)
+        let ago = press - before[best].time
+        CaptureDiagnostics.mark(String(format: "sharpest from before the press: frame %d of %d, %.2f s before, sharpness %.4f vs %@ at the press (%@); scored in %.0f ms; %@",
+                                       best + 1, before.count, ago, scored.scores[best],
+                                       scored.atPress.map { String(format: "%.4f", $0) } ?? "no frame",
+                                       scored.atPress.map { scored.scores[best] > $0 ? "before is sharper" : "the press is as sharp or sharper" } ?? "not compared",
+                                       (CACurrentMediaTime() - started) * 1000, preCaptureBestTally.line))
+        if alsoSavedAll {
+            CaptureDiagnostics.mark("sharpest from before the press: not saved again (pre-capture saved every frame from before the press)")
+            return
+        }
+        var record = setup
+        record?.secondsBeforePress = (ago * 100).rounded() / 100
+        let frame = before[best]
+        await queueSave("sharpest from before the press", photos: 1, kind: .preCaptureFrames) {
+            let shot = await Task.detached(priority: .userInitiated) { FrameSaving.photo(frame, context: context, geo: geo) }.value
+            guard let shot else {
+                CaptureDiagnostics.mark("sharpest from before the press: the frame could not be made into a photo", level: .error)
+                return
+            }
+            await self.finishAndSave([shot], adjustments: adjustments, setup: record,
+                                     success: "Saved the sharpest photo from before the press", timelapse: false, crop: crop)
+        }
     }
 
     /// Runs a taken photo's adjusting and saving behind the shutter, after any saves queued
@@ -5706,7 +6107,9 @@ final class CameraModel: NSObject, ObservableObject {
             diagnosticsSupported: true,
             fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit,
                                             preCaptureSeconds: FrameBurstSettings.preCaptureSeconds,
-                                            highSpeedBurst: FrameBurstSettings.highSpeedBurst),
+                                            highSpeedBurst: FrameBurstSettings.highSpeedBurst,
+                                            preRollSeconds: preRollSeconds, preRollArmed: preRollArmed,
+                                            preCaptureBest: preCaptureBest),
             luckyTarget: luckyTarget,
             focusReading: focusReading,
             viewBoost: fieldPowerSaver ? 0 : viewBoost,
@@ -5836,6 +6239,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .setShutterLimit(let limit): traceExposureCommand("shutter limit"); setShutterLimit(limit)
         case .setPreCapture(let seconds): setPreCapture(seconds)
         case .setHighSpeedBurst(let enabled): setHighSpeedBurst(enabled)
+        case .setPreRoll(let seconds): setPreRoll(seconds)
+        case .setPreCaptureBest(let on): setPreCaptureBest(on)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5)); noteScopeFocusByUser(nil)
         case .unlock: unlock(); noteScopeFocusByUser(nil)
         case .autoFocusOnly: autoFocusOnly(); noteScopeFocusByUser(nil)
@@ -6092,7 +6497,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Lucky run: scoring straight from the camera's buffers must not starve its pool; independent review M2).
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        if recordingActive { frameStats.dropped += 1 }
+        if recordingActive || preRollActive { frameStats.dropped += 1 }
         if lucky.isActive { lucky.noteDropped() }
     }
 
@@ -6107,7 +6512,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
             let t = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
             if t.isFinite {
-                let pre = frameSettings.withLock { $0.preCapture }
+                let pre = max(frameSettings.withLock { $0.preCapture },
+                              preCaptureBestOn.withLock { $0 } ? PreCaptureBest.windowSeconds : 0)
                 let speed = latestPicture.withLock { $0 }.flatMap { $0.measurable ? $0.confirmedSpeed : nil }
                 frameCollector.offer(pb, time: t, exposure: { FrameSaving.exposure(of: sampleBuffer) },
                                      pictureSpeed: speed, preCaptureSeconds: pre)
@@ -6117,8 +6523,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
             lastFrameSize = (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb))
         }
-        if recordingActive {
-            if recordingStopFlag.withLock({ $0 }) {
+        if recordingActive || preRollActive {
+            if recordingActive, recordingStopFlag.withLock({ $0 }) {
                 endRecording(reportIfEmpty: false)
             } else if let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
                 // At most 3 frames waiting for the encoder; beyond that the camera's buffer pool
@@ -6157,7 +6563,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
             if thermal != frameThermal {
                 let paused = Self.pausesViewEnhancement(thermal)
-                let (local, stream) = Self.liveRates(thermal: thermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
+                let (local, stream) = Self.liveRates(thermal: thermal, recording: recordingActive || preRollActive, fieldPowerSaver: framePowerSaver)
                 CaptureDiagnostics.mark(String(format: "live view: thermal %@ -> enhanced views %@, adjusted live view %.0f fps, remote stream %.0f fps",
                                                Self.thermalName(thermal), paused || framePowerSaver ? "PAUSED (photos still adjusted)" : "allowed",
                                                local, stream))
@@ -6168,7 +6574,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
         let hot = Self.pausesViewEnhancement(frameThermal)
-        let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
+        let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive || preRollActive, fieldPowerSaver: framePowerSaver)
         let wantDetect = scopeFocusFrames == nil && detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         // Also for Protect highlights (Metering.swift): its loop reads the blown share, even with the warnings off.

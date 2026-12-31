@@ -29,6 +29,8 @@
 //               audioLevel; the old videoStabilization switch maps to Standard / Off; the remote's tap, unlock, All auto
 //               and AE unlock pass their source so a refusal while recording names the remote
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
@@ -391,7 +393,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                         stackFrames = cmd.stackFrames ?: it.stackFrames, luckyTarget = cmd.luckyTarget ?: it.luckyTarget,
                         raw = cmd.raw ?: it.raw, videoStabilization = cmd.videoStabilization ?: it.videoStabilization,
                         fastShutter = cmd.fastShutter ?: it.fastShutter, highSpeedBurst = cmd.highSpeedBurst ?: it.highSpeedBurst,
-                        preCaptureS = cmd.preCapture ?: it.preCaptureS)
+                        preCaptureS = cmd.preCapture ?: it.preCaptureS,
+                        preRollS = cmd.preRoll ?: it.preRollS, preCaptureBest = cmd.preCaptureBest ?: it.preCaptureBest)
                 }
                 // An older page's "Stabilize video" switch feeds the video settings (decision 3): on = Standard, off = Off.
                 cmd.videoStabilization?.let { on ->
@@ -596,6 +599,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("fastShutter", s.fastShutter)
             put("highSpeedBurst", s.highSpeedBurst)
             put("preCapture", s.preCaptureS.toDouble())
+            put("preRoll", s.preRollS)
+            put("preRollArmed", ui.preRollArmed)
+            put("preCaptureBest", s.preCaptureBest)
             put("moreChanged", s.hiddenChanges("Shoot", ui.darkInfo != null).isNotEmpty())
         })
         o.put("options", JSONObject().apply {

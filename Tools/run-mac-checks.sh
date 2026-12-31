@@ -58,6 +58,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a7ae900e54c0ea5b5): ShutterDelayCheck (SHUTTER_TIMING line, press asks the camera at once,
 #               Shutter sound rules)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ae4bf219993be8a40): PreRollCheck (video pre-roll ring, trim and a real segmented encode + export; sharpest frame before the press)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): SlowShutterCheck (slow shutter with a smooth live view, Long exposure, Auto ISO, J3/J14)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb): MacroCheck (Macro where possible and the autofocus range limit, J16/J17)
 ROOT="${0:A:h:h}"
@@ -123,6 +124,7 @@ CHECKS=(
   "VolumeHold/VolumeHoldCheck|$D/VolumeHold.swift|$D"
   "LightRemote/LightRemoteCheck|$D/LightRemote.swift|"
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
+  "PreRoll/PreRollCheck|$D/PreRoll.swift $D/VideoRecorder.swift $D/VideoSettings.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"

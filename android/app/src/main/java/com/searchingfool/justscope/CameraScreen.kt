@@ -86,6 +86,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): No scope Focus tab: Macro (J16) in the scope focus assistant's place,
 //               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -1037,6 +1039,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it, c) }
+                // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
+                if (ui.preRollArmed && ui.recordingSince == null) Badge(stringResource(R.string.preroll_armed), th.error, filled = true)
                 when (ui.triggerState) {
                     TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
                     TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
@@ -2040,6 +2044,20 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 }
             }
             if (b.isOn) Note(stringResource(R.string.bracket_note))
+        }
+        // J11: the sharpest live frame of the last second before the press, saved beside the photo (Burst; Single with
+        // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode).
+        Toggle(stringResource(R.string.sharpest_before_press), s.preCaptureBest, "sharpest-before") {
+            c.updateSettings { it.copy(preCaptureBest = !s.preCaptureBest) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.pre_roll), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            val offRoll = stringResource(R.string.off)
+            Choice(PreRollRules.offered.map { if (it == 0) offRoll else "$it s" },
+                PreRollRules.offered.indexOf(s.preRollS).coerceAtLeast(0), "preroll", compact = true) { i ->
+                c.updateSettings { it.copy(preRollS = PreRollRules.offered[i]) }
+            }
         }
         // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
         // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.

@@ -498,6 +498,8 @@
           <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
           <div class="row" id="bracketRow"><label data-t="bracketing"></label><span class="seg" id="bracketSeg"></span></div>
           <div class="row" id="bracketStepRow"><label data-t="bracketStep"></label><span class="seg" id="bracketStepSeg"></span></div>
+          <div class="row"><button id="oBest" data-t="sharpestBefore"></button></div>
+          <div class="row"><label data-t="preRoll"></label><span class="seg" id="preRollSeg"></span></div>
           <div class="row" id="aspectRow"><label data-t="aspectRatio"></label><span class="seg" id="aspectSeg"></span></div>
           <div class="note" id="aspectNote" data-t="aspectNote"></div>
         </div>
@@ -641,7 +643,7 @@ const T = {
     shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Whole picture", PLANET: "Small bright object" },
     luckyHint: { MOON: "Moon, landscape, large subjects", PLANET: "Planet, distant light" }, stackFrames: "Stack frames",
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
-    stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
+    stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture", preRoll: "Pre-roll", sharpestBefore: "Sharpest from before the press",
     aspectRatio: "Aspect ratio", aspectEyepiece: "Eyepiece square", aspectNote: "Photos only: video and timelapse keep the whole picture.",
     metering: "Metering", meter_whole: "Whole picture", meter_centre: "Centre-weighted", meter_spot: "Spot", meter_highlights: "Protect highlights",
     bracketing: "Bracketing", bracketStep: "Step",
@@ -728,7 +730,7 @@ const T = {
     shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Celý obraz", PLANET: "Malý jasný objekt" },
     luckyHint: { MOON: "Měsíc, krajina, velké objekty", PLANET: "Planeta, vzdálené světlo" }, stackFrames: "Snímky skládání",
     burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
-    stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
+    stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam", preRoll: "Předzáznam videa", sharpestBefore: "Nejostřejší z doby před stisknutím",
     aspectRatio: "Poměr stran", aspectEyepiece: "Čtverec okuláru", aspectNote: "Jen fotky: video a časosběr zůstávají celé.",
     metering: "Měření", meter_whole: "Celý obraz", meter_centre: "Zdůrazněný střed", meter_spot: "Bodové", meter_highlights: "Chránit světla",
     bracketing: "Expoziční řada", bracketStep: "Krok",
@@ -1192,7 +1194,7 @@ function select(id, values, label) {
   if (keep) e.value = keep;
 }
 // The phone's own choice lists arrive in its state (state.choices); these are only the first-paint defaults.
-let CH = { slowest: [0, 4000000, 2000000, 1000000], stackFrames: [12, 50, 100, 200, 300], preCapture: [0, 0.5, 1, 1.5, 2], fps: [10, 15, 30], brightMax: 4 };
+let CH = { slowest: [0, 4000000, 2000000, 1000000], stackFrames: [12, 50, 100, 200, 300], preCapture: [0, 0.5, 1, 1.5, 2], preRoll: [0, 5, 10, 20, 30], fps: [10, 15, 30], brightMax: 4 };
 const TABS = ["focus", "exposure", "colour", "zoom", "shoot", "more", "setups"];
 let tab = TABS.includes(localStorage.getItem("js-tab")) ? localStorage.getItem("js-tab") : "focus";
 const durText = s => s < 60 ? t().sec(s) : s % 60 === 0 ? t().min(s / 60) : t().sec(s);
@@ -1223,6 +1225,7 @@ function buildPhoneChoices() {
   seg("slowestSeg", CH.slowest, v => v === 0 ? t().any : shutterText(v).replace(" s", ""), v => cmd({ cmd: "slowest", value: v }));
   seg("stackSeg", CH.stackFrames, v => String(v), v => cmd({ cmd: "shootOptions", stackFrames: v }));
   seg("preSeg", CH.preCapture, preText, v => cmd({ cmd: "shootOptions", preCapture: v }));
+  seg("preRollSeg", CH.preRoll, preText, v => cmd({ cmd: "shootOptions", preRoll: v }));
   seg("brightSeg", Array.from({ length: CH.brightMax + 1 }, (_, i) => i), v => v === 0 ? t().off : "+" + v, v => cmd({ cmd: "options", brightView: v }));
   select("rFps", CH.fps, v => String(v));
   // Field power saver setting (build 11): Off / Automatic (at the phone's level, 50 % unless picked before) / Always on.
@@ -1348,6 +1351,7 @@ toggle("vSound", s => videoSend({ sound: !(s.videoSettings && s.videoSettings.so
 $("vMicSel").addEventListener("change", e => videoSend({ microphone: e.target.value === "built-in" ? null : e.target.value }));
 toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
 toggle("oHigh", s => cmd({ cmd: "shootOptions", highSpeedBurst: !s.shoot.highSpeedBurst }));
+toggle("oBest", s => cmd({ cmd: "shootOptions", preCaptureBest: !s.shoot.preCaptureBest }));
 
 // Logarithmic sliders (0..1000) for ISO and shutter time, as the phone's.
 const logVal = (p, lo, hi) => lo * Math.pow(hi / lo, p / 1000);
@@ -1824,6 +1828,8 @@ function renderRound2(s) {
   // More…: Shoot options and screen.
   const sh = s.shoot;
   mark("luckySeg", sh.luckyTarget); mark("stackSeg", sh.stackFrames); mark("preSeg", sh.preCapture);
+  if (sh.preRoll !== undefined) mark("preRollSeg", sh.preRoll);
+  on("oBest", !!sh.preCaptureBest);
   $("luckyHint").textContent = t().luckyHint[sh.luckyTarget] || "";
   if (s.choices) { $("bShots").min = s.choices.burstShots[0]; $("bShots").max = s.choices.burstShots[1]; }
   setSlider("bShots", $("bShots").min, $("bShots").max, sh.burstShots);
