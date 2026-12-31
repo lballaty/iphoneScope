@@ -48,6 +48,8 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a6f9e1a7a0e84436a, J3/J14): part "slowshutter" (slowshutter.sh; not in the default list)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a81a86168092629cb, J16/J17): part "macro" (macro.sh; not in the default list)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a5c95f3297497ca6c, J18): part "livelong" (livelong.sh; not in the default list)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
@@ -181,6 +183,8 @@ for t in ${=ONLY}; do
     slowshutter) zsh "$HERE/slowshutter.sh" || result slowshutter FAIL "check exited before completion ($?)" ;;
     # Watch a long exposure build up (camera phone only; J18). Not in the default list yet.
     livelong) zsh "$HERE/livelong.sh" || result livelong FAIL "check exited before completion ($?)" ;;
+    # Macro and the autofocus range (camera phone only; J16/J17). Not in the default list yet.
+    macro) zsh "$HERE/macro.sh" || result macro FAIL "check exited before completion ($?)" ;;
     trails) zsh "$HERE/trails.sh" ;;
     # The drift arrow (camera phone only; fake drift, switch off, phone still).
     driftarrow) zsh "$HERE/driftarrow.sh" || result driftarrow FAIL "check exited before completion ($?)" ;;

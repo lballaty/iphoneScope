@@ -98,6 +98,9 @@
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): slow shutter with a smooth live view (the device runs the
 //               live plan, the press takes a bracketed manual still, Long exposure beyond the camera's longest; shutters
 //               offered to 30 s, deviceMaxDuration) and ISO Auto (state, saved settings, commands); SlowShutter.swift
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): Macro and the autofocus range (state, saved settings, commands,
+//               the lens lock holds for Macro, ends on a switch to Scope); MacroCamera.swift
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): liveComposite (the result building up), the remote gets that picture instead of live frames, the 12-frame
 //               Stack and star trails feed the preview, Stop and keep (stopAndKeep command)
@@ -663,7 +666,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// After a configuration load, "changed" is not shown until the camera has settled (main).
     var configurationSettleUntil = Date.distantPast
 
-    private let sessionQueue = DispatchQueue(label: "DigiScope.session")
+    let sessionQueue = DispatchQueue(label: "DigiScope.session")
     private let photoOutput = AVCapturePhotoOutput()
     private let log = Logger(subsystem: "DigiScope", category: "camera")
     private let motionMonitor = MotionMonitor()
@@ -693,7 +696,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var steadyWaiter: CheckedContinuation<Bool, Never>?
     private var steadyWaitID = 0
     private static let steadyHold = 0.6
-    private var device: AVCaptureDevice?
+    /// Session queue. Readable by the extensions in other files (MacroCamera.swift); set only here.
+    private(set) var device: AVCaptureDevice?
     /// Bayer RAW (DNG) format of the current camera (sessionQueue).
     private var rawFormat: OSType?
     /// Apple ProRAW format where the camera offers it (Pro iPhones from the 12 Pro; sessionQueue). J15.
@@ -751,10 +755,26 @@ final class CameraModel: NSObject, ObservableObject {
     private var remoteLevelAt = Date.distantPast
     /// This phone's level line switch (CameraScreen keeps it in step with its setting). Main.
     var levelLineOn = UserDefaults.standard.object(forKey: ScopeAids.levelIndicatorKey) as? Bool ?? true
-    /// Session queue: the camera's lens info, for user zoom <-> the camera's zoom.
-    private var sessionLensInfo = ScopeLens.Info.mainOnly
-    /// Session queue: the lens switching last set (nil: not set on this camera yet).
-    private var lensLockApplied: Bool?
+    /// Session queue: the camera's lens info, for user zoom <-> the camera's zoom (internal: MacroCamera.swift reads it).
+    var sessionLensInfo = ScopeLens.Info.mainOnly
+    /// Session queue: the lens switching last set (nil: not set on this camera yet). Internal for MacroCamera.swift.
+    var lensLockApplied: Bool?
+    // Macro and the autofocus range limit (J16/J17, MacroCamera.swift, Design/Macro.md, Design/Focus-Range-Limit.md)
+    /// Macro is on (No scope only; main).
+    @Published var macroOn = false
+    /// How Macro is done on this phone, from No scope's camera as it reports its lenses (main; set at camera start).
+    @Published var macroCapability = MacroRules.Capability(plan: .mainClosest, ultraWideMinMM: nil, mainMinMM: nil,
+                                                           whyNotUltraWide: "not read yet")
+    /// The person's autofocus range for No scope (main); with Macro on, near is in effect.
+    @Published var focusRange = FocusRange.full
+    /// The camera in use takes a range (isAutoFocusRangeRestrictionSupported; main).
+    @Published var focusRangeSupported = false
+    /// Session queue: Macro holds the lens (ScopeModeRules.lensLocked).
+    var macroLensHeld = false
+    /// Main: the focus before Macro (a locked lens position, or nil for autofocus), put back when Macro ends.
+    var macroFocusBefore: Float??
+    /// Main: Macro turned peaking on (so it turns it off again).
+    var macroTurnedPeakingOn = false
     /// Session queue: when the last zoom was asked, to time a lens change (SCOPE_MODE_LENS took=).
     private var lensZoomAskedAt: CFTimeInterval?
     private var activeLensObservation: NSKeyValueObservation?
@@ -1353,6 +1373,13 @@ final class CameraModel: NSObject, ObservableObject {
         // ISO Auto (J14): stored only when not the default, so older saves compare equal. Ceiling 0 = Max.
         s.isoAuto = isoAuto ? true : nil
         s.isoCeiling = isoCeiling == SlowShutterRules.defaultCeiling ? nil : (isoCeiling ?? 0)
+        // Macro and the autofocus range (J16/J17): No scope's only. While Macro holds the lens the person's own focus
+        // from before Macro is what is saved, so turning Macro off after a restart puts it back.
+        if scopeMode == .noScope {
+            s.macro = macroOn ? true : nil
+            s.focusRange = focusRange == .full ? nil : focusRange.rawValue
+            if macroOn, let before = macroFocusBefore { s.lockedLensPosition = before }
+        }
         return s
     }
 
@@ -1397,6 +1424,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             settingsTestAfterRestore()
             slowShutterTestAfterRestore()
+            macroTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
             bracketTestAfterRestore()
@@ -1560,6 +1588,11 @@ final class CameraModel: NSObject, ObservableObject {
         // Metering and the bracket: the mode's own or the configuration's (none saved = Whole picture, off).
         setMetering(MeteringMode.from(s.metering), source: resetOthers ? "configuration" : "saved settings")
         setBracket(s.bracket, source: resetOthers ? "configuration" : "saved settings")
+        // The autofocus range, then Macro (J16/J17), after the zoom and focus above (all queue in order). Scope never
+        // applies either (MacroCamera.swift says why in the log).
+        let from = resetOthers ? "configuration" : "saved settings"
+        setFocusRange(FocusRange.from(s.focusRange), source: from)
+        if (s.macro == true) != macroOn, scopeMode == .noScope || macroOn { setMacro(s.macro == true, source: from) }
     }
 
     /// Main. No automatic save of the settings until the camera has settled (after a restore or a
@@ -2912,7 +2945,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// `factor` is a user zoom: 1x is the main lens in both modes; No scope with an ultra wide goes down to 0.5x
     /// (minZoom), and the camera's own zoom is the user zoom times the wide factor (ScopeLens, Design/Scope-Modes.md).
     func setZoom(_ factor: CGFloat) {
-        let clamped = max(minZoom, min(maxZoom, factor))
+        // Macro on the main lens holds that lens (J16): nothing wider than 1x there.
+        let lowest = macroOn && macroCapability.plan == .mainClosest ? max(minZoom, 1) : minZoom
+        let clamped = max(lowest, min(maxZoom, factor))
         zoom = clamped
         cameraControls.showZoom(Double(clamped))
         // The picture jumps when zoom changes; start picture steadiness afresh.
@@ -5751,6 +5786,8 @@ final class CameraModel: NSObject, ObservableObject {
             fullResolutionPixels: ResolutionRule.full(photoSizes),
             photoResolution: photoResolution.rawValue,
             slowShutter: slowShutterState,
+            macro: MacroState(on: macroOn, plan: macroCapability.plan.rawValue, focusRange: focusRange.rawValue,
+                              focusRangeSupported: focusRangeSupported),
             liveComposite: liveComposite.map {
                 var state = $0.state
                 state.elapsedSeconds = Date().timeIntervalSince($0.started)
@@ -5849,6 +5886,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .setISOAuto(let on): setISOAuto(on)
         case .setISOCeiling(let ceiling): setISOCeiling(ceiling)
         case .stopAndKeep: MainActor.assumeIsolated { stopAndKeepLiveComposite(source: source) }
+        case .setMacro(let on): setMacro(on, source: source)
+        case .setFocusRange(let raw): setFocusRange(raw: raw, source: source)
         case .autoExposure: setAutoExposure()
         case .autoWhiteBalance: setAutoWhiteBalance()
         case .lockWhiteBalance: lockWhiteBalance()
@@ -6803,6 +6842,8 @@ extension CameraModel {
             CaptureDiagnostics.mark(ScopeModeSettingsLog.kept(from, summary: leaving.summary))
         }
         holdSettingsSave()
+        // Macro is No scope's (J16): it ends here and comes back with No scope's settings (saved above with macro on).
+        if macroOn { endMacroForModeSwitch(to: mode) }
         // The new mode's own, or the Photo default the first time in No scope; a configuration loaded right after
         // (carrySettings false) sets everything itself.
         let entering = SavedCameraSettings.load(mode)
@@ -7017,6 +7058,9 @@ extension CameraModel {
                 // A new camera starts at its own default shutter range: the user's limit goes back on.
                 self.applyShutterLimit(reason: "camera switched")
                 self.applyLensLock(running: self.isCapturing || self.isRecording || self.isRepeating || self.isLongStacking)
+                // Macro's plan and the autofocus range on the new camera (J16/J17, MacroCamera.swift).
+                self.refreshMacroCapability(reason: "camera switched to \(mode.rawValue)")
+                self.applyFocusRange(reason: "camera switched to \(mode.rawValue)")
                 self.scopeModeSelfCheck()
             }
         }
@@ -7028,6 +7072,9 @@ extension CameraModel {
         let mode = scopeMode
         CaptureDiagnostics.mark(ScopeModeLog.launch(mode, saved: UserDefaults.standard.string(forKey: ScopeMode.key)))
         applyScopeAids(mode, reason: "launch")
+        // Macro's plan and the autofocus range on the starting camera (J16/J17, MacroCamera.swift).
+        refreshMacroCapability(reason: "camera start")
+        applyFocusRange(reason: "camera start")
         sessionQueue.async {
             guard let d = self.device else { return }
             self.observeActiveLens(d, mode: mode)
@@ -7046,7 +7093,7 @@ extension CameraModel {
         let mode = scopeMode
         sessionQueue.async {
             guard let d = self.device else { return }
-            let locked = ScopeModeRules.lensLocked(mode: mode, running: running)
+            let locked = ScopeModeRules.lensLocked(mode: mode, running: running, macro: self.macroLensHeld)
             guard self.lensLockApplied != locked else { return }
             self.lensLockApplied = locked
             // Older wide + tele phones report .unsupported: setting a behaviour there raises (review 2026-12-29).

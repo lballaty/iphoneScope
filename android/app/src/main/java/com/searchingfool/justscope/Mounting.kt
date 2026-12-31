@@ -21,6 +21,8 @@
 //               build13 meterbracket): the remote's metering and bracket commands are refused while mounting too
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/videosettings): videoSettings and photoVideo are refused while mounting (J10, as on the iPhone)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): setMacro and setFocusRange refused while mounting (J16/J17, as iOS)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c): StopAndKeep allowed while mounting (it only ends a run, J18)
 
@@ -223,6 +225,8 @@ object MountingRules {
         is RemoteCommand.SetCameraMode -> MountingDecision.REFUSE
         // Video settings and the Photo / Video switch change capture settings: refused, as on the iPhone (J10).
         is RemoteCommand.SetVideoSettings, is RemoteCommand.PhotoVideo -> MountingDecision.REFUSE
+        // Macro and the autofocus range (J16/J17): lens and focus settings, set after Done (as iOS).
+        is RemoteCommand.SetMacro, is RemoteCommand.SetFocusRange -> MountingDecision.REFUSE
     }
 }
 

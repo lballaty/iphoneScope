@@ -19,6 +19,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/noscopequality): No scope's own last settings, picture adjustments and selected configurations backed
 //               up and put back too; the picture put back is the current mode's
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): the mode ("scopeMode") and peaking backed up and put back too
 //
 
 import Foundation
@@ -35,6 +37,8 @@ extension CameraModel {
                                     // Each mode its own (ScopeModeSettings, 2026-12-30).
                                     "cameraSettings.noScope", "pictureSettings.noScope",
                                     "scopeMode.selected.scope", "scopeMode.selected.noScope",
+                                    // The mode itself and peaking (macro.sh switches mode; Macro turns peaking on).
+                                    "scopeMode", "focusPeaking", "scopeMode.raw.scope", "scopeMode.raw.noScope",
                                     "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark", "recordSetupInPhotos",
                                     // "Record location and direction" (CaptureGeo): backed up and put back like the rest.
                                     "recordLocationInPhotos",

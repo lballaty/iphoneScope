@@ -25,6 +25,10 @@
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
 //               exposureNs may be up to 30 s in manual exposure (slow shutter J3, a Long exposure beyond the camera's longest)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): macro (key "macro", missing = off) and focusRange (key "focusRange",
+//               missing or unknown = full), No scope camera settings saved per mode and in configurations (J16/J17,
+//               MacroRules.kt); the Focus tab's More… card reports a range other than Full
 
 package com.searchingfool.justscope
 
@@ -131,6 +135,10 @@ data class CameraSettings(
     val isoAuto: Boolean = false,
     /** ISO Auto's ceiling: 400, 800, 1600, 3200 or 0 = Max (the camera's highest); default 1600. */
     val isoCeiling: Int = SlowShutterRules.DEFAULT_CEILING_SETTING,
+    /** Macro (J16, MacroRules.kt): No scope only; Scope never applies it (and keeps it off in its own settings). */
+    val macro: Boolean = false,
+    /** Autofocus range limit (J17): Full / Near / Far, No scope only; with Macro on, Near is in effect. */
+    val focusRange: FocusRange = FocusRange.FULL,
 ) {
     val bracket get() = BracketSettings(bracketShots, bracketStepThirds).clamped()
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
@@ -157,6 +165,7 @@ data class CameraSettings(
                 if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
                 if (bracket.isOn) add("bracketing ${bracket.summary}")
             }
+            "Focus" -> if (focusRange != FocusRange.FULL) add("focus range ${focusRange.raw}")
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
                 if (detail != 0 || contrast != 0 || shadows != 0 || highlights != 0 || edgeProtection != 0) add("picture adjustments")
@@ -230,10 +239,16 @@ data class CameraSettings(
         ZebraLevel.KEY to zebraLevel,
         "isoAuto" to isoAuto,
         "isoCeiling" to isoCeiling,
+        // Always in the live settings and a mode's kept ones; a configuration stores them only when not off / full
+        // (SetupsModel.configOf), so older saves compare equal.
+        MACRO_KEY to macro,
+        FocusRange.KEY to focusRange.raw,
     )
 
     companion object {
         const val STEADY = -1
+        /** Macro's settings key (the same as iOS's SavedCameraSettings.macro). */
+        const val MACRO_KEY = "macro"
         /** Lowest zoom kept (No scope's ultra wide is about 0.5x-0.7x); the mode's own range is applied by the camera. */
         const val ZOOM_FLOOR = 0.1f
         /** Slowest choices (J14, as the iPhone): Any, 1/15, 1/30, 1/60, 1/125, 1/250, 1/500, 1/1000, 1/2000 s (ns, 0 = Any). */
@@ -325,6 +340,8 @@ data class CameraSettings(
                 isoAuto = get("isoAuto", d.isoAuto) { it as Boolean },
                 isoCeiling = get("isoCeiling", d.isoCeiling) { (it as Number).toInt() }
                     .let { if (it in SlowShutterRules.CEILING_SETTINGS) it else d.isoCeiling },
+                macro = get(MACRO_KEY, d.macro) { it as Boolean },
+                focusRange = FocusRange.from(m[FocusRange.KEY]),
             )
         }
     }

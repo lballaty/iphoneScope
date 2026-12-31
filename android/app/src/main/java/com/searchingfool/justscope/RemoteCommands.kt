@@ -23,6 +23,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/videosettings): {"cmd":"videoSettings","value":{...}} (the whole VideoSettings value, checked strictly)
 //               and {"cmd":"photoVideo","value":"video"|"photo"} (J10, Design/Video-Settings.md)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
+//               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c): StopAndKeep (stopAndKeep, J18 Stop and keep from the remote)
 
@@ -174,6 +177,11 @@ sealed class RemoteCommand {
     /** The Photo / Video switch: {"cmd":"photoVideo","value":"video"} or "photo". */
     data class PhotoVideo(val video: Boolean) : RemoteCommand()
 
+    /** Macro on or off (J16, MacroRules.kt; No scope only): {"cmd":"setMacro","value":true}. */
+    data class SetMacro(val on: Boolean) : RemoteCommand()
+    /** The autofocus range limit (J17): {"cmd":"setFocusRange","value":"full"|"near"|"far"}. */
+    data class SetFocusRange(val range: FocusRange) : RemoteCommand()
+
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
         is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; StopAndKeep -> "stopAndKeep"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
@@ -188,6 +196,7 @@ sealed class RemoteCommand {
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
         is SetAspectRatio -> "aspectRatio"; is SetMetering -> "metering"; is SetBracket -> "bracket"
         is SetVideoSettings -> "videoSettings"; is PhotoVideo -> "photoVideo"
+        is SetMacro -> "setMacro"; is SetFocusRange -> "setFocusRange"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -239,6 +248,9 @@ sealed class RemoteCommand {
                     ?: bad("value", "not one of the metering choices"))
                 "bracket" -> SetBracket(BracketSettings(int(o, "shots").also { if (it !in BracketSettings.SHOT_CHOICES) bad("shots", "0, 3 or 5") },
                     int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") }))
+                "setMacro" -> SetMacro(bool(o, "value"))
+                "setFocusRange" -> SetFocusRange(FocusRange.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "\"full\", \"near\" or \"far\" needed"))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())

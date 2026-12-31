@@ -52,6 +52,8 @@
 //               build13 meterbracket): RemoteCommand.setMetering / setBracket, RemoteState.metering, meteringCorrection, bracket
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): RemoteCommand.setISOAuto / setISOCeiling, RemoteState.slowShutter
 //               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): RemoteCommand.setMacro / setFocusRange, RemoteState.macro (MacroState)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): RemoteState.liveComposite and RemoteCommand.stopAndKeep
 //
@@ -207,6 +209,22 @@ enum RemoteCommand: Codable, Equatable {
     /// Watch a long exposure build up (J18): end the run now and save what has built up. Sent only while the camera
     /// phone's state has liveComposite (an older build never has it).
     case stopAndKeep
+    /// Macro on or off (J16, Design/Macro.md; No scope only). Sent only to a camera phone whose state has macro.
+    case setMacro(Bool)
+    /// The autofocus range limit by its raw value ("full", "near", "far"; J17, Design/Focus-Range-Limit.md). Same
+    /// condition as setMacro.
+    case setFocusRange(String)
+}
+
+/// The camera phone's Macro and autofocus range limit, as the remote shows them (J16/J17).
+struct MacroState: Codable, Equatable {
+    var on: Bool
+    /// How Macro is done on this camera phone (MacroRules.Plan raw value: "ultraWide" or "mainClosest").
+    var plan: String
+    /// The person's chosen autofocus range (FocusRange raw value); with Macro on, near is in effect.
+    var focusRange: String
+    /// The camera takes a range (iOS: isAutoFocusRangeRestrictionSupported).
+    var focusRangeSupported: Bool
 }
 
 /// The camera phone's slow shutter and ISO Auto, as the remote shows them (J3/J14).
@@ -463,6 +481,8 @@ struct RemoteState: Codable, Equatable {
     /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
     /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
     var slowShutter: SlowShutterState? = nil
+    /// Macro and the autofocus range on the camera phone (J16/J17). Nil from an older build: the remote hides both.
+    var macro: MacroState? = nil
     /// A run's result building up on the camera phone (J18, Design/Live-Long-Exposure.md): what, how many frames, how
     /// long. The remote shows the label and Stop and keep over the picture, which is then that result. Nil when nothing
     /// builds up, and from an older build.
