@@ -164,5 +164,38 @@ check("settings sheet: the open ⋯ and mount reach the list as values (ThemedLi
 check("settings sheet: ⋯ logs the rows drawn and reads its state back 0.5 s later",
       "settings sheet: action rows drawn for" in setups_view and "configuration actions 0.5 s later:" in setups_view)
 
+# 12. Container views build their content in the caller's body and keep it as a view, never as a closure run in their
+#     own body: a closure judged unchanged left rows shown or hidden by the caller's @State stale (Settings ⋯ rows; the
+#     Connector's "Copied", Appearance's notice, Review's Info rows had the same shape). Every view in the app that keeps
+#     a "() -> Content" closure is listed; only views keyed on purpose (StableMenu, QuietSheet) may.
+theme_store = open(os.path.join(root, "DigiScope", "ThemeStore.swift"), encoding="utf-8").read()
+for wrapper in ("ThemedForm", "ThemedList"):
+    i12 = theme_store.find(f"struct {wrapper}<Content: View>: View {{")
+    body12 = theme_store[i12:i12 + 400] if i12 >= 0 else ""
+    check(f"theme: {wrapper} keeps its content as a view built in the caller's body",
+          "private let content: Content" in body12 and "init(@ViewBuilder content: () -> Content) { self.content = content() }" in body12
+          and "() -> Content\n" not in body12.split("init(")[0], f"{wrapper} not found" if i12 < 0 else "")
+keyed_ok = {"StableMenu.swift"}
+closure_holders = []
+for dirpath, _, names in os.walk(os.path.join(root, "DigiScope")):
+    for name in names:
+        if name.endswith(".swift"):
+            text = open(os.path.join(dirpath, name), encoding="utf-8").read()
+            if re.search(r"(let|var) content: \(\) -> Content", text) and name not in keyed_ok:
+                closure_holders.append(name)
+check("app: no view keeps a '() -> Content' closure outside the keyed StableMenu/QuietSheet", not closure_holders,
+      ", ".join(closure_holders))
+# 13. The Settings sheet does not read the dismiss action in its own body (it changes while the sheet is dragged or
+#     scrolled: SETTINGS_SHEET_REDRAWS FAIL, 391 drawings in 152 s); Done reads it in SetupsDoneButton.
+i13 = setups_view.find("struct SetupsSheet: View, Equatable {")
+sheet_props = setups_view[i13:setups_view.find("var body: some View {", i13)] if i13 >= 0 else ""
+check("settings sheet: no @Environment(\\.dismiss) in SetupsSheet; Done is SetupsDoneButton",
+      "@Environment(\\.dismiss) private var" not in sheet_props and "ToolbarItem(placement: .confirmationAction) { SetupsDoneButton() }" in setups_view
+      and "private struct SetupsDoneButton: View {" in setups_view)
+# 14. The EV agreement check takes the app's metering correction off the camera's bias (camera = EV + correction).
+check("ui: the readout carries the metering correction (meterBias)", '("meterBias", String(format: "%.2f", s.meteringCorrection ?? 0))' in support)
+check("ui: shown EV is compared with the camera's bias less the metering correction",
+      'let meter = Self.num(s, "cam.meterBias") ?? 0' in sim and "b - meter, Self.num(s, \"shown.bias\"), 0.06" in sim)
+
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

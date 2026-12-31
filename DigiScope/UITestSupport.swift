@@ -61,6 +61,8 @@
 //               mode, video settings, Stabilize video); a refused key is logged as a FAIL instead of skipped silently
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 iPad run fixes): shown./cam.enhancedPaused, the camera phone's hot pause of the enhanced view
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 EV check): meterBias, the metering correction the camera gets on top of the person's EV
 //
 
 import SwiftUI
@@ -181,6 +183,10 @@ enum UITestSupport {
             ("manual", "\(s.isManualExposure)"), ("aeLock", "\(s.isExposureLocked)"),
             ("duration", String(format: "%.6f", s.exposureDuration)), ("iso", String(format: "%.0f", s.iso)),
             ("bias", String(format: "%.2f", s.exposureBias)), ("wb", s.whiteBalance.rawValue),
+            // The app's metering correction (eyepiece ring or metering mode) the camera gets on top of the person's EV:
+            // the camera's own bias is bias + meterBias (CameraModel.setExposureBias; build 13 run 19:51, UC26: camera
+            // 0.55 = shown -0.25 + correction 0.8).
+            ("meterBias", String(format: "%.2f", s.meteringCorrection ?? 0)),
             ("temperature", String(format: "%.0f", s.temperature)), ("tint", String(format: "%.1f", s.tint)),
             ("zoom", String(format: "%.2f", s.zoom)), ("mode", s.captureMode.rawValue), ("raw", "\(s.rawEnabled)"),
             ("stabilize", "\(s.stabilizeVideo)"), ("trigger", s.motionTrigger.rawValue), ("armed", "\(s.isArmed)"),

@@ -201,7 +201,9 @@ struct SetupsSheet: View, Equatable {
     /// This phone's timer: saved with a configuration, and compared for "changed".
     var timer: Int? = nil
     let send: (SetupAction) -> Void
-    @Environment(\.dismiss) private var dismiss
+    // No @Environment(\.dismiss) here: it changes while the sheet is dragged or scrolled, and each change drew the whole
+    // sheet again (build 13 iPhone 12 run 20:50: SETTINGS_SHEET_REDRAWS FAIL, 391 drawings in 152 s, 387 with nothing
+    // changed, while the sheet's presentation was updated twice). Done reads it in its own small view.
     /// Redraw self-check (StableMenu.swift SheetRedrawMeter).
     @State private var redraws = SheetRedrawMeter(name: "Settings sheet", code: "SETTINGS_SHEET_REDRAWS")
 
@@ -255,9 +257,7 @@ struct SetupsSheet: View, Equatable {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
-                }
+                ToolbarItem(placement: .confirmationAction) { SetupsDoneButton() }
             }
             .navigationDestination(item: $editing) { draft in
                 FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
@@ -674,6 +674,14 @@ struct SetupsSheet: View, Equatable {
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("config.action.\(id).\(config.name)")
+    }
+}
+
+/// The Settings sheet's Done: the one place that reads the dismiss action, so its changes redraw only this button.
+private struct SetupsDoneButton: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
     }
 }
 

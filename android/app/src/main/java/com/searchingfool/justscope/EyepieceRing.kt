@@ -547,6 +547,9 @@ class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private 
     /** Since when (and at which zoom) nothing was found while enough of the kept circle should be in view (follow-up A). */
     private var missSinceMs: Long? = null
     private var missZoom = 0.0
+    /** Frames the kept ring was used through while it should have been found; at most one [RING_BRIDGED] line in 10 s. */
+    private var bridgedMisses = 0
+    private var lastBridgeLogMs: Long? = null
 
     fun next(found: EyepieceRing.Result, frameZoom: Double, nowMs: Long, rotation: Double, luma: ByteArray, w: Int, h: Int): Reading {
         val lines = ArrayList<String>()
@@ -575,22 +578,31 @@ class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private 
             return Reading(found, null, false, lines)
         }
         val mapped = EyepieceRing.mapToZoom(k.ring1, frameZoom)
-        if (EyepieceRing.wholeInView(mapped)) {
-            drop(String.format(Locale.US, "the whole circle would be in view at zoom %.1f but none is seen: %s", frameZoom,
-                (found as EyepieceRing.Result.None).why))
-            return Reading(found, null, false, lines)
-        }
-        // Enough of the kept circle should be in view for the finder (a whole or partial circle) but it finds none:
+        // Enough of the kept circle should be in view for the finder (whole, or a partial circle) but it finds none:
         // after LOST_AFTER_MS at the same zoom the ring has moved or gone (iPhone on-scope 10:29:03: the phone turned
         // slowly in the adapter and the old ring was kept). At the fit zoom too little is in view, so it is kept.
-        if (EyepieceRing.arcInView(mapped) >= EyepieceRing.MIN_ARC_DEGREES) {
+        // The whole-circle case waits too (iPhone build 13 run 19:51: dropped on one missed frame, a circle found in every
+        // other frame switched the metering correction between -0.8 and 0 EV twice a second). A phone taken off the
+        // scope is still dropped at once by the rotation check.
+        val whole = EyepieceRing.wholeInView(mapped)
+        if (whole || EyepieceRing.arcInView(mapped) >= EyepieceRing.MIN_ARC_DEGREES) {
             val since = missSinceMs
             if (since != null && EyepieceRing.sameZoom(missZoom, frameZoom)) {
                 if (nowMs - since >= lostAfterMs) {
-                    drop(String.format(Locale.US, "not seen again for %d s at zoom %.1f", lostAfterMs / 1000, frameZoom))
+                    if (whole) drop(String.format(Locale.US, "the whole circle would be in view at zoom %.1f but none is seen for %d s: %s",
+                        frameZoom, lostAfterMs / 1000, (found as? EyepieceRing.Result.None)?.why ?: ""))
+                    else drop(String.format(Locale.US, "not seen again for %d s at zoom %.1f", lostAfterMs / 1000, frameZoom))
                     return Reading(found, null, false, lines)
                 }
             } else { missSinceMs = nowMs; missZoom = frameZoom }
+            bridgedMisses += 1
+            val last = lastBridgeLogMs
+            if (last == null || nowMs - last >= 10_000L) {
+                lastBridgeLogMs = nowMs
+                lines += String.format(Locale.US, "eyepiece ring: kept through %d missed frame(s) at zoom %.1f (let go after %d s unseen) [RING_BRIDGED]",
+                    bridgedMisses, frameZoom, lostAfterMs / 1000)
+                bridgedMisses = 0
+            }
         } else missSinceMs = null
         val inFrame = EyepieceRing.measure(luma, w, h, mapped)
         if (abs(frameZoom - lastKeptLogZoom) > 0.05) {

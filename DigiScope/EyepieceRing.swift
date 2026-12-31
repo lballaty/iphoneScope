@@ -25,6 +25,9 @@
 //              partial circles, ring kept while zoomed in, each frame read with its own zoom
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
 //              Taubin circle fit in place of Kåsa (less pull towards small circles on partial rings)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              build13 ring flapping): a kept ring that should be wholly in view is let go only after 3 s unseen, not on
+//              one missed frame (the metering correction flapped -0.8 / 0 EV); [RING_BRIDGED] counts the frames bridged
 //
 
 import Foundation
@@ -543,6 +546,10 @@ struct RingKeeper {
     /// for it to find one (follow-up A, 2026-12-25).
     private var missSince: Double?
     private var missZoom = 0.0
+    /// Frames the kept ring was used through while it should have been found, and when that was last logged (at most
+    /// one [RING_BRIDGED] line every 10 s).
+    private var bridgedMisses = 0
+    private var lastBridgeLog = -Double.infinity
 
     /// `now`: seconds on any steady clock; `rotation`: the phone's largest rotation (rad/s) since the last reading.
     mutating func next(_ found: EyepieceRing.Result, frameZoom: Double, now: Double, rotation: Double,
@@ -573,23 +580,34 @@ struct RingKeeper {
             return Reading(result: found, frame: nil, usedKept: false, lines: lines)
         }
         let mapped = EyepieceRing.mapToZoom(k.ring1, zoom: frameZoom)
-        if EyepieceRing.wholeInView(mapped) {
-            var why = ""
-            if case .none(let w) = found { why = w }
-            drop(String(format: "the whole circle would be in view at zoom %.1f but none is seen: %@", frameZoom, why))
-            return Reading(result: found, frame: nil, usedKept: false, lines: lines)
-        }
-        // Enough of the kept circle should be in view for the finder (a whole or partial circle) but it finds none:
+        // Enough of the kept circle should be in view for the finder (whole, or a partial circle) but it finds none:
         // after lostAfter seconds at the same zoom the ring has moved or gone (on-scope 10:29:03: the phone turned
         // slowly in the adapter and the old ring was kept). At the fit zoom too little is in view, so it is kept.
-        if EyepieceRing.arcInView(mapped) >= EyepieceRing.minArcDegrees {
+        // The whole-circle case waits too: dropped on one missed frame, a circle found in every other frame (edge seen
+        // over about 150°, then 130°) switched the metering correction between -0.8 and 0 EV twice a second (build 13
+        // iPhone 12 run 19:51: "exposure response: 12 commands (compensation) over 5829 ms", the screen's EV off the
+        // camera's in UC26/UC32/UC34). A phone taken off the scope is still dropped at once by the rotation check.
+        let whole = EyepieceRing.wholeInView(mapped)
+        if whole || EyepieceRing.arcInView(mapped) >= EyepieceRing.minArcDegrees {
             if let since = missSince, EyepieceRing.sameZoom(missZoom, frameZoom) {
                 if now - since >= lostAfter {
-                    drop(String(format: "not seen again for %.0f s at zoom %.1f", lostAfter, frameZoom))
+                    if whole {
+                        var why = ""
+                        if case .none(let w) = found { why = w }
+                        drop(String(format: "the whole circle would be in view at zoom %.1f but none is seen for %.0f s: %@", frameZoom, lostAfter, why))
+                    } else {
+                        drop(String(format: "not seen again for %.0f s at zoom %.1f", lostAfter, frameZoom))
+                    }
                     return Reading(result: found, frame: nil, usedKept: false, lines: lines)
                 }
             } else {
                 missSince = now; missZoom = frameZoom
+            }
+            bridgedMisses += 1
+            if now - lastBridgeLog >= 10 {
+                lastBridgeLog = now
+                lines.append("eyepiece ring: kept through \(bridgedMisses) missed frame(s) at zoom \(String(format: "%.1f", frameZoom)) (let go after \(Int(lostAfter)) s unseen) [RING_BRIDGED]")
+                bridgedMisses = 0
             }
         } else {
             missSince = nil
