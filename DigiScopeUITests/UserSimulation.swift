@@ -260,9 +260,17 @@ final class UserSimulation {
             out.append(Self.near("shown zoom", z, Self.num(s, "shown.zoom"), 0.02))
             if let label = onScreenNumber("value.Zoom") { out.append(Self.near("Zoom value on screen", z, label, 0.06)) }
         }
-        // Manual exposure retains the user's compensation for the next Auto session.
-        let biasSource = s["cam.manual"] == "true" ? "cam.bias" : "dev.bias"
-        if let b = Self.num(s, biasSource) { out.append(Self.near("shown EV", b, Self.num(s, "shown.bias"), 0.06)) }
+        // Manual exposure retains the user's compensation for the next Auto session. In auto exposure the camera's own
+        // bias is the person's EV plus the app's metering correction (cam.meterBias, eyepiece ring or metering mode), so
+        // that is taken off before comparing with what the screen shows (build 13 run 19:51: camera 0.55, shown -0.25,
+        // correction +0.8; UC26/UC32/UC34 FAILed on a correct screen while the correction was on).
+        if s["cam.manual"] == "true" {
+            if let b = Self.num(s, "cam.bias") { out.append(Self.near("shown EV", b, Self.num(s, "shown.bias"), 0.06)) }
+        } else if let b = Self.num(s, "dev.bias") {
+            let meter = Self.num(s, "cam.meterBias") ?? 0
+            out.append(Self.near(meter == 0 ? "shown EV" : String(format: "shown EV (camera %.2f less metering correction %+.1f)", b, meter),
+                                 b - meter, Self.num(s, "shown.bias"), 0.06))
+        }
         if s["cam.focusHeld"] == "true", let lens = Self.num(s, "dev.lens") {
             out.append(Self.near("shown lens", lens, Self.num(s, "shown.lens"), 0.006))
             if let label = onScreenNumber("value.Focus") { out.append(Self.near("Focus value on screen", lens, label, 0.006)) }

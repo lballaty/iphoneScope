@@ -76,6 +76,9 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              build13 settings sheet fixes): the Settings sheet presented through QuietSheet, as on the remote (it was
+//              rebuilt with every readout and the ⋯ action rows never showed)
 //
 
 import AVKit
@@ -377,13 +380,20 @@ struct CameraScreen: View {
             } message: {
                 Text("The phone may stop recording or fail to save.")
             }
-            .sheet(isPresented: $showSetups) {
+            // QuietSheet, as on the remote: this screen is drawn again with its readouts (about 5 a second since 6db84be),
+            // and a plain .sheet handed the open sheet a new view each time. Build 13 iPhone 12 runs 18:46 and 19:00:
+            // "Settings sheet SELF-CHECK FAIL [SETTINGS_SHEET_REDRAWS]: drawn again 6 times a second with nothing
+            // changed", the app never idled for the test. Updated only when what it shows changes; its own
+            // SETTINGS_SHEET_UPDATES self-check counts the rest.
+            .background(QuietSheet(isPresented: $showSetups,
+                                   key: SheetKey(camera.snapshot.setups, SheetKey(camera.nightMode, timerSeconds)),
+                                   name: "Settings sheet presentation", code: "SETTINGS_SHEET_UPDATES") {
                 // .equatable(): not drawn again with every camera state change (SetupsSheet's comment).
                 SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode, timer: timerSeconds) {
                     camera.handle(.setups($0))
                 }
                 .equatable()
-            }
+            }.quiet())
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
             }

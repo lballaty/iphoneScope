@@ -27,6 +27,9 @@
 //               feat/scopelevelcal): Calibrate aim… explained in plain words, pointing to ⋯ → Calibrate scope level
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J4): each configuration's mount in its actions ("Mount: Scope", the mode's two mounts as rows)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 settings sheet fixes): sheet instance, action rows drawn/gone and a 0.5 s read-back of ⋯ logged;
+//               the redraw key includes the open actions
 //
 
 import SwiftUI
@@ -198,7 +201,9 @@ struct SetupsSheet: View, Equatable {
     /// This phone's timer: saved with a configuration, and compared for "changed".
     var timer: Int? = nil
     let send: (SetupAction) -> Void
-    @Environment(\.dismiss) private var dismiss
+    // No @Environment(\.dismiss) here: it changes while the sheet is dragged or scrolled, and each change drew the whole
+    // sheet again (build 13 iPhone 12 run 20:50: SETTINGS_SHEET_REDRAWS FAIL, 391 drawings in 152 s, 387 with nothing
+    // changed, while the sheet's presentation was updated twice). Done reads it in its own small view.
     /// Redraw self-check (StableMenu.swift SheetRedrawMeter).
     @State private var redraws = SheetRedrawMeter(name: "Settings sheet", code: "SETTINGS_SHEET_REDRAWS")
 
@@ -216,6 +221,10 @@ struct SetupsSheet: View, Equatable {
     @State private var actionsFor: String?
     /// J4: the configuration whose mount choices are shown under its "Mount:" row (rows, not a menu, as above).
     @State private var mountFor: String?
+    /// This sheet view's own identity in the log: when it changes while the sheet is open, SwiftUI made a new sheet view
+    /// and its @State (the open ⋯ actions) started again (build 13 run 19:13: "configuration actions shown for
+    /// Portrait", then no action rows on screen).
+    @State private var instance = String(UUID().uuidString.prefix(4))
 
     private struct ConfigurationRowID: Hashable {
         let name: String
@@ -224,13 +233,15 @@ struct SetupsSheet: View, Equatable {
     var body: some View {
         // Self-check: every drawing, with what it shows (SheetRedrawMeter).
         let _ = redraws.note("\(String(describing: state))|\(nightMode)|\(String(describing: timer))|\(editing?.hashValue ?? 0)|\(renaming ?? "")|"
-                             + "\(askingNewConfiguration)|\(confirmOverwrite ?? "")|\(confirmDeleteConfiguration ?? "")|\(confirmDeleteFraming ?? "")")
+                             + "\(askingNewConfiguration)|\(confirmOverwrite ?? "")|\(confirmDeleteConfiguration ?? "")|\(confirmDeleteFraming ?? "")|"
+                             + "\(actionsFor ?? "")|\(mountFor ?? "")")
         NavigationStack {
             Group {
                 if let state {
                     ScrollViewReader { proxy in
-                        list(state)
+                        list(state, openActions: actionsFor, openMount: mountFor)
                             .onAppear {
+                                CaptureDiagnostics.mark("settings sheet: list shown (sheet \(instance))")
                                 ControlProbe.handler("Scroll to configuration") { (name: String) in
                                     proxy.scrollTo(ConfigurationRowID(name: name), anchor: .center)
                                 }
@@ -246,9 +257,7 @@ struct SetupsSheet: View, Equatable {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
-                }
+                ToolbarItem(placement: .confirmationAction) { SetupsDoneButton() }
             }
             .navigationDestination(item: $editing) { draft in
                 FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
@@ -311,8 +320,14 @@ struct SetupsSheet: View, Equatable {
         }
     }
 
-    private func list(_ s: SetupsState) -> some View {
+    /// `openActions` and `openMount` are passed in, not only read from @State inside: ThemedList holds just its content
+    /// closure, and SwiftUI compares that closure by what it captures. Capturing only `self` and `s`, it looked the same
+    /// after a ⋯ tap (an @State holds a reference to its storage, not the value), so the list was not drawn again and the
+    /// action rows never appeared (build 13 iPhone 12 runs 19:59 and 20:23: "configuration actions 0.5 s later:
+    /// Portrait", no "action rows drawn" line, the screenshot showing ⋯ and no rows). Captured values make it differ.
+    private func list(_ s: SetupsState, openActions: String?, openMount: String?) -> some View {
         ThemedList {
+            let _ = (openActions, openMount)
             // This iPhone's own start-up procedure (StartupRole.swift), first so it is easy to find (operator 2026-12-27).
             // Not on iPad (remote only) or Mac (its own Remote/Review choice).
             if !DeviceKind.isPad, !DeviceKind.isMac { StartupRoleSetting() }
@@ -373,7 +388,7 @@ struct SetupsSheet: View, Equatable {
                 let section = sections[index]
                 Section {
                     ForEach(section.configs) { config in
-                        configurationRow(config, s)
+                        configurationRow(config, s, actionsOpen: openActions == config.name)
                             .id(ConfigurationRowID(name: config.name))
                     }
                     if index == 0 {
@@ -521,7 +536,7 @@ struct SetupsSheet: View, Equatable {
         }
     }
 
-    private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
+    private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState, actionsOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
         HStack {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
@@ -565,9 +580,18 @@ struct SetupsSheet: View, Equatable {
             Button {
                 let open = actionsFor != config.name
                 actionsFor = open ? config.name : nil
-                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name)")
+                CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name) (sheet \(instance))")
+                // Read back after the next drawings: the state the sheet holds then (build 13 run 19:59: "shown",
+                // yet the icon stayed ⋯ and no rows were drawn).
+                let wanted = open ? config.name : nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    let held = actionsFor
+                    CaptureDiagnostics.mark("settings sheet: configuration actions 0.5 s later: \(held ?? "none") (sheet \(instance))"
+                                            + (held == wanted ? "" : " – NOT HELD (wanted \(wanted ?? "none"))"),
+                                            level: held == wanted ? .info : .error)
+                }
             } label: {
-                Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
+                Image(systemName: actionsOpen ? "chevron.up.circle" : "ellipsis.circle")
                     .imageScale(.large).padding(.leading, 4)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -576,8 +600,11 @@ struct SetupsSheet: View, Equatable {
             .accessibilityLabel("More for configuration \(config.shownName)")
             .accessibilityIdentifier("config.more.\(config.name)")
         }
-        if actionsFor == config.name {
-            configurationActions(config)
+        if actionsOpen {
+            // One VStack (the row's own alignment and spacing), so the lines below are logged once, not per row.
+            VStack(alignment: .leading, spacing: 0) { configurationActions(config) }
+                .onAppear { CaptureDiagnostics.mark("settings sheet: action rows drawn for \(config.name) (sheet \(instance))") }
+                .onDisappear { CaptureDiagnostics.mark("settings sheet: action rows gone for \(config.name) (sheet \(instance), actions now \(actionsFor ?? "none"))") }
         }
         }
     }
@@ -647,6 +674,14 @@ struct SetupsSheet: View, Equatable {
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("config.action.\(id).\(config.name)")
+    }
+}
+
+/// The Settings sheet's Done: the one place that reads the dismiss action, so its changes redraw only this button.
+private struct SetupsDoneButton: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
     }
 }
 

@@ -252,8 +252,32 @@ let k4 = keeper2.next(foundZoomed, frameZoom: fitAt1, now: 601, rotation: 0, lum
 check("after 10 min without a sighting: dropped", !k4.usedKept && k4.lines.contains { $0.contains("not seen whole for 600 s") }, "\(k4.lines)")
 var keeper3 = RingKeeper()
 _ = keeper3.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
-let k5 = keeper3.next(.none("bright area too small"), frameZoom: 1, now: 1, rotation: 0, luma: plainP, width: pw, height: ph)
-check("whole circle should be in view but none is found: dropped", !k5.usedKept && k5.lines.contains { $0.contains("the whole circle would be in view at zoom 1.0") }, "\(k5.lines)")
+// Whole circle should be in view but none is found: kept for lostAfter (3 s), then dropped (build 13: an immediate drop on
+// one missed frame made the metering correction flap between -0.8 and 0 EV twice a second).
+let k5a = keeper3.next(.none("bright area too small"), frameZoom: 1, now: 1, rotation: 0, luma: plainP, width: pw, height: ph)
+check("whole circle should be in view, one frame missed: kept, logged once [RING_BRIDGED]",
+      k5a.usedKept && k5a.lines.contains { $0.contains("[RING_BRIDGED]") }, "\(k5a.lines)")
+let k5 = keeper3.next(.none("bright area too small"), frameZoom: 1, now: 4.1, rotation: 0, luma: plainP, width: pw, height: ph)
+check("whole circle should be in view but none is found for 3 s: dropped",
+      !k5.usedKept && k5.lines.contains { $0.contains("the whole circle would be in view at zoom 1.0 but none is seen for 3 s") }, "\(k5.lines)")
+// The iPhone 12 scene of run 19:51: found in one frame, missed in the next, for 10 s. The kept ring bridges the misses,
+// so the metering correction holds instead of switching every frame.
+do {
+    var kf = RingKeeper(), wf = RingWatch()
+    var corrections: [Double] = [], drops = 0
+    var t = 0.0
+    while t < 10 {
+        let found: EyepieceRing.Result = Int(t * 2) % 2 == 0 ? .ring(seen20) : .none("only 130° of the circle's edge seen (needs 150°)")
+        let r = kf.next(found, frameZoom: 1, now: t, rotation: 0, luma: f1, width: pw, height: ph)
+        drops += r.lines.filter { $0.contains("dropped") }.count
+        _ = wf.measured(r.result, frame: r.frame, frameZoom: 1, maxZoom: 10, autoExposure: true)
+        corrections.append(wf.bias)
+        t += 0.5
+    }
+    let changes = zip(corrections, corrections.dropFirst()).filter { abs($0 - $1) >= 0.15 }.count
+    check("ring found every other frame for 10 s: never dropped, metering correction steady",
+          drops == 0 && changes == 0, "drops \(drops), corrections \(corrections)")
+}
 // The 60× log line names the cut.
 var watch60 = RingWatch()
 if case .ring(let g) = sixty {

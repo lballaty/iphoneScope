@@ -16,6 +16,8 @@
 //               .themePanel, .themeOn, .themeInk(on:), .themeChip …), ThemedForm / ThemedList for sheets
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopeui): .themeGood (ThemeGood: the Scope / No scope outline, a level reading)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 stale lists): ThemedForm / ThemedList keep their content as a view built in the caller's body
 //
 
 import SwiftUI
@@ -284,18 +286,27 @@ extension View {
 
 /// A Form in the theme (sheets: Settings, Save photos on, the theme editor, diagnostics, …): Background behind, Panel
 /// rows. Written like a Form: `ThemedForm { Section { … } }`.
+///
+/// The content is built when the wrapper is made (in the caller's body) and kept as a view, like SwiftUI's own
+/// containers, not kept as a closure run in this view's body. Kept as a closure, a row shown or hidden by the caller's
+/// own @State never changed on screen: the state was read inside this view's body, not the caller's, and SwiftUI judged
+/// the closure unchanged (build 13 iPhone 12 run 20:23, Settings sheet: "configuration actions 0.5 s later: Portrait",
+/// the screenshot showing no action rows; the Connector's "Copied", Appearance's notice and Review's Info rows had the
+/// same shape). TestGuards check 12 keeps it this way.
 struct ThemedForm<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    private let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        Form { Group { content() }.themedRows() }.themedList()
+        Form { Group { content }.themedRows() }.themedList()
     }
 }
 
-/// A List in the theme, the same way.
+/// A List in the theme, the same way (content built in the caller's body, see ThemedForm).
 struct ThemedList<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    private let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        List { Group { content() }.themedRows() }.themedList()
+        List { Group { content }.themedRows() }.themedList()
     }
 }
 

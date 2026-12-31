@@ -370,15 +370,34 @@ class EyepieceRingTest {
         r = k.next(none, 2.4, EyepieceRing.MAX_KEEP_MS + 1, 0.0, f24, w, h)
         assertFalse(r.usedKept)
         assertEquals("eyepiece ring: kept ring dropped (not seen whole for 600 s)", r.lines.single())
-        // Back at 1× the whole circle would be in view: none seen means it is gone.
+        // Back at 1× the whole circle would be in view: one missed frame is bridged, none seen for 3 s means it is gone.
         k = RingKeeper()
         k.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
         r = k.next(none, 1.0, 500L, 0.0, f1, w, h)
+        assertTrue(r.usedKept); assertTrue(r.lines.any { it.contains("[RING_BRIDGED]") })
+        r = k.next(none, 1.0, 500L + EyepieceRing.LOST_AFTER_MS, 0.0, f1, w, h)
         assertFalse(r.usedKept); assertNull(k.kept)
-        assertTrue(r.lines.single().contains("whole circle would be in view at zoom 1.0"))
+        assertTrue(r.lines.single().contains("whole circle would be in view at zoom 1.0 but none is seen for 3 s"))
         // Nothing kept, nothing found: no ring, no lines.
         r = RingKeeper().next(none, 2.4, 0L, 0.0, f24, w, h)
         assertTrue(r.result is EyepieceRing.Result.None); assertTrue(r.lines.isEmpty())
+    }
+
+    /** iPhone build 13 run 19:51: a circle found in every other frame made the metering correction flap -0.8 / 0 EV. */
+    @Test fun ringFoundEveryOtherFrameKeepsTheCorrectionSteady() {
+        val f1 = ringAtZoom(1.0)
+        val none = EyepieceRing.Result.None("only 130° of the circle's edge seen (needs 150°)")
+        val k = RingKeeper(); val watch = RingWatch()
+        val corrections = ArrayList<Double>(); var drops = 0
+        for (i in 0 until 20) {
+            val found = if (i % 2 == 0) EyepieceRing.find(f1, w, h) else none
+            val r = k.next(found, 1.0, i * 500L, 0.0, f1, w, h)
+            drops += r.lines.count { it.contains("dropped") }
+            watch.measured(r.result, r.frame, 1.0, 10.0, true)
+            corrections += watch.bias
+        }
+        assertEquals("never dropped", 0, drops)
+        assertEquals("correction steady: $corrections", 0, corrections.zipWithNext().count { (a, b) -> abs(a - b) >= 0.15 })
     }
 
     @Test fun staleFrameIsReadWithItsOwnZoom() {

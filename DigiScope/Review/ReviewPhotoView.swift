@@ -57,6 +57,9 @@ struct ReviewPhotoView: View {
     @AppStorage(BlownBlink.key) private var blinkBlown = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The photo number strip's widths, for its log line (photoNumberStrip).
+    @State private var textWidth = 0
+    @State private var stripWidth = 0
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
 
@@ -64,21 +67,29 @@ struct ReviewPhotoView: View {
     /// not drawn at all on a 320 pt phone: about 63 pt is left between the back button and Blink, 100% and Edit, and
     /// UIKit drops a title that needs more (build 13 iPhone 12 runs 2026-12-31 17:05 and 18:19: the bar's identifier said
     /// "2 of 1,135" / "1 of 1,143" and the bar held no text; a shrinking principal item was dropped the same way although
-    /// SwiftUI sized it 83 pt). Its drawn width is logged when it changes; 0 pt is a warning.
+    /// SwiftUI sized it 83 pt). The text's own drawn width and the strip's are logged when they change (the strip is the
+    /// whole width, so only the text's width says it fits: build 13 run 19:5x logged "320 pt" for every photo); a text
+    /// 0 pt wide, or as wide as the strip (it may be shrunk or cut), is a warning.
     private func photoNumberStrip(_ asset: PHAsset) -> some View {
         Text(verbatim: shownTitle(asset))
             .font(.footnote.weight(.semibold)).monospacedDigit()
             .foregroundStyle(.themeText)
             .lineLimit(1).minimumScaleFactor(0.7)
+            .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { textWidth = $0; logPhotoNumber() }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
             .background(.themePanel)
             .accessibilityIdentifier("review.position")
-            .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { width in
-                // Numbers, not the quoted title: quoted text is logged as the user's own and hidden.
-                ReviewLog.mark("photo number shown: \(index + 1) of \(library.assets.count) in a strip \(width) pt wide\(width < 1 ? " – NOT SHOWN" : "")",
-                               level: width < 1 ? .warning : nil)
-            }
+            .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { stripWidth = $0; logPhotoNumber() }
+    }
+
+    private func logPhotoNumber() {
+        guard stripWidth > 0 else { return }
+        let fits = textWidth >= 1 && textWidth < stripWidth
+        // Numbers, not the quoted title: quoted text is logged as the user's own and hidden.
+        ReviewLog.mark("photo number shown: \(index + 1) of \(library.assets.count), text \(textWidth) pt in a strip \(stripWidth) pt "
+                       + "(\(Bundle.main.preferredLocalizations.first ?? "?"))\(fits ? "" : " – NOT SHOWN IN FULL")",
+                       level: fits ? nil : .warning)
     }
     /// Videos have no 100 % and no editor (their frames are saved as photos instead, ReviewVideoView).
     private var isVideo: Bool { asset?.mediaType == .video }
@@ -126,11 +137,14 @@ struct ReviewPhotoView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { if sizeClass == .compact, let asset { photoNumberStrip(asset) } }
-        .navigationTitle(asset.map { shownTitle($0) } ?? "")
+        // Empty on a compact width: the strip carries the number. iOS 26 still showed the title cut to its first
+        // character beside the back button ("1" for "1 z 1 156", Czech screenshot, run 20:10) despite the empty
+        // principal item.
+        .navigationTitle(sizeClass == .compact ? "" : (asset.map { shownTitle($0) } ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // On a compact width the photo number is the strip above the photo (photoNumberStrip), so the bar's title is
-            // left empty there rather than drawn twice where it fits (the title still names the back button and VoiceOver).
+            // left empty there rather than drawn twice where it fits (with the empty title above).
             if sizeClass == .compact {
                 ToolbarItem(placement: .principal) { EmptyView() }
             }
