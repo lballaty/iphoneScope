@@ -368,7 +368,10 @@ final class CameraModel: NSObject, ObservableObject {
     static let maxPendingSaves = 12
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
+    /// Set on the main thread only, through show() (OffMainUI.swift; the 2026-12-31 hot-phone crash).
     @Published var message: String?
+    /// Debug builds and test launches: names any published value written off the main thread (OffMainUI.swift).
+    private var offMainSelfCheck: OffMainSelfCheck?
     /// On-screen warnings (too hot, battery, storage, save failed, camera paused, skipped frames).
     @Published var warnings: [DeviceWarning] = []
     /// The phone is hot: live views show the original picture (photos stay adjusted).
@@ -1292,6 +1295,7 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
+        startOffMainSelfCheck()
         refreshFrameSettings()
         ShotHistory.shared.onChange = { [weak self] info in self?.lastShot = info }
         captureGeo.setEnabled(recordLocation, ask: false)
@@ -1375,6 +1379,8 @@ final class CameraModel: NSObject, ObservableObject {
         var zoom: Double, lens: Float, focusLocked: Bool
         var exposure: String, duration: Double, iso: Float, bias: Float
         var whiteBalance: String, temperature: Float, tint: Float
+        /// The camera can hold a custom lens position (not No scope's virtual camera on some phones; SetupFocusLock.swift).
+        var canLockLens = true
     }
 
     func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
@@ -1412,7 +1418,8 @@ final class CameraModel: NSObject, ObservableObject {
             let state = DeviceState(zoom: self.userZoom(ofDevice: d), lens: d.lensPosition, focusLocked: d.focusMode == .locked,
                                     exposure: exposure, duration: d.exposureDuration.seconds, iso: d.iso,
                                     bias: d.exposureTargetBias - ringShare, whiteBalance: wb,
-                                    temperature: tt.temperature, tint: tt.tint)
+                                    temperature: tt.temperature, tint: tt.tint,
+                                    canLockLens: d.isLockingFocusWithCustomLensPositionSupported)
             DispatchQueue.main.async { completion(text, state) }
         }
     }
@@ -2444,6 +2451,10 @@ final class CameraModel: NSObject, ObservableObject {
         return true
     }
 
+    /// On the main actor (2026-12-31): without it this async function ran on a Swift concurrency thread, and its "Phone
+    /// hot" message there crashed build 12 on the iPhone 13 (OffMainUI.swift); its cool-down flags are read by the
+    /// shutter on the main thread too. The waits are awaits, so the main thread is never held.
+    @MainActor
     func heavyRun<T>(_ name: String, _ body: () async throws -> T) async throws -> T {
         let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
         let hot = thermal == .serious || thermal == .critical || cameraPressure >= .serious
@@ -7154,7 +7165,39 @@ final class CameraModel: NSObject, ObservableObject {
         show(shown: text, english: text, file: file, line: line)
     }
 
+    /// Debug builds and test launches (-diagCapture YES), once per launch: any published value of this model written
+    /// off the main thread is logged as "[OFF_MAIN_UI] SELF-CHECK FAIL: CameraModel.<name> …" (device tests fail on it).
+    /// -diagOffMainProbe YES also proves both halves 4 s later: a message raised on a background queue (expect the
+    /// "[OFF_MAIN_UI] message from …" line, then "message shown: Off-main test message"), and a write to an unobserved
+    /// probe model (expect "[OFF_MAIN_UI] SELF-CHECK PROBE OK").
+    private func startOffMainSelfCheck() {
+        guard offMainSelfCheck == nil, OffMainUI.selfCheckWanted(testLaunch: CaptureDiagnostics.isEnabled) else { return }
+        offMainSelfCheck = OffMainSelfCheck(watching: self, name: "CameraModel") { line in
+            CaptureDiagnostics.mark(line, level: .error)
+        }
+        CaptureDiagnostics.mark("[OFF_MAIN_UI] self-check on: published values written off the main thread are reported")
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagOffMainProbe") else { return }
+        let probe = OffMainProbeModel()
+        let probeCheck = OffMainSelfCheck(watching: probe, name: "OffMainProbe", probe: true) { line in
+            CaptureDiagnostics.mark(line)
+        }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 4) {
+            CaptureDiagnostics.mark("[OFF_MAIN_UI] probe: raising a message and a probe write on a background queue")
+            self.show(verbatim: "Off-main test message")
+            probe.value += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withExtendedLifetime(probeCheck) {} }
+        }
+    }
+
     private func show(shown text: String, english: String, file: String, line: Int) {
+        // On the main thread only (OffMainUI.swift): set from any other thread, SwiftUI rebuilt the control panel on
+        // that thread and overflowed its small stack (build 12, iPhone 13, 2026-12-31 16:06:32 UTC, Stack cool-down).
+        guard Thread.isMainThread else {
+            OffMainUI.onMain("message", file: file, line: line, log: { CaptureDiagnostics.mark($0, level: .warning, file: file, line: line) }) {
+                self.show(shown: text, english: english, file: file, line: line)
+            }
+            return
+        }
         CaptureDiagnostics.mark("message shown: \(english)", level: Self.messageLevel(english), file: file, line: line)
         message = text
         // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).

@@ -74,6 +74,10 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 iPad run fixes): PresetListFitCheck (preset list no taller than the room above the shutter) and
 #               ControlsLogCheck (test-check-controls-logs.py: missing remote lines explained by the remote's own log)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-afcdf55e167454309, hot-phone crash): OffMainUICheck (on-screen messages and published
+#               values set on the main thread only; fails on the build 12 Stack cool-down crash pattern) and
+#               SetupFocusLockCheck (a focus lock loaded on a camera that cannot hold a lens position is said, not failed)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -143,6 +147,8 @@ CHECKS=(
   "PreRoll/PreRollCheck|$D/PreRoll.swift $D/VideoRecorder.swift $D/VideoSettings.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "MainThreadLoad/MainThreadLoadCheck|$D/MainThreadLoad.swift|$D"
+  "OffMainUI/OffMainUICheck|$D/OffMainUI.swift|$D"
+  "Setups/SetupFocusLockCheck|$D/SetupFocusLock.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
   "VideoSettings/FrameRateExposureCheck|$D/FrameRateExposure.swift|$D"
