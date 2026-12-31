@@ -17,6 +17,8 @@
 //              Same rules as Android (SmartSuggestions.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 fixes 2): fakeInputs moved here (pure, Mac-checked) with lowLightHandheld at 1/30 s; fakePicks
 //
 
 import Foundation
@@ -302,6 +304,35 @@ enum SmartSuggestions {
 
     /// A suggested shutter as shown ("1/60 s").
     static func shutterText(_ t: Double) -> String { String(format: "1/%.0f s", 1 / max(t, 1e-6)) }
+
+    // MARK: Device test (-diagFakeSuggestion)
+
+    /// Fixed measurements that make `kind`'s rule apply and no rule before it, keeping this phone's exclusions (mounting,
+    /// busy, unseen) and its highest ISO. Same values as Android's SmartSuggestions.fakeInputs. lowLightHandheld is at
+    /// 1/30 s, not 1/15 s: a hand-held Single at 1/15 s whose frames blur is handheldShake's (listed first), so the old
+    /// 1/15 s at 100 px/s (6.7 px blur) always showed the Burst chip instead (build 13 iPhone 12 run 2026-12-31 03:42).
+    static func fakeInputs(_ kind: Suggestion, real: SuggestionInputs) -> SuggestionInputs {
+        var s = SuggestionInputs(mode: .single, exposure: 1.0 / 250, iso: 100, maxISO: real.maxISO, mean: 0.45, clipped: 0,
+                                 zoom: 1, sensorStill: true, pictureSpeed: 20, shimmer: 0.1, batteryUnplugged: 80)
+        s.mounting = real.mounting
+        s.busy = real.busy
+        s.unseen = real.unseen
+        switch kind {
+        case .power: s.mode = .stack; s.batteryUnplugged = 15
+        case .handheldShake: s.mode = .lucky; s.sensorStill = false
+        case .lowLightHandheld: s.sensorStill = false; s.iso = 2000; s.exposure = 1.0 / 30; s.mean = 0.08; s.pictureSpeed = 100
+        case .lowLightMounted: s.iso = 2000; s.exposure = 1.0 / 15; s.mean = 0.08
+        case .shimmer: s.zoom = 4; s.shimmer = 0.7
+        case .backlit: s.sensorStill = false; s.clipped = 0.05; s.mean = 0.25; s.pictureSpeed = 5
+        }
+        return s
+    }
+
+    /// The kind the rules pick from `kind`'s fake values once the 5 s window is full (all samples alike); nil = none.
+    static func fakePicks(_ kind: Suggestion, real: SuggestionInputs) -> Suggestion? {
+        let s = fakeInputs(kind, real: real)
+        return applicable(s, share: s.sensorStill ? 0 : 1, shimmer: s.shimmer, off: [])?.0
+    }
 }
 
 /// The rules' memory between evaluations: the motion window, the hold, the chip on screen and the rate limits.

@@ -9,6 +9,8 @@
 //              answers the chip 2 s after it appears, through the same path as a tap.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 fixes 2): SUGGEST_FORCED logs which kind the rules pick from the fake values (error on a mismatch)
 //
 
 import Foundation
@@ -25,33 +27,22 @@ extension CameraModel {
         return Suggestion(rawValue: raw)
     }
 
-    /// Fixed measurements that make `kind`'s rule apply (and no rule before it), keeping this phone's exclusions.
-    static func fakeInputs(_ kind: Suggestion, real: SuggestionInputs) -> SuggestionInputs {
-        var s = SuggestionInputs(mode: .single, exposure: 1.0 / 250, iso: 100, maxISO: real.maxISO, mean: 0.45, clipped: 0,
-                                 zoom: 1, sensorStill: true, pictureSpeed: 20, shimmer: 0.1, batteryUnplugged: 80)
-        s.mounting = real.mounting
-        s.busy = real.busy
-        s.unseen = real.unseen
-        switch kind {
-        case .power: s.mode = .stack; s.batteryUnplugged = 15
-        case .handheldShake: s.mode = .lucky; s.sensorStill = false
-        case .lowLightHandheld: s.sensorStill = false; s.iso = 2000; s.exposure = 1.0 / 15; s.mean = 0.08; s.pictureSpeed = 100
-        case .lowLightMounted: s.iso = 2000; s.exposure = 1.0 / 15; s.mean = 0.08
-        case .shimmer: s.zoom = 4; s.shimmer = 0.7
-        case .backlit: s.sensorStill = false; s.clipped = 0.05; s.mean = 0.25; s.pictureSpeed = 5
-        }
-        return s
-    }
-
     /// One evaluation (main, twice a second from handleMotion).
     func tickSuggestions(_ now: Date, inputs real: SuggestionInputs) {
         let t = now.timeIntervalSinceReferenceDate
         if suggestionEngine.startedAt == nil { suggestionEngine.startedAt = t }
         var inputs = real
         if let fake = Self.fakeSuggestion {
-            inputs = Self.fakeInputs(fake, real: real)
+            inputs = SmartSuggestions.fakeInputs(fake, real: real)
             if suggestionEngine.motion.isEmpty {
-                CaptureDiagnostics.mark("SUGGEST_FORCED kind=\(fake.rawValue) (-diagFakeSuggestion): the rules get fixed measurements for this kind")
+                // Which kind the rules pick from these values once the window is full, so a fake that lets an earlier
+                // rule win is named in the log (build 13 run 2026-12-31 03:42: lowLightHandheld's fake showed
+                // handheldShake, and nothing said why).
+                let picks = SmartSuggestions.fakePicks(fake, real: real)
+                CaptureDiagnostics.mark("SUGGEST_FORCED kind=\(fake.rawValue) (-diagFakeSuggestion): the rules get fixed measurements for this kind; "
+                                        + "rules pick \(picks?.rawValue ?? "none")\(picks == fake ? "" : " (MISMATCH)"); "
+                                        + SmartSuggestions.detail(inputs, share: inputs.sensorStill ? 0 : 1, shimmer: inputs.shimmer),
+                                        level: picks == fake ? .info : .error)
             }
         }
         let off = SmartSuggestions.off(from: UserDefaults.standard.string(forKey: SmartSuggestions.offKey) ?? "")

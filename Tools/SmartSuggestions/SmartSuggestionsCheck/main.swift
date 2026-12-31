@@ -10,6 +10,8 @@
 //              Usage: SmartSuggestionsCheck <repository root>   (run-mac-checks.sh passes it)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 fixes 2): each kind's device-test fake values show exactly that kind
 //
 
 import AppKit
@@ -212,6 +214,24 @@ var e8 = SuggestionEngine()
 let forced = e8.force(ShownSuggestion(kind: .shimmer, action: .lucky, mode: "single", at: 100, zoom: 4, battery: nil,
                                       lowPowerMode: false, hot: false, shutter: nil, ceiling: nil, detail: "forced"))
 check("a forced chip is shown and counts for the rate limit", { if case .shown = forced { true } else { false } }() && e8.lastShownAt == 100)
+
+// The device test's fake values (-diagFakeSuggestion): each kind's values make that kind's chip appear through the real
+// engine, and no other (build 13 iPhone 12 run 2026-12-31 03:42: lowLightHandheld's fake at 1/15 s, 100 px/s showed the
+// handheldShake chip; Android's JVM test fakeInputsTriggerTheirKind is the same check).
+let liveForFake = In(mode: .video, maxISO: 5808)
+for k in Suggestion.allCases {
+    let s = SmartSuggestions.fakeInputs(k, real: liveForFake)
+    var eng = SuggestionEngine()
+    let kinds = run(&eng, s, from: 0, to: 8).compactMap { if case .shown(let c) = $0 { c.kind } else { nil } }
+    check("fake \(k.rawValue) shows \(k.rawValue) only", kinds == [k], "shown \(kinds.map(\.rawValue)); \(SmartSuggestions.detail(s, share: s.sensorStill ? 0 : 1, shimmer: s.shimmer))")
+    check("fake \(k.rawValue): the log's 'rules pick' names it", SmartSuggestions.fakePicks(k, real: liveForFake) == k)
+}
+var busyLive = liveForFake; busyLive.busy = true
+var engBusy = SuggestionEngine()
+check("fake values keep the live 'busy': nothing while shooting",
+      shownTimes(run(&engBusy, SmartSuggestions.fakeInputs(.backlit, real: busyLive), from: 0, to: 8)).isEmpty)
+let fakeLow = SmartSuggestions.fakeInputs(.lowLightHandheld, real: liveForFake)
+check("fake lowLightHandheld suggests 1/250 s (0.5 px at 100 px/s)", SmartSuggestions.handheldShutter(pictureSpeed: fakeLow.pictureSpeed) == 1.0 / 250)
 
 // Detail line names the measured values.
 let d = SmartSuggestions.detail(dimAuto, share: 0.2, shimmer: 0.31)
