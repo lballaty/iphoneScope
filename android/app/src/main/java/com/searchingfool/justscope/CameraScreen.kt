@@ -763,7 +763,9 @@ private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (Ca
         Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, th.good, RoundedCornerShape(8.dp))
             .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y; selected = true }
             // The tag names the mode shown (device tests read the state from it; TalkBack reads the description).
-            .padding(horizontal = 4.dp, vertical = 1.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
+            // 6 dp across and 3 dp down inside the 2 dp outline: the short name (Czech "Dalek.") clear of the outline
+            // (layout matrix 2026-12-31, 411 dp: with 4 / 1 dp it touched the outline and measured as cut short).
+            .padding(horizontal = 6.dp, vertical = 3.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(icon(mode), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
             Text(short, color = th.text, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
@@ -1151,7 +1153,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
-            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
+            // Not over the Repeat card either (it was drawn across the card's Stop rows, layout matrix 2026-12-31).
+            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting && !repeatCard) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
             // "Calibrate scope level" (⋯, Scope): one line of instruction, 3 – 2 – 1 and Cancel, in the upper part of the
             // photo, clear of the level line in the middle.
             ScopeLevelCountdown(c, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
@@ -1169,7 +1172,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 noScope = s.cameraMode == CameraMode.NO_SCOPE,
                 levelTilt = if (c.levelTilted.collectAsStateWithLifecycle().value) Tips.LEVEL_TIP_DEG + 1 else null)
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
-            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
+            // Not over the Repeat card (drawn in this box, below it): the "!" covered its Done (layout matrix 2026-12-31).
+            if (!repeatCard) TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
             // The full-screen drags' readout and one-time tip (FullScreenGestures.kt).
             FullScreenDragOverlay(dragReadout, fsDrags, tipsEnabled, Modifier.align(Alignment.TopCenter))
