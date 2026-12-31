@@ -27789,6 +27789,36 @@
         }
       }
     },
+    "aspect.auto" : {
+      "comment" : "Photos' aspect ratio, Scope's default: Eyepiece square while the eyepiece circle shows, the whole picture when zoomed in (Czech: adverb, as the operator chose)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automaticky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automatisch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Auto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automático"
+          }
+        }
+      }
+    },
     "autofocus" : {
       "localizations" : {
         "cs" : {

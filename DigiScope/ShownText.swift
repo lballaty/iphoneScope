@@ -26,6 +26,10 @@
 //              feat/aspectratio): AspectRatio.shownName; "photos 16:9" in a configuration's summary
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): FocusReading.shortText (numbers only)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 import Foundation
 
@@ -216,10 +220,15 @@ extension SavedCameraSettings {
 }
 
 extension AspectRatio {
-    /// On screen: the ratio as numbers ("16:9", the same in every language), or "Eyepiece square" in the phone's language.
+    /// On screen: the ratio as numbers ("16:9", the same in every language), or "Eyepiece square" / "Auto" in the
+    /// phone's language.
     var shownName: String {
-        self == .eyepieceSquare ? String(localized: "Eyepiece square", comment: "Photos' aspect ratio: a square around the eyepiece's round picture")
-                                : rawValue
+        switch self {
+        case .eyepieceSquare: return String(localized: "Eyepiece square", comment: "Photos' aspect ratio: a square around the eyepiece's round picture")
+        case .auto: return String(localized: "aspect.auto", defaultValue: "Auto",
+                                  comment: "Photos' aspect ratio, Scope's default: Eyepiece square while the eyepiece circle shows, the whole picture when zoomed in (Czech: adverb, as the operator chose)")
+        default: return rawValue
+        }
     }
 }
 

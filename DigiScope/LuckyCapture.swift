@@ -18,6 +18,9 @@
 //               blocked while mounting mode is on (MountingCapture.swift)
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, E30):
 //               "Saved Lucky: best N of M" and the setup record's target name no longer name the Moon or a planet
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): one phone hold for the Lucky run's frames and crop
+//              (Design/Phone-Hold.md)
 //
 
 import AVFoundation
@@ -34,6 +37,11 @@ extension CameraModel {
         // never saved as the user's choice.
         let target = CaptureDiagnostics.luckyTarget ?? luckyTarget
         let frames = CaptureDiagnostics.luckyFrames ?? target.frameCount
+        // One phone hold for the frames' turn and the crop (Design/Phone-Hold.md); a Repeat run already keeps its own.
+        refreshHold()
+        let ownHoldRun = holdForRun.withLock { $0 } == nil
+        if ownHoldRun { beginHoldRun("Lucky") }
+        defer { if ownHoldRun { endHoldRun() } }
         var plan = LuckyRunner.Plan(target: target, frames: frames,
                                     keep: LuckyImaging.keepCount(of: frames, fraction: target.keepFraction),
                                     orientation: luckyOrientation())

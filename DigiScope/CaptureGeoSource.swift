@@ -26,6 +26,10 @@
 //              fresh fix when a precise position is not allowed
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopelevelcal): the calibration keeps its spread of readings (lastCalibrationSpreadDeg) and logs it
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import CoreLocation
@@ -398,14 +402,17 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         let trueNorth = reference != .magneticNorth
         let c = AimCalibration(x: v[0], y: v[1], z: v[2], time: Date(), method: bearingTrueDeg == nil ? "level" : "landmark",
                                bearingDeg: bearingTrueDeg, elevationDeg: elevationDeg,
-                               offsetDeg: ScopeAim.angleBetween(v, ScopeAim.camera), trueNorth: trueNorth)
+                               offsetDeg: ScopeAim.angleBetween(v, ScopeAim.camera), trueNorth: trueNorth,
+                               holdDeg: ScopeAim.holdDeg(samples))
         motion.aimCalibration = c
         UserDefaults.standard.set(c.json, forKey: AimCalibration.settingKey)
-        CaptureDiagnostics.mark(String(format: "aim calibrated: %@%@, elevation %@°, phone camera to scope %.1f°, north reference %@, %d samples (spread %.1f°), attitude %@",
+        CaptureDiagnostics.mark(String(format: "aim calibrated: %@%@, elevation %@°, phone camera to scope %.1f°, north reference %@, %d samples (spread %.1f°), attitude %@, phone hold on the mount %@",
                                        c.method, bearingTrueDeg.map { String(format: " at bearing %@°", SetupRecord.number($0)) } ?? "",
                                        SetupRecord.number(elevationDeg), c.offsetDeg,
                                        trueNorth ? "true" : "magnetic (no location access)", samples.count, found.spreadDeg ?? 0,
-                                       String(describing: reference)))
+                                       String(describing: reference),
+                                       c.holdDeg.map { String(format: "%.1f° (photos saved at %d°, %@) [PHONE_HOLD]", $0, PhoneHold.quarter($0), PhoneHold.name(PhoneHold.quarter($0))) }
+                                           ?? "unknown (photos saved upright) [PHONE_HOLD]"))
         return .ok
     }
 

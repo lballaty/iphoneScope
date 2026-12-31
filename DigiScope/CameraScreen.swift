@@ -72,6 +72,10 @@
 //               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip on the photo and ⋯ → Screen and power → Suggestions
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout (drift arrow lifted only when it is inside the photo); ⋯ → Screen and power → Picture aids; the focus aid no wider than the room beside the loupe box
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import AVKit
@@ -176,6 +180,8 @@ struct CameraScreen: View {
 
     var body: some View {
         content
+            // No scope: icons and short labels turn with the phone's hold (HoldIconTurn.swift, Design/Phone-Hold.md).
+            .environment(\.holdIconTurn, camera.iconTurn)
             .diagnosticsProgress()
             .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                          sound: scopeFocusSound, haptic: scopeFocusHaptic))
@@ -1108,6 +1114,7 @@ struct CameraScreen: View {
         if let peer = link.connectedPeer {
             Image(systemName: "antenna.radiowaves.left.and.right")
                 .foregroundStyle(.themeOn)
+                .turnsWithHold()
                 .accessibilityLabel("Remote connected: \(peer)")
         }
     }
@@ -1143,9 +1150,11 @@ struct CameraScreen: View {
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
+                .turnsWithHold()
                 .hitCheckTarget("Full screen")
             Button(action: ControlProbe.action("Loupe") { loupe.toggle() }) {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
+                    .turnsWithHold()
             }
             .buttonStyle(.bordered)
             .nightAwareTint(role: loupe ? .on : nil)
@@ -1239,6 +1248,7 @@ struct CameraScreen: View {
                            },
                            log: { CaptureDiagnostics.mark("⋯ \($0) (camera phone)") })
                 .fixedSize()
+                .turnsWithHold()
                 .hitCheckTarget("Menu")
         }
         .padding(.horizontal)
@@ -1372,6 +1382,7 @@ struct CameraScreen: View {
             .padding(.horizontal, 8).padding(.vertical, 4)
             .foregroundStyle(on ? .themeInk(on: .on) : .themeText)
             .background(on ? .themeOn : .themeChip, in: RoundedRectangle(cornerRadius: 4))
+            .turnsWithHold()
     }
 
     private func notice(_ text: LocalizedStringResource) -> some View {

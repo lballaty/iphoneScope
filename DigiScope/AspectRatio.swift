@@ -13,6 +13,13 @@
 //              the photo is cropped when it is saved, RAW stays the whole frame, video and timelapse are not cropped.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): Auto, Scope's new default (Design/Phone-Hold.md, operator 2026-12-31:
+//              "since the aspect ration that makes most sense in scope is square it probably doesn't make sense to have
+//              the user to have to think about"): Eyepiece square while the eyepiece circle is visible, the whole 4:3
+//              once zoomed in so far that the picture fills the frame (AspectAuto, with a margin); the default and the
+//              stored value per mode (Auto not stored in Scope, 4:3 not stored in No scope); photos made from the live
+//              picture are now saved at the phone's hold, so their crop keeps it (forLiveFrames removed)
 //
 
 import Foundation
@@ -26,22 +33,37 @@ enum AspectRatio: String, CaseIterable, Codable {
     case square = "1:1"
     /// Scope only: a square around the eyepiece's image circle, sized to its diameter.
     case eyepieceSquare = "eyepiece"
+    /// Scope only, Scope's default (build 13): Eyepiece square while the eyepiece circle is visible, the whole 4:3 once
+    /// zoomed in so far that the picture fills the frame (AspectAuto).
+    case auto = "auto"
 
-    /// The default in both modes: the whole sensor, as before.
+    /// The whole sensor: No scope's default, and what an unknown or missing sent value reads as.
     static let standard = AspectRatio.fourThree
 
-    /// A stored or sent value; nil or unknown (a newer phone's) reads as 4:3.
+    /// A sent value; nil or unknown (a newer phone's) reads as 4:3.
     static func from(_ raw: String?) -> AspectRatio { raw.flatMap(AspectRatio.init(rawValue:)) ?? .standard }
 
-    /// The choices offered in a mode (raw ScopeMode value "scope" / "noScope"): Eyepiece square only in Scope.
+    /// The mode's default: Auto in Scope (and an older camera with no mode), 4:3 in No scope.
+    static func modeDefault(scopeMode: String?) -> AspectRatio { scopeMode == "noScope" ? .fourThree : .auto }
+
+    /// A saved value in a mode's settings or a configuration: nil (none saved, older saves too) is the mode's default,
+    /// so an old Scope save without a ratio now gets Auto (intended, operator 2026-12-31); an explicit value is kept.
+    static func from(_ raw: String?, scopeMode: String?) -> AspectRatio {
+        raw.flatMap(AspectRatio.init(rawValue:)) ?? modeDefault(scopeMode: scopeMode)
+    }
+
+    /// The choices offered in a mode (raw ScopeMode value "scope" / "noScope"): Auto first and Eyepiece square only in
+    /// Scope.
     static func offered(scopeMode: String?) -> [AspectRatio] {
-        scopeMode == "noScope" ? allCases.filter { $0 != .eyepieceSquare } : allCases
+        scopeMode == "noScope" ? [.fourThree, .threeTwo, .sixteenNine, .square]
+                               : [.auto, .fourThree, .threeTwo, .sixteenNine, .square, .eyepieceSquare]
     }
 
     /// The value a mode can use: Eyepiece square in No scope becomes 1:1 (the nearest; a configuration saved in Scope
-    /// and loaded in No scope, or an older remote's command).
+    /// and loaded in No scope, or an older remote's command), Auto becomes 4:3 (No scope's default).
     static func usable(_ ratio: AspectRatio, scopeMode: String?) -> AspectRatio {
-        offered(scopeMode: scopeMode).contains(ratio) ? ratio : .square
+        if offered(scopeMode: scopeMode).contains(ratio) { return ratio }
+        return ratio == .auto ? .fourThree : .square
     }
 
     /// Short side over long side (1 for the squares). The ratio follows the photo: 16:9 held upright is 9:16.
@@ -51,14 +73,56 @@ enum AspectRatio: String, CaseIterable, Codable {
         case .threeTwo: return 2.0 / 3
         case .sixteenNine: return 9.0 / 16
         case .square, .eyepieceSquare: return 1
+        case .auto: return 3.0 / 4   // resolved to Eyepiece square or 4:3 before any crop (AspectAuto)
         }
     }
 
     /// English, for the log and the setup record in photos (not translated: other programs read them).
-    var recordName: String { self == .eyepieceSquare ? "Eyepiece square" : rawValue }
+    var recordName: String {
+        switch self {
+        case .eyepieceSquare: return "Eyepiece square"
+        case .auto: return "Auto"
+        default: return rawValue
+        }
+    }
 
-    /// Saved in camera settings and configurations only when not the default, so older saves compare equal.
-    var storedValue: String? { self == .standard ? nil : rawValue }
+    /// Saved in a mode's camera settings and configurations only when not that mode's default, so older saves compare
+    /// equal: Auto is not stored in Scope, 4:3 not in No scope (4:3 chosen in Scope is stored, so it stays chosen).
+    func storedValue(scopeMode: String?) -> String? { self == Self.modeDefault(scopeMode: scopeMode) ? nil : rawValue }
+}
+
+// MARK: - Auto (Scope's default)
+
+/// Which shape Auto takes at a press or for the live mask: the Eyepiece square while the eyepiece circle shows, the
+/// whole 4:3 once the zoom is at or past the circle's fit zoom (EyepieceRing.Ring.fitFactor: the zoom at which the frame
+/// lies wholly inside the circle, its soft edge allowed for), back to the square only below `backToSquare` of that zoom,
+/// so a zoom near the change-over does not flip the shape (operator 2026-12-31: "but for zooming in a different aspect
+/// ration might make sense"). No circle found yet: the whole picture (nothing is cut away on a guess).
+enum AspectAuto {
+    /// Back to the square below this share of the fit zoom (10 % margin).
+    static let backToSquare = 0.9
+
+    struct Choice: Equatable {
+        var square: Bool
+        var reason: String
+        var ratio: AspectRatio { square ? .eyepieceSquare : .fourThree }
+    }
+
+    /// `previousSquare`: the shape Auto took last (nil: none yet); `fitZoom`: the zoom-1 ring's fitFactor (nil: no
+    /// circle found); `deviceZoom`: the camera's zoom now.
+    static func choose(previousSquare: Bool?, fitZoom: Double?, deviceZoom: Double) -> Choice {
+        guard let f = fitZoom, f.isFinite, f > 0, deviceZoom.isFinite else {
+            return Choice(square: false, reason: "no eyepiece circle seen")
+        }
+        let share = deviceZoom / f
+        if share >= 1 {
+            return Choice(square: false, reason: String(format: "zoomed in to fill the frame (zoom %.2f, the circle fills it from %.2f)", deviceZoom, f))
+        }
+        if previousSquare == false, share > backToSquare {
+            return Choice(square: false, reason: String(format: "inside the change-over margin (zoom %.2f, square again below %.2f)", deviceZoom, f * backToSquare))
+        }
+        return Choice(square: true, reason: String(format: "eyepiece circle visible (zoom %.2f, the circle fills the frame from %.2f)", deviceZoom, f))
+    }
 }
 
 // MARK: - The crop
@@ -74,9 +138,11 @@ struct AspectCrop: Codable, Equatable {
     var source: String
     /// Eyepiece square only: the square was larger than the frame and was made smaller to fit, or moved to stay in it.
     var clamped: Bool = false
-    /// The phone's hold when the photo was taken, as the camera's horizon-level capture angle (90 upright, 270 upside
-    /// down, 0 and 180 sideways): only an off-centre square needs it, to turn its place into a sideways photo.
+    /// The phone's hold when the photo was taken, as the capture angle (PhoneHold: 90 upright, 270 upside down, 0 and
+    /// 180 sideways): only an off-centre square needs it, to turn its place into a sideways photo.
     var captureAngle: Double = 90
+    /// The ratio chosen was Auto (this crop is the shape it took), for the log and the setup record.
+    var auto: Bool = false
 
     /// The whole picture (nothing to crop).
     var isWhole: Bool { width >= 0.9999 && height >= 0.9999 }
@@ -175,9 +241,6 @@ struct AspectCrop: Codable, Equatable {
         return (v[0], v[1], v[2], v[3])
     }
 
-    /// This crop for frames from the live picture (pre-capture, high-speed burst): they are saved upright whatever the
-    /// hold, so the crop is taken as for an upright photo.
-    var forLiveFrames: AspectCrop { var c = self; c.captureAngle = 90; return c }
 }
 
 /// A crop made on a saved photo, for its setup record: the ratio's record name, "x,y,w,h" in the photo's whole upright
@@ -210,7 +273,7 @@ enum AspectRatioLog {
         case "centre": how = "no eyepiece circle seen, frame centre"
         default: how = "centred"
         }
-        return "aspect ratio: photo cropped \(crop.ratio.recordName), \(photoWidth)x\(photoHeight) -> \(rect.width)x\(rect.height) at \(rect.x),\(rect.y) (\(how), hold \(Int(crop.captureAngle))°) [ASPECT_CROP]"
+        return "aspect ratio: photo cropped \(crop.auto ? "Auto as " : "")\(crop.ratio.recordName), \(photoWidth)x\(photoHeight) -> \(rect.width)x\(rect.height) at \(rect.x),\(rect.y) (\(how), hold \(Int(crop.captureAngle))°) [ASPECT_CROP]"
     }
 
     /// A crop that could not be made: the photo is saved whole, never lost.

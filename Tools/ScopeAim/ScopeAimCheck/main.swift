@@ -11,6 +11,10 @@
 //              (the sources listed for it in Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim)
 // Created: 2026-12-25
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import Foundation
@@ -43,6 +47,18 @@ func cal(_ v: [Double], _ method: String = "landmark") -> AimCalibration {
     AimCalibration(x: v[0], y: v[1], z: v[2], time: Date(timeIntervalSince1970: 0), method: method, bearingDeg: 0, elevationDeg: 0,
                    offsetDeg: ScopeAim.angleBetween(v, ScopeAim.camera))
 }
+
+// The phone's hold on the mount, recorded with a calibration (Design/Phone-Hold.md): upright 90, also on an angled
+// eyepiece; turned a quarter about its own screen axis (top to the left) 0, the other way 180.
+let holdUpright = ScopeAim.holdDeg([upright]), holdAngled = ScopeAim.holdDeg([angled])
+let holdLeft = ScopeAim.holdDeg([mul(upright, rot(2, 90))]), holdRight = ScopeAim.holdDeg([mul(angled, rot(2, -90))])
+check("calibration hold: upright 90, angled eyepiece 90, top left 0, top right 180",
+      holdUpright.map { near($0, 90, 1e-6) } == true && holdAngled.map { near($0, 90, 1e-6) } == true
+      && holdLeft.map { PhoneHold.quarter($0) == 0 } == true && holdRight.map { PhoneHold.quarter($0) == 180 } == true,
+      "\(String(describing: holdUpright)) \(String(describing: holdAngled)) \(String(describing: holdLeft)) \(String(describing: holdRight))")
+check("calibration hold: none without samples; old calibrations decode without it",
+      ScopeAim.holdDeg([]) == nil
+      && AimCalibration.from(json: #"{"x":0,"y":0,"z":-1,"time":0,"method":"level","elevationDeg":0,"offsetDeg":0,"trueNorth":true}"#)?.holdDeg == nil)
 
 // Set-up is what it says.
 let a0 = cameraAngles(angled)

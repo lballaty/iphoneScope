@@ -19,6 +19,10 @@
 //               worktree-agent-a6f9e1a7a0e84436a, J14): isoAuto and isoCeiling; the summary shows shutters slower than 1 s
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): macro and focusRange (No scope; saved per mode and in configurations)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import Foundation
@@ -77,8 +81,9 @@ struct SavedCameraSettings: Codable, Equatable {
     /// Ready-made No scope scenes only (E23, Design/Scope-Modes.md): the lens to use on whichever phone loads it
     /// ("ultraWide", "wide", "telephoto"); loading sets the zoom of that lens there (1x without it). nil: the saved zoom.
     var lensChoice: String?
-    /// Photos' aspect ratio (AspectRatio raw value); nil = 4:3, the whole sensor (the default, and older saves). Saved per
-    /// mode with the rest, so Scope and No scope each keep their own, and in configurations.
+    /// Photos' aspect ratio (AspectRatio raw value); nil = the mode's default (Auto in Scope from build 13, 4:3 in No
+    /// scope; older saves too). Saved per mode with the rest, so Scope and No scope each keep their own, and in
+    /// configurations.
     var aspectRatio: String?
     /// Metering (MeteringMode raw value); nil = Whole picture (the default: the eyepiece metering in Scope, the phone's own
     /// in No scope). Saved per mode, so each mode remembers its own, and in configurations.
@@ -191,7 +196,8 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append(burst.summary)
         parts.append("fast shutter \(fastShutter == true ? "on" : "off")")
         parts.append("shutter limit \(ShutterLimit.label(shutterLimit))")
-        parts.append("aspect \(AspectRatio.from(aspectRatio).recordName)")
+        // Nil is the mode's default (Auto in Scope, 4:3 in No scope; Design/Phone-Hold.md).
+        parts.append("aspect \(aspectRatio.map { AspectRatio.from($0).recordName } ?? "mode default")")
         parts.append("metering \(MeteringMode.from(metering).recordName)")
         parts.append("bracket \(bracket.summary)")
         if macro == true { parts.append("macro on") }

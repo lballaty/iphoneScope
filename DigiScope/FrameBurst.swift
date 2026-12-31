@@ -15,6 +15,10 @@
 // Created: 2026-12-12
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): live-frame photos carry EXIF GPS and direction (CaptureGeo)
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): preCapture(from:to:on:)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import CoreImage
@@ -228,11 +232,14 @@ final class FrameCollector {
 }
 
 enum FrameSaving {
-    /// A kept frame as an upright HEIC photo (the app shows the sensor's landscape frames a quarter
-    /// turn clockwise), with its exposure time in the EXIF, or nil.
-    /// `geo`: where and which way at the press ("Record location and direction"), written as EXIF GPS.
-    static func photo(_ frame: KeptFrame, context: CIContext, geo: CaptureGeo? = nil) -> CapturedPhoto? {
-        let image = CIImage(cvPixelBuffer: frame.buffer).oriented(.right)
+    /// A kept frame as a HEIC photo turned to the phone's hold (`orientation`: PhoneHold.exifOrientation; the
+    /// portrait default turns the sensor's landscape frame a quarter clockwise, as the app shows it), with its
+    /// exposure time in the EXIF, or nil. `geo`: where and which way at the press ("Record location and direction"),
+    /// written as EXIF GPS. Design/Phone-Hold.md: pre-capture, sharpest before the press and high-speed burst follow
+    /// the hold like every other photo (audit defect 1).
+    static func photo(_ frame: KeptFrame, context: CIContext, geo: CaptureGeo? = nil,
+                      orientation: CGImagePropertyOrientation = .right) -> CapturedPhoto? {
+        let image = CIImage(cvPixelBuffer: frame.buffer).oriented(orientation)
         var properties: [String: Any] = [:]
         if frame.exposure > 0 { properties[kCGImagePropertyExifDictionary as String] = [kCGImagePropertyExifExposureTime as String: frame.exposure] }
         geo?.addGPS(to: &properties)

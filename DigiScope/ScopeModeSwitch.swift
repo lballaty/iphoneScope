@@ -23,6 +23,10 @@
 //               elevation; ScopeLevelCalibrationRow (the ⋯ row) and ScopeLevelCalibrationOverlay (hold-still countdown)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): the tilt reading 18 pt below the level line (was 24), clear of a suggestion chip
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import SwiftUI
@@ -284,6 +288,10 @@ struct LevelIndicator: View {
             // 18 pt down (was 24): its top still clears the 10 pt circle, and its bottom clears a smart-suggestion chip at
             // the bottom of a 249 pt photo (320 pt phone, panel open; build 13 layout matrix: levelPitch × suggestion.chip).
             .overlay { if let pitch { PitchReading(pitch: pitch, calibrated: calibrated).offset(y: 18) } }
+        } else if let pitch {
+            // The phone lies nearly flat (no line: it spun, audit D6, Design/Phone-Hold.md): the tilt reading alone, in
+            // the same place.
+            PitchReading(pitch: pitch, calibrated: calibrated).offset(y: 18)
         }
     }
 }

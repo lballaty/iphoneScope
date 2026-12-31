@@ -14,6 +14,10 @@
 // Created: 2026-12-30
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 13
 //               integration): the planned encode (video settings with pre-roll); builds with VideoSettings.swift
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import AVFoundation
@@ -174,6 +178,27 @@ do {
         gate(abs(saved - expected) <= 0.25 && abs(saved - 8) <= 0.25,
              String(format: "saved clip %.2f s, expected %.2f s (5 s pre-roll + 3 s recorded)", saved, expected))
         gate(near(plan.preRollSeconds, keep, 0.001), String(format: "plan gives %.2f s before the press", plan.preRollSeconds))
+        // Phone hold (Design/Phone-Hold.md): the clip is turned to the hold at the press on a passthrough composition,
+        // whatever the writer was armed with; same length, track transform as asked.
+        for (hold, wantA, wantB) in [(0, 1.0, 0.0), (180, -1.0, 0.0), (90, 0.0, 1.0)] {
+            let turnedOut = tmp.appendingPathComponent("saved-hold-\(hold).mov")
+            let sem3 = DispatchSemaphore(value: 0)
+            var facts: (seconds: Double, a: Double, b: Double)? = nil
+            var turnError: String?
+            Task {
+                do {
+                    let s = try await VideoRecorder.exportPreRoll(file: url, trimOffset: PreRollRules.trimOffset(plan), metadata: [metadataItem],
+                                                                  to: turnedOut, rotation: Double(hold) * .pi / 180)
+                    let t = try await AVURLAsset(url: turnedOut).loadTracks(withMediaType: .video).first?.load(.preferredTransform) ?? .identity
+                    facts = (s, Double(t.a), Double(t.b))
+                } catch { turnError = error.localizedDescription }
+                sem3.signal()
+            }
+            sem3.wait()
+            gate(turnError == nil && facts.map { abs($0.seconds - saved) <= 0.1 && near($0.a, wantA, 0.001) && near($0.b, wantB, 0.001) } == true,
+                 String(format: "pre-roll turned to hold %d°: %@", hold,
+                        turnError ?? facts.map { String(format: "%.2f s (unturned %.2f s), transform a %.2f b %.2f", $0.seconds, saved, $0.a, $0.b) } ?? "no facts"))
+        }
     }
 } catch {
     gate(false, "segmented recorder could not start: \(error.localizedDescription)")

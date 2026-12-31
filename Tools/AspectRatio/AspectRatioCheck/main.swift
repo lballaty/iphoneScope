@@ -13,6 +13,9 @@
 //              Run: /tmp/AspectRatioCheck DigiScope   (run by Tools/run-mac-checks.sh)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): Auto (Scope's default, offered first in Scope only), stored per mode;
+//              live-frame photos now keep the hold (their crop is not forced upright). Auto's rules: PhoneHoldCheck.
 //
 
 import Foundation
@@ -104,10 +107,12 @@ check("the moved square stays inside the photo", ed.x >= 0 && ed.y >= 0 && ed.x 
 edgePhoto.captureAngle = 0
 let ed0 = edgePhoto.photoRect(width: 4032, height: 3024)
 check("and inside a sideways photo", ed0.x >= 0 && ed0.y >= 0 && ed0.x + ed0.width <= 4032 && ed0.y + ed0.height <= 3024, text(ed0))
-check("live-frame photos are taken as upright", e.forLiveFrames.captureAngle == 90 && { var x = e; x.captureAngle = 0; return x.forLiveFrames.captureAngle }() == 90)
+// Build 13 (Design/Phone-Hold.md): photos made from the live picture are saved at the phone's hold, so their crop keeps
+// the capture angle like any photo (the old forLiveFrames forced 90).
 
 // MARK: Choices, storing, the remote
-check("Scope offers all five", AspectRatio.offered(scopeMode: "scope") == AspectRatio.allCases)
+check("Scope offers all six, Auto first", AspectRatio.offered(scopeMode: "scope") == [.auto, .fourThree, .threeTwo, .sixteenNine, .square, .eyepieceSquare]
+      && Set(AspectRatio.offered(scopeMode: "scope")) == Set(AspectRatio.allCases))
 check("an older camera (no mode) is Scope", AspectRatio.offered(scopeMode: nil).contains(.eyepieceSquare))
 check("No scope offers no Eyepiece square", !AspectRatio.offered(scopeMode: "noScope").contains(.eyepieceSquare)
       && AspectRatio.offered(scopeMode: "noScope").count == 4)
@@ -115,9 +120,12 @@ check("Eyepiece square in No scope is used as 1:1", AspectRatio.usable(.eyepiece
 check("Eyepiece square in Scope stays", AspectRatio.usable(.eyepieceSquare, scopeMode: "scope") == .eyepieceSquare)
 check("16:9 usable in both", AspectRatio.usable(.sixteenNine, scopeMode: "noScope") == .sixteenNine)
 check("unknown or missing value reads as 4:3", AspectRatio.from("21:9") == .fourThree && AspectRatio.from(nil) == .fourThree)
-check("raw values shared with Android", AspectRatio.allCases.map(\.rawValue) == ["4:3", "3:2", "16:9", "1:1", "eyepiece"])
-check("4:3 is not stored (older saves compare equal); others are", AspectRatio.fourThree.storedValue == nil && AspectRatio.square.storedValue == "1:1")
-check("record name of Eyepiece square", AspectRatio.eyepieceSquare.recordName == "Eyepiece square" && AspectRatio.threeTwo.recordName == "3:2")
+check("raw values shared with Android", AspectRatio.allCases.map(\.rawValue) == ["4:3", "3:2", "16:9", "1:1", "eyepiece", "auto"])
+check("the mode's default is not stored (older saves compare equal); others are",
+      AspectRatio.fourThree.storedValue(scopeMode: "noScope") == nil && AspectRatio.auto.storedValue(scopeMode: "scope") == nil
+      && AspectRatio.square.storedValue(scopeMode: "noScope") == "1:1" && AspectRatio.fourThree.storedValue(scopeMode: "scope") == "4:3")
+check("record names", AspectRatio.eyepieceSquare.recordName == "Eyepiece square" && AspectRatio.threeTwo.recordName == "3:2"
+      && AspectRatio.auto.recordName == "Auto")
 check("the rectangle sent is rounded to 4 decimals", c32.sent == [0.0556, 0, 0.8889, 1], "\(c32.sent)")
 check("a sent rectangle reads back", AspectCrop.received(c32.sent) != nil)
 check("bad rectangles are refused", AspectCrop.received(nil) == nil && AspectCrop.received([0, 0, 1]) == nil

@@ -7,6 +7,7 @@
 **Last Updated:** 2026-12-30
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): section 11, the photos' aspect ratio is a per-mode camera setting
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/noscopequality): section 11, each mode its own settings and No scope photos like the Camera app's (Photo default, per-shot quality, logs)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a206325089ad82cf3): section 16, the phone hold per mode (Design/Phone-Hold.md)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/scopelevelcal): section 14, Calibrate scope level from the ⋯ menu and the scope's own up/down angle
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb): section 13, the level line and tilt in Scope too. Before that (feat/scopeui): section 12, the switch's green outline and the front/back tilt under the level line. Before that (feat/scopefocusinfinity): section 10, Scope focus at infinity by default (rule, presets, indicator, logs, migration)
 
@@ -260,3 +261,7 @@ Operator, 2026-12-30: "also the calibration function doesn't make sense to me" /
 ## 15. Mounting in the presets (J4, 2026-12-30)
 
 Each configuration also records its **mount** (Scope / Adapter in Scope mode, Tripod / Handheld in No scope); a configuration without one reads Scope in Scope and Handheld in No scope (ready-made scenes have their own). Loading a configuration sets the current mount with its mode; the shutter hold keeps listing the current mode's presets only (section 4) but puts the current mount's first. Full design, names and decisions: `Design/Mount-In-Presets.md`.
+
+## 16. The phone hold per mode (build 13, 2026-12-31)
+
+Operator: "in scope mode it makes sense that it all stays upright, in camera mode it doesn't right?" Scope saves photos at the hold measured by **Calibrate scope level** (section 14), rounded to a quarter turn (portrait without one), never the live reading; its aspect ratio defaults to **Auto**. No scope saves every photo and video level with the horizon (kept while the phone faces up or down), turns its icons, and the remote shows its picture upright. The level line is no longer drawn while the phone lies nearly flat (the front/back reading stays). Full design, log lines, checks and the manual check: `Design/Phone-Hold.md`.

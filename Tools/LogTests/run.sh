@@ -28,7 +28,7 @@ for name source test mode in \
   "kept problem logs (anomaly table, snapshots, cap, delete only with a yes)" LogAnomaly.swift+KeptLogs.swift+LogRotation.swift LogKeepTests.swift library \
   "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library \
   "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library \
-  "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+SetupRecord.swift+PhotoNamePattern.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \
+  "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+PhoneHold.swift+SetupRecord.swift+PhotoNamePattern.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \
   "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
   "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library \
   "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library \

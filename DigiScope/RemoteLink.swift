@@ -61,6 +61,10 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): RemoteState.liveComposite and RemoteCommand.stopAndKeep
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): RemoteCommand.suggestion and RemoteState.suggestion (smart suggestions)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import CryptoKit
@@ -472,6 +476,10 @@ struct RemoteState: Codable, Equatable {
     /// the rest as the camera phone does. Nil from an older build: no choice and no mask on the remote.
     var aspectRatio: String? = nil
     var aspectCrop: [Double]? = nil
+    /// No scope only: the camera phone's hold as its capture angle (PhoneHold: 90 upright, 0 top to the left, 180 top to
+    /// the right, 270 upside down), so the remote turns the picture upright (Design/Phone-Hold.md). Nil in Scope (the
+    /// picture stays as the eyepiece shows it) and from an older build (not turned).
+    var hold: Int? = nil
     /// Metering on the camera phone (MeteringMode raw value) and the app's correction in use (EV); nil from an older build
     /// (no choice shown on the remote).
     var metering: String? = nil

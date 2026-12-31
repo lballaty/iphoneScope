@@ -12,6 +12,12 @@
 //              Core Image only, so it is checked on a Mac (Tools/AstroMeasurements/NightViewCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the master records the phone hold it was taken at (audit D3: a master
+//              taken one way matched frames taken the other way, so hot pixels were subtracted in the wrong places);
+//              turned(): the master turned to a stack's hold (hot pixels sit on the sensor, so a turn is exact);
+//              matches() needs the same hold; a master from before build 13 is taken as portrait or the sensor's
+//              landscape by its shape (Design/Phone-Hold.md)
 //
 
 import CoreImage
@@ -28,6 +34,9 @@ struct DarkFrameInfo: Codable, Equatable {
     var mean: Double
     var hotPixels: Int
     var taken: Date
+    /// The phone hold the master was taken at (PhoneHold capture angle: 90 upright, 0 / 180 sideways, 270 upside down).
+    /// Nil from before build 13 (DarkFrames.hold(of:) assumes one from its shape).
+    var hold: Int? = nil
 
     /// "1/4 s ISO 800, 8 frames, 37 hot pixels"
     var summary: String {
@@ -66,11 +75,48 @@ enum DarkFrames {
         mean > maxMean ? String(format: "too bright for a dark frame (average %.3f, at most %.2f): cap the scope and try again", mean, maxMean) : nil
     }
 
-    /// The master fits a stack taken at this shutter, ISO and size.
-    static func matches(_ info: DarkFrameInfo, exposureSeconds: Double, iso: Float, width: Int, height: Int) -> Bool {
+    /// The master fits a stack taken at this shutter, ISO, size and phone hold (nil `hold`: not checked).
+    static func matches(_ info: DarkFrameInfo, exposureSeconds: Double, iso: Float, width: Int, height: Int, hold: Int? = nil) -> Bool {
         info.width == width && info.height == height
             && abs(info.exposureSeconds / max(exposureSeconds, 1e-6) - 1) <= 0.05
             && abs(Double(info.iso / max(iso, 1)) - 1) <= 0.10
+            && (hold == nil || DarkFrames.hold(of: info) == hold)
+    }
+
+    // MARK: - The phone hold (audit D3, Design/Phone-Hold.md)
+
+    /// The master's hold: as recorded, or for a master from before build 13 portrait (taller than wide) or the
+    /// sensor's own landscape (0) by its shape. A master taken upside down or top to the right before build 13 is
+    /// therefore read wrongly; such masters were taken with the live reading, rarely sideways on a scope.
+    static func hold(of info: DarkFrameInfo) -> Int {
+        info.hold ?? (info.height >= info.width ? PhoneHold.portrait : 0)
+    }
+
+    /// How far (degrees clockwise, 0 / 90 / 180 / 270) a picture at hold `from` turns to be at hold `to`: a photo at
+    /// capture angle a is the sensor's picture turned a degrees clockwise, so the difference.
+    static func turnDegrees(from: Int, to: Int) -> Int { PhoneHold.quarter(Double(to - from)) }
+
+    /// The master turned from its hold to `to`, its extent at the origin; the description's size and hold follow.
+    /// Hot pixels and glow sit on the sensor, so a master taken one way serves a stack taken any other way.
+    static func turned(_ master: CIImage, info: DarkFrameInfo, to: Int) -> (master: CIImage, info: DarkFrameInfo) {
+        let from = hold(of: info)
+        let turn = turnDegrees(from: from, to: to)
+        var out = info
+        out.hold = PhoneHold.quarter(Double(to))
+        guard turn != 0 else { return (master, out) }
+        // Clockwise as seen (y down) is a negative angle in Core Image's y-up space; exact quarter-turn matrices, so
+        // the extent stays on whole pixels.
+        let m: CGAffineTransform
+        switch turn {
+        case 90: m = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
+        case 180: m = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)
+        default: m = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
+        }
+        let rotated = master.transformed(by: m)
+        let e = rotated.extent
+        let placed = rotated.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+        if turn == 90 || turn == 270 { swap(&out.width, &out.height) }
+        return (placed, out)
     }
 
     /// Frame minus master, never below black. Both upright and the same size.
