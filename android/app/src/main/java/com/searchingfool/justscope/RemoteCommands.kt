@@ -23,11 +23,16 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/videosettings): {"cmd":"videoSettings","value":{...}} (the whole VideoSettings value, checked strictly)
 //               and {"cmd":"photoVideo","value":"video"|"photo"} (J10, Design/Video-Settings.md)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): bracket takes the optional "merge" (bool) and
+//               "focusShots" (0, 3, 5, 9); a remote that sends no "merge" keeps the phone's own Merge setting
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
 //               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): StopAndKeep (stopAndKeep, J18 Stop and keep from the remote)
 
 package com.searchingfool.justscope
 
@@ -78,6 +83,8 @@ sealed class RemoteCommand {
     /** Scope / No scope (plan E23): {"cmd":"setScopeMode","value":"scope"|"noScope"} (the shared command name); the page's switch. */
     data class SetCameraMode(val mode: CameraMode) : RemoteCommand()
     object CancelTimer : RemoteCommand()
+    /** J18: Stop and keep over a run's result building up (LiveComposite.kt). */
+    object StopAndKeep : RemoteCommand()
     data class Mode(val mode: ShootMode) : RemoteCommand()
     data class Timer(val seconds: Int) : RemoteCommand()
     data class Zoom(val value: Float) : RemoteCommand()
@@ -165,7 +172,8 @@ sealed class RemoteCommand {
     /** The metering choice (Metering.kt): "whole", "centre", "spot", "highlights" (the iPhone's setMetering raw values). */
     data class SetMetering(val mode: MeteringMode) : RemoteCommand()
     /** Single's exposure bracketing (Bracketing.kt): shots 0 / 3 / 5, stepThirds 1 / 2 / 3 / 6 (the iPhone's setBracket). */
-    data class SetBracket(val bracket: BracketSettings) : RemoteCommand()
+    /** [mergeSent]: the remote sent "merge" (older remotes do not: the phone's own Merge setting is kept then). */
+    data class SetBracket(val bracket: BracketSettings, val mergeSent: Boolean = false) : RemoteCommand()
 
     /**
      * Video settings (J10, VideoSettings.kt): {"cmd":"videoSettings","value":{"resolution":"1080p","fps":30,"sound":false,
@@ -184,7 +192,7 @@ sealed class RemoteCommand {
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
-        is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
+        is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; StopAndKeep -> "stopAndKeep"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
         is FocusStep -> "focusStep"; FocusInfinity -> "focusInfinity"; is FocusPosition -> "focusPosition"
         AfCentre -> "afCentre"; FitZoomToEyepiece -> "fitZoomToEyepiece"; AllAuto -> "allAuto"; Unlock -> "unlock"; is Tap -> "tap"; is Ev -> "ev"
         is AeLock -> "aeLock"; is WbLock -> "wbLock"; is RepeatRun -> "repeat"; is RepeatSettings -> "repeatSettings"
@@ -232,6 +240,7 @@ sealed class RemoteCommand {
                     seenSeq = optWhole(o, "seenSeq", 1L..Long.MAX_VALUE), shownForMs = optWhole(o, "shownForMs", 0L..SHOWN_LIMIT_MS))
                 "setMounting" -> SetMounting(bool(o, "value"))
                 "cancelTimer" -> CancelTimer
+                "stopAndKeep" -> StopAndKeep
                 "mode" -> Mode(enumOf<ShootMode>(o, "value"))
                 "timer" -> Timer(int(o, "value").also { if (it !in CameraSettings.TIMER_CHOICES) bad("value", "not a timer choice") })
                 // From 0.1: No scope's ultra wide is below 1x (the camera clamps to the mode's range).
@@ -246,7 +255,11 @@ sealed class RemoteCommand {
                 "metering" -> SetMetering(MeteringMode.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "not one of the metering choices"))
                 "bracket" -> SetBracket(BracketSettings(int(o, "shots").also { if (it !in BracketSettings.SHOT_CHOICES) bad("shots", "0, 3 or 5") },
-                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") }))
+                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") },
+                    if (o.has("merge") && !o.isNull("merge")) bool(o, "merge") else null,
+                    if (o.has("focusShots") && !o.isNull("focusShots")) int(o, "focusShots").also {
+                        if (it != 0 && it !in BracketSettings.FOCUS_CHOICES) bad("focusShots", "0, 3, 5 or 9") }.takeIf { it > 0 } else null),
+                    mergeSent = o.has("merge") && !o.isNull("merge"))
                 "setMacro" -> SetMacro(bool(o, "value"))
                 "setFocusRange" -> SetFocusRange(FocusRange.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "\"full\", \"near\" or \"far\" needed"))

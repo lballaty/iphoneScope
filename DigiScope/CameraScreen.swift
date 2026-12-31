@@ -67,6 +67,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a7ae900e54c0ea5b5): "Shutter sound" switch (ShutterSound.key), logged at launch and on change
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the result building up over the live view, with its label and Stop and keep
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip on the photo and ⋯ → Screen and power → Suggestions
 //
 
@@ -685,6 +687,15 @@ struct CameraScreen: View {
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
                     }
+                    // Watch a long exposure build up (J18, LiveComposite.swift): the result so far over the live view,
+                    // fitted as the live view is (both are the upright 4:3 picture).
+                    if let composite = camera.liveComposite, !camera.screenDark {
+                        Image(uiImage: composite.image)
+                            .resizable()
+                            .scaledToFit()
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("liveComposite.picture")
+                    }
                     // Inside the loupe's magnification, so the marks enlarge with the picture.
                     if peaking && !camera.screenDark {
                         PeakingOverlay(camera: camera).allowsHitTesting(false)
@@ -779,6 +790,17 @@ struct CameraScreen: View {
                                                  },
                                                  cancel: { calibratingScopeLevel = false })
                         .position(x: r.midX, y: r.minY + min(80, r.height / 4))
+                }
+                // J18: what is building up, frames and time, and Stop and keep; top middle of the photo.
+                if let composite = camera.liveComposite, !camera.screenDark {
+                    let r = LoupeView.pictureRect(in: previewSize)
+                    LiveCompositeBadge(state: composite.state, started: composite.started) {
+                        camera.stopAndKeepLiveComposite(source: "camera phone")
+                    }
+                    .frame(maxWidth: max(0, r.width - 16))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .photoOverlay("live composite", userOpened: true)
+                    .position(x: r.midX, y: r.minY + 56)
                 }
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
                 TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),

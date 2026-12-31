@@ -22,6 +22,9 @@
 //                browser simply gets fewer frames and nothing queues up.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): while a run's result builds up (LiveComposite.kt) the browser gets
+//               that picture, one JPEG per render (at most one a second), and no live frames (publishComposite)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
 //               worker, feat/focusstreamrate): each sent frame's 48 x 64 grey copy feeds PictureActivity (is the picture
 //               changing: focusing the scope by hand), read by RemoteControl's StreamDemandRule; the plan's log line
@@ -195,6 +198,8 @@ class RemoteFrames {
     fun sincePictureChangeMs(nowMs: Long = SystemClock.elapsedRealtime()): Long = activity.sinceChangeMs(nowMs)
     @Volatile var warm = false
     @Volatile var runActive = false
+    /** J18: a run's result so far is shown instead of the live picture (publishComposite); live frames are not sent. */
+    @Volatile var compositeActive = false
     @Volatile private var planLogged: String? = null
     // Written on the encoder thread (reset by stop()): the measured cost of the look and the size it is applied at.
     @Volatile private var adjustMs = 0.0
@@ -249,6 +254,7 @@ class RemoteFrames {
     fun offer(image: Image, orientation: Int, softwareZoom: Float): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (now >= watchedUntilMs) return false
+        if (compositeActive) return false
         val saving = powerSaver
         val plan = StreamPolicy.plan(demand, saving, warm, runActive, demandWhy)
         logPlan(plan)
@@ -333,6 +339,13 @@ class RemoteFrames {
         planLogged = text
         DiagnosticsLog.info("remote.stream_rate", mapOf("line" to text, "fps" to p.fps, "maxLong" to p.maxLong,
             "quality" to p.quality, "paused" to p.paused))
+    }
+
+    /** J18: the result so far (an upright JPEG, the whole picture) as the browser's next frame. */
+    fun publishComposite(jpeg: ByteArray) {
+        if (!watching) return
+        val f = Frame(seq.incrementAndGet(), jpeg, FrameRegion(0f, 0f, 1f, 1f), SystemClock.elapsedRealtime())
+        synchronized(lock) { latest = f; lock.notifyAll() }
     }
 
     /** The newest frame after [afterSeq], waiting up to [timeoutMs] for one; null if none came. */

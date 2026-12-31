@@ -23,6 +23,9 @@
 //              frame's coordinates onto the first frame's. Rotation angles are therefore clockwise on screen.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): RunningMean.preview / RunningMax.preview / LongStack.preview, the
+//               live composite's picture sampled out of the accumulators (Design/Live-Long-Exposure.md)
 
 package com.searchingfool.justscope
 
@@ -271,6 +274,24 @@ class RunningMean(val w: Int, val h: Int) {
             LinearLight.toLevel(mean[i + 2])
     }
 
+    /**
+     * The live composite's preview (J18): the mean so far sampled (nearest, every k-th pixel) into [pw] x [ph] ARGB,
+     * without copying the whole buffer. ≈ pw x ph samples (0.7 M at 960 x 720).
+     */
+    fun preview(pw: Int, ph: Int): IntArray {
+        val out = IntArray(pw * ph)
+        for (y in 0 until ph) {
+            val sy = minOf(h - 1, ((y + 0.5) * h / ph).toInt())
+            for (x in 0 until pw) {
+                val sx = minOf(w - 1, ((x + 0.5) * w / pw).toInt())
+                val i = (sy * w + sx) * 3
+                out[y * pw + x] = (0xFF shl 24) or (LinearLight.toLevel(mean[i]) shl 16) or (LinearLight.toLevel(mean[i + 1]) shl 8) or
+                    LinearLight.toLevel(mean[i + 2])
+            }
+        }
+        return out
+    }
+
     /** Mean linear luma (0..1) of the whole stack. */
     fun meanLuma(): Double {
         var s = 0.0
@@ -298,6 +319,9 @@ class RunningMax(val w: Int, val h: Int) {
     }
 
     fun toArgb(): IntArray = max.copyOf()
+
+    /** The live composite's preview (J18): the lighten so far sampled into [pw] x [ph] ARGB. */
+    fun preview(pw: Int, ph: Int): IntArray = LiveCompositeRules.sample(max, w, h, pw, ph)
 }
 
 /**
@@ -404,6 +428,14 @@ class LongStack(
         frameMeans.add(m.add(image, chain))
         combined++; skippedInARow = 0
         return "long stack frame $number: $detail"
+    }
+
+    /** The live composite's preview (J18): the running mean at preview size (pixels, width, height), or null before a frame. */
+    fun preview(): Triple<IntArray, Int, Int>? {
+        val m = mean ?: return null
+        if (m.count == 0) return null
+        val (pw, ph) = LiveCompositeRules.previewSize(m.w, m.h)
+        return Triple(m.preview(pw, ph), pw, ph)
     }
 
     /** The combined picture as ARGB and its mean brightness (0..1), or null if nothing was combined. */

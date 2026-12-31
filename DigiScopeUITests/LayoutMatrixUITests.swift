@@ -51,6 +51,9 @@
 // Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopemode): E23: every walk starts in Scope; STATE-SCOPE-SWITCH, STATE-NOSCOPE-ZOOM / -FOCUS (lens
 //               buttons, the lens in use, Fit and the scope focus assistant hidden) and back; STATE-MOUNTING-PRESETS (Q9)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               merge exposures): Review's select bar, Merge exposures and its ⋯ hint (REVIEW-SELECT, REVIEW-MERGE,
+//               REVIEW-MERGE-HINT); LAYOUT_ONLY=review walks only Review (merged into build 13 2026-12-30)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): STATE-NOSCOPE-FOCUS checks the Macro button; STATE-NOSCOPE-FOCUS-MORE
 //               the Autofocus range on the No scope Focus More… page
@@ -198,6 +201,7 @@ final class LayoutMatrixUITests: XCTestCase {
     // MARK: The walk
 
     private func walk(prefix p: String) {
+        if env["LAYOUT_ONLY"] == "review" { walkReview(prefix: p); return }
         let tabs = ["FOCUS", "EXPO", "COLOUR", "ZOOM", "SHOOT"]
         let row = app.segmentRow("panelTabs")
         for (i, tab) in tabs.enumerated() {
@@ -391,18 +395,81 @@ final class LayoutMatrixUITests: XCTestCase {
 
         walkNoScope(prefix: p)
 
-        // Review module from the last-photo thumbnail (only after a photo was taken).
+        walkReview(prefix: p)
+    }
+
+    /// Review module from the last-photo thumbnail (only after a photo was taken): the grid, then with two photos or
+    /// more the select bar (six buttons at 320 pt), Merge exposures for the two newest photos (preview or refusal,
+    /// whichever the photos give) and ⋯ → Merge exposures (experimental)… with its hint line.
+    /// LAYOUT_ONLY=review walks only this part (a short run for Review's screens).
+    private func walkReview(prefix p: String) {
         let review = app.buttons["shutter.review"].firstMatch
-        if review.exists && review.isEnabled && review.isHittable {
-            review.tap()
-            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
-            if allow.waitForExistence(timeout: 3) { allow.tap() }
-            if app.buttons["review.close"].waitForExistence(timeout: 15) {
-                pause(1.5)
-                inspect("\(p)-REVIEW", "Review module (grid)", anchor: { $0.id == "review.close" })
-                app.buttons["review.close"].firstMatch.tap(); pause(0.8)
-            } else { report("\(p)-REVIEW", "open", "FAIL", "Review did not open from the thumbnail") }
-        } else { skip("\(p)-REVIEW", "no Review thumbnail (no photo taken yet)") }
+        guard review.exists && review.isEnabled && review.isHittable else {
+            skip("\(p)-REVIEW", "no Review thumbnail (no photo taken yet)"); return
+        }
+        review.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        guard app.buttons["review.close"].waitForExistence(timeout: 15) else {
+            report("\(p)-REVIEW", "open", "FAIL", "Review did not open from the thumbnail"); return
+        }
+        pause(1.5)
+        inspect("\(p)-REVIEW", "Review module (grid)", anchor: { $0.id == "review.close" })
+        let cell0 = app.buttons["review.cell.0"], cell1 = app.buttons["review.cell.1"]
+        if cell0.exists && cell1.exists {
+            cell0.press(forDuration: 0.8)
+            if app.staticTexts["review.select.count"].waitForExistence(timeout: 4) {
+                cell1.tap(); pause(0.6)
+                inspect("\(p)-REVIEW-SELECT", "Review select mode, two chosen (bar with Merge)", anchor: { $0.id == "review.select.count" })
+                let merge = app.buttons["review.select.merge"].firstMatch
+                if merge.exists && merge.isEnabled {
+                    merge.tap()
+                    // The preview, a refusal or a failure, whichever these two photos give.
+                    let start = Date()
+                    while Date().timeIntervalSince(start) < 60, app.otherElements["merge.working"].exists
+                            || !(app.buttons["merge.save"].exists || app.staticTexts["merge.refused"].exists || app.staticTexts["merge.failed"].exists) {
+                        pause(0.5)
+                    }
+                    let state = app.buttons["merge.save"].exists ? "preview" : app.staticTexts["merge.refused"].exists ? "refused" : "other"
+                    inspect("\(p)-REVIEW-MERGE", "Merge exposures (\(state))", anchor: { $0.id == "merge.experimental" })
+                    // Back to the grid (the system back button; its first-button position missed it on the iPhone 12).
+                    // The test strip's window sits over the top-left corner, over most of the back button (its centre tap
+                    // landed on the strip, iPhone 12, 2026-12-26): tap the button's top edge, above the strip.
+                    let back = app.navigationBars.buttons["BackButton"].firstMatch
+                    let button = back.exists ? back : app.navigationBars.buttons.firstMatch
+                    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+                    if !app.buttons["review.select.done"].waitForExistence(timeout: 3) {
+                        // The edge swipe a person uses, slowly.
+                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6))
+                            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)),
+                                   withVelocity: .slow, thenHoldForDuration: 0.1)
+                    }
+                    if !app.buttons["review.select.done"].waitForExistence(timeout: 4) {
+                        let bar = app.navigationBars.buttons.allElementsBoundByIndex.map { "\($0.identifier)/\($0.label)" }
+                        report("\(p)-REVIEW-MERGE", "back", "FAIL", "neither the back button nor the edge swipe returned to the grid (bar buttons: \(bar))")
+                    }
+                    pause(0.8)
+                } else { report("\(p)-REVIEW-MERGE", "reach", "FAIL", "Merge not offered for two photos") }
+                let done = app.buttons["review.select.done"].firstMatch
+                if done.exists { done.tap(); pause(0.6) }
+            } else { report("\(p)-REVIEW-SELECT", "open", "FAIL", "a long-press did not start select mode") }
+            // ⋯ → Merge exposures (experimental)… : select mode with the hint line over the bar.
+            let more = app.buttons["review.more"].firstMatch
+            if more.exists && more.isHittable {
+                more.tap()
+                let item = app.buttons["review.mergeExposures"].firstMatch
+                if item.waitForExistence(timeout: 3) {
+                    item.tap(); pause(0.8)
+                    inspect("\(p)-REVIEW-MERGE-HINT", "Review select mode from ⋯ → Merge exposures (hint line)", anchor: { $0.id == "review.select.count" })
+                    let done = app.buttons["review.select.done"].firstMatch
+                    if done.exists { done.tap(); pause(0.6) }
+                } else {
+                    report("\(p)-REVIEW-MERGE-HINT", "reach", "FAIL", "⋯ has no Merge exposures item")
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pause(0.6)
+                }
+            }
+        } else { skip("\(p)-REVIEW-SELECT", "fewer than two photos in Review") }
+        app.buttons["review.close"].firstMatch.tap(); pause(0.8)
     }
 
     /// E23 Scope / No scope (Design/Scope-Modes.md): the switch (two parts on the iPad, one button on a phone, at the start

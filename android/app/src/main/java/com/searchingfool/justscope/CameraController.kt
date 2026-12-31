@@ -85,6 +85,12 @@
 //               each delivery (CaptureResult exposure and ISO, kept / CLAMPED). ISO Auto J14 (Design/Shutter-Priority.md):
 //               Android 16's CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY where offered (ISO read back, the app
 //               loop above the ceiling), else the app loop on checkPicture's twice-a-second mean luma; [AUTO_ISO] lines
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket (after a bracket's saves, on the save thread:
+//               BracketMerge.merge, the merged photo saved with mode MergedBracket and the merge fields; [MERGE_BRACKET]);
+//               focus bracket (takeFocusBracket: per position AF off + LENS_FOCUS_DISTANCE on the repeating request, wait for
+//               LENS_STATE STATIONARY or 600 ms, one still, LENS_FOCUS_DISTANCE read back from its result; focus put back
+//               after; unsupported camera or first position not reached: one normal photo; [FOCUS_BRACKET])
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): Macro J16 and the autofocus range J17 (MacroRules.kt, Design/Macro.md,
 //               Design/Focus-Range-Limit.md): the plan from CameraCharacteristics at the first open (computeMacroPlan);
@@ -94,6 +100,10 @@
 //               would change lens refused while Macro holds it; the app-side range clamp from the readout results
 //               (rangeTick: AF off at the edge for 2 s, manual hold after 3 clamps in 20 s; not offered when UNCALIBRATED);
 //               [MACRO] and [FOCUS_RANGE] lines, Macro's self-check 1.5 s after it starts
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): watch a long exposure build up (LiveComposite.kt): long stack /
+//               Long exposure (the running mean), the 12-frame Stack (preview-size mean; Stop and keep cancels the rest of
+//               its burst), star-trail series (preview-size lighten fed as each photo is saved); stopAndKeep()
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): smart suggestions (SmartSuggestions.kt): the engine stepped on the
 //               main thread twice a second, posted from the analysis callback's existing twice-a-second checks; inputs
@@ -300,6 +310,8 @@ data class CameraUiState(
     val exposing: Exposing? = null,
     /** ISO Auto's current choice in manual exposure (J14); null while ISO Auto is off. */
     val isoAuto: IsoAutoReadout? = null,
+    /** J18: the result built so far of a Long exposure, Stack or star-trail run (LiveComposite.kt); null otherwise. */
+    val liveComposite: LiveCompositeUi? = null,
     /** How Macro is done on this phone (J16; known once the camera has opened). */
     val macroPlan: MacroPlan = MacroPlan.MAIN_CLOSEST,
     /** The autofocus range can be offered on this camera (J17: manual focus and calibrated focus distances). */
@@ -1200,6 +1212,13 @@ class CameraController(private val context: Context) {
         if (_state.value.scopeFocusOn) stopScopeFocus("camera closed")
         longRun?.let { finishLongStack(it, "camera interrupted", str(R.string.repeat_reason_interrupted)) }
         if (darkCollect != null) { darkCollect = null; releaseCameraSettings(); _state.update { it.copy(capturing = false, progress = null) } }
+        // A focus bracket cut short (E14): its photos so far are dropped and the lens override goes (logged).
+        focusRun?.let { r ->
+            DiagnosticsLog.warn("focus_bracket.interrupted", mapOf("code" to "FOCUS_BRACKET",
+                "line" to "focus bracket ${r.id}: interrupted by the camera closing after ${r.photos.size} of ${r.positions.size} photos, none saved [FOCUS_BRACKET]"))
+            focusRun = null; focusBracketDiopters = null
+            _state.update { it.copy(capturing = false, progress = null) }
+        }
         try { session?.close() } catch (_: Exception) {}
         rawReader?.close(); rawReader = null
         pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
@@ -1529,7 +1548,7 @@ class CameraController(private val context: Context) {
         if (next.bracket != before.bracket) {
             DiagnosticsLog.info("bracket.change", mapOf("code" to "BRACKET", "line" to
                 "bracket: ${before.bracket.summary} → ${next.bracket.summary} (asked by $aspectAskedBy)" +
-                    (if (next.bracket.isOn && next.shootMode != ShootMode.SINGLE) "; applies in Single" else "") + " [BRACKET]"))
+                    (if ((next.bracket.isOn || next.bracket.isFocusOn) && next.shootMode != ShootMode.SINGLE) "; applies in Single" else "") + " [BRACKET]"))
         }
         // The live mask follows the ratio, the mode (Video hides it) and the zoom (Eyepiece square's circle).
         if (next.aspectRatio != before.aspectRatio || next.shootMode != before.shootMode || next.zoom != before.zoom ||
@@ -2062,10 +2081,16 @@ class CameraController(private val context: Context) {
         @Volatile var crop: AspectCrop? = null
         @Volatile var cropTaken = false
         val copies = java.util.concurrent.atomic.AtomicInteger(0)
+        /** J18: star trails building up on the screen (null without trails); fed by [onPhoto] as each photo is saved. */
+        @Volatile var live: LiveCompositeSession? = null
+        @Volatile var onPhoto: ((android.net.Uri) -> Unit)? = null
+        /** liveExec only: the trail so far at preview size (Android makes the full trail at the end from [uris]). */
+        var trailPreview: RunningMax? = null
 
         /** A saved photo of the series ([flip]: its Flip picture, given to the whole-picture copy too). */
         fun add(uri: android.net.Uri, flip: FlipMode) {
             uris.add(uri)
+            onPhoto?.invoke(uri)
             val whole = PhotoSaver.cropOf(uri)?.native?.takeIf { it.isFile }
             if (whole != null && flip != FlipMode.OFF) try {
                 val e = androidx.exifinterface.media.ExifInterface(whole.absolutePath)
@@ -2087,6 +2112,12 @@ class CameraController(private val context: Context) {
         val run = RepeatRunState(plan, SystemClock.elapsedRealtime())
         repeatRun = run
         DiagnosticsLog.info("repeat.start", mapOf("plan" to plan.toString()))
+        // J18: star trails build up on the screen (lighten), one photo at a time as each is saved.
+        if (plan.trails) {
+            val lv = startLive(LiveCompositeRules.Kind.STAR_TRAILS, run.startMs)
+            run.live = lv
+            run.onPhoto = { uri -> liveExec.execute { trailPreviewPhoto(run, lv, uri) } }
+        }
         fun tick() {
             if (repeatRun !== run || handler !== h) return
             val ui = _state.value
@@ -2108,9 +2139,44 @@ class CameraController(private val context: Context) {
         tick()
     }
 
+    /** liveExec: one saved series photo decoded at preview size (upright) and lightened into the preview trail. */
+    private fun trailPreviewPhoto(run: RepeatRunState, session: LiveCompositeSession, uri: android.net.Uri) {
+        try {
+            val open = { context.contentResolver.openInputStream(uri) }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0) return
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= LiveCompositeRules.PREVIEW_LONG_SIDE) sample *= 2
+            val raw = open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return
+            val bmp = ReviewLoader.upright(raw, ReviewLoader.readOrientation(open))
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            val (pw, ph) = LiveCompositeRules.previewSize(bmp.width, bmp.height)
+            val small = LiveCompositeRules.sample(px, bmp.width, bmp.height, pw, ph)
+            bmp.recycle()
+            val trail = run.trailPreview ?: RunningMax(pw, ph).also { run.trailPreview = it }
+            if (trail.w != pw || trail.h != ph) {
+                DiagnosticsLog.warn("live_composite.frame_skipped", mapOf("kind" to session.kind.key, "why" to "size differs from the first (phone turned?)"))
+                return
+            }
+            trail.add(small)
+            session.combined(trail.count) { Triple(trail.preview(pw, ph), pw, ph) }
+        } catch (e: Throwable) {
+            if (e is Error && e !is OutOfMemoryError) throw e
+            DiagnosticsLog.warn("live_composite.frame_failed", mapOf("code" to "LIVE_COMPOSITE_FRAME_FAILED", "kind" to session.kind.key,
+                "exception" to e.javaClass.simpleName))
+        }
+    }
+
     private fun stopRepeat(reason: RepeatStop) {
         val run = repeatRun ?: return
         repeatRun = null
+        run.live?.let { lv ->
+            endLiveScreen(lv)
+            // After the series' last saves (save thread) and their previews (liveExec): the end line and the self-check.
+            saver.execute { liveExec.execute { lv.end() } }
+        }
         _state.update { it.copy(repeatStatus = null, message = str(R.string.repeat_ended, str(when (reason) {
             RepeatStop.SHOTS -> R.string.repeat_reason_shots
             RepeatStop.TIME -> R.string.repeat_reason_time
@@ -2522,6 +2588,13 @@ class CameraController(private val context: Context) {
                 }
             }
         }
+        // Focus bracket (E14): while it runs, the lens is held at the position being taken (last, over every other focus).
+        focusBracketDiopters?.let { d ->
+            if (caps.manualFocus) {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, d)
+            }
+        }
         return b
     }
 
@@ -2549,6 +2622,12 @@ class CameraController(private val context: Context) {
     private val readoutCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
             val now = SystemClock.elapsedRealtime()
+            // Focus bracket (E14): every frame's lens state and distance while it moves the lens (cheap: two reads).
+            if (focusBracketDiopters != null) {
+                focusLensState = result.get(CaptureResult.LENS_STATE)
+                focusLensDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+                focusLensAsked = request.get(CaptureRequest.LENS_FOCUS_DISTANCE)
+            }
             // Every frame's own zoom, by sensor timestamp, for the eyepiece ring (EyepieceRing.kt FrameZoomLog).
             result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { frameZooms.record(it, appliedZoom(request, result)) }
             // E23: only while a No scope lens change is pending (at most LENS_CHANGE_TIMEOUT_MS).
@@ -3317,6 +3396,21 @@ class CameraController(private val context: Context) {
             takeBracket(s, reader, caps, st)
             return
         }
+        // Focus bracket (FocusBracket.kt, E14): a Single drive option too. A camera that cannot hold a lens distance (fixed
+        // focus, no manual sensor control), or a lens that did not reach the first position, takes one normal photo instead.
+        if (mode == ShootMode.SINGLE && st.bracket.isFocusOn) {
+            val refusedBefore = focusBracketFallback.also { focusBracketFallback = null }
+            val why = refusedBefore ?: FocusBracket.unsupportedReason(caps.minFocusDiopters, caps.manualFocus)
+            if (why == null) {
+                if (st.preCaptureS > 0f) savePreCapture(caps)
+                takeFocusBracket(s, reader, caps, st)
+                return
+            }
+            DiagnosticsLog.warn("focus_bracket.unsupported", mapOf("code" to "FOCUS_BRACKET", "camera" to caps.cameraId, "why" to why,
+                "line" to "focus bracket: this camera cannot focus-bracket ($why), one normal photo taken [FOCUS_BRACKET]"))
+            _state.update { it.copy(message = str(R.string.focus_bracket_unsupported)) }
+            focusFallbackNote = true
+        }
         val slowFrame = stillFrame(plan, caps)
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too (J15, RawAndResolution.kt, the iPhone's rules): Single and Repeat at 1x, and zoomed in Scope (the zoom
@@ -3427,6 +3521,10 @@ class CameraController(private val context: Context) {
             }
             synchronized(startRotations) { startRotations.clear() }
             if (count > 1) { collector = ArrayList(); collectTarget = count; collectMode = mode }
+            // J18: a 12-frame Stack shows the mean of the frames taken so far (not lined up; the saved photo is).
+            stackStopAsked = false
+            stackLive = if (mode == ShootMode.STACK && live == null) startLive(LiveCompositeRules.Kind.STACK) else null
+            if (stackLive != null) liveExec.execute { stackPreview = null }
             // Slow shutter J3: the countdown while the slow still(s) expose; each delivery logged against what was asked.
             val slowDelivered = java.util.concurrent.atomic.AtomicInteger(0)
             if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
@@ -3468,7 +3566,13 @@ class CameraController(private val context: Context) {
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                    // J18: the rest of a Stack burst cancelled by Stop and keep fails as asked; not an error.
+                    if (mode == ShootMode.STACK && SystemClock.elapsedRealtime() - stackAbortedAtMs < 3_000L) {
+                        DiagnosticsLog.info("stack.cancelled_frame", mapOf("reason" to failure.reason))
+                        return
+                    }
                     collector = null
+                    stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
                     if (shotClock === clock) shotClock = null
                     _state.update { it.copy(capturing = false, progress = null, exposing = null) }
                     if (slowFrame != null) DiagnosticsLog.warn("slow_shutter.delivered", mapOf("code" to "SLOW_SHUTTER",
@@ -3484,6 +3588,7 @@ class CameraController(private val context: Context) {
         } catch (e: Exception) {
             collector = null
             shotClock = null
+            stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
             _state.update { it.copy(capturing = false, progress = null, exposing = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
         }
@@ -3492,7 +3597,7 @@ class CameraController(private val context: Context) {
     // ---- exposure bracketing (Bracketing.kt, Design/Bracketing.md) --------------------------------
 
     /** A bracket being taken: its id and plan, the photos received (in the order taken) and each one's capture result. */
-    private class BracketRun(val id: String, val shots: List<Bracketing.Shot>, val manual: Boolean) {
+    private class BracketRun(val id: String, val shots: List<Bracketing.Shot>, val manual: Boolean, val merge: Boolean = false) {
         val photos = ArrayList<ByteArray>()
         val results = arrayOfNulls<Pair<Long?, Int?>>(shots.size)
     }
@@ -3529,7 +3634,7 @@ class CameraController(private val context: Context) {
              else "AE compensation steps, ${bracketSettleMs} ms to settle each (no manual sensor control)") +
             (if (st.raw) "; RAW not taken in a bracket" else "") + " [BRACKET]"))
         shots.forEach { DiagnosticsLog.info("bracket.shot", mapOf("code" to "BRACKET", "line" to Bracketing.shotLine(id, it, shots.size))) }
-        val run = BracketRun(id, shots, manual)
+        val run = BracketRun(id, shots, manual, merge = set.mergesExposures)
         bracketRun = run
         _state.update { it.copy(capturing = true, progress = "0/${shots.size}") }
         fun request(shot: Bracketing.Shot): CaptureRequest? {
@@ -3609,6 +3714,8 @@ class CameraController(private val context: Context) {
         val crop = shotCrop
         _state.update { it.copy(capturing = false, progress = null, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
+            // Merge bracket (E3): the saved bytes of each photo, kept until the merge after the saves.
+            val merging = ArrayList<BracketMerge.Input>()
             try {
                 var first: android.net.Uri? = null
                 run.photos.forEachIndexed { i, jpeg ->
@@ -3617,6 +3724,7 @@ class CameraController(private val context: Context) {
                     val out = PhotoSaver.process(context.cacheDir, jpeg, swZoom, adjust, dark, crop)
                     val uri = PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
                     if (first == null) first = uri
+                    if (run.merge) merging += BracketMerge.Input(out, shot.index, shot.offsetEV, PhotoNaming.nameOf(context, uri))
                     recordSetup(uri, ShootMode.SINGLE, g, record = "justScope " + Bracketing.caption(shot, run.shots.size),
                         extra = Bracketing.recordFields(run.id, shot, run.shots.size) + mapOf("mode" to "Bracket",
                             "exposureSeconds" to ns?.let { it / 1e9 }, "iso" to iso), scope = sc)
@@ -3628,8 +3736,213 @@ class CameraController(private val context: Context) {
                 _state.update { it.copy(message = str(R.string.bracket_saved, run.shots.size), photosSaved = it.photosSaved + 1,
                     lastPhoto = first ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
+                merging.clear()
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
                 fail("BRACKET_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
+            // Then the merged photo, on this same save thread (behind the saves; a next press's photos wait behind it).
+            if (run.merge && merging.size >= 2) saveMergedBracket(run.id, merging, g, flip, sc)
+            else if (run.merge) DiagnosticsLog.warn("merge_bracket.skipped", mapOf("code" to "MERGE_BRACKET",
+                "line" to "merged bracket ${run.id}: skipped, ${merging.size} photo(s) saved [MERGE_BRACKET]"))
+        }
+    }
+
+    /** Save thread. Merges a saved exposure bracket (BracketMerge.kt) and saves the merged photo with its own record. */
+    private fun saveMergedBracket(id: String, inputs: List<BracketMerge.Input>, g: CaptureGeo?, flip: FlipMode, sc: ShotScope) {
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
+        try {
+            val o = BracketMerge.merge(inputs, id, context.cacheDir, "justScope Android ${BuildConfig.VERSION_NAME} Merge bracket (experimental)")
+            val jpeg = o.jpeg
+            if (jpeg == null) {
+                val why = when (o.refused?.code) {
+                    "framing-changed", "small-overlap" -> R.string.merge_why_moved
+                    "too-much-motion" -> R.string.merge_why_motion
+                    "memory" -> R.string.merge_why_memory
+                    else -> if (o.failure?.contains("OutOfMemory") == true) R.string.merge_why_memory else R.string.merge_why_other
+                }
+                _state.update { it.copy(message = str(R.string.merge_not_made, str(why)), pendingSaves = it.pendingSaves - 1) }
+                return
+            }
+            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+            recordSetup(uri, ShootMode.SINGLE, g, record = o.caption, extra = o.fields, scope = sc)
+            DiagnosticsLog.info("merge_bracket.saved", mapOf("code" to "MERGE_BRACKET", "line" to "merged bracket $id: saved as " +
+                PhotoNaming.logName(context, PhotoNaming.nameOf(context, uri) ?: "?") + " (${o.width}x${o.height}, ${jpeg.size} bytes) [MERGE_BRACKET]"))
+            _state.update { it.copy(message = str(R.string.merge_bracket_saved), photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                pendingSaves = it.pendingSaves - 1) }
+        } catch (e: Throwable) {
+            _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+            fail("MERGE_BRACKET_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    // ---- focus bracketing (FocusBracket.kt, Design/Focus-Bracketing.md, E14) ----------------------
+
+    /** A focus bracket being taken: its id, plan (lens travel), the photos received and each one's reached position. */
+    private class FocusRun(val id: String, val positions: List<Double>, val step: Double, val minFocus: Float) {
+        val photos = ArrayList<ByteArray>()
+        val taken = arrayOfNulls<FocusBracket.Taken>(positions.size)
+    }
+    @Volatile private var focusRun: FocusRun? = null
+    /** The lens distance the repeating and still requests hold while a focus bracket runs (null otherwise). */
+    @Volatile private var focusBracketDiopters: Float? = null
+    @Volatile private var focusLensState: Int? = null
+    @Volatile private var focusLensDiopters: Float? = null
+    @Volatile private var focusLensAsked: Float? = null
+    /** Why the last focus bracket fell back (the first position not reached): the next takePhoto takes one normal photo. */
+    @Volatile private var focusBracketFallback: String? = null
+    /** The next normal photo is a focus bracket's fallback (its message says so). */
+    @Volatile private var focusFallbackNote = false
+
+    /**
+     * Camera thread. For each position (near to far): the repeating request holds the lens there (AF off,
+     * LENS_FOCUS_DISTANCE), wait for LENS_STATE STATIONARY at that distance or [FocusBracket.SETTLE_MS], then one still
+     * (no RAW) at the same distance; its capture result says where the lens was. Afterwards the focus is put back as it
+     * was (the settings never changed: the override is dropped). The first position not reached: one normal photo.
+     */
+    private fun takeFocusBracket(s: CameraCaptureSession, reader: android.media.ImageReader, caps: CameraCaps, st: CameraSettings) {
+        val h = handler ?: return
+        val minFocus = caps.minFocusDiopters
+        val scope = st.cameraMode == CameraMode.SCOPE
+        val step = FocusBracket.step(scope)
+        val d0 = _state.value.readout.focusDiopters ?: (if (st.focusMode == FocusMode.MANUAL) st.focusDiopters else null)
+        val t0 = d0?.let { FocusBracket.travel(it, minFocus) } ?: 1.0
+        val positions = FocusBracket.plan(st.bracket.focusShots ?: 3, t0, step)
+        val id = FocusBracket.newId()
+        val wasFocus = when {
+            st.focusMode == FocusMode.MANUAL -> String.format(java.util.Locale.US, "manual %.2f D", st.focusDiopters)
+            afRegion != null -> "tap focus"
+            else -> "continuous auto focus"
+        }
+        DiagnosticsLog.info("focus_bracket.plan", mapOf("code" to "FOCUS_BRACKET", "id" to id, "current" to t0, "step" to step,
+            "positions" to positions.joinToString(" "), "minFocus" to minFocus, "lensNowDiopters" to d0,
+            "line" to FocusBracket.planLine(id, t0, step, positions, "${caps.cameraId} (${shotScope.lens.recordName})", scope) +
+                (if (d0 == null) " (lens position unknown: taken as infinity)" else "") + (if (st.raw) "; RAW not taken in a bracket" else "")))
+        val run = FocusRun(id, positions, step, minFocus)
+        focusRun = run
+        _state.update { it.copy(capturing = true, progress = "0/${positions.size}") }
+
+        fun finish(putBack: String) {
+            focusBracketDiopters = null
+            focusLensState = null; focusLensDiopters = null; focusLensAsked = null
+            updateRepeating()
+            DiagnosticsLog.info("focus_bracket.restored", mapOf("code" to "FOCUS_BRACKET", "line" to
+                "focus bracket $id: focus put back ($wasFocus)$putBack [FOCUS_BRACKET]"))
+        }
+        fun abort(reason: String, e: Throwable? = null) {
+            if (focusRun !== run) return
+            focusRun = null
+            finish("")
+            _state.update { it.copy(capturing = false, progress = null) }
+            fail("CAPTURE_FAILED", str(R.string.err_capture), e ?: IllegalStateException(reason), fatal = false)
+        }
+
+        // Set below (shoot and moveTo call each other).
+        var moveTo: (Int) -> Unit = {}
+        fun shoot(k: Int, startMs: Long) {
+            if (focusRun !== run) return
+            val d = FocusBracket.diopters(positions[k], minFocus)
+            val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return abort("no request")
+            b.addTarget(reader.surface)
+            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, false)
+            b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            b.set(CaptureRequest.LENS_FOCUS_DISTANCE, d)
+            b.setTag(k)
+            val settled = SystemClock.elapsedRealtime() - startMs
+            try {
+                s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
+                    override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                        val got = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+                        val t = FocusBracket.Taken(k + 1, positions[k], got?.let { FocusBracket.travel(it, minFocus) }, settled)
+                        run.taken[k] = t
+                        DiagnosticsLog.info("focus_bracket.shot", mapOf("code" to "FOCUS_BRACKET", "index" to k + 1, "askedDiopters" to d,
+                            "reachedDiopters" to got, "settleMs" to settled, "line" to FocusBracket.shotLine(id, t, positions.size)))
+                        if (k + 1 < positions.size) moveTo(k + 1)
+                        else {
+                            DiagnosticsLog.info("focus_bracket.verdict", mapOf("code" to "FOCUS_BRACKET",
+                                "line" to FocusBracket.verdictLine(id, run.taken.filterNotNull())))
+                            finish("")
+                        }
+                    }
+                    override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                        abort("capture failed, reason ${failure.reason}")
+                    }
+                }, h)
+            } catch (e: Exception) { abort("capture threw", e) }
+        }
+
+        // Hold the lens at position k, then wait (every 40 ms) for it to stop there, at most SETTLE_MS.
+        moveTo = fun(k: Int) {
+            if (focusRun !== run) return
+            val d = FocusBracket.diopters(positions[k], minFocus)
+            focusBracketDiopters = d
+            focusLensState = null; focusLensDiopters = null; focusLensAsked = null
+            updateRepeating()
+            val start = SystemClock.elapsedRealtime()
+            fun poll() {
+                if (focusRun !== run) return
+                val waited = SystemClock.elapsedRealtime() - start
+                val got = focusLensDiopters
+                val near = got != null && focusLensAsked == d && kotlin.math.abs(got - d) <= FocusBracket.TOLERANCE * minFocus
+                val still = focusLensState == CaptureResult.LENS_STATE_STATIONARY
+                if ((near && still) || waited >= FocusBracket.SETTLE_MS) {
+                    if (k == 0 && !near) {
+                        // The first position not reached: refused, one normal photo instead (as the iPhone).
+                        val why = String.format(java.util.Locale.US, "the lens did not reach the first position (asked %.3f D, at %s after %d ms)",
+                            d, got?.let { String.format(java.util.Locale.US, "%.3f D", it) } ?: "unknown", waited)
+                        DiagnosticsLog.warn("focus_bracket.refused", mapOf("code" to "FOCUS_BRACKET", "line" to "focus bracket $id: refused, $why [FOCUS_BRACKET]"))
+                        focusRun = null
+                        finish("")
+                        _state.update { it.copy(capturing = false, progress = null) }
+                        focusBracketFallback = why
+                        takePhoto()
+                        return
+                    }
+                    shoot(k, start)
+                } else h.postDelayed({ poll() }, 40)
+            }
+            h.postDelayed({ poll() }, 40)
+        }
+
+        DiagnosticsLog.info("shot.start", mapOf("mode" to "FOCUS_BRACKET", "frames" to positions.size, "bracketId" to id))
+        moveTo(0)
+    }
+
+    /** A focus bracket photo arrived; when all are in, each is saved as its own photo with its lens position in its record. */
+    private fun focusFrame(run: FocusRun, bytes: ByteArray) {
+        run.photos += bytes
+        _state.update { it.copy(progress = "${run.photos.size}/${run.positions.size}") }
+        if (run.photos.size < run.positions.size) return
+        focusRun = null
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val flip = shotFlip
+        val sc = shotScope
+        val crop = shotCrop
+        _state.update { it.copy(capturing = false, progress = null, pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                var first: android.net.Uri? = null
+                run.photos.forEachIndexed { i, jpeg ->
+                    val t = run.taken[i] ?: FocusBracket.Taken(i + 1, run.positions[i], null)
+                    val out = PhotoSaver.process(context.cacheDir, jpeg, swZoom, adjust, dark, crop)
+                    val uri = PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+                    if (first == null) first = uri
+                    recordSetup(uri, ShootMode.SINGLE, g, record = FocusBracket.caption(t.index, run.positions.size, t.asked),
+                        extra = FocusBracket.recordFields(run.id, t, run.positions.size, run.step), scope = sc)
+                    DiagnosticsLog.info("focus_bracket.saved", mapOf("code" to "FOCUS_BRACKET", "line" to String.format(java.util.Locale.US,
+                        "focus bracket %s: photo %d of %d saved, lens %.3f (%s) [FOCUS_BRACKET]", run.id, t.index, run.positions.size, t.asked,
+                        PhotoNaming.logName(context, PhotoNaming.nameOf(context, uri) ?: "?"))))
+                }
+                _state.update { it.copy(message = str(R.string.focus_bracket_saved, run.positions.size), photosSaved = it.photosSaved + 1,
+                    lastPhoto = first ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("FOCUS_BRACKET_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -3743,6 +4056,63 @@ class CameraController(private val context: Context) {
         }
     }
 
+    // J18: the 12-frame Stack's live composite (a preview-size running mean on liveExec) and its Stop and keep.
+    @Volatile private var stackLive: LiveCompositeSession? = null
+    @Volatile private var stackStopAsked = false
+    /** liveExec only. */
+    private var stackPreview: RunningMean? = null
+    /** Photos of a Stack burst cancelled by Stop and keep that may still arrive: dropped until then (camera thread). */
+    private var discardStackJpegs = 0
+    private var discardUntilMs = 0L
+    @Volatile private var stackAbortedAtMs = 0L
+
+    /** liveExec: one Stack frame decoded at preview size into the preview mean, then the preview if due. */
+    private fun stackPreviewFrame(session: LiveCompositeSession, bytes: ByteArray, n: Int) {
+        try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= LiveCompositeRules.PREVIEW_LONG_SIDE) sample *= 2
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            val (pw, ph) = LiveCompositeRules.previewSize(bmp.width, bmp.height)
+            val small = LiveCompositeRules.sample(px, bmp.width, bmp.height, pw, ph)
+            bmp.recycle()
+            if (n == 1 || stackPreview == null) session.orientation = ReviewLoader.readOrientation { java.io.ByteArrayInputStream(bytes) }
+            val mean = stackPreview?.takeIf { it.w == pw && it.h == ph } ?: RunningMean(pw, ph).also { stackPreview = it }
+            mean.add(small)
+            session.combined(mean.count) { Triple(mean.preview(pw, ph), pw, ph) }
+        } catch (e: Throwable) {
+            if (e is Error && e !is OutOfMemoryError) throw e
+            DiagnosticsLog.warn("live_composite.frame_failed", mapOf("code" to "LIVE_COMPOSITE_FRAME_FAILED", "kind" to session.kind.key,
+                "frame" to n, "exception" to e.javaClass.simpleName))
+        }
+    }
+
+    /**
+     * Camera thread: Stop and keep during a 12-frame Stack. With at least 2 frames in, the rest of the burst is
+     * cancelled (abortCaptures; photos already on their way are dropped) and the frames in are combined as usual;
+     * with fewer, it happens when the second arrives. The shutter itself never stops a 12-frame Stack (it is busy).
+     */
+    private fun maybeFinishStackEarly() {
+        val list = collector ?: return
+        if (!stackStopAsked || collectMode != ShootMode.STACK || list.size < 2 || list.size >= collectTarget) return
+        val left = collectTarget - list.size
+        stackAbortedAtMs = SystemClock.elapsedRealtime()
+        discardStackJpegs = left
+        discardUntilMs = stackAbortedAtMs + 2_000L
+        try { session?.abortCaptures() } catch (e: Exception) {
+            DiagnosticsLog.warn("stack.abort_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+        }
+        DiagnosticsLog.info("stack.stopped_early", mapOf("kept" to list.size, "of" to collectTarget, "cancelled" to left,
+            "line" to "stack stopped with Stop and keep: ${list.size} of $collectTarget frames combined, $left cancelled"))
+        _state.update { it.copy(exposing = null) }
+        collectTarget = list.size
+        completeCollect(list)
+    }
+
     /** A Burst or Stack frame arrived; when all are in, hand them to the save thread. */
     private fun collect(bytes: ByteArray) {
         val list = collector ?: return
@@ -3750,8 +4120,20 @@ class CameraController(private val context: Context) {
         // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure).
         list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos())
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
-        if (list.size < collectTarget) return
+        if (collectMode == ShootMode.STACK) stackLive?.let { lv -> val n = list.size; liveExec.execute { stackPreviewFrame(lv, bytes, n) } }
+        if (list.size < collectTarget) { maybeFinishStackEarly(); return }
+        completeCollect(list)
+    }
+
+    private fun completeCollect(list: MutableList<CapturedFrame>) {
         collector = null
+        stackLive?.let { lv ->
+            stackLive = null
+            endLiveScreen(lv)
+            // After the frames still being previewed: the end line and the cadence self-check (no mean check: the saved
+            // Stack picks the sharpest frames and lines them up, the preview is the plain mean of all).
+            liveExec.execute { lv.end() }
+        }
         val clock = shotClock.also { shotClock = null }
         val mode = collectMode
         val ui = _state.value
@@ -3810,11 +4192,21 @@ class CameraController(private val context: Context) {
         if (darkCollect != null) { darkFrame(bytes); return }
         longRun?.let { if (it.awaiting) { longFrame(it, bytes); return } }
         if (collector != null) { collect(bytes); return }
+        // J18: a photo of a Stack burst that Stop and keep cancelled (it was already on its way): not a photo of its own.
+        if (discardStackJpegs > 0 && SystemClock.elapsedRealtime() < discardUntilMs) {
+            discardStackJpegs--
+            synchronized(startRotations) { startRotations.pollFirst() }
+            DiagnosticsLog.info("stack.cancelled_frame_dropped", mapOf("left" to discardStackJpegs))
+            return
+        }
         bracketRun?.let { bracketFrame(it, bytes); return }
+        focusRun?.let { focusFrame(it, bytes); return }
         synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
         val moved = lastShotMoved
+        // The one normal photo a focus bracket fell back to: its message says so (E14).
+        val focusFellBack = focusFallbackNote.also { focusFallbackNote = false }
         val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
         val noRawNoScope = rawSkippedNoScope
@@ -3852,6 +4244,7 @@ class CameraController(private val context: Context) {
                             .let { if (it.outWidth > 0) PixelSize(it.outWidth, it.outHeight) else null }, out.size.toLong()),
                         null, null)))
                 _state.update { it.copy(message = str(when {
+                        focusFellBack -> R.string.focus_bracket_unsupported
                         moved -> R.string.moved_during_shot
                         noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
@@ -4195,7 +4588,10 @@ class CameraController(private val context: Context) {
     fun setBracket(b: BracketSettings, source: String) {
         val c = b.clamped()
         aspectSource = source
-        try { updateSettings { it.copy(bracketShots = c.shots, bracketStepThirds = c.stepThirds) } } finally { aspectSource = null }
+        try {
+            updateSettings { it.copy(bracketShots = c.shots, bracketStepThirds = c.stepThirds, bracketMerge = c.merge == true,
+                focusBracketShots = c.focusShots ?: 0) }
+        } finally { aspectSource = null }
     }
 
     /** The zebra level (ZebraLevel.kt), per phone; choosing one turns the exposure warnings on, so it shows. */
@@ -4647,8 +5043,59 @@ class CameraController(private val context: Context) {
         /** Created on the stack thread (it loads the dark master there). */
         var stack: LongStack? = null
         var hotLogged = false
+        /** J18: the result so far on the screen and the remote (null inside a star-trail series, which shows its own). */
+        var live: LiveCompositeSession? = null
     }
     @Volatile private var longRun: LongRun? = null
+
+    // ---- J18: watch a long exposure build up (LiveComposite.kt, Design/Live-Long-Exposure.md) ----------------
+
+    /** The run whose result so far is on the screen and the remote; null when none. */
+    @Volatile private var live: LiveCompositeSession? = null
+    /** The 12-frame Stack's and the star trails' preview work (decoding at preview size), off the camera thread. */
+    private val liveExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-livecomposite") }
+
+    private fun startLive(kind: LiveCompositeRules.Kind, startMs: Long = SystemClock.elapsedRealtime()): LiveCompositeSession {
+        live?.let { endLiveScreen(it) }
+        val session = LiveCompositeSession(kind, startMs,
+            publish = { u -> _state.update { it.copy(liveComposite = u) } },
+            remoteWatching = { remote.frames.watching },
+            remoteJpeg = { remote.frames.publishComposite(it) })
+        live = session
+        remote.frames.compositeActive = true
+        session.start()
+        return session
+    }
+
+    /** The live view comes back on both screens (any thread); the session's end line is written by its owner. */
+    private fun endLiveScreen(session: LiveCompositeSession) {
+        session.close()
+        if (live === session) {
+            live = null
+            remote.frames.compositeActive = false
+        }
+    }
+
+    /**
+     * Stop and keep (the button over the result, or the remote's): ends the run now and saves what has built up, as
+     * when the run ends by itself. A long stack / Long exposure stops before its next frame; a 12-frame Stack keeps the
+     * frames already in (at least 2, the rest of its burst is cancelled); a star-trail series stops and its trail is made.
+     */
+    fun stopAndKeep(from: String) {
+        val session = live ?: run {
+            DiagnosticsLog.info("live_composite.stop_and_keep_ignored", mapOf("from" to from, "why" to "no run building up"))
+            return
+        }
+        session.stopAsked(from)
+        val h = handler ?: return
+        h.post {
+            when (session.kind) {
+                LiveCompositeRules.Kind.STAR_TRAILS -> stopRepeat(RepeatStop.USER)
+                LiveCompositeRules.Kind.STACK -> { stackStopAsked = true; maybeFinishStackEarly() }
+                else -> longRun?.let { it.stopAsked = true }
+            }
+        }
+    }
 
     /**
      * One press in Stack with more than 12 frames (iPhone: LongStackCapture.runLongStack): photos taken one after
@@ -4694,6 +5141,8 @@ class CameraController(private val context: Context) {
         warnings.checkStorage()
         holdCameraSettings()
         longRun = run
+        // J18: watch it build up (a star-trail series keeps showing its trail instead).
+        if (live == null) run.live = startLive(if (run.longExposureS != null) LiveCompositeRules.Kind.LONG_EXPOSURE else LiveCompositeRules.Kind.LONG_STACK, run.startMs)
         remote.frames.runActive = true   // battery package: the browser stream pauses during the long stack
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.total}") }
         val exposureNs = run.exposureNs
@@ -4819,6 +5268,10 @@ class CameraController(private val context: Context) {
                     val w = bmp.width; val h = bmp.height
                     bmp.recycle()
                     val l = stack.add(px, w, h, n)
+                    run.live?.let { lv ->
+                        if (n == 1) lv.orientation = ReviewLoader.readOrientation { java.io.ByteArrayInputStream(jpeg) }
+                        lv.combined(stack.combined) { stack.preview() }
+                    }
                     if (n == 1 && stack.darkUsed != null) DiagnosticsLog.info("longstack.dark", mapOf("used" to stack.darkUsed,
                         "master" to (_state.value.darkInfo?.summary ?: "none")))
                     l
@@ -4839,6 +5292,8 @@ class CameraController(private val context: Context) {
     private fun finishLongStack(run: LongRun, reason: String, shown: String?) {
         if (longRun !== run) return
         longRun = null
+        // J18: the live view comes back now; the end line and self-checks follow once the last frames are combined.
+        run.live?.let { endLiveScreen(it) }
         remote.frames.runActive = false; lastRunEndMs = SystemClock.elapsedRealtime()
         releaseCameraSettings()
         _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1, exposing = null) }
@@ -4867,6 +5322,9 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("longstack.self_check_count", mapOf("result" to if (counted) "PASS" else "FAIL",
                     "combined" to combined, "skipped" to skipped, "taken" to run.taken))
                 val result = stack?.result()
+                run.live?.let { lv ->
+                    lv.end(stack?.preview()?.let { LiveCompositeRules.meanLuma(it.first) }, result?.second)
+                }
                 val first = run.firstJpeg
                 if (result == null || first == null) {
                     _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1,
