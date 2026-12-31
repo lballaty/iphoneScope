@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): the tilt reading marked "cal." and read "Scope pointing …" when it is the scope's
 //               elevation; ScopeLevelCalibrationRow (the ⋯ row) and ScopeLevelCalibrationOverlay (hold-still countdown)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the tilt reading 18 pt below the level line (was 24), clear of a suggestion chip
 //
 
 import SwiftUI
@@ -279,7 +281,9 @@ struct LevelIndicator: View {
                                       : Text("Tilted \(ShownNumber.upTo(abs(ScopeLevel.tilt(rollDeg: roll)), decimals: 1))°", comment: "VoiceOver: No scope's level line, how far the phone is tilted"))
             .accessibilityIdentifier("levelIndicator")
             // Just below the line's middle, over the line when the phone is held sideways (the chip keeps it readable).
-            .overlay { if let pitch { PitchReading(pitch: pitch, calibrated: calibrated).offset(y: 24) } }
+            // 18 pt down (was 24): its top still clears the 10 pt circle, and its bottom clears a smart-suggestion chip at
+            // the bottom of a 249 pt photo (320 pt phone, panel open; build 13 layout matrix: levelPitch × suggestion.chip).
+            .overlay { if let pitch { PitchReading(pitch: pitch, calibrated: calibrated).offset(y: 18) } }
         }
     }
 }
