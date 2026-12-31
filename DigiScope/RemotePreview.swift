@@ -21,6 +21,8 @@
 //               feat/batterypackage): the picture drawn into a layer (E21), decoded off the main thread
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the camera phone's aspect-ratio mask over the picture (AspectMaskView.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the drift arrow rises above the Photo/Video switch when that sits inside the photo
 //
 
 import SwiftUI
@@ -51,6 +53,9 @@ struct RemotePreview: View {
     var aeafLabel: String? = nil
     /// The drift arrow to show (the camera phone's measurement, this device's switch on); nil: none.
     var driftArrow: DriftArrowReading? = nil
+    /// The Photo / Video switch is shown over this picture (RemoteScreen): the drift arrow rises above it when the switch
+    /// has to sit inside the photo (PhotoVideoSwitchLayout.driftLift; build 13 device run: they overlapped).
+    var photoVideoSwitchShown = false
     /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
     var tipInputs: TipInputs? = nil
     var histogramHeight: CGFloat = 0
@@ -129,7 +134,9 @@ struct RemotePreview: View {
                 }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset,
-                                  lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : 0, phone: "remote")
+                                  lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth)
+                                      : photoVideoSwitchShown ? PhotoVideoSwitchLayout.driftLift(PhotoVideoSwitchLayout.place(picture: rect)) : 0,
+                                  phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(
                         onDrag: { delta in

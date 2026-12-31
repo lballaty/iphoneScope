@@ -68,6 +68,8 @@
 //               worktree-agent-a7ae900e54c0ea5b5): "Shutter sound" switch (ShutterSound.key), logged at launch and on change
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the result building up over the live view, with its label and Stop and keep
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout (drift arrow lifted only when it is inside the photo); ⋯ → Screen and power → Picture aids; the focus aid no wider than the room beside the loupe box
 //
 
 import AVKit
@@ -748,20 +750,24 @@ struct CameraScreen: View {
                                       pictureRect: LoupeView.pictureRect(in: previewSize),
                                       phone: "camera phone")
                 }
-                // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
-                // never magnified by the loupe.
+                // Photo / Video switch (Design/Video-Settings.md): in the margin left of the photo, else its bottom left
+                // (PhotoVideoSwitchLayout); not in full screen, under the loupe, with the screen off or while mounting.
+                let switchRect = LoupeView.pictureRect(in: previewSize)
+                let switchHidden = fullScreen || loupe || camera.screenDark || camera.mounting.isOn || localScopeFocus != nil
+                let switchState = switchHidden ? nil : camera.snapshot
+                let switchPlace = PhotoVideoSwitch.place(switchState, pictureRect: switchRect, hidden: false, phone: "camera phone")
+                // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons, and
+                // above the switch when that is inside the photo (build 13 device run: they overlapped); never magnified
+                // by the loupe.
                 DriftArrowOverlay(reading: driftArrowOn.wrappedValue && !camera.screenDark ? camera.driftArrow : nil,
                                   pictureRect: LoupeView.pictureRect(in: previewSize), containerSize: previewSize,
                                   bottomInset: fullScreen ? 96 : 8,
-                                  lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
+                                  lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth)
+                                              : PhotoVideoSwitchLayout.driftLift(switchPlace),
                                   phone: "camera phone")
-                // Photo / Video switch (Design/Video-Settings.md): bottom left of the photo; not in full screen, under the
-                // loupe, with the screen off or while mounting.
-                let switchRect = LoupeView.pictureRect(in: previewSize)
-                let switchHidden = fullScreen || loupe || camera.screenDark || camera.mounting.isOn || localScopeFocus != nil
-                if !switchHidden, case let snap = camera.snapshot, PhotoVideoSwitch.shown(snap, pictureRect: switchRect, hidden: false) {
-                    PhotoVideoSwitch(state: snap, phone: "camera phone") { camera.handle($0) }
-                        .position(PhotoVideoSwitch.centre(in: switchRect))
+                if let switchPlace, let switchState {
+                    PhotoVideoSwitch(state: switchState, phone: "camera phone", placement: switchPlace.placement) { camera.handle($0) }
+                        .position(switchPlace.centre)
                 }
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
@@ -870,7 +876,10 @@ struct CameraScreen: View {
                         .allowsHitTesting(false)
                     // Focus aid (build 5): sharpness of the loupe's area, best so far; tap to start the best again.
                     if let reading = camera.focusReading {
+                        // No wider than the room right of the position box (Czech at 320 pt it lay over the box,
+                        // build 13 layout matrix IOS-CAM-STATE-LOUPE): the badge then shows the numbers only.
                         FocusAidBadge(reading: reading) { camera.handle(.resetFocusBest) }
+                            .frame(maxWidth: max(80, previewSize.width - 8 - (r.minX + 6 + mapW + 6)), alignment: .trailing)
                             .padding(.trailing, 8)
                             .padding(.bottom, (fullScreen ? 96 : 8) + 34)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -1146,16 +1155,19 @@ struct CameraScreen: View {
                                    FieldPowerModePicker.menuRow(mode: powerMode, threshold: camera.fieldPowerThreshold),
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
-                               screen.append(DriftArrowSetting.menuRow(isOn: driftArrowOn))
+                               // What is drawn on the picture, one row deeper (MenuGroups.pictureAids): eleven rows ran past
+                               // the bottom of a 320 x 693 pt phone (build 13 layout matrix, Czech two rows below the fold).
+                               var aids: [HoldMenuItem] = [DriftArrowSetting.menuRow(isOn: driftArrowOn)]
                                // Where the exposure warnings start marking (Design/Zebras-And-Blinkies.md).
-                               screen.append(ZebraLevelSetting.menuRow(level: $zebraLevel))
+                               aids.append(ZebraLevelSetting.menuRow(level: $zebraLevel))
                                if ScopeAids.of(camera.scopeMode).levelIndicator {
-                                   screen.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
-                                   screen.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
+                                   aids.append(LevelIndicatorSetting.menuRow(isOn: $levelLine))
+                                   aids.append(LevelIndicatorSetting.pitchRow(isOn: $levelPitchOn, levelLine: levelLine))
                                }
-                               screen.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
-                                                                                set: { camera.setFlipMode(FlipMode.at($0)) })))
-                               screen.append(TipsSetting.menuRow(isOn: $tipsOn))
+                               aids.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
+                                                                              set: { camera.setFlipMode(FlipMode.at($0)) })))
+                               aids.append(TipsSetting.menuRow(isOn: $tipsOn))
+                               screen.append(.submenu(MenuGroups.pictureAids, image: "square.on.square.dashed", aids))
                                // Scope only, first on the top level (operator 2026-12-30: "calibration should be quickly
                                // available from main menu"). Nine rows in Scope (thirteen ran past the bottom of a 320 x
                                // 693 pt phone in Czech, build 9): the layout matrix's "fits" check covers it on devices.

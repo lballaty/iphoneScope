@@ -29,6 +29,8 @@
 //               feat/fullscreengestures): the source scan also fails a custom exposure set without isExposureModeSupported(.custom)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a7ae900e54c0ea5b5): the fast-shutter scan covers both ways a Single is asked for (at the press, in runCapture)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): a tap in Scope at infinity shows a message (source scan)
 //
 
 import Foundation
@@ -642,6 +644,16 @@ do {
           && model.components(separatedBy: "activeFormat = ").count == 2
           && model.contains("if d.activeFormat != format { d.activeFormat = format }")
           && model.contains("if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }"))
+}
+
+// A tap in Scope at infinity says on screen what it did (build 13 device regression 2026-12-31: overlays-remote found no
+// message after its picture tap; the manual-focus tap had always said "Manual focus kept").
+do {
+    if let at = model.range(of: "if scopeTapSetsExposureOnly() {") {
+        let block = String(model[at.lowerBound...].prefix(400))
+        check("scope tap at infinity: message when exposure is set", block.contains("show(\"Exposure set here – focus stays at infinity\")"))
+        check("scope tap at infinity: message when exposure is manual", block.contains("show(\"Focus stays at infinity – exposure is manual\")"))
+    } else { check("scope tap at infinity: block found", false) }
 }
 
 print(failures == 0 ? "ScopeModeCheck: all passed" : "ScopeModeCheck: \(failures) failed")

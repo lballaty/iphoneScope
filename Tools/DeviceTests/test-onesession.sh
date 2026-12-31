@@ -16,6 +16,8 @@
 #              Also run by Tools/run-mac-checks.sh (OneSession).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession)
 # Created: 2026-12-29
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               b13 layout fixes): the plan lists holds-themes' 4 tests with bare ids
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 TMP=$(mktemp -d)
@@ -162,6 +164,10 @@ out=$(clean_env OUT="$TMP/out/t7" zsh "$TMP/tools2/run-all.sh" --dry-run 2>&1)
 check "dry run starts no xcodebuild and no device command" '[[ ! -s $TMP/out/xcodebuild.calls ]] && ! grep -qE "install|launch|copy" $TMP/out/xcrun.calls 2>/dev/null'
 check "dry run: camera 7 sessions (was 12), remote 4 (was 15)" '[[ $out == *"camera: 7 automation sessions"*"it was 12"* && $out == *"remote: 4 automation sessions"*"it was 15"* ]]'
 check "dry run lists the remote's ten UI tests in one run" 'grep "plan-ui-remote.xcresult" $TMP/out/t7/dry-run-plan.txt | grep -o "only-testing" | wc -l | grep -q 10'
+# Build 13 device run (2026-12-31): holds-themes joined its test list before stripping the names, so 3 of its 4
+# -only-testing ids kept "ui-holds-…=" and matched no test. Every planned id must be a bare Class/test.
+check "dry run: holds-themes lists its 4 camera tests, none with a pair name left in" 'l=$(grep "plan-holdsthemes-camera.xcresult" $TMP/out/t7/dry-run-plan.txt); [[ $(grep -o "only-testing:DigiScopeUITests/HoldsThemesUserTests/test" <<< "$l" | wc -l) -ge 4 && $l != *"=HoldsThemes"* ]]'
+check "holds-themes.sh strips every pair name (@)" 'grep -qF "\${(j: :)\${(@)pairs#*=}}" $HERE/holds-themes.sh'
 out=$(clean_env OUT="$TMP/out/t7b" ONESESSION=0 zsh "$TMP/tools2/run-all.sh" --dry-run 2>&1)
 check "dry run with ONESESSION=0 shows the old count" '[[ $out == *"camera: 13 automation sessions"* ]]'
 

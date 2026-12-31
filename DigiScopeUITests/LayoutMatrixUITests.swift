@@ -57,6 +57,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): STATE-NOSCOPE-FOCUS checks the Macro button; STATE-NOSCOPE-FOCUS-MORE
 //               the Autofocus range on the No scope Focus More… page
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): MENU-AIDS (Screen and power → Picture aids); the level line and its tilt chip may
+//               overlap (by design); STATE-MOUNTING "closed" with the preset list open; Merge's back button and Review's
+//               close tapped clear of the strip, and a missing close no longer ends the test before its SUMMARY
 //
 import XCTest
 
@@ -70,6 +74,8 @@ final class LayoutMatrixUITests: XCTestCase {
     private var role = "camera"
     private var counts = ["PASS": 0, "FAIL": 0, "WARN": 0, "SKIP": 0]
     private var entries = 0
+    /// The front/back tilt chip on the screen being inspected (allowedOverlaps' "levelPitch.text").
+    private var levelPitchFrame: CGRect?
 
     /// Overlaps that are intended, each with its reason: (identifier or label of one element, of the other, reason).
     /// "*" matches anything. The live picture ("picture.visible") is not a control or a text, so the badges, histogram,
@@ -82,6 +88,12 @@ final class LayoutMatrixUITests: XCTestCase {
         // found over the Review grid's first row at 390 pt (build9-fixes run 2026-12-26), the same as over the picture.
         ("Tip: *", "*", "one-time hold hint: an overlay by design, 10 s, dismissable"),
         ("hold.hint.dismiss", "*", "the one-time hold hint's × button, part of that overlay"),
+        // The front/back tilt sits on a chip just below the level line's middle and stays upright while the line turns with
+        // the phone's roll, so held sideways the line runs through it (ScopeModeSwitch.swift LevelIndicator, operator
+        // 2026-12-30: the chip keeps it readable). A turned line's frame is its bounding box, so any nearby place
+        // overlaps it at some roll (build 13 run, phone on its side: levelIndicator 11x138 × levelPitch).
+        ("levelIndicator", "levelPitch", "the tilt reading's chip over the turning level line, by design"),
+        ("levelIndicator", "levelPitch.text", "the tilt reading's own text (inside the levelPitch chip)"),
     ]
 
     /// Texts the tests look up by what they say, in Czech (DigiScope/Localizable.xcstrings).
@@ -94,6 +106,7 @@ final class LayoutMatrixUITests: XCTestCase {
         "Grid": "Mřížka", "Screen and power": "Displej a napájení", "About and diagnostics": "O aplikaci a diagnostika",
         "Field power saver": "Úspora energie v terénu", "View the log": "Zobrazit protokol",
         "Send feedback": "Odeslat zpětnou vazbu",
+        "Picture aids": "Pomůcky v obraze", "Drift arrow": "Šipka pohybu",
     ]
     private func L(_ english: String) -> String { lang == "cs" ? (czech[english] ?? english) : english }
 
@@ -257,7 +270,9 @@ final class LayoutMatrixUITests: XCTestCase {
             dismissMenu()
         } else { report("\(p)-MENU", "open", "FAIL", "the ⋯ menu did not open") }
         // Its two submenus, each opened (MenuGroups): they must fit too.
+        // Picture aids is inside Screen and power (build 13 regression fix): eleven rows had run past a 320 pt phone.
         for (key, group, row) in [("SCREEN", "Screen and power", "Field power saver"),
+                                  ("AIDS", "Picture aids", "Drift arrow"),
                                   ("ABOUT", "About and diagnostics", "Send diagnostics")] {
             if openMenu(), app.menuRow(L(row)) != nil {
                 inspect("\(p)-MENU-\(key)", "⋯ → \(group)", anchor: { $0.label == self.L(row) }, wholeLayer: true)
@@ -367,11 +382,19 @@ final class LayoutMatrixUITests: XCTestCase {
                     inspect("\(p)-STATE-MOUNTING", "remote while the camera phone mounts (banner row, Done)", anchor: { $0.id == "mounting.remoteDone" })
                     app.buttons["mounting.remoteDone"].firstMatch.tap(); pause(2.5)
                 }
-                expectBack("\(p)-STATE-MOUNTING", gone: banner, "mounting mode")
                 // E23 Q9: the phone whose Done ended mounting opens the current mode's preset list; closed without a
-                // choice by a tap outside it (over the picture).
+                // choice by a tap outside it (over the picture). That list covers the ⋯ button by design, so "closed" is
+                // judged with it open: the banner gone and the list shown (build 13 run: FAIL "the ⋯ button cannot be
+                // tapped" while the list was up); the list's own entry then checks the screen comes back.
                 let list = app.descendants(matching: .any)["presets.list"].firstMatch
-                if list.waitForExistence(timeout: 5) {
+                let bannerGone = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                                                object: banner)], timeout: 4) == .completed
+                if bannerGone && list.waitForExistence(timeout: 5) {
+                    report("\(p)-STATE-MOUNTING", "closed", "PASS", "mounting mode closed; the preset list opened (E23 Q9)")
+                } else {
+                    expectBack("\(p)-STATE-MOUNTING", gone: banner, "mounting mode")
+                }
+                if list.exists {
                     pause(0.8)
                     inspect("\(p)-STATE-MOUNTING-PRESETS", "preset list after mounting (current mode's, pinned first)",
                             anchor: { $0.id == "presets.list" })
@@ -435,9 +458,11 @@ final class LayoutMatrixUITests: XCTestCase {
                     // Back to the grid (the system back button; its first-button position missed it on the iPhone 12).
                     // The test strip's window sits over the top-left corner, over most of the back button (its centre tap
                     // landed on the strip, iPhone 12, 2026-12-26): tap the button's top edge, above the strip.
+                    // Build 13 run (iPhone 12, 2026-12-31): the strip covered the whole back button, the edge tap went
+                    // to the strip and the walk stopped at review.close: the strip is moved away for the tap now.
                     let back = app.navigationBars.buttons["BackButton"].firstMatch
                     let button = back.exists ? back : app.navigationBars.buttons.firstMatch
-                    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+                    tapClearOfStrip(button, "Merge exposures back button")
                     if !app.buttons["review.select.done"].waitForExistence(timeout: 3) {
                         // The edge swipe a person uses, slowly.
                         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6))
@@ -469,7 +494,11 @@ final class LayoutMatrixUITests: XCTestCase {
                 }
             }
         } else { skip("\(p)-REVIEW-SELECT", "fewer than two photos in Review") }
-        app.buttons["review.close"].firstMatch.tap(); pause(0.8)
+        // Only when it is there: tapping a missing button ends the whole test, so the walk's SUMMARY was never printed
+        // (build 13 run: "no summary (xcodebuild exit 1)" after REVIEW-MERGE back FAIL).
+        let close = app.buttons["review.close"].firstMatch
+        if close.waitForExistence(timeout: 3) { tapClearOfStrip(close, "Review close"); pause(0.8) }
+        else { report("\(p)-REVIEW", "closed", "FAIL", "Review's close button is gone (still on a page inside Review?)") }
     }
 
     /// E23 Scope / No scope (Design/Scope-Modes.md): the switch (two parts on the iPad, one button on a phone, at the start
@@ -707,6 +736,10 @@ final class LayoutMatrixUITests: XCTestCase {
 
     private func matches(_ n: Node, _ pattern: String) -> Bool {
         if pattern == "*" { return true }
+        // The tilt reading's text is listed beside its chip (no identifier; "3° up", "3° nahoru", "Level"): inside it.
+        if pattern == "levelPitch.text" {
+            return n.id.isEmpty && (levelPitchFrame.map { $0.insetBy(dx: -1, dy: -1).contains(n.frame) } ?? false)
+        }
         if pattern.count > 1, pattern.hasSuffix("*") {
             let p = String(pattern.dropLast())
             return n.id.hasPrefix(p) || n.label.hasPrefix(p)
@@ -769,6 +802,7 @@ final class LayoutMatrixUITests: XCTestCase {
         let shownOverlays = shown.filter { overlays.contains($0) }
 
         // overlap
+        levelPitchFrame = n.first { $0.id == "levelPitch" }?.frame
         var overlaps: [String] = []
         // The More… card (more.page) slides out over the bottom of the picture (operator 2026-12-29): the picture's
         // overlays and the status strip it covers are drawn under it, not beside it. The panel under it is hidden from

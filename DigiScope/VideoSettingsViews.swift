@@ -2,7 +2,7 @@
 // File: DigiScope/VideoSettingsViews.swift
 // Description: The video settings on screen (Design/Video-Settings.md), the same on the camera phone and every remote
 //              (iPhone, iPad, Mac), all driven by RemoteState and RemoteCommand:
-//                - PhotoVideoSwitch: "Photo | Video" on the live picture, bottom left; Video picks Video mode, Photo the
+//                - PhotoVideoSwitch: "Photo | Video" beside the live picture (left margin) or at its bottom left; Video picks Video mode, Photo the
 //                  photo mode used last; disabled while recording or during Repeat;
 //                - VideoSettingsRow: Shoot → More… in Video mode, "Video settings  1080p · 30 fps · sound off  ›";
 //                - VideoSettingsPanel: the sheet (resolution, frame rate, sound, microphone when one is attached,
@@ -11,6 +11,9 @@
 //                - AudioLevelBar: the sound level beside REC while recording with sound.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the switch is two 44 pt icon buttons placed by PhotoVideoSwitchLayout (left margin,
+//               stacked; else inside under 4 % of the photo), not 128 x 36 pt over the drift arrow; its place is logged
 //
 
 import SwiftUI
@@ -34,25 +37,29 @@ extension VideoSettings {
     }
 }
 
-/// "Photo | Video" on the live picture (bottom left). Shown only by a camera phone that has video settings.
+/// "Photo | Video" beside or on the live picture (PhotoVideoSwitchLayout: the margin left of the photo, stacked; else the
+/// photo's bottom left, side by side). Icons only, each button 44 pt; VoiceOver reads Photo and Video. Shown only by a
+/// camera phone that has video settings.
 struct PhotoVideoSwitch: View {
     let state: RemoteState
     /// "camera phone" or "remote", for the log.
     let phone: String
+    /// Where it was placed (stacked in the margin, side by side inside the photo).
+    var placement: PhotoVideoSwitchLayout.Placement = .inside
     let send: (RemoteCommand) -> Void
-
-    static let size = CGSize(width: 128, height: 36)
 
     private var isVideo: Bool { state.captureMode == .video }
     private var locked: Bool { state.isRecording || state.isRepeating || state.mounting == true }
+    private var size: CGSize { placement == .margin ? PhotoVideoSwitchLayout.marginSize : PhotoVideoSwitchLayout.insideSize }
 
     var body: some View {
-        HStack(spacing: 0) {
+        let layout = placement == .margin ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             segment(video: false, label: "Photo", symbol: "camera.fill")
             segment(video: true, label: "Video", symbol: "video.fill")
         }
-        .padding(2)
-        .frame(width: Self.size.width, height: Self.size.height)
+        .padding(PhotoVideoSwitchLayout.edge)
+        .frame(width: size.width, height: size.height)
         .background(.themeChip, in: Capsule())
         .disabled(locked)
         .opacity(locked ? 0.6 : 1)
@@ -69,30 +76,34 @@ struct PhotoVideoSwitch: View {
             CaptureDiagnostics.mark("photo/video switch [PHOTO_VIDEO]: \(video ? "Video" : "Photo") tapped (\(phone))")
             send(.setPhotoVideo(video))
         }) {
-            HStack(spacing: 3) {
-                Image(systemName: symbol).font(.caption2).accessibilityHidden(true)
-                Text(label).font(.caption.weight(on ? .bold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(on ? (video ? ThemeStyle.themeInk(on: .error) : ThemeStyle.themeInk(on: .text)) : ThemeStyle.themeText)
-            .background(Capsule().fill(video ? ThemeStyle.themeError : ThemeStyle.themeText).opacity(on ? 1 : 0))
-            .contentShape(Capsule())
+            Image(systemName: symbol)
+                .font(.body.weight(on ? .bold : .regular))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(on ? (video ? ThemeStyle.themeInk(on: .error) : ThemeStyle.themeInk(on: .text)) : ThemeStyle.themeText)
+                .background(Circle().fill(video ? ThemeStyle.themeError : ThemeStyle.themeText).opacity(on ? 1 : 0))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier(video ? "photoVideoSwitch.video" : "photoVideoSwitch.photo")
     }
 
-    /// Where it sits: bottom left of the picture, 8 pt in (the drift arrow is bottom middle).
-    static func centre(in pictureRect: CGRect) -> CGPoint {
-        CGPoint(x: pictureRect.minX + 8 + size.width / 2, y: pictureRect.maxY - 8 - size.height / 2)
+    /// Where it goes on this screen now, or nil: not a camera phone with video settings, hidden, or no room
+    /// (PhotoVideoSwitchLayout). Logs each change of place once per phone (always-on).
+    @MainActor static func place(_ state: RemoteState?, pictureRect: CGRect, hidden: Bool, phone: String) -> PhotoVideoSwitchLayout.Result? {
+        guard let state, state.videoSettings != nil, !hidden else { return nil }
+        let result = PhotoVideoSwitchLayout.place(picture: pictureRect)
+        let line = PhotoVideoSwitchLayout.logText(result, picture: pictureRect, phone: phone)
+        if lastPlaceLine[phone] != line {
+            lastPlaceLine[phone] = line
+            // Not during the view update that asked (a log write is a side effect).
+            DispatchQueue.main.async { CaptureDiagnostics.mark(line) }
+        }
+        return result
     }
 
-    /// Shown on this screen now: a camera phone with video settings, a picture large enough, nothing covering.
-    static func shown(_ state: RemoteState?, pictureRect: CGRect, hidden: Bool) -> Bool {
-        guard let state, state.videoSettings != nil, !hidden else { return false }
-        return pictureRect.width >= size.width + 40 && pictureRect.height >= size.height * 4
-    }
+    @MainActor private static var lastPlaceLine: [String: String] = [:]
 }
 
 /// "Video settings  1080p · 30 fps · sound off  ›" in Shoot → More… (Video mode).

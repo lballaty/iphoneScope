@@ -10,12 +10,17 @@
 //                  crop of it, so the live picture, taps, loupe, ring and remote keep their 3:4 picture), what each
 //                  choice falls back to and why, the offered choices, the bitrate and MB a minute, the slowest
 //                  shutter for a frame rate, the heat advice before iOS throttles, the always-on log lines;
-//                - VideoFrameStep: frame-by-frame stepping in Review (frame number <-> time, clamped).
+//                - VideoFrameStep: frame-by-frame stepping in Review (frame number <-> time, clamped);
+//                - PhotoVideoSwitchLayout: where the Photo / Video switch sits (the margin beside the photo, else inside
+//                  it under 4 % of the photo with the drift arrow lifted, else not shown).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): PhotoVideoSwitchLayout (the switch overlapped the drift arrow and covered 10 % of the photo)
 //
 
 import Foundation
+import CoreGraphics
 
 // MARK: - The settings
 
@@ -486,5 +491,77 @@ enum VideoFrameStep {
     static func logText(frame: Int, of count: Int, fps: Double) -> String {
         let t = Double(frame) / max(fps, 1)
         return String(format: "frame %d of %d · %d:%05.2f", frame + 1, count, Int(t) / 60, t.truncatingRemainder(dividingBy: 60))
+    }
+}
+
+// MARK: - Where the Photo / Video switch sits (build 13 regression fix, Design/Video-Settings.md)
+
+/// Where the "Photo | Video" switch goes on a screen. Build 13 device regression (iPhone 12 at 320 x 693 pt, 2026-12-31):
+/// the switch (128 x 36 pt, inside the photo's bottom left) lay under the drift arrow and covered 10 % of the 187 x 249 pt
+/// photo, twice the overlay budget (OverlayLog.errorShare 5 %). Now, in order of preference:
+///   1. beside the photo, in the margin on its left, two icon buttons stacked (48 x 92 pt): covers nothing;
+///   2. inside the photo's bottom left, two icon buttons side by side (92 x 48 pt), only while that covers less than
+///      `maxShareInside` of the photo; the drift arrow is then lifted above it (`driftLift`);
+///   3. not shown (Shoot → Mode still has Video).
+/// Pure geometry, so VideoSettingsCheck tests it on the Mac.
+enum PhotoVideoSwitchLayout {
+    enum Placement: String { case margin, inside }
+
+    /// One button: at least 44 x 44 pt (Apple's smallest comfortable tap), plus the capsule's 2 pt edge.
+    static let button: Double = 44
+    static let edge: Double = 2
+    static var marginSize: CGSize { CGSize(width: button + 2 * edge, height: 2 * button + 2 * edge) }
+    static var insideSize: CGSize { CGSize(width: 2 * button + 2 * edge, height: button + 2 * edge) }
+    /// Gap between the switch and the photo (margin) or the photo's edge (inside).
+    static let gap: Double = 6
+    /// Inside the photo it may cover at most this share (below the 5 % budget, so rounding never makes it 5 %).
+    static let maxShareInside = 0.04
+
+    struct Result: Equatable {
+        let placement: Placement
+        let centre: CGPoint
+        let size: CGSize
+        /// The share of the photo it covers (0 in the margin).
+        let share: Double
+    }
+
+    /// `picture`: the photo's rectangle in the space the switch is placed in (its origin the container's top left).
+    static func place(picture r: CGRect) -> Result? {
+        guard r.width > 0, r.height > 0 else { return nil }
+        let m = marginSize
+        if r.minX >= m.width + 2 * gap, r.height >= m.height + gap {
+            return Result(placement: .margin, centre: CGPoint(x: r.minX - gap - m.width / 2, y: r.maxY - m.height / 2),
+                          size: m, share: 0)
+        }
+        let s = insideSize
+        let share = Double(s.width * s.height) / Double(r.width * r.height)
+        guard share < maxShareInside, r.width >= s.width + 2 * gap, r.height >= s.height * 4 else { return nil }
+        return Result(placement: .inside, centre: CGPoint(x: r.minX + gap + s.width / 2, y: r.maxY - gap - s.height / 2),
+                      size: s, share: share)
+    }
+
+    /// How far the drift arrow (bottom middle of the photo) must rise to clear the switch: 0 unless it is inside the photo.
+    static func driftLift(_ result: Result?) -> Double {
+        guard let result, result.placement == .inside else { return 0 }
+        return Double(result.size.height) + gap
+    }
+
+    /// The always-on log line (one per change of place).
+    static func logText(_ result: Result?, picture r: CGRect, phone: String) -> String {
+        let photo = "photo \(Int(r.width.rounded()))x\(Int(r.height.rounded())) pt"
+        guard let result else {
+            return "photo/video switch [PHOTO_VIDEO_PLACE] (\(phone)): not shown, no margin beside the \(photo) and inside it would cover "
+                + String(format: "%.1f %%", Double(insideSize.width * insideSize.height) / max(1, Double(r.width * r.height)) * 100)
+                + " (limit \(Int(maxShareInside * 100)) %)"
+        }
+        switch result.placement {
+        case .margin:
+            return "photo/video switch [PHOTO_VIDEO_PLACE] (\(phone)): in the margin left of the \(photo), "
+                + "\(Int(result.size.width))x\(Int(result.size.height)) pt, covers 0 % of it"
+        case .inside:
+            return "photo/video switch [PHOTO_VIDEO_PLACE] (\(phone)): inside the \(photo) bottom left, "
+                + "\(Int(result.size.width))x\(Int(result.size.height)) pt, covers " + String(format: "%.1f %%", result.share * 100)
+                + ", drift arrow lifted \(Int(driftLift(result))) pt"
+        }
     }
 }

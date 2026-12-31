@@ -430,6 +430,8 @@
     <string name="scope_focus_manual">Ostření ruční %1$s</string>
     <string name="scope_focus_auto">Ostření auto</string>
     <string name="scope_focus_back">Zpět na ostření na nekonečno</string>
+    <string name="scope_tap_exposure">Expozice nastavena zde – ostření zůstává na nekonečnu</string>
+    <string name="scope_tap_manual_exposure">Ostření zůstává na nekonečnu – expozice je ruční</string>
     <!-- Poměr stran fotek (AspectRatio.kt, feat/aspectratio 2026-12-30): karta Další… na kartě Snímání. -->
     <string name="aspect_ratio">Poměr stran</string>
     <string name="aspect_eyepiece">Čtverec okuláru</string>

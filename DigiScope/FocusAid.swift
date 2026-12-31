@@ -14,6 +14,8 @@
 //               themes-everywhere): the badge on the theme's chip, On at its best (Design/Themes.md)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
 //              one measurement shared with the scope focus helper when both read the same area (research item 8)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the badge shows the numbers only when the words do not fit its width
 //
 
 import CoreImage
@@ -127,10 +129,12 @@ struct FocusAidBadge: View {
         Button(action: ControlProbe.action("Focus aid reset", onReset)) {
             HStack(spacing: 6) {
                 Image(systemName: reading.atBest ? "scope" : "circle.dashed")
-                Text(reading.shownText)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                // The words, else the numbers only where the width it is given is too small (beside the loupe's position
+                // box on a 320 pt phone in Czech; build 13 layout matrix).
+                ViewThatFits(in: .horizontal) {
+                    Text(reading.shownText).monospacedDigit().lineLimit(1).fixedSize()
+                    Text(verbatim: reading.shortText).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                }
             }
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10).padding(.vertical, 5)

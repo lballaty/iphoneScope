@@ -425,6 +425,8 @@
     <string name="scope_focus_manual">Focus manual %1$s</string>
     <string name="scope_focus_auto">Focus auto</string>
     <string name="scope_focus_back">Back to focus at infinity</string>
+    <string name="scope_tap_exposure">Exposure set here – focus stays at infinity</string>
+    <string name="scope_tap_manual_exposure">Focus stays at infinity – exposure is manual</string>
     <!-- Photos' aspect ratio (AspectRatio.kt, feat/aspectratio 2026-12-30): Shoot tab's More… card. -->
     <string name="aspect_ratio">Aspect ratio</string>
     <string name="aspect_eyepiece">Eyepiece square</string>

@@ -104,6 +104,8 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): watch a long exposure build up (LiveComposite.kt): long stack /
 //               Long exposure (the running mean), the 12-frame Stack (preview-size mean; Stop and keep cancels the rest of
 //               its burst), star-trail series (preview-size lighten fed as each photo is saved); stopAndKeep()
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): a tap in Scope at infinity says what it did, as on the iPhone
 
 package com.searchingfool.justscope
 
@@ -1588,7 +1590,12 @@ class CameraController(private val context: Context) {
         val st0 = _state.value.settings
         // Scope at infinity: a tap sets exposure only, never refocuses (ScopeFocusRule.tapSetsFocus); a hold keeps its own rule.
         val scopeTap = forceMode == null && !fromHold && !ScopeFocusRule.tapSetsFocus(st0.cameraMode, scopeAtInfinity(st0))
-        if (scopeTap) DiagnosticsLog.info("scope_focus.tap", mapOf("code" to "SCOPE_FOCUS_TAP", "line" to ScopeFocusRule.TAP_LINE))
+        if (scopeTap) {
+            DiagnosticsLog.info("scope_focus.tap", mapOf("code" to "SCOPE_FOCUS_TAP", "line" to ScopeFocusRule.TAP_LINE))
+            // Said on screen, as the iPhone does (build 13 regression: a tap in Scope at infinity showed nothing).
+            val text = str(if (st0.exposureMode == ExposureMode.AUTO) R.string.scope_tap_exposure else R.string.scope_tap_manual_exposure)
+            _state.update { it.copy(message = text) }
+        }
         val mode = if (scopeTap) TapMode.EXPOSURE else forceMode ?: st0.tapMode
         val wantsFocus = mode != TapMode.EXPOSURE && st0.focusMode == FocusMode.AUTO
         val wantsExposure = mode != TapMode.FOCUS && st0.exposureMode == ExposureMode.AUTO

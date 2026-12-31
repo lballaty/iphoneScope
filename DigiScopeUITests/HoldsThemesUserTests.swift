@@ -13,6 +13,10 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
 //               both menus are system menus now (HoldMenuButton.swift): the last-photo menu is found by Delete… and closed
 //               by tapping outside (no Cancel row); after the holds, a tap must still open ⋯'s menu and the slot's Review
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the picture hold starts from automatic exposure (Expo → Auto when an earlier test left
+//               it manual): in Scope the focus is held at infinity, so with manual exposure too the hold had nothing to
+//               lock ("hold.livePicture: none … manual focus yes, manual exposure yes", build 13 device run)
 //
 
 import XCTest
@@ -62,8 +66,23 @@ final class HoldsThemesUserTests: XCTestCase {
         sleep(3)
     }
 
+    /// Expo → Auto when the exposure is manual (left so by an earlier test, e.g. the shutter sweep's 1/15 s ISO 5808).
+    private func exposureAuto() {
+        guard state()["shown.manual"] == "true" else { return }
+        let tabs = app.segmentRow("panelTabs")
+        guard tabs.waitForExistence(timeout: 5) else { return print("HOLD exposure manual; the tab bar is not on screen") }
+        tabs.buttons["Expo"].firstMatch.tap()
+        let modes = app.segmentRow("exposureModePicker")
+        if modes.waitForExistence(timeout: 3) { modes.buttons["Auto"].firstMatch.tap() }
+        let auto = waitFor("shown.manual", { $0 == "false" }, 4)
+        print("HOLD exposure was manual; Expo → Auto: \(auto ? "auto now" : "STILL MANUAL")")
+        tabs.buttons["Focus"].firstMatch.tap()
+        sleep(1)
+    }
+
     func testHoldOnPictureLocksAndTapEndsIt() throws {
         try launchCamera()
+        exposureAuto()
         let picture = app.otherElements["picture.visible"].firstMatch
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8)
         let locked = waitFor("shown.aeafLock", { $0 != nil && $0 != "none" }, 4)

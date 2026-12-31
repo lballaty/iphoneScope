@@ -10,6 +10,8 @@
 //              Prints PASS/FAIL per case; exit status 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05)
 // Created: 2026-12-14
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): the bound is ShutterRules.maxLoad (12 units, RAW 2); 8 quick Single presses all taken
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): the remote race (presses
 //               1 ms apart, every window claimed before any fetch) through ShutterRules.PreCaptureClaims
 //
@@ -19,7 +21,7 @@ import Foundation
 @main
 struct ShutterRulesTests {
     static var failures = 0
-    static let limit = 6   // CameraModel.maxPendingSaves
+    static let limit = ShutterRules.maxLoad   // CameraModel.maxPendingSaves
 
     static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
         print("\(ok ? "PASS" : "FAIL") \(name)\(ok ? "" : ": " + detail())")
@@ -65,7 +67,7 @@ struct ShutterRulesTests {
     static func main() {
         // The device run: 8 presses in 0.37 s with pre-capture 1 s on.
         let run = replay(presses: 8, gap: 0.05, preCapture: 1)
-        check("pre-capture on: 8 Single presses 0.05 s apart, 6 taken before the photo bound", run.taken == limit,
+        check("pre-capture on: 8 Single presses 0.05 s apart, all taken (under the \(limit)-unit bound)", run.taken == min(8, limit),
               "taken \(run.taken), refused \(run.refused)")
         check("pre-capture on: no press refused for live frames", !run.refused.contains { $0.contains("9 photos") || $0.contains("10 photos") },
               "\(run.refused)")
@@ -80,13 +82,34 @@ struct ShutterRulesTests {
         // The weighting itself (the old code counted each live frame as a photo).
         check("live frames never hold the shutter", ShutterRules.holdsShutter(.preCaptureFrames, items: 9) == 0)
         check("full-size photos hold the shutter", ShutterRules.holdsShutter(.photos, items: 3) == 3)
+        // Build 13 device run (2026-12-31, C05-fast-single-8): 8 Single presses at 5.5 a second, every save about 1.2 s,
+        // so 7 photos were waiting at the 8th press and the old 6-photo bound refused it.
+        var load = 0
+        var refused = 0
+        for _ in 1...8 {
+            if ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: true, single: true,
+                                       heldPhotos: load, load: load, limit: limit) != nil { refused += 1; continue }
+            load += ShutterRules.load(.photos, items: 1, raw: false)
+        }
+        check("8 quick Single presses, none saved yet: all taken", refused == 0)
+        check("a photo with RAW weighs 2", ShutterRules.load(.photos, items: 1, raw: true) == 2)
+        check("live frames weigh nothing, RAW or not", ShutterRules.load(.preCaptureFrames, items: 9, raw: true) == 0)
+        check("6 RAW photos waiting hold the shutter (the old bound for RAW)",
+              ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: false, single: true,
+                                      heldPhotos: 6, load: 6 * ShutterRules.rawWeight, limit: limit) == "6 photos still being saved")
+        check("12 processed photos waiting hold the shutter",
+              ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: false, single: true,
+                                      heldPhotos: 12, load: 12, limit: limit) == "12 photos still being saved")
+        check("11 processed photos waiting: taken",
+              ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: false, single: true,
+                                      heldPhotos: 11, load: 11, limit: limit) == nil)
         check("after one pre-capture press (9 frames + 1 photo) the next Single press is taken",
               ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: true, single: true,
                                       heldPhotos: ShutterRules.holdsShutter(.preCaptureFrames, items: 9) + 1, limit: limit) == nil)
 
         // The memory bound and the other refusals are unchanged.
         check("photos at the bound: refused", ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: false,
-                                                                     single: true, heldPhotos: 6, limit: limit) == "6 photos still being saved")
+                                                                     single: true, heldPhotos: limit, limit: limit) == "\(limit) photos still being saved")
         check("Burst still finishes its frames first", ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: true,
                                                                               single: false, heldPhotos: 0, limit: limit) == "previous picture still being taken")
         check("Single overlaps a picture still being taken", ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: true,

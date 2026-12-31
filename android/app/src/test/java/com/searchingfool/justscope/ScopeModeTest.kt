@@ -11,6 +11,8 @@
 //               feat/scopeui): the level's front/back tilt (LevelMath.pitchDegrees upright, flat, sideways; its steps,
 //               isPitchLevel), its ⋯ row only while the level is on, its strings in both languages, and the mode switch's
 //               green outline and "selected"
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 layout fixes): a tap in Scope at infinity says on screen what it did (both languages)
 
 package com.searchingfool.justscope
 
@@ -479,5 +481,22 @@ class ScopeModeTest {
         assertEquals(listOf(LensKind.ULTRA_WIDE, LensKind.WIDE, LensKind.TELE), p.lenses!!.map { it.kind })
         assertTrue(CameraProfile.lensButtons(listOf(1f)).isEmpty())
         assertNotNull(p.fieldsSet().firstOrNull { it == "lenses" })
+    }
+
+    // ---- a tap in Scope at infinity says what it did (build 13 regression: nothing was shown) ------------------------
+
+    @Test fun scopeTapAtInfinityShowsAMessage() {
+        val src = java.io.File("src/main/java/com/searchingfool/justscope/CameraController.kt").readText()
+        val at = src.indexOf("if (scopeTap) {")
+        assertTrue("the scope tap block", at > 0)
+        val block = src.substring(at, src.indexOf("val mode = ", at))
+        assertTrue(block.contains("R.string.scope_tap_exposure") && block.contains("R.string.scope_tap_manual_exposure"))
+        assertTrue(block.contains("message = text"))
+        for ((file, words) in listOf("src/main/res/values/strings.xml" to "focus stays at infinity",
+                                      "src/main/res/values-cs/strings.xml" to "zůstává na nekonečnu")) {
+            val xml = java.io.File(file).readText()
+            assertTrue("$file scope_tap_exposure", Regex("name="scope_tap_exposure">[^<]*$words").containsMatchIn(xml))
+            assertTrue("$file scope_tap_manual_exposure", Regex("name="scope_tap_manual_exposure">[^<]*$words").containsMatchIn(xml))
+        }
     }
 }
