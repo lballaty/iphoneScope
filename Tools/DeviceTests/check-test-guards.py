@@ -142,7 +142,10 @@ check("reviewselect: the swipe test reads the drawn photo number (review.positio
       'matching(identifier: "review.position")' in review and "e.frame.width >= 1" in review
       and "app.staticTexts.matching(NSPredicate(format: \"label BEGINSWITH %@\", \"\\(n) of \"))" not in review)
 check("reviewselect: the photo number strip is checked in Czech on the device (testPhotoNumberStripCzech)",
-      "func testPhotoNumberStripCzech()" in review and 'openReview(language: "cs", locale: "cs_CZ")' in review)
+      "func testPhotoNumberStripCzech()" in review and 'openReview(language: "cs", locale: "cs_CZ")' in review
+      and "no copy of the photo number in the bar" in review)
+check("review: no bar title on a compact width (iOS 26 drew it cut to \"1\" beside the back button)",
+      '.navigationTitle(sizeClass == .compact ? "" :' in photo_view)
 
 # 11. The camera phone's Settings sheet is a QuietSheet like the remote's (a plain .sheet on the camera screen rebuilt it
 #     with every readout, 4-6 times a second: SETTINGS_SHEET_REDRAWS FAIL, and a ⋯ tap logged "shown" while the
@@ -153,6 +156,11 @@ check("camera: the Settings sheet is presented through QuietSheet (no plain .she
       ".background(QuietSheet(isPresented: $showSetups," in camera_screen and ".sheet(isPresented: $showSetups)" not in camera_screen)
 check("settings sheet: the redraw key includes the open ⋯ actions and mount choices",
       '"\\(actionsFor ?? "")|\\(mountFor ?? "")"' in setups_view)
+check("settings sheet: the open ⋯ and mount reach the list as values (ThemedList's closure compared by what it captures)",
+      "list(state, openActions: actionsFor, openMount: mountFor)" in setups_view
+      and "let _ = (openActions, openMount)" in setups_view
+      and "configurationRow(config, s, actionsOpen: openActions == config.name)" in setups_view
+      and "if actionsFor == config.name" not in setups_view)
 check("settings sheet: ⋯ logs the rows drawn and reads its state back 0.5 s later",
       "settings sheet: action rows drawn for" in setups_view and "configuration actions 0.5 s later:" in setups_view)
 

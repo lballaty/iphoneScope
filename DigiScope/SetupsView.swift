@@ -237,7 +237,7 @@ struct SetupsSheet: View, Equatable {
             Group {
                 if let state {
                     ScrollViewReader { proxy in
-                        list(state)
+                        list(state, openActions: actionsFor, openMount: mountFor)
                             .onAppear {
                                 CaptureDiagnostics.mark("settings sheet: list shown (sheet \(instance))")
                                 ControlProbe.handler("Scroll to configuration") { (name: String) in
@@ -320,8 +320,14 @@ struct SetupsSheet: View, Equatable {
         }
     }
 
-    private func list(_ s: SetupsState) -> some View {
+    /// `openActions` and `openMount` are passed in, not only read from @State inside: ThemedList holds just its content
+    /// closure, and SwiftUI compares that closure by what it captures. Capturing only `self` and `s`, it looked the same
+    /// after a ⋯ tap (an @State holds a reference to its storage, not the value), so the list was not drawn again and the
+    /// action rows never appeared (build 13 iPhone 12 runs 19:59 and 20:23: "configuration actions 0.5 s later:
+    /// Portrait", no "action rows drawn" line, the screenshot showing ⋯ and no rows). Captured values make it differ.
+    private func list(_ s: SetupsState, openActions: String?, openMount: String?) -> some View {
         ThemedList {
+            let _ = (openActions, openMount)
             // This iPhone's own start-up procedure (StartupRole.swift), first so it is easy to find (operator 2026-12-27).
             // Not on iPad (remote only) or Mac (its own Remote/Review choice).
             if !DeviceKind.isPad, !DeviceKind.isMac { StartupRoleSetting() }
@@ -382,7 +388,7 @@ struct SetupsSheet: View, Equatable {
                 let section = sections[index]
                 Section {
                     ForEach(section.configs) { config in
-                        configurationRow(config, s)
+                        configurationRow(config, s, actionsOpen: openActions == config.name)
                             .id(ConfigurationRowID(name: config.name))
                     }
                     if index == 0 {
@@ -530,7 +536,7 @@ struct SetupsSheet: View, Equatable {
         }
     }
 
-    private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
+    private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState, actionsOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
         HStack {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
@@ -585,7 +591,7 @@ struct SetupsSheet: View, Equatable {
                                             level: held == wanted ? .info : .error)
                 }
             } label: {
-                Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
+                Image(systemName: actionsOpen ? "chevron.up.circle" : "ellipsis.circle")
                     .imageScale(.large).padding(.leading, 4)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -594,7 +600,7 @@ struct SetupsSheet: View, Equatable {
             .accessibilityLabel("More for configuration \(config.shownName)")
             .accessibilityIdentifier("config.more.\(config.name)")
         }
-        if actionsFor == config.name {
+        if actionsOpen {
             // One VStack (the row's own alignment and spacing), so the lines below are logged once, not per row.
             VStack(alignment: .leading, spacing: 0) { configurationActions(config) }
                 .onAppear { CaptureDiagnostics.mark("settings sheet: action rows drawn for \(config.name) (sheet \(instance))") }

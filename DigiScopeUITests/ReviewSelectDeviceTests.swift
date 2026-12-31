@@ -206,6 +206,10 @@ final class ReviewSelectDeviceTests: XCTestCase {
         XCTAssertTrue(label.hasPrefix("\(first + 1) z "), "Czech photo number “N z M”: “\(label)”")
         XCTAssertGreaterThanOrEqual(position.frame.width, 1, "drawn")
         XCTAssertLessThanOrEqual(position.frame.maxX, screen.maxX + 0.5, "inside the screen")
+        // The bar shows no second, cut-down copy of the number (run 20:10: a stray "1" beside the back button).
+        let barTexts = app.navigationBars.firstMatch.staticTexts.allElementsBoundByIndex.map(\.label)
+        print("REVIEWSELECT czech: navigation bar texts \(barTexts)")
+        XCTAssertFalse(barTexts.contains { !$0.isEmpty && label.hasPrefix($0) }, "no copy of the photo number in the bar: \(barTexts)")
         Sweeps.keepScreenshot("review photo number in Czech")
     }
 

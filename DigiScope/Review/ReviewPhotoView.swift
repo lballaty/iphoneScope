@@ -137,11 +137,14 @@ struct ReviewPhotoView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { if sizeClass == .compact, let asset { photoNumberStrip(asset) } }
-        .navigationTitle(asset.map { shownTitle($0) } ?? "")
+        // Empty on a compact width: the strip carries the number. iOS 26 still showed the title cut to its first
+        // character beside the back button ("1" for "1 z 1 156", Czech screenshot, run 20:10) despite the empty
+        // principal item.
+        .navigationTitle(sizeClass == .compact ? "" : (asset.map { shownTitle($0) } ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // On a compact width the photo number is the strip above the photo (photoNumberStrip), so the bar's title is
-            // left empty there rather than drawn twice where it fits (the title still names the back button and VoiceOver).
+            // left empty there rather than drawn twice where it fits (with the empty title above).
             if sizeClass == .compact {
                 ToolbarItem(placement: .principal) { EmptyView() }
             }
