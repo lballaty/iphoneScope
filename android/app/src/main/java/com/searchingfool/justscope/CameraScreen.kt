@@ -1171,10 +1171,6 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp).testTag("hold-lock-label"))
             }
-            // The one-time "Tip: hold … to …" line, one hold at a time.
-            if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
-                HoldHintChip(hintHolds, "camera", Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
-            }
             // The Photo / Video switch (J10), bottom left of the live picture: Video picks Video mode, Photo the photo
             // mode used last; a hold opens the video settings. Not over the loupe's position box, a card or mounting, nor
             // during a Repeat run (its status line takes the bottom of the picture; the switch is refused then anyway).
@@ -1238,8 +1234,14 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f) +
                 // Clear of the Photo / Video switch where the picture is too narrow for both side by side.
                 (if (pvShown && pictureWidthDp < PV_BESIDE_DRIFT_DP) 32f else 0f)
-            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn && !moreCard && !repeatCard) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
+            val driftShown = driftOn && !ui.scopeFocusOn && !moreCard && !repeatCard && ui.driftArrow != null
+            DriftArrowBadge(if (driftShown) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
+            // The one-time "Tip: hold … to …" line, one hold at a time; above the drift arrow badge when that shows
+            // (build 13 leftovers: it covered the badge on the first screen after the data was cleared; HintPlace).
+            if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
+                HoldHintChip(hintHolds, "camera", Modifier.align(Alignment.BottomCenter).padding(bottom = HintPlace.bottom(driftShown, driftLift).dp))
+            }
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
             // Not over the Repeat card either (it was drawn across the card's Stop rows, layout matrix 2026-12-31).
