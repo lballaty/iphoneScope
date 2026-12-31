@@ -495,6 +495,14 @@ enum Sweeps {
             // The ⋯ actions are rows in the sheet, not a pop-up menu (a menu in a sheet over the live picture stalled the
             // remote: build 10 run 8, the Repeat sheet's "Every"). Open them and load from the Load row.
             u.step("Setups: ⋯ then Load for “\(config)”", settle: 2) {
+                // Loading a configuration of the other mode (Portrait is No scope) closed the sheet about 3 s later (18:46
+                // run: "setups sheet closed (camera phone)" with no touch on it, then "⋯ not reachable … no scroll view").
+                // Open it again, logged, rather than look for the ⋯ on the camera screen.
+                if !u.app.navigationBars["Settings"].exists {
+                    print("UISIM \(u.role.rawValue) setups: the Settings sheet closed after loading “\(config)”; opening it again for ⋯ → Load")
+                    if let why = u.app.openSettingsSheet() { return u.report("setups ⋯", ok: false, "reopening the sheet: \(why)") }
+                    u.pause(1.5)
+                }
                 let more = u.app.buttons["config.more.\(config)"].firstMatch
                 guard u.reveal(more, in: sheetList, what: "⋯ for “\(config)”", swipes: 10) else { return }
                 print("UISIM \(u.role.rawValue) setups: ⋯ for “\(config)” in view at \(more.frame)")
@@ -508,7 +516,9 @@ enum Sweeps {
         } else {
             print("UISIM \(u.role.rawValue) setups SKIP – no configuration selected on the camera phone")
         }
-        u.tap("Done")
+        u.pause(1)
+        if u.app.navigationBars["Settings"].exists { u.tap("Done") }
+        else { print("UISIM \(u.role.rawValue) setups: the Settings sheet had already closed (after the load); no Done to tap") }
         u.pause(1)
     }
 
