@@ -48,6 +48,9 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/fsdragfix): FullScreenGestureCheck also compiles ExposureResponseSummary.swift
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio): AspectRatioCheck (photo aspect ratio: crops, mask, Eyepiece square, save-time only) and AspectCropFileCheck (real HEIC/JPEG crops keep EXIF, GPS, the setup record)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               fix/b12offmainui, build 12 hot-phone crash patch): OffMainUICheck --hop-only (on-screen messages set on the
+#               main thread only) and SetupFocusLockCheck (a focus lock on a camera that cannot hold a lens position)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -84,6 +87,8 @@ CHECKS=(
   "Tips/TipsCheck|$D/Tips.swift $D/PictureChecks.swift|"
   "Themes/ThemesCheck|$D/Themes.swift|"
   "Themes/FixedColourCheck||$D"
+  "OffMainUI/OffMainUICheck|$D/OffMainUI.swift|$D --hop-only"
+  "Setups/SetupFocusLockCheck|$D/SetupFocusLock.swift|$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
   "FlipMode/FlipModeCheck|$D/FlipMode.swift $D/EyepieceRing.swift|"
   "LiveAnalysis/LiveLumaCheck|$D/LiveLuma.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/SceneMotionDetector.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift|"

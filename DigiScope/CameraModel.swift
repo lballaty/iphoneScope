@@ -1127,6 +1127,8 @@ final class CameraModel: NSObject, ObservableObject {
         var zoom: Double, lens: Float, focusLocked: Bool
         var exposure: String, duration: Double, iso: Float, bias: Float
         var whiteBalance: String, temperature: Float, tint: Float
+        /// The camera can hold a custom lens position (not No scope's virtual camera on some phones; SetupFocusLock.swift).
+        var canLockLens = true
     }
 
     func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
@@ -1163,7 +1165,8 @@ final class CameraModel: NSObject, ObservableObject {
             let state = DeviceState(zoom: self.userZoom(ofDevice: d), lens: d.lensPosition, focusLocked: d.focusMode == .locked,
                                     exposure: exposure, duration: d.exposureDuration.seconds, iso: d.iso,
                                     bias: d.exposureTargetBias - ringShare, whiteBalance: wb,
-                                    temperature: tt.temperature, tint: tt.tint)
+                                    temperature: tt.temperature, tint: tt.tint,
+                                    canLockLens: d.isLockingFocusWithCustomLensPositionSupported)
             DispatchQueue.main.async { completion(text, state) }
         }
     }
@@ -4807,6 +4810,14 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     private func show(shown text: String, english: String, file: String, line: Int) {
+        // On the main thread only (OffMainUI.swift): set from any other thread, SwiftUI rebuilt the control panel on
+        // that thread and overflowed its small stack (build 12, iPhone 13, 2026-12-31 16:06:32 UTC, Stack cool-down).
+        guard Thread.isMainThread else {
+            OffMainUI.onMain("message", file: file, line: line, log: { CaptureDiagnostics.mark($0, level: .warning, file: file, line: line) }) {
+                self.show(shown: text, english: english, file: file, line: line)
+            }
+            return
+        }
         CaptureDiagnostics.mark("message shown: \(english)", level: Self.messageLevel(english), file: file, line: line)
         message = text
         // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).

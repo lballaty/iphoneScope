@@ -847,17 +847,19 @@ extension CameraModel {
     /// logs the result and tells the user if the camera did not take something.
     func checkLoadedConfiguration(named name: String, expected c: CameraConfiguration,
                                   completion: @escaping @MainActor ([String]) -> Void) {
-        var failed = currentConfiguration().differences(from: c).map { "app: \($0)" }
+        let appDifferences = currentConfiguration().differences(from: c)
         deviceReadback { [weak self] text, d in
             guard let self else { return }
+            // A focus lock on a camera that cannot hold a lens position is not a failure: "load it again" cannot help
+            // (operator's iPhone 13, No scope with the ultra wide, 2026-12-31 16:08:19; SetupFocusLock.swift).
+            let focus = d.map { SetupFocusLock.judge(expectedLens: c.camera.lockedLensPosition, canLockLens: $0.canLockLens,
+                                                     focusLocked: $0.focusLocked, lens: $0.lens) }
+            let unsupported = focus?.unsupported == true
+            var failed = SetupFocusLock.appDifferences(appDifferences, unsupported: unsupported).map { "app: \($0)" }
             if let d {
                 let e = c.camera
                 if abs(d.zoom - e.zoom) > 0.02 { failed.append("camera: zoom \(d.zoom)") }
-                if let lens = e.lockedLensPosition {
-                    if !d.focusLocked || abs(d.lens - lens) > 0.02 { failed.append("camera: focus \(d.focusLocked ? "locked" : "auto") \(d.lens)") }
-                } else if d.focusLocked {
-                    failed.append("camera: focus still locked")
-                }
+                if let problem = focus?.failure { failed.append(problem) }
                 if let dur = e.manualDuration, let iso = e.manualISO {
                     if d.exposure != "manual" || abs(d.duration - dur) > dur * 0.03 || abs(d.iso - iso) > 2 {
                         failed.append("camera: exposure \(d.exposure) \(d.duration) s ISO \(d.iso)")
@@ -876,8 +878,16 @@ extension CameraModel {
                     failed.append("camera: white balance still locked")
                 }
             }
+            if unsupported, let lens = c.camera.lockedLensPosition {
+                CaptureDiagnostics.mark(SetupFocusLock.unsupportedLine(name: name, expectedLens: lens), level: .warning)
+            }
             if failed.isEmpty {
-                CaptureDiagnostics.mark("setups: configuration “\(name)” check PASS – the camera has it (\(text))")
+                CaptureDiagnostics.mark("setups: configuration “\(name)” check PASS – the camera has it\(unsupported ? " (focus automatic: this camera can't hold a lens position)" : "") (\(text))")
+                if unsupported {
+                    let notice: LocalizedStringResource = "“\(name)”: this camera can't hold a set focus – focus stays automatic"
+                    self.setupsNotice = notice.shown
+                    self.show(notice)
+                }
             } else {
                 CaptureDiagnostics.mark("setups: configuration “\(name)” check FAIL – \(failed.joined(separator: "; ")) (\(text))")
                 // Shown on both phones: the user must not believe a setting is on when it is not.

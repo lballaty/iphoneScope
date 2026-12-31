@@ -27658,6 +27658,22 @@
         }
       }
     },
+    "“%@”: this camera can't hold a set focus – focus stays automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“: tato kamera neudrží nastavené ostření – ostření zůstává automatické"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”: this camera can't hold a set focus – focus stays automatic"
+          }
+        }
+      }
+    },
     "•" : {
       "shouldTranslate" : false
     },
