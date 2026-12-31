@@ -513,7 +513,11 @@ enum Sweeps {
                 // "SETTINGS_SHEET_REDRAWS … the app never idles"), which slows the test's snapshots; 3 s was not enough
                 // at 19:00 although the app logged "configuration actions shown for Portrait".
                 guard u.waitFor(load, 8) else {
-                    print("UISIM \(u.role.rawValue) setups: no config.action.load.\(config) after ⋯; list: \(sheetList.debugDescription.prefix(4000))")
+                    // Every button in the sheet, compactly (a full tree dump was cut off before the row at 19:13).
+                    let shown = sheetList.buttons.allElementsBoundByIndex.prefix(60).map { b in
+                        "[\(b.identifier.isEmpty ? "-" : b.identifier) “\(b.label.prefix(30))” y\(Int(b.frame.minY))]"
+                    }
+                    print("UISIM \(u.role.rawValue) setups: no config.action.load.\(config) after ⋯; sheet buttons: \(shown.joined(separator: " "))")
                     return u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯")
                 }
                 guard u.reveal(load, in: sheetList, what: "Load row for “\(config)”") else { return }
