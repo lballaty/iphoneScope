@@ -8,6 +8,8 @@
 //              and turned into upright JPEGs only when saved. yuvToNv21 is pure (unit-tested).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 Android press queue): PreCaptureRing.takeBefore, a press's frames end at the press
 
 package com.searchingfool.justscope
 
@@ -134,6 +136,17 @@ class PreCaptureRing {
      */
     @Synchronized fun take(beforeMs: Long, seconds: Float): List<LiveFrame> =
         frames.filter { it.atMs < beforeMs && beforeMs - it.atMs <= seconds * 1000 }.also { frames.clear() }
+
+    /**
+     * A press's pre-capture frames (build 13, the iPhone's window that ends at the press): the last [seconds] before the
+     * press at [pressMs], oldest first. Only frames before the press leave the ring; later ones stay for the next press,
+     * so a press whose capture waited behind an earlier shot never saves frames from after it, and no frame is saved twice.
+     */
+    @Synchronized fun takeBefore(pressMs: Long, seconds: Float): List<LiveFrame> {
+        val taken = frames.filter { it.atMs < pressMs && pressMs - it.atMs <= seconds * 1000 }
+        frames.removeAll { it.atMs < pressMs }
+        return taken
+    }
 
     /** The frames now, oldest first; the ring is left as it is (the remote's seen frame). */
     @Synchronized fun peek(): List<LiveFrame> = frames.toList()

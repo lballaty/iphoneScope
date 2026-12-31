@@ -117,6 +117,10 @@
 //               launch extras diagFakeSuggestion / diagSuggestionAnswer; remote / clicker / trigger presses remembered
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): a tap in Scope at infinity says what it did, as on the iPhone
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               b13 Android press queue): timer-off presses queue with the picture adjustments read at the press
+//               (PressQueue, shot.picture / shot.picture_changed), the shot's adjustments used by its saves (shotPicture),
+//               a queued press's pre-capture window ends at the press; parity with the iPhone's 88c768c (R12)
 
 package com.searchingfool.justscope
 
@@ -1171,7 +1175,7 @@ class CameraController(private val context: Context) {
         }
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
@@ -1416,6 +1420,11 @@ class CameraController(private val context: Context) {
         clearRange("camera closed")   // J17: a clamp or manual hold belongs to this camera
         updateLevel("camera closed")
         thread?.quitSafely(); thread = null; handler = null; executor = null
+        // Presses still waiting for the camera are not taken by the next camera session (build 13 press queue).
+        pressQueue.clear().takeIf { it > 0 }?.let { n ->
+            DiagnosticsLog.warn("shutter.dropped", mapOf("count" to n, "line" to "camera closed: $n waiting press(es) not taken"))
+        }
+        drainRetryScheduled = false
         _state.update { it.copy(ready = false, countdown = null, capturing = false) }
     }
 
@@ -2182,7 +2191,14 @@ class CameraController(private val context: Context) {
             it.stopAsked = true
             return
         }
-        if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
+        // A plain Single press (timer off, no Repeat, no bracket) while the previous Single is still being taken waits in the
+        // press queue with its own picture adjustments (PressQueue.kt, the iPhone takes such a press too); Burst, Stack,
+        // runs, a counting timer or a Steady wait still refuse it.
+        val plainSingle = st.settings.shootMode == ShootMode.SINGLE && st.settings.timerSeconds == 0 &&
+            !st.settings.repeatOn && !st.settings.bracket.isOn && !st.settings.bracket.isFocusOn
+        val queueBehind = plainSingle && st.capturing && st.countdown == null && !st.waitingSteady &&
+            st.progress == null && st.exposing == null
+        if (!st.ready || ((st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) && !queueBehind)) {
             DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
             return
@@ -2221,7 +2237,26 @@ class CameraController(private val context: Context) {
                 secs = maxOf(secs, coolS)
             }
         }
-        pendingPress = PressMark(source, pressNs, immediate = secs == 0 && !(st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO))
+        val immediate = secs == 0 && !(st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)
+        // Timer off (photo modes): the press joins the queue with the picture adjustments read now, so a picture change
+        // that arrives before the camera thread takes it (browser remote, fast taps) does not reach this photo (iPhone
+        // pictureAtPress, build 13 R12). Timer, Steady and Repeat read them when the photo is taken (pendingPress).
+        if (immediate && st.settings.shootMode != ShootMode.VIDEO) {
+            val raw = st.settings.raw && rawInSession && RawRule.allowed(st.settings.zoom)
+            val offer = pressQueue.offer(source, pressNs, st.settings.adjustments, raw, st.pendingSaves, savingRaw.get())
+            if (offer.press == null) {
+                DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to true, "busy" to true,
+                    "why" to offer.refused, "line" to "shutter ignored: ${offer.refused}"))
+                return
+            }
+            if (offer.waiting > 1 || st.capturing) DiagnosticsLog.info("shutter.queued", mapOf("source" to source,
+                "waiting" to offer.waiting, "load" to offer.load, "picture" to PressQueue.pictureText(offer.press.picture),
+                "line" to "press queued behind the shot in progress: ${offer.waiting} waiting (load ${offer.load} of ${pressQueue.maxLoad}" +
+                    "${if (raw) ", RAW counts ${PressQueue.RAW_WEIGHT}" else ""}), picture ${PressQueue.pictureText(offer.press.picture)}"))
+            h.post { drainPresses(h) }
+            return
+        }
+        pendingPress = PressMark(source, pressNs, immediate = immediate)
         if (secs <= 0) { h.post { fire(h) }; return }   // off or Steady (Steady waits inside shootOnce)
         _state.update { it.copy(countdown = secs) }
         fun tick(left: Int) {
@@ -2256,6 +2291,44 @@ class CameraController(private val context: Context) {
         else DiagnosticsLog.info("preflight.cancelled", mapOf("source" to p.source))
     }
 
+    /**
+     * On the camera thread: takes the oldest queued press when the camera is free (each press posts one call). While a
+     * shot, a timer, a Steady wait or a run is in progress it looks again in 30 ms (only while presses wait; one retry
+     * scheduled at a time); a press that waited [PressQueue.STALE_MS] is dropped and logged.
+     */
+    private fun drainPresses(h: Handler) {
+        if (handler !== h) return
+        val head = pressQueue.peek() ?: return
+        val waitedMs = (SystemClock.elapsedRealtimeNanos() - head.ns) / 1_000_000L
+        if (waitedMs > PressQueue.STALE_MS) {
+            pressQueue.poll()
+            DiagnosticsLog.warn("shutter.dropped", mapOf("source" to head.source, "waitedMs" to waitedMs,
+                "line" to "press dropped: the camera was not free for $waitedMs ms (${pressQueue.size} still waiting)"))
+            drainPresses(h)
+            return
+        }
+        val ui = _state.value
+        val busy = !ui.ready || ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null ||
+            ui.exposing != null || recording || repeatRun != null || lucky != null || longRun != null ||
+            // A timer or Steady press posted in the last second and not yet taken keeps its slot (an older mark is one a
+            // blocked path left behind: it no longer holds the queue).
+            pendingPress?.let { SystemClock.elapsedRealtimeNanos() - it.ns < 1_000_000_000L } == true
+        if (busy) { scheduleDrain(h); return }
+        val press = pressQueue.poll() ?: return
+        pendingPress = PressMark(press.source, press.ns, immediate = true, picture = press.picture)
+        fire(h)
+        // The presses still waiting were posted while busy and found a retry already scheduled (or none): look again.
+        // Emulator 2026-12-31: 8 remote presses back to back took 2 photos and left 6 waiting without this.
+        if (pressQueue.size > 0) scheduleDrain(h)
+    }
+
+    /** One look at the press queue in 30 ms (at most one scheduled at a time). */
+    private fun scheduleDrain(h: Handler) {
+        if (drainRetryScheduled) return
+        drainRetryScheduled = true
+        h.postDelayed({ drainRetryScheduled = false; drainPresses(h) }, 30)
+    }
+
     /** After the timer: a Repeat series, or one shot. */
     private fun fire(h: Handler) {
         val st = _state.value.settings
@@ -2269,7 +2342,10 @@ class CameraController(private val context: Context) {
     /** One shot in the current mode; with Steady, after the scope has been still. */
     private fun shootOnce(h: Handler) {
         if (mountingBlocks(MountingPath.Capture(_state.value.settings.shootMode.name, if (repeatRun != null) "Repeat shot" else "shot"),
-                if (repeatRun != null) CaptureSource.REPEAT else CaptureSource.of(pendingPress?.source ?: "other"))) return
+                if (repeatRun != null) CaptureSource.REPEAT else CaptureSource.of(pendingPress?.source ?: "other"))) {
+            pendingPress = null   // the blocked press is not left for a later shot (or the press queue) to find
+            return
+        }
         shotAtMs = System.currentTimeMillis()
         if (_state.value.settings.timerSeconds == CameraSettings.STEADY) waitForSteady(h) else takePhoto()
     }
@@ -3451,9 +3527,20 @@ class CameraController(private val context: Context) {
     @Volatile private var burstRawNotice: BurstRawRule.Notice? = null
 
     // Shutter delay (shot.timing, ShutterTiming.kt): the press, and the still shot in flight with its timestamps.
-    // [immediate]: timer off and no Repeat, so the photo should follow the press at once.
-    private class PressMark(val source: String, val ns: Long, val immediate: Boolean)
+    // [immediate]: timer off and no Repeat, so the photo should follow the press at once. [picture]: the adjustments read at
+    // the press (a queued press, PressQueue.kt); null: read when the photo is taken (timer, Steady, Repeat, trigger).
+    private class PressMark(val source: String, val ns: Long, val immediate: Boolean, val picture: Adjustments? = null)
     @Volatile private var pendingPress: PressMark? = null
+    /** Timer-off photo presses waiting for the camera thread, each with its own picture adjustments (build 13). */
+    private val pressQueue = PressQueue()
+    @Volatile private var drainRetryScheduled = false
+    /** The picture adjustments of the shot being taken (read at the press or at the shot), used when its photos are saved. */
+    @Volatile private var shotPicture: Adjustments? = null
+    /** Shots since launch, for the shot.picture line (the iPhone's "shot N"). */
+    private var pictureShotCount = 0L
+    /** This Single takes a RAW (for the save limit: a photo with RAW counts 2); Single saves with RAW still running. */
+    @Volatile private var singleRawAtShot = false
+    private val savingRaw = java.util.concurrent.atomic.AtomicInteger(0)
     private class ShotClock(val source: String, val mode: ShootMode, val reference: String, val refNs: Long, val zsl: Boolean,
                             val zslOff: String?, val exposureMode: String, val timestampSource: Int?) {
         @Volatile var sensorNs: Long? = null
@@ -3569,6 +3656,21 @@ class CameraController(private val context: Context) {
         val st = _state.value.settings
         if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
         val mode = st.shootMode
+        // The picture adjustments this shot is saved with: the press's for a queued press (build 13, iPhone pictureAtPress),
+        // otherwise those in force now (timer, Steady, Repeat, motion trigger: the photo is taken now). Read here once and
+        // used by every save of this shot (onJpeg, Burst/Stack, bracket, pre-capture), never again when the photo arrives.
+        val atPress = press?.picture
+        val picture = atPress ?: st.adjustments
+        shotPicture = picture
+        // A queued press's pre-capture window ends at the press (iPhone preCaptureTake), not when its capture runs.
+        val pressMs = if (atPress != null && press != null) press.ns / 1_000_000L else null
+        DiagnosticsLog.info("shot.picture", mapOf("code" to "PICTURE_AT_PRESS", "source" to (press?.source ?: "auto"),
+            "atPress" to (atPress != null), "picture" to PressQueue.pictureText(picture),
+            "line" to PressQueue.shotLine(++pictureShotCount, mode.name.lowercase(java.util.Locale.US), picture, atPress != null)))
+        if (atPress != null && press != null) PressQueue.changedLine(atPress, st.adjustments, (nowNs - press.ns) / 1_000_000L)?.let {
+            DiagnosticsLog.info("shot.picture_changed", mapOf("code" to "PICTURE_AT_PRESS", "source" to press.source,
+                "atPress" to PressQueue.pictureText(atPress), "now" to PressQueue.pictureText(st.adjustments), "line" to it))
+        }
         // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
         // Review 2026-12-27: the cool-down is checked again here, where every path arrives (shutter, timer, Steady,
         // Repeat, motion trigger), not only at the shutter's countdown.
@@ -3704,6 +3806,7 @@ class CameraController(private val context: Context) {
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
         val withRaw = mode == ShootMode.SINGLE && raw != null && rawPlan.takesRaw
         val burstWithRaw = mode == ShootMode.BURST && raw != null && rawPlan.inCapture != null
+        singleRawAtShot = withRaw
         rawWholeSensorZoomed = withRaw && rawPlan.sensorFrameAfter
         stackTiffAtPress = rawPlan.stackTiff
         rawSkippedFull = wantRaw && useFull
@@ -3728,8 +3831,8 @@ class CameraController(private val context: Context) {
         // Pre-capture: the live frames from just before the press are saved with the shot.
         // Sharpest from before the press (J11): Burst, or Single with Fast shutter; read before pre-capture empties the ring.
         if (st.preCaptureBest && (mode == ShootMode.BURST || (mode == ShootMode.SINGLE && st.fastShutter)))
-            savePreCaptureSharpest(caps, SystemClock.elapsedRealtime(), alsoSavedAll = st.preCaptureS > 0f)
-        if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps)
+            savePreCaptureSharpest(caps, pressMs ?: SystemClock.elapsedRealtime(), alsoSavedAll = st.preCaptureS > 0f)
+        if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps, pressMs)
         // High-speed burst: the frames come from the live stream (collected on the analysis thread).
         if (mode == ShootMode.BURST && st.highSpeedBurst) {
             hsTarget = count
@@ -4004,7 +4107,7 @@ class CameraController(private val context: Context) {
         if (bracketCompSteps != 0) { bracketCompSteps = 0; handler?.post { updateRepeating() } }
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
@@ -4215,7 +4318,7 @@ class CameraController(private val context: Context) {
         focusRun = null
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
@@ -4254,7 +4357,7 @@ class CameraController(private val context: Context) {
     private fun finishHighSpeed(frames: List<LiveFrame>, caps: CameraCaps) {
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val burst = ui.settings.burst
         val run = repeatRun
@@ -4282,13 +4385,20 @@ class CameraController(private val context: Context) {
         }
     }
 
-    private fun savePreCapture(caps: CameraCaps) {
+    /** [pressMs]: a queued press's time (elapsedRealtime): the window ends there, not when its capture runs; null: now. */
+    private fun savePreCapture(caps: CameraCaps, pressMs: Long? = null) {
         // Only pre-capture's own length: the ring may keep longer for the remote's seen frame.
-        val frames = preRing.take(SystemClock.elapsedRealtime(), _state.value.settings.preCaptureS)
+        val nowMs = SystemClock.elapsedRealtime()
+        val frames = if (pressMs != null) preRing.takeBefore(pressMs, _state.value.settings.preCaptureS)
+            else preRing.take(nowMs, _state.value.settings.preCaptureS)
+        if (pressMs != null) DiagnosticsLog.info("precapture.window", mapOf("frames" to frames.size,
+            "line" to "pre-capture: ${frames.size} frames; window ends at the press, newest " +
+                (frames.lastOrNull()?.let { String.format(java.util.Locale.US, "%.2f s before it", (pressMs - it.atMs) / 1000.0) } ?: "none") +
+                String.format(java.util.Locale.US, ", capture started %.2f s after the press", (nowMs - pressMs) / 1000.0)))
         if (frames.isEmpty()) return
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val g = shotGeo
         val flip = shotFlip
@@ -4439,7 +4549,7 @@ class CameraController(private val context: Context) {
         val mode = collectMode
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        val adjust = shotPicture ?: ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val burst = ui.settings.burst
         val run = repeatRun
@@ -4526,7 +4636,11 @@ class CameraController(private val context: Context) {
         val fullLowStorage = fullStorageLow.also { fullStorageLow = false }
         val noRawFull = rawSkippedFull.also { rawSkippedFull = false }
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
-        val adjust = ui.settings.adjustments
+        // The shot's own adjustments (read at the press or the shot in takePhoto), not those in force as it arrives.
+        val adjust = shotPicture ?: ui.settings.adjustments
+        // A photo with RAW counts 2 toward the press queue's save limit until it is saved.
+        val withRawSave = singleRawAtShot.also { singleRawAtShot = false }
+        if (withRawSave) savingRaw.incrementAndGet()
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val name = (pairedPhotoName.also { pairedPhotoName = null } ?: PhotoNaming.next(context, ShootMode.SINGLE)) + ".jpg"
         val g = shotGeo
@@ -4585,6 +4699,8 @@ class CameraController(private val context: Context) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1,
                     quickPreview = if (it.quickPreviewSeq == seq) null else it.quickPreview) }
                 fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            } finally {
+                if (withRawSave) savingRaw.decrementAndGet()
             }
         }
     }
