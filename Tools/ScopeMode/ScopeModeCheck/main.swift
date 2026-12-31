@@ -27,6 +27,8 @@
 //               FAILS when a path goes back to one shared set or a No scope Single stops asking for .quality
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/fullscreengestures): the source scan also fails a custom exposure set without isExposureModeSupported(.custom)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): the fast-shutter scan covers both ways a Single is asked for (at the press, in runCapture)
 //
 
 import Foundation
@@ -627,7 +629,10 @@ do {
     check("source: quality ceiling at start and after a camera swap", model.components(separatedBy: "maxPhotoQualityPrioritization = .quality").count == 3)
     check("source: a Single takes the person's fast shutter only (Photo default: off => quality)",
           // J15: the RAW in the capture comes from the shot's RAW plan (RawAndResolution.swift); fast is still the person's.
-          model.contains("let fast = fastShutter\n") && model.contains("let photo = await startPhoto(raw: singleRaw.inCapture != nil, fast: fast,"))
+          // Both ways a Single is asked for: at the press (shutter(delay:), Design/Shutter-Delay.md) and in runCapture.
+          model.components(separatedBy: "let fast = fastShutter\n").count == 3
+          && model.contains("photo = await startPhoto(raw: singleRaw.inCapture != nil, fast: fast,")
+          && model.contains("beginPhoto(raw: plan.inCapture != nil, fast: fast,"))
     check("source: PHOTO_QUALITY logged per shot and for the output", model.contains("CaptureDiagnostics.mark(PhotoQuality.line(")
           && model.contains("photo output [PHOTO_QUALITY]"))
     check("source: constituent photos never forced", !model.contains("isVirtualDeviceConstituentPhotoDeliveryEnabled = true"))

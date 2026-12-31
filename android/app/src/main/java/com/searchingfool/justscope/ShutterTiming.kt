@@ -9,6 +9,9 @@
 //              instead and the event says so (sensorBasis "callback").
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-shutter)
 // Created: 2026-12-25
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): pressToAskedMs (the app's own wait, as the iPhone's SHUTTER_TIMING) and
+//               pressToPreviewMs (the quick preview, QuickPreview.kt)
 
 package com.searchingfool.justscope
 
@@ -44,12 +47,17 @@ object ShutterTiming {
     fun event(
         source: String, mode: String, reference: String, pressNs: Long, sensorNs: Long?, timestampSource: Int?,
         startedCallbackNs: Long?, savedNs: Long?, zsl: Boolean, zslOff: String?, zslResult: Boolean?, exposureMode: String,
+        askedNs: Long? = null, previewNs: Long? = null,
     ): Map<String, Any?> {
         val realtime = timestampSource == SOURCE_REALTIME
         val toSensor = pressToSensor(pressNs, sensorNs, realtime, startedCallbackNs)
         return linkedMapOf(
             "source" to source, "mode" to mode, "reference" to reference,
+            // The app's own wait before the camera was asked (CameraCaptureSession.capture), as the iPhone's press→asked.
+            "pressToAskedMs" to askedNs?.let { ms(pressNs, it) },
             "pressToSensorMs" to toSensor?.first, "sensorBasis" to (toSensor?.second ?: "none"),
+            // The quick preview on the thumbnail (QuickPreview.kt), before the photo is adjusted and saved.
+            "pressToPreviewMs" to previewNs?.let { ms(pressNs, it) },
             "pressToSavedMs" to savedNs?.let { ms(pressNs, it) },
             "zsl" to zsl, "zslOff" to zslOff, "zslResult" to zslResult,
             "timestampSource" to sourceName(timestampSource), "exposureMode" to exposureMode,
@@ -58,6 +66,17 @@ object ShutterTiming {
 
     /** The latest shot's numbers, for the camera report sent with Send diagnostics. */
     @Volatile var last: Map<String, Any?>? = null
+}
+
+/**
+ * Shutter sound (release plan R4): Camera2 makes no sound of its own and justScope plays none, so photos are silent, as
+ * the iPhone's "Shutter sound: Off". Where the region requires a shutter sound (Android 13+:
+ * MediaActionSound.mustPlayShutterSound(), as the iPhone hides its switch in Japan and Korea) the app plays the system's
+ * shutter click for every photo; there is no switch on Android.
+ */
+object RegionShutterSound {
+    const val FIRST_SDK = 33
+    fun plays(sdk: Int, mustPlay: Boolean): Boolean = sdk >= FIRST_SDK && mustPlay
 }
 
 object ZslDecision {

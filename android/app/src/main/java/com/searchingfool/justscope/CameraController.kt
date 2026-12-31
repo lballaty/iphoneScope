@@ -71,6 +71,9 @@
 //               the thermal status while recording with the heat warning before throttling (heatAdvice); the
 //               "recording finished" line with frames, dropped frames, thermal start -> end, file size, codec, audio
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shot.timing gains pressToAskedMs and pressToPreviewMs; a Single photo's
+//               quick preview on the thumbnail before it is saved (showQuickPreview, shot.preview / shot.preview_failed)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 (Design/Slow-Shutter.md, SlowShutterRules.kt): in manual
 //               exposure the repeating request never runs slower than 1/15 s (ISO raised, liveExposure); the press takes a
 //               slower shutter as its own TEMPLATE_STILL_CAPTURE request (AE off, the photo's shutter and ISO, frame
@@ -229,6 +232,11 @@ data class CameraUiState(
     /** Photos taken but still being adjusted and saved (shown on the shutter). */
     val pendingSaves: Int = 0,
     val lastPhoto: android.net.Uri? = null,
+    /** Quick preview (QuickPreview.kt): the newest Single photo's thumbnail from the camera's JPEG, before it is saved.
+     *  [quickPreviewSeq] numbers the previews; [lastPhotoSeq] is the preview number of the photo saved as [lastPhoto]. */
+    val quickPreview: android.graphics.Bitmap? = null,
+    val quickPreviewSeq: Int = 0,
+    val lastPhotoSeq: Int = 0,
     /** Burst/Stack progress on the shutter ("3/10", "Combining…"). */
     val progress: String? = null,
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
@@ -1549,7 +1557,9 @@ class CameraController(private val context: Context) {
 
     /** The last photo was deleted (from the thumbnail's hold menu): the thumbnail goes. */
     fun forgetLastPhoto(uri: android.net.Uri) {
-        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null) else it }
+        // Its quick preview goes with it (QuickPreview.kt), unless a newer photo's preview is already showing.
+        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null,
+            quickPreview = if (it.quickPreviewSeq <= it.lastPhotoSeq) null else it.quickPreview) else it }
     }
 
     /** A message from the hold menus (Flagged, Deleted, …). */
@@ -2593,6 +2603,9 @@ class CameraController(private val context: Context) {
         @Volatile var sensorNs: Long? = null
         @Volatile var startedNs: Long? = null
         @Volatile var zslResult: Boolean? = null
+        /** When CameraCaptureSession.capture was called, and when the quick preview was on the thumbnail. */
+        @Volatile var askedNs: Long? = null
+        @Volatile var previewNs: Long? = null
     }
     @Volatile private var shotClock: ShotClock? = null
 
@@ -2600,9 +2613,44 @@ class CameraController(private val context: Context) {
     private fun logShotTiming(c: ShotClock?, savedNs: Long?) {
         c ?: return
         val details = ShutterTiming.event(c.source, c.mode.name, c.reference, c.refNs, c.sensorNs, c.timestampSource, c.startedNs,
-            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode)
+            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode, askedNs = c.askedNs, previewNs = c.previewNs)
         ShutterTiming.last = details
         DiagnosticsLog.info("shot.timing", details)
+    }
+
+    // Shutter sound (RegionShutterSound, R4): silent, except where the region requires the sound (Android 13+).
+    private val regionSound: android.media.MediaActionSound? by lazy {
+        val must = android.os.Build.VERSION.SDK_INT >= RegionShutterSound.FIRST_SDK && android.media.MediaActionSound.mustPlayShutterSound()
+        val plays = RegionShutterSound.plays(android.os.Build.VERSION.SDK_INT, must)
+        DiagnosticsLog.info("shutter.sound", mapOf("plays" to plays, "regionRequires" to must, "sdk" to android.os.Build.VERSION.SDK_INT,
+            "line" to if (plays) "shutter sound: played for every photo (required in this region)" else "shutter sound: off (photos are silent)"))
+        if (plays) android.media.MediaActionSound().apply { load(android.media.MediaActionSound.SHUTTER_CLICK) } else null
+    }
+
+    // Quick preview (QuickPreview.kt, J5): decoded on its own thread, never the camera's or the save thread.
+    private val previewer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-preview") }
+    private val previewCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Shows the Single photo's [bytes] on the thumbnail at once (preview number [seq]); logs shot.preview with its times. */
+    private fun showQuickPreview(bytes: ByteArray, clock: ShotClock?, seq: Int) {
+        previewer.execute {
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val decoded = try {
+                QuickPreview.decode(bytes)
+            } catch (e: Throwable) {   // includes OutOfMemoryError: the photo is still saved; only its early thumbnail is lost
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+                null
+            }
+            if (decoded == null) {
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("why" to "JPEG not decodable", "bytes" to bytes.size))
+                return@execute
+            }
+            val now = SystemClock.elapsedRealtimeNanos()
+            clock?.previewNs = now
+            _state.update { if (seq > it.quickPreviewSeq) it.copy(quickPreview = decoded.first, quickPreviewSeq = seq) else it }
+            DiagnosticsLog.info("shot.preview", mapOf("how" to decoded.second, "px" to "${decoded.first.width}x${decoded.first.height}",
+                "decodeMs" to ShutterTiming.ms(t0, now), "pressToPreviewMs" to clock?.let { ShutterTiming.ms(it.refNs, now) }))
+        }
     }
 
     /** Camera shots since launch, for the PHOTO_QUALITY line's capture number. */
@@ -2814,7 +2862,10 @@ class CameraController(private val context: Context) {
             if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
-                    if (clock.startedNs == null) clock.startedNs = SystemClock.elapsedRealtimeNanos()   // first frame only
+                    if (clock.startedNs == null) {   // first frame only
+                        clock.startedNs = SystemClock.elapsedRealtimeNanos()
+                        regionSound?.play(android.media.MediaActionSound.SHUTTER_CLICK)
+                    }
                     synchronized(startRotations) { startRotations.add(motion.rotationSpeed) }
                 }
 
@@ -2856,6 +2907,7 @@ class CameraController(private val context: Context) {
                 }
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
+            clock.askedNs = SystemClock.elapsedRealtimeNanos()
             DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
             logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw, slowest?.first,
                 if (zsl.on) "yes" else "no (${zsl.reason})")
@@ -3209,6 +3261,9 @@ class CameraController(private val context: Context) {
         val whole = timelapseCopyFor(run, crop)
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
+        // On the thumbnail now, while it is adjusted and saved behind (QuickPreview.kt).
+        val seq = previewCount.incrementAndGet()
+        showQuickPreview(bytes, clock, seq)
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
@@ -3234,10 +3289,12 @@ class CameraController(private val context: Context) {
                         wholeSensor -> R.string.raw_whole_sensor_saved
                         else -> R.string.photo_saved
                     }),
-                    photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                    photosSaved = it.photosSaved + 1, lastPhoto = uri, lastPhotoSeq = seq,
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
-                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                // The quick preview of a photo that was not saved goes: the thumbnail must not show a photo that is not there.
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1,
+                    quickPreview = if (it.quickPreviewSeq == seq) null else it.quickPreview) }
                 fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }

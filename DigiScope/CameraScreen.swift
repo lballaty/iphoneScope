@@ -64,6 +64,8 @@
 //               AE/AF lock (VolumeHoldCapture.swift); its setting below "Side buttons take a photo"
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): ⋯ → Screen and power → Zebra level (where the exposure warnings start marking)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): "Shutter sound" switch (ShutterSound.key), logged at launch and on change
 //
 
 import AVKit
@@ -139,6 +141,9 @@ struct CameraScreen: View {
     /// "Hold volume up to lock focus and exposure" (J6; on by default). Off, volume up is the shutter as before.
     @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
     @State private var volumeHoldTracker = VolumeHoldTracker()
+    /// "Shutter sound" (Shoot → More…; on by default): off, photos are taken silently where iOS allows it (ShutterSound,
+    /// release plan R4). Read by the camera for each photo; the switch shows only where iOS allows it.
+    @AppStorage(ShutterSound.key) private var shutterSound = true
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -201,6 +206,7 @@ struct CameraScreen: View {
                 if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
                 if peaking { CaptureDiagnostics.mark("peaking on (camera phone, restored at launch)") }
                 CaptureDiagnostics.mark("side buttons take a photo: \(sideButtons ? "on" : "off") (camera phone, at launch)")
+                CaptureDiagnostics.mark("shutter sound: \(shutterSound ? "on" : "off") (camera phone, at launch; the switch shows once iOS says it may be off)")
                 updatePeaking()
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
@@ -322,6 +328,12 @@ struct CameraScreen: View {
             })
             .onChange(of: sideButtons) { _, on in
                 CaptureDiagnostics.mark("side buttons take a photo: \(on ? "on" : "off (volume buttons and Camera Control left to iOS)") (camera phone)")
+            }
+            .onChange(of: shutterSound) { _, on in
+                CaptureDiagnostics.mark("shutter sound: \(on ? "on" : "off") (camera phone; iOS allows it off: \(camera.shutterSoundSwitchable))")
+            }
+            .onChange(of: camera.shutterSoundSwitchable) { _, allowed in
+                CaptureDiagnostics.mark("shutter sound: switch \(allowed ? "shown" : "hidden (iOS requires the sound here)"), sound \(shutterSound ? "on" : "off")")
             }
             .onChange(of: camera.mounting.isOn) { _, on in
                 guard on else { return }
@@ -918,6 +930,7 @@ struct CameraScreen: View {
                              lastPhotoMenu: reviewAllowedHere ? { [lastPhotoHold] done in lastPhotoHold.rows(done) } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                              sideButtons: $sideButtons,
+                             shutterSound: ShutterSound.showsSwitch(supported: camera.shutterSoundSwitchable, cameraPhone: true) ? $shutterSound : nil,
                              // Hold the shutter: the preset list (PresetHold.swift).
                              presetPhone: "camera phone", onAllSettings: { showSetups = true },
                              // Under the picture: the More… card slides up over the panel and the picture's bottom, up

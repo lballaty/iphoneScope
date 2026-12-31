@@ -69,6 +69,8 @@
 //               J7): Colour → More… → "Light" menu: Auto, Daylight, Cloudy, Shade, Tungsten, Fluorescent (WhiteBalancePreset)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): Expo → metering menu beside EV; Shoot → More… → Bracket and Step (Single)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): Shoot → More… → Shutter sound (camera phone, where iOS allows it off)
 //
 
 import SwiftUI
@@ -114,6 +116,8 @@ struct ControlPanel: View {
     var sideButtons: Binding<Bool>? = nil
     /// "Hold volume up to lock focus and exposure" (J6, VolumeHold.swift), shown under "Side buttons take a photo".
     @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
+    /// Camera phone only, where iOS allows it: "Shutter sound" in the Shoot tab's More… card (ShutterSound; nil elsewhere).
+    var shutterSound: Binding<Bool>? = nil
     /// The shutter's hold (PresetHold.swift): "camera phone" or "remote" for its log; nil: no hold on the shutter.
     var presetPhone: String? = nil
     /// Opens the full Settings screen (the preset list's All settings…).
@@ -1467,6 +1471,13 @@ struct ControlPanel: View {
                 .onChange(of: volumeHold) { _, on in
                     CaptureDiagnostics.mark("volume up hold to lock: \(on ? "on" : "off (volume up is only the shutter)") (camera phone) [VOLUME_HOLD]")
                 }
+            }
+            // Camera phone only, where iOS allows silent photos (not in regions that require the sound, release plan R4).
+            if let shutterSound {
+                Toggle(isOn: shutterSound) {
+                    Text("Shutter sound")
+                }
+                .accessibilityIdentifier("shutterSoundToggle")
             }
             Text(shootNote)
                 .font(.caption)
