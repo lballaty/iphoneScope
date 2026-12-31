@@ -63,8 +63,12 @@ for i, label in enumerate(a.labels):
     wrong = [m.group(0) for m in photos if m.group(7) != want_shape]
     check(f"{label}: every photo {want_shape}", photos != [] and not wrong, "; ".join(wrong[:3]))
     if kind == "single":
+        # A photo encoded again (picture adjustments, Scope's default; or an aspect crop) has the turn in its pixels:
+        # EXIF 1 with the stored size already upright. Otherwise the camera's own EXIF orientation for the hold.
         exifs = sorted({int(m.group(4)) for m in photos})
-        check(f"{label}: camera photo EXIF orientation {EXIF[hold]}", EXIF[hold] in exifs, f"seen {exifs}")
+        reencoded = [m for m in photos if m.group(4) == "1" and m.group(2) == m.group(5) and m.group(3) == m.group(6)]
+        check(f"{label}: camera photo EXIF orientation {EXIF[hold]} (or turned in its pixels when encoded again)",
+              EXIF[hold] in exifs or (photos != [] and len(reencoded) == len(photos)), f"seen {exifs}")
     else:
         check(f"{label}: photos from before the press as well as the photo", len(photos) >= 2, f"{len(photos)} photos")
     bad = [ev for ev in lines if "SELF-CHECK FAIL" in ev]

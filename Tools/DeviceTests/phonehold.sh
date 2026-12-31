@@ -27,7 +27,7 @@ labels=()
 for mode in scope noScope; do
   for hold in 0 90 180 270; do
     windows+=($(date -u +%Y-%m-%dT%H:%M:%SZ))
-    labels+=("$mode:$hold:single")
+    labels+=("${mode}:${hold}:single")   # braces: zsh reads "$mode:h" as a modifier
     cam "hold_${mode}_${hold}" 22 -diagAutoShoot 1 -diagCaptureMode Single -diagZoom 1 -scopeMode $mode -diagFakeHold $hold
   done
 done
@@ -39,6 +39,8 @@ windows+=($(date -u +%Y-%m-%dT%H:%M:%SZ))
 # Back to a plain launch, so the phone is left with justScope open as the user opens it.
 cam hold_plain 5
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/phonehold-camera.jsonl"
+# Kept, so the check can be run again on the pulled log without the phone.
+print -r -- "--windows $windows --labels $labels" > "$OUT/phonehold-windows.txt"
 python3 -I "$HERE/check-phonehold-logs.py" "$OUT/phonehold-camera.jsonl" --windows $windows --labels $labels > "$OUT/phonehold-check.txt"
 rc=$?
 summary=$(tail -1 "$OUT/phonehold-check.txt")
