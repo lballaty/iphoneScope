@@ -13,7 +13,8 @@
 //              off the main actor writes a published value, or calls show() unless show() hops; heavyRun is on the main
 //              actor; the self-check is started by CameraModel.start(). The scan first checks itself on the build 12
 //              code (must FAIL) and on the fixed code (must PASS).
-//              Usage: OffMainUICheck <DigiScope folder>   (run by Tools/run-mac-checks.sh)
+//              Usage: OffMainUICheck <DigiScope folder> [--hop-only]   (run by Tools/run-mac-checks.sh; --hop-only:
+//              the build 12 patch, without the heavyRun and self-check items)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //         worktree-agent-afcdf55e167454309, build 13 hot-phone crash)
 // Created: 2026-12-31
@@ -324,13 +325,16 @@ if args.count > 1 {
           result.problems.joined(separator: "\n    "))
     let model = files["CameraModel.swift"] ?? ""
     let modelFns = functions(in: model)
-    let heavy = modelFns.first { $0.name == "heavyRun" }
-    check("app: heavyRun is on the main actor", heavy?.header.contains("@MainActor") == true,
-          heavy.map { "heavyRun at CameraModel.swift:\($0.line) has no @MainActor" } ?? "heavyRun not found")
-    let start = modelFns.first { $0.name == "start" && $0.body.contains("refreshFrameSettings") }
-    check("app: CameraModel.start() starts the off-main self-check",
-          start?.body.contains("startOffMainSelfCheck()") == true && model.contains("OffMainSelfCheck(watching: self"),
-          "start() does not call startOffMainSelfCheck(), or the self-check does not watch the model")
+    // --hop-only: the build 12 patch (only the message hop; heavyRun and the self-check as they were).
+    if !args.contains("--hop-only") {
+        let heavy = modelFns.first { $0.name == "heavyRun" }
+        check("app: heavyRun is on the main actor", heavy?.header.contains("@MainActor") == true,
+              heavy.map { "heavyRun at CameraModel.swift:\($0.line) has no @MainActor" } ?? "heavyRun not found")
+        let start = modelFns.first { $0.name == "start" && $0.body.contains("refreshFrameSettings") }
+        check("app: CameraModel.start() starts the off-main self-check",
+              start?.body.contains("startOffMainSelfCheck()") == true && model.contains("OffMainSelfCheck(watching: self"),
+              "start() does not call startOffMainSelfCheck(), or the self-check does not watch the model")
+    }
 } else {
     check("usage: OffMainUICheck <DigiScope folder>", false, "no folder given")
 }
