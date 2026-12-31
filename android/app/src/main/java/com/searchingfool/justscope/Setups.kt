@@ -40,6 +40,9 @@
 //               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and the focus bracket are stored in a
 //               configuration only when on (older saves compare equal); a configuration without them loads them off, and
 //               the changes list compares them even when the configuration has none
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): a configuration stores macro and focusRange only when on / not full
+//               (J16/J17); none loads Macro off and Full; the changes list gets them when the current value differs
 
 package com.searchingfool.justscope
 
@@ -266,17 +269,23 @@ data class SetupsModel(
             // Merge bracket and the focus bracket (E3/E14) only when on, as the iPhone's optional fields: older saves compare equal.
             .let { c -> if (!s.bracketMerge) c - BracketSettings.MERGE_KEY else c }
             .let { c -> if (s.focusBracketShots <= 0) c - BracketSettings.FOCUS_KEY else c }
+            // Macro and the autofocus range (J16/J17) only when on / not Full, so older saves compare equal.
+            .let { c -> if (!s.macro) c - CameraSettings.MACRO_KEY else c }
+            .let { c -> if (s.focusRange == FocusRange.FULL) c - FocusRange.KEY else c }
 
-        /** Optional camera settings a configuration may leave out, and their value when it does (none = off). */
-        private val ABSENT_MEANS = mapOf<String, Any>(BracketSettings.MERGE_KEY to false, BracketSettings.FOCUS_KEY to 0)
+        /** What a configuration without these keys means (saved before they existed, or at their usual value). */
+        private val ABSENT_MEANS: Map<String, Any> = mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw,
+            CameraSettings.MACRO_KEY to false, FocusRange.KEY to FocusRange.FULL.raw,
+            BracketSettings.MERGE_KEY to false, BracketSettings.FOCUS_KEY to 0)
+        /** The ones compared even when a configuration leaves them out (aspect ratio, Macro, range: their own lines below). */
+        private val OPTIONAL_COMPARED = listOf(BracketSettings.MERGE_KEY, BracketSettings.FOCUS_KEY)
 
         /**
          * Loads a configuration onto the current settings (per-phone choices stay as they are). A configuration without
-         * an aspect ratio (saved at 4:3, or before it existed) loads 4:3.
+         * an aspect ratio (saved at 4:3, or before it existed) loads 4:3; without macro / focusRange, Macro off and Full.
          */
         fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
-            CameraSettings.fromMap(current.toMap() + mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw) + ABSENT_MEANS +
-                config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
+            CameraSettings.fromMap(current.toMap() + ABSENT_MEANS + config.filterKeys { it !in PER_PHONE && it != Mount.KEY })
 
         /**
          * Keys whose values differ between the current settings and a configuration. Photos' aspect ratio is compared
@@ -290,12 +299,16 @@ data class SetupsModel(
             // A scene's lensChoice (E23) is how it was loaded, not a setting: never "changed".
             // Nor is focusChosen (how it was saved, ScopeFocusRule).
             // Nor is its mount (J4: a property of the configuration, set as the current mount when it loads).
-            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k != AspectRatio.KEY && k != Mount.KEY &&
+            val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k !in ABSENT_MEANS && k != Mount.KEY &&
                 !same(now[k], config[k]) }
             val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
             // Merge bracket and the focus bracket: compared even when the configuration has none (none = off).
-            val optional = ABSENT_MEANS.keys.filter { k -> k !in config.keys && !same(current.toMap()[k], ABSENT_MEANS[k]) }
-            return ((if (aspectDiffers) keys + AspectRatio.KEY else keys) + optional).sorted()
+            val optional = OPTIONAL_COMPARED.filter { k -> !same(current.toMap()[k], config[k] ?: ABSENT_MEANS[k]) }
+            // Macro and the range likewise: compared even when the configuration has none (none = off / Full).
+            val macroDiffers = (config[CameraSettings.MACRO_KEY] as? Boolean ?: false) != current.macro
+            val rangeDiffers = FocusRange.from(config[FocusRange.KEY]) != current.focusRange
+            return (keys + optional + listOfNotNull(AspectRatio.KEY.takeIf { aspectDiffers }, CameraSettings.MACRO_KEY.takeIf { macroDiffers },
+                FocusRange.KEY.takeIf { rangeDiffers })).sorted()
         }
 
         /**

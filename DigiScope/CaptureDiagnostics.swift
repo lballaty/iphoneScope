@@ -13,6 +13,7 @@
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
 //                -diagAutoShootEvery MS         milliseconds between those photos (default 5000)
+//                -diagAutoShootFirst S          seconds before the first of them (default 5)
 //                -diagSinglePriority speed      Single photos with speed (not quality) processing
 //                -diagZoom Z                    set zoom to Z before those photos
 //                -diagAutoShootDelay S|steady   shutter delay for those photos: seconds, or Steady
@@ -45,6 +46,8 @@
 //               send-feedback): -diagSendFeedback documented
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): "picture second" and per-jump "picture steadiness" lines are test-mode only
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): -diagAutoShootFirst (video pre-roll device test)
 //
 
 import AVFoundation
@@ -105,6 +108,9 @@ enum CaptureDiagnostics {
         let zoom = UserDefaults.standard.double(forKey: "diagZoom")
         let everyMs = UserDefaults.standard.integer(forKey: "diagAutoShootEvery")
         let every = UInt64(everyMs > 0 ? everyMs : 5000) * 1_000_000
+        // -diagAutoShootFirst S: the first after S seconds instead of 5 (video pre-roll: armed long enough first).
+        let firstSeconds = UserDefaults.standard.double(forKey: "diagAutoShootFirst")
+        let first = UInt64((firstSeconds > 0 ? firstSeconds : 5) * 1_000_000_000)
         Task { @MainActor in
             if zoom >= 1 {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -113,7 +119,7 @@ enum CaptureDiagnostics {
             }
             for i in 1...count {
                 // The first after 5 s (camera ready), then every -diagAutoShootEvery ms (default 5000).
-                try? await Task.sleep(nanoseconds: i == 1 ? 5_000_000_000 : every)
+                try? await Task.sleep(nanoseconds: i == 1 ? first : every)
                 mark("auto-shoot \(i) of \(count)")
                 log.info("auto-shoot \(i) of \(count)")
                 shoot()

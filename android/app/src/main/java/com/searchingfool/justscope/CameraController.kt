@@ -71,6 +71,11 @@
 //               the thermal status while recording with the heat warning before throttling (heatAdvice); the
 //               "recording finished" line with frames, dropped frames, thermal start -> end, file size, codec, audio
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shot.timing gains pressToAskedMs and pressToPreviewMs; a Single photo's
+//               quick preview on the thumbnail before it is saved (showQuickPreview, shot.preview / shot.preview_failed)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 (Design/Slow-Shutter.md, SlowShutterRules.kt): in manual
 //               exposure the repeating request never runs slower than 1/15 s (ISO raised, liveExposure); the press takes a
 //               slower shutter as its own TEMPLATE_STILL_CAPTURE request (AE off, the photo's shutter and ISO, frame
@@ -86,6 +91,15 @@
 //               focus bracket (takeFocusBracket: per position AF off + LENS_FOCUS_DISTANCE on the repeating request, wait for
 //               LENS_STATE STATIONARY or 600 ms, one still, LENS_FOCUS_DISTANCE read back from its result; focus put back
 //               after; unsupported camera or first position not reached: one normal photo; [FOCUS_BRACKET])
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): Macro J16 and the autofocus range J17 (MacroRules.kt, Design/Macro.md,
+//               Design/Focus-Range-Limit.md): the plan from CameraCharacteristics at the first open (computeMacroPlan);
+//               Macro on opens a standalone close-focus camera id (cropped to the main lens's framing), or holds the
+//               logical camera at its ultra wide zoom, or holds the main lens at LENS_INFO_MINIMUM_FOCUS_DISTANCE with
+//               peaking; No scope only (setMacro refuses Scope / mounting / busy; Scope and mounting turn it off); zoom that
+//               would change lens refused while Macro holds it; the app-side range clamp from the readout results
+//               (rangeTick: AF off at the edge for 2 s, manual hold after 3 clamps in 20 s; not offered when UNCALIBRATED);
+//               [MACRO] and [FOCUS_RANGE] lines, Macro's self-check 1.5 s after it starts
 
 package com.searchingfool.justscope
 
@@ -160,6 +174,11 @@ data class CameraCaps(
     /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
     val raw: Boolean = false,
     val rawSize: Size? = null,
+    /** J15: the sensor's maximum-resolution mode (ULTRA_HIGH_RESOLUTION_SENSOR, Android 12): its largest JPEG and RAW
+     *  sizes from SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION; null on phones without it. Detected and logged;
+     *  capture in that mode is not built yet (Design/RAW-And-High-Resolution.md), so no Full choice is offered. */
+    val maxResJpeg: Size? = null,
+    val maxResRaw: Size? = null,
     /** Zero shutter lag can be asked for on a still request (CONTROL_ENABLE_ZSL among the capture request keys). */
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
@@ -180,6 +199,8 @@ data class CameraCaps(
     val edgeHighQuality: Boolean = false,
     /** CONTROL_AE_AVAILABLE_PRIORITY_MODES (Android 16+; empty before or when not reported): ISO Auto's path (J14). */
     val aePriorityModes: List<Int> = emptyList(),
+    /** LENS_INFO_FOCUS_DISTANCE_CALIBRATION (0 UNCALIBRATED, 1 APPROXIMATE, 2 CALIBRATED; null not reported): J17's range. */
+    val focusCalibration: Int? = null,
 ) {
     /** The zoom range [mode] allows on this camera (ScopeModeRules.zoomBounds). */
     fun bounds(mode: CameraMode): ZoomBounds = ScopeModeRules.zoomBounds(mode, zoomKind, zoomMax, zoomMin, zoomMaxAll)
@@ -230,11 +251,18 @@ data class CameraUiState(
     /** Photos taken but still being adjusted and saved (shown on the shutter). */
     val pendingSaves: Int = 0,
     val lastPhoto: android.net.Uri? = null,
+    /** Quick preview (QuickPreview.kt): the newest Single photo's thumbnail from the camera's JPEG, before it is saved.
+     *  [quickPreviewSeq] numbers the previews; [lastPhotoSeq] is the preview number of the photo saved as [lastPhoto]. */
+    val quickPreview: android.graphics.Bitmap? = null,
+    val quickPreviewSeq: Int = 0,
+    val lastPhotoSeq: Int = 0,
     /** Burst/Stack progress on the shutter ("3/10", "Combining…"). */
     val progress: String? = null,
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
     val recordingSince: Long? = null,
     val lastVideo: android.net.Uri? = null,
+    /** Video pre-roll is armed (J11): the "Pre-roll armed" badge. */
+    val preRollArmed: Boolean = false,
     /** Set when a camera profile is in use (emulator testing), shown on screen. */
     val profileName: String? = null,
     /** Set while a Repeat series runs, for the blue status line. */
@@ -271,6 +299,12 @@ data class CameraUiState(
     val exposing: Exposing? = null,
     /** ISO Auto's current choice in manual exposure (J14); null while ISO Auto is off. */
     val isoAuto: IsoAutoReadout? = null,
+    /** How Macro is done on this phone (J16; known once the camera has opened). */
+    val macroPlan: MacroPlan = MacroPlan.MAIN_CLOSEST,
+    /** The autofocus range can be offered on this camera (J17: manual focus and calibrated focus distances). */
+    val focusRangeSupported: Boolean = false,
+    /** The range's fallback holds manual focus at this distance (diopters); null while autofocus runs. */
+    val focusRangeHold: Float? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -304,6 +338,33 @@ class CameraController(private val context: Context) {
     private val _volumeHold = MutableStateFlow(mountingPrefs.getBoolean(VolumeHold.PREF_KEY, true))
     /** "Hold volume up to lock focus and exposure" (J6, VolumeHold.kt; on by default). */
     val volumeHold: StateFlow<Boolean> = _volumeHold
+
+    // Macro and the autofocus range (J16/J17; the code is in its own section below). Declared first: updateSettings and
+    // mounting at launch reach them from the start.
+    /** How Macro is done on this phone (from the characteristics, at the first camera open). */
+    @Volatile private var macroPlan: MacroRules.AndroidPlan? = null
+    /** Where computeMacroPlan looked, for the capability line ("camera 0 (2 lenses: 3 ultra wide logical camera zoom, …)"). */
+    @Volatile private var macroSeen: String = "camera not opened"
+    /** The camera id opened for Macro (a standalone close-focus camera), or null for the usual camera. */
+    @Volatile private var macroOpenId: String? = null
+    /** Macro running now (null = off). */
+    private class MacroRun(val plan: MacroRules.AndroidPlan, val startMs: Long)
+    @Volatile private var macroRun: MacroRun? = null
+    /** Macro turned peaking on (it turns it off again when Macro ends). */
+    @Volatile private var macroTurnedPeakingOn = false
+    /** Who asked for the Macro change being made (the off line names them). */
+    @Volatile private var macroAskedBy: String? = null
+    private var macroZoomLoggedMs = -LENS_LOCK_LOG_MS
+    @Volatile private var lastResultZoom: Float? = null
+    @Volatile private var lastActivePhysical: String? = null
+    /** The range's clamp (the edge, until rangeClampUntilMs) and its manual hold (camera thread writes, requests read). */
+    @Volatile private var rangeClampDiopters: Float? = null
+    @Volatile private var rangeClampUntilMs = 0L
+    @Volatile private var rangeHoldDiopters: Float? = null
+    private val rangeClampTimes = java.util.ArrayDeque<Long>()
+    @Volatile private var rangeInEffect: FocusRange = FocusRange.FULL
+    /** The camera whose "range not offered" line was written (once per camera). */
+    @Volatile private var rangeUnsupportedLoggedFor: String? = null
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -378,6 +439,8 @@ class CameraController(private val context: Context) {
     /** The mode and lens now (pressed into a shot at takePhoto). */
     private fun scopeNow(): ShotScope {
         val st = _state.value
+        // Macro on its close-focus lens (J16): the photo's record names the ultra wide, whatever the zoom says.
+        if (macroRun?.plan?.plan == MacroPlan.ULTRA_WIDE) return ShotScope(st.settings.cameraMode, LensKind.ULTRA_WIDE)
         return ShotScope(st.settings.cameraMode, LensChoice.lensAt(st.settings.zoom, st.caps?.lensButtons(st.settings.cameraMode) ?: emptyList()))
     }
 
@@ -401,6 +464,18 @@ class CameraController(private val context: Context) {
     private var videoHeatWarned: VideoFormatRules.HeatAdvice? = null
     private var shutterClampSaid = false
     private val levelSamples = mutableListOf<Double>()
+    // ---- video pre-roll (PreRoll.kt, PreRollRecorder.kt, J11) ----
+    /** The armed pre-roll encoder (camera thread); its surface is in the session while armed. */
+    @Volatile private var preRoll: PreRollRecorder? = null
+    /** A press while armed is being recorded (recording is true too). */
+    @Volatile private var preRollClip = false
+    /** Why pre-roll was disarmed automatically; it stays off until a length is chosen again. */
+    @Volatile private var preRollDisarmed: PreRollRules.DisarmReason? = null
+    private var preRollArmedAtMs = 0L
+    private var preRollBatteryAtArm = -1
+    private var preRollPlan: Pair<PreRollRules.SavePlan, Double>? = null
+    private var preRollTicks = 0
+    private val preCaptureBestTally = PreCaptureBest.Tally()
     private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
@@ -443,9 +518,20 @@ class CameraController(private val context: Context) {
         val h = Handler(t.looper)
         handler = h
         executor = Executor { h.post(it) }
+        // Macro J16: the plan from the characteristics (once), and the close-focus camera's own id when Macro needs it.
+        if (macroPlan == null) macroPlan = computeMacroPlan()
+        macroOpenId = macroPlan?.takeIf { macroWanted() && it.plan == MacroPlan.ULTRA_WIDE && it.access == MacroRules.Access.STANDALONE }?.cameraId
+        h.postDelayed(object : Runnable {
+            override fun run() {
+                if (handler !== h) return
+                updatePreRoll("check")
+                h.postDelayed(this, 5_000)
+            }
+        }, 5_000)
         val caps = try {
-            readCaps()
+            readCaps(macroOpenId)
         } catch (e: Exception) {
+            if (macroOpenId != null) { macroCameraFailed("characteristics: ${e.javaClass.simpleName}"); return }
             fail("CAMERA_NOT_FOUND", str(R.string.err_no_camera), e)
             return
         }
@@ -486,10 +572,13 @@ class CameraController(private val context: Context) {
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
                     device = null
+                    // Macro's own camera would not open: Macro falls back to the main lens's closest focus (logged).
+                    if (macroOpenId != null && caps.cameraId == macroOpenId) { macroCameraFailed("error $error"); return }
                     fail("CAMERA_ERROR_$error", str(R.string.err_camera_stopped, error))
                 }
             })
         } catch (e: Exception) {
+            if (macroOpenId != null && caps.cameraId == macroOpenId) { macroCameraFailed(e.javaClass.simpleName); return }
             fail("CAMERA_OPEN_FAILED", str(R.string.err_open), e)
         }
     }
@@ -526,15 +615,17 @@ class CameraController(private val context: Context) {
             else -> ScopeFocusRule.Event.RESTART
         }
         scopeFocusStarted = true
-        configureSession(camera, caps, null) { mainHandler.post { applyScopeFocus(event) } }
+        configureSession(camera, caps, null) { mainHandler.post { applyScopeFocus(event); macroCameraReady() } }
     }
 
     /**
      * (Re)builds the capture session: preview + analysis, plus either the photo outputs (JPEG, and RAW where the
      * camera supports that combination) or, while recording, the video surface. [onReady] runs once configured.
      */
-    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, photoRaw: Boolean = true,
+    private fun configureSession(camera: CameraDevice, caps: CameraCaps, asked: Surface?, photoRaw: Boolean = true,
                                  onReady: (() -> Unit)? = null) {
+        // While pre-roll is armed its encoder is the video surface of every session (J11).
+        val videoSurface = asked ?: preRoll?.surface
         val preview = previewSurface ?: return
         val analysis = analysisReader ?: return
         fun build(withRaw: Boolean): SessionConfiguration {
@@ -552,6 +643,13 @@ class CameraController(private val context: Context) {
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
                             "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
+                        // J15: what the camera offers for RAW and high resolution, in the iPhone's words.
+                        val sizes = listOfNotNull(PixelSize(caps.jpegSize.width, caps.jpegSize.height),
+                            caps.maxResJpeg?.let { PixelSize(it.width, it.height) })
+                        DiagnosticsLog.info("photo.resolution", mapOf("maxResJpeg" to caps.maxResJpeg?.toString(), "maxResRaw" to caps.maxResRaw?.toString(),
+                            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, PhotoResolution.STANDARD, sizes, "at open") +
+                                " (maximum-resolution capture not built on Android yet: Full not offered)",
+                            "rawLine" to "raw formats [RAW_PLAN] at open: Bayer ${caps.rawSize ?: "none"}, ProRAW none (Android), camera ${caps.cameraId}"))
                         updateRepeating()
                         onReady?.invoke()
                     }
@@ -582,6 +680,7 @@ class CameraController(private val context: Context) {
         val camera = device ?: return
         val caps = _state.value.caps ?: return
         warnings.checkStorage()
+        if (preRoll != null && !preRollClip) { pressPreRoll(caps); return }
         try {
             val st = _state.value.settings
             val vs = videoControls.settings.value
@@ -780,6 +879,7 @@ class CameraController(private val context: Context) {
         if (!recording) return
         recording = false
         val since = _state.value.recordingSince
+        if (preRollClip) { stopPreRollClip(since); return }
         try { session?.stopRepeating() } catch (_: Exception) {}
         try {
             val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo, published = false) }
@@ -806,6 +906,231 @@ class CameraController(private val context: Context) {
         videoControls.setLevel(null)
         val camera = device; val caps = _state.value.caps
         if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
+    }
+
+    // ---- video pre-roll (PreRoll.kt, PreRollRecorder.kt, J11) ----------------------------------------
+
+    /** The pre-roll encoder could not start: off until a length is chosen again. */
+    @Volatile private var preRollBroken = false
+    private var preRollGeo: CaptureGeo? = null
+    @Volatile private var preRollWaiting: String? = null
+
+    /** Camera thread: arms or disarms pre-roll for the mode, the camera, heat and battery (every 5 s, settings changes). */
+    private fun updatePreRoll(reason: String) {
+        val st = _state.value
+        val s = st.settings
+        val rec = preRoll
+        if (s.preRollS <= 0 && rec == null) { preRollBroken = false; return }
+        val video = s.shootMode == ShootMode.VIDEO
+        val battery = warnings.batteryPercent.takeIf { it >= 0 }
+        val heat = PreRollRules.heat(thermalStatus())
+        val hazard = if (video || rec != null) PreRollRules.disarmReason(battery, warnings.charging, heat) else null
+        if (hazard != null) {
+            if (rec != null && !preRollClip) disarmPreRoll("${hazard.name.lowercase()} ($reason)")
+            if (preRollDisarmed == null) {
+                preRollDisarmed = hazard
+                val hot = hazard == PreRollRules.DisarmReason.HEAT
+                DiagnosticsLog.warn("preroll.disarmed_auto", mapOf("why" to hazard.name, "battery" to battery, "heat" to heat.label,
+                    "charging" to warnings.charging,
+                    "line" to "pre-roll: not armed – ${if (hot) "phone hot" else "battery low"}; stays off until a length is chosen again"))
+                _state.update { it.copy(message = str(if (hot) R.string.preroll_off_hot else R.string.preroll_off_battery)) }
+            }
+            return
+        }
+        if (rec != null && !preRollClip && rec.keepSeconds != s.preRollS) disarmPreRoll("length changed")
+        val want = s.preRollS > 0 && preRollDisarmed == null && !preRollBroken && video && st.ready && device != null &&
+            !mountingFlag && !st.scopeFocusOn
+        // Why a chosen length is not armed, logged once per change (as the iPhone).
+        val waiting = if (want || s.preRollS == 0) null else when {
+            !video -> "not in Video mode"; !st.ready || device == null -> "camera not running"; mountingFlag -> "mounting mode on"
+            st.scopeFocusOn -> "scope focus assistant running"; preRollBroken -> "the encoder could not start"
+            preRollDisarmed != null -> "disarmed until a length is chosen again"; else -> null
+        }
+        if (waiting != preRollWaiting) {
+            preRollWaiting = waiting
+            if (waiting != null) DiagnosticsLog.info("preroll.waiting", mapOf("seconds" to s.preRollS, "why" to waiting,
+                "line" to "pre-roll: ${s.preRollS} s chosen, not armed ($waiting)"))
+        }
+        val armed = preRoll != null
+        if (want && !armed && !recording) armPreRoll(reason)
+        else if (!want && armed && !preRollClip) disarmPreRoll(reason)
+        if (preRoll != null && !preRollClip && reason == "check" && ++preRollTicks % 12 == 0) logPreRollMeasure()
+    }
+
+    private fun armPreRoll(reason: String) {
+        val camera = device ?: return
+        val caps = _state.value.caps ?: return
+        val s = _state.value.settings
+        val t0 = SystemClock.elapsedRealtime()
+        try {
+            // The video settings' 16:9 size and rate (VideoFormatRules, as startVideo), H.264's bitrate (the pre-roll encoder
+            // is AVC); without a usable choice the size chosen before video settings at 30 fps (build 13 merge).
+            val choice = VideoFormatRules.choose(videoControls.settings.value, s.cameraMode.key, videoControls.candidates)
+            val (w, h) = if (choice != null) choice.resolution.width to choice.resolution.height else {
+                val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+                VideoSize.choose(VideoSize.recordable(map)) ?: throw java.io.IOException("no video size")
+            }
+            val fps = choice?.fps ?: 30
+            val bitRate = if (choice != null) VideoFormatRules.bitrate(w, h, fps, hevc = false) else PreRollRules.BIT_RATE
+            val rec = PreRollRecorder(context, s.preRollS)
+            rec.start(Size(w, h), s.adjustments, { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f },
+                fps = fps, bitRate = bitRate)
+            preRoll = rec
+            preRollArmedAtMs = SystemClock.elapsedRealtime()
+            preRollBatteryAtArm = warnings.batteryPercent
+            preRollTicks = 0
+            _state.update { it.copy(preRollArmed = true) }
+            DiagnosticsLog.info("preroll.armed", mapOf("seconds" to s.preRollS, "size" to "${w}x$h", "fps" to fps, "bitrate" to bitRate,
+                "videoSettings" to (choice != null), "adjusting" to rec.adjusting,
+                "setupMs" to SystemClock.elapsedRealtime() - t0, "battery" to warnings.batteryPercent,
+                "heat" to PreRollRules.heat(thermalStatus()).label, "reason" to reason,
+                "line" to "pre-roll armed: keeping the last ${s.preRollS} s of video ($reason)"))
+            configureSession(camera, caps, null)   // the encoder joins the session as its video surface
+        } catch (e: Exception) {
+            preRoll?.release(); preRoll = null
+            preRollBroken = true
+            _state.update { it.copy(preRollArmed = false) }
+            fail("PREROLL_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** Stops an armed pre-roll that has not been pressed (what it held is discarded). [reconfigure] false: the camera closes. */
+    private fun disarmPreRoll(reason: String, reconfigure: Boolean = true) {
+        val rec = preRoll ?: return
+        if (preRollClip) return
+        preRoll = null
+        try { session?.stopRepeating() } catch (_: Exception) {}
+        rec.release()
+        _state.update { it.copy(preRollArmed = false) }
+        DiagnosticsLog.info("preroll.disarmed", mapOf("reason" to reason, "armedS" to (SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000,
+            "line" to "pre-roll disarmed: $reason (armed ${(SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000} s)"))
+        val camera = device; val caps = _state.value.caps
+        if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
+    }
+
+    /** The press while armed: the kept seconds and everything until the stop become one clip. */
+    private fun pressPreRoll(caps: CameraCaps) {
+        val rec = preRoll ?: return
+        val g = snapshotGeo("video")
+        shotScope = scopeNow()
+        try {
+            val held = rec.held()
+            val (plan, actual) = rec.press(PhotoNaming.next(context, ShootMode.VIDEO), caps.sensorOrientation, g?.position)
+            preRollPlan = plan to actual
+            preRollGeo = g
+            preRollClip = true
+            recording = true
+            _state.update { it.copy(recordingSince = SystemClock.elapsedRealtime()) }
+            DiagnosticsLog.info("preroll.press", mapOf("asked" to rec.keepSeconds, "planS" to plan.preRollSeconds, "keptS" to actual,
+                "ringS" to held.first, "ringBytes" to held.second, "groups" to held.third,
+                "line" to "pre-roll press: %.2f s from before the press kept (asked %d s; the clip starts at a key frame %.2f s before the press; ring held %d groups, %.1f s, %.1f MB)"
+                    .format(java.util.Locale.ROOT, plan.preRollSeconds, rec.keepSeconds, actual, held.third, held.first, held.second / 1048576.0)))
+        } catch (e: Exception) {
+            fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** The stop of a pre-roll clip: closed, setup record written, published; the encoder carries on, armed again. */
+    private fun stopPreRollClip(since: Long?) {
+        preRollClip = false
+        val rec = preRoll
+        if (rec == null) { _state.update { it.copy(recordingSince = null) }; return }
+        val (plan, actual) = preRollPlan ?: (PreRollRules.SavePlan(0, 0.0, 0.0, 0.0) to 0.0)
+        try {
+            val clip = rec.stop { recordSetup(it, ShootMode.VIDEO, preRollGeo, extra = mapOf("preRollSeconds" to Math.round(actual * 100) / 100.0),
+                published = false) }
+            checkJustTaken(clip.uri)
+            val after = maxOf(0.0, clip.seconds - actual)
+            DiagnosticsLog.info("preroll.clip", mapOf("uri" to clip.uri.toString(), "seconds" to clip.seconds, "beforeS" to actual,
+                "afterS" to after, "frames" to clip.frames, "fileMs" to clip.fileMs, "fileFrames" to clip.fileFrames,
+                "pressedForS" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 },
+                "line" to "pre-roll clip: %.2f s saved = %.2f s before the press + %.2f s after (file %s ms, %s frames; asked %d s, plan %.2f s)"
+                    .format(java.util.Locale.ROOT, clip.seconds, actual, after, clip.fileMs, clip.fileFrames, rec.keepSeconds, plan.preRollSeconds)))
+            DiagnosticsLog.info("preroll.rearmed", mapOf("line" to "pre-roll armed again after the clip (same encoder)"))
+            _state.update { it.copy(recordingSince = null, lastVideo = clip.uri,
+                message = str(R.string.preroll_saved, "%d:%02d".format(clip.seconds.toInt() / 60, clip.seconds.toInt() % 60), Math.round(actual).toInt())) }
+        } catch (e: Exception) {
+            _state.update { it.copy(recordingSince = null) }
+            fail("VIDEO_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
+        }
+    }
+
+    /** Once a minute while armed: the heat and battery measurement (Design/Pre-Capture.md, section 4). */
+    private fun logPreRollMeasure() {
+        val rec = preRoll ?: return
+        val elapsedS = (SystemClock.elapsedRealtime() - preRollArmedAtMs) / 1000.0
+        val minutes = elapsedS / 60
+        val b = warnings.batteryPercent
+        val change = if (b >= 0 && preRollBatteryAtArm >= 0) b - preRollBatteryAtArm else null
+        val (secs, bytes, groups) = rec.held()
+        val fps = if (elapsedS > 0) rec.framesOut / elapsedS else 0.0
+        val status = thermalStatus()
+        DiagnosticsLog.info("preroll.measure", mapOf("minutes" to minutes, "battery" to b, "batteryChange" to change,
+            "charging" to warnings.charging, "thermalStatus" to status, "heat" to PreRollRules.heat(status).label,
+            "ringS" to secs, "ringBytes" to bytes, "groups" to groups, "framesOut" to rec.framesOut, "fpsOut" to fps,
+            "line" to "pre-roll measure: armed %.1f min, battery %d%% (%s%s), thermal %s, ring %d groups %.1f s %.1f MB (%.1f Mbit/s), %d frames encoded (%.1f a second)"
+                .format(java.util.Locale.ROOT, minutes, b, change?.let { "%+d%% since arming, %.2f %%/min".format(java.util.Locale.ROOT, it, it / maxOf(minutes, 0.01)) } ?: "change unknown",
+                    if (warnings.charging) ", charging" else "", PreRollRules.heat(status).label, groups, secs, bytes / 1048576.0,
+                    if (secs > 0) bytes * 8 / secs / 1e6 else 0.0, rec.framesOut, fps)))
+    }
+
+    /**
+     * Sharpest from before the press (J11): the live frames from the last second before [pressMs] are scored with the
+     * burst's measure (Laplacian variance, on a quarter-size grey copy), the best is compared with the first frame after the
+     * press (same live size), the tally is logged, and the best is saved marked "from before the press".
+     */
+    private fun savePreCaptureSharpest(caps: CameraCaps, pressMs: Long, alsoSavedAll: Boolean) {
+        val before = preRing.peek().filter { it.atMs in (pressMs - (PreCaptureBest.WINDOW_S * 1000).toLong())..pressMs }
+        if (before.isEmpty()) {
+            DiagnosticsLog.info("precapture.sharpest", mapOf("line" to "sharpest from before the press: no frames kept yet (the ring fills in 1 s)"))
+            return
+        }
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val flip = shotFlip
+        val sc = shotScope
+        val crop = shotCrop?.forLiveFrames
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                Thread.sleep(150)   // the ring keeps 10 a second: the first frame after the press, to compare with
+                val after = preRing.peek().firstOrNull { it.atMs > pressMs }
+                val t0 = SystemClock.elapsedRealtime()
+                fun score(f: LiveFrame): Double {
+                    val w = f.w / 4; val h = f.h / 4
+                    val grey = IntArray(w * h) { i -> f.nv21[(i / w) * 4 * f.w + (i % w) * 4].toInt() and 0xFF }
+                    return Sharpness.laplacianVariance(grey, w, h)
+                }
+                val scores = before.map(::score)
+                val best = PreCaptureBest.sharpest(scores) ?: 0
+                val atPress = after?.let(::score)
+                val tally = synchronized(preCaptureBestTally) { preCaptureBestTally.add(scores[best], atPress); preCaptureBestTally.line }
+                val ago = (pressMs - before[best].atMs) / 1000.0
+                DiagnosticsLog.info("precapture.sharpest", mapOf("frame" to best + 1, "of" to before.size, "secondsBefore" to ago,
+                    "sharpness" to scores[best], "atPress" to atPress, "scoreMs" to SystemClock.elapsedRealtime() - t0,
+                    "line" to "sharpest from before the press: frame %d of %d, %.2f s before, sharpness %.1f vs %s at the press (%s); %s"
+                        .format(java.util.Locale.ROOT, best + 1, before.size, ago, scores[best], atPress?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "no frame",
+                            atPress?.let { if (scores[best] > it) "before is sharper" else "the press is as sharp or sharper" } ?: "not compared", tally)))
+                if (alsoSavedAll) {
+                    DiagnosticsLog.info("precapture.sharpest_not_saved", mapOf("line" to "sharpest from before the press: not saved again (pre-capture saved every frame from before the press)"))
+                    _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                    return@execute
+                }
+                val f = before[best]
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark, crop)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg", flip)
+                recordSetup(uri, ShootMode.SINGLE, g, record = str(R.string.sharpest_before_press),
+                    extra = mapOf("precapture" to "PreCaptureSharpest", "fromBeforePress" to true,
+                        "secondsBeforePress" to Math.round(ago * 100) / 100.0), scope = sc)
+                _state.update { it.copy(message = str(R.string.sharpest_saved), pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
+        }
     }
 
     // ---- RAW -------------------------------------------------------------------------------------
@@ -836,7 +1161,12 @@ class CameraController(private val context: Context) {
         saver.execute {
             try {
                 val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position, rawFlip)
-                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
+                // J15: [PHOTO_SAVED] for the DNG (its photo is a separate gallery item with the same name, logged by photo.saved).
+                val bytes = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
+                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}", "bytes" to bytes,
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "$name.dng"), null,
+                        SavedPhotoLine.Part("DNG", PixelSize(img.width, img.height), bytes), RawKind.BAYER,
+                        if (rawWholeSensorZoomed) "whole sensor, taken in the zoomed photo's capture" else null)))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
                 fail("RAW_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -860,6 +1190,7 @@ class CameraController(private val context: Context) {
         pauseLockCheckDue = pauseLockedFocus != null
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
+        disarmPreRoll("camera closed", reconfigure = false)
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
         // A Lucky run ends with the frames it has (they are copies, the camera is not needed to combine them).
         if (lucky != null) finishLucky("camera interrupted")
@@ -889,6 +1220,7 @@ class CameraController(private val context: Context) {
         previewSurface?.release()
         session = null; device = null; jpegReader = null; previewSurface = null
         lensChange = null
+        clearRange("camera closed")   // J17: a clamp or manual hold belongs to this camera
         updateLevel("camera closed")
         thread?.quitSafely(); thread = null; handler = null; executor = null
         _state.update { it.copy(ready = false, countdown = null, capturing = false) }
@@ -896,16 +1228,22 @@ class CameraController(private val context: Context) {
 
     // ---- capabilities ----------------------------------------------------------------------------
 
-    private fun readCaps(): CameraCaps {
-        val backIds = manager.cameraIdList.filter {
-            manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        }
+    /** The back camera ids apps can open. */
+    private fun backCameraIds(): List<String> = manager.cameraIdList.filter {
+        manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+    }
+
+    /** The camera both modes use: the logical multi-camera (the one the Pixel camera app uses); else the first back camera. */
+    private fun mainBackId(backIds: List<String>): String = backIds.firstOrNull {
+        manager.getCameraCharacteristics(it).get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+            ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
+    } ?: backIds.first()
+
+    /** The usual camera's capabilities, or [openId]'s (Macro's own close-focus camera, J16). */
+    private fun readCaps(openId: String? = null): CameraCaps {
+        val backIds = backCameraIds()
         require(backIds.isNotEmpty()) { "no back camera" }
-        // Prefer the logical multi-camera (the one the Pixel camera app uses); else the first back camera.
-        val id = backIds.firstOrNull {
-            manager.getCameraCharacteristics(it).get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
-        } ?: backIds.first()
+        val id = openId ?: mainBackId(backIds)
         val c = manager.getCameraCharacteristics(id)
         val capsList = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList() ?: emptyList()
         val manualSensor = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
@@ -948,6 +1286,8 @@ class CameraController(private val context: Context) {
                 c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 &&
                 !map.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty(),
             rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
+            maxResJpeg = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width * it.height },
+            maxResRaw = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toSet() ?: emptySet(),
@@ -982,6 +1322,7 @@ class CameraController(private val context: Context) {
             edgeHighQuality = c.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.contains(CameraCharacteristics.EDGE_MODE_HIGH_QUALITY) == true,
             aePriorityModes = if (android.os.Build.VERSION.SDK_INT >= SlowShutterRules.PRIORITY_MODE_API)
                 c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_PRIORITY_MODES)?.toList() ?: emptyList() else emptyList(),
+            focusCalibration = c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION),
         )
     }
 
@@ -1023,6 +1364,13 @@ class CameraController(private val context: Context) {
         return limit
     }
 
+    /** J15: the maximum-resolution stream map, only on a camera declaring ULTRA_HIGH_RESOLUTION_SENSOR (Android 12+). */
+    private fun maxResMap(c: CameraCharacteristics, capsList: List<Int>): android.hardware.camera2.params.StreamConfigurationMap? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+        if (!capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)) return null
+        return runCatching { c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION) }.getOrNull()
+    }
+
     private fun pickFourByThree(sizes: List<Size>, maxPixels: Int): Size {
         val fourThree = sizes.filter { abs(it.width * 3 - it.height * 4) <= it.height / 50 && it.width * it.height <= maxPixels }
         return (fourThree.ifEmpty { sizes.filter { it.width * it.height <= maxPixels }.ifEmpty { sizes } })
@@ -1061,6 +1409,7 @@ class CameraController(private val context: Context) {
         "zoomRatioRange" to "${c.zoomMin}-${c.zoomMaxAll}", "lenses" to c.lenses.joinToString { it.label },
         "aePriorityModes" to c.aePriorityModes.joinToString().ifEmpty { "none" },
         "isoAutoPath" to SlowShutterRules.autoIsoPath(c.aePriorityModes.toIntArray(), android.os.Build.VERSION.SDK_INT).text,
+        "minFocusDiopters" to c.minFocusDiopters, "focusCalibration" to FocusRangeLog.calibrationWord(c.focusCalibration),
     )
 
     // ---- user actions ----------------------------------------------------------------------------
@@ -1078,6 +1427,8 @@ class CameraController(private val context: Context) {
             else if (fromConfiguration) ScopeModeSettings.Source.CONFIGURATION
             else ScopeModeSettings.onEntry(next.cameraMode, next, ScopeModeStore.kept(context, next.cameraMode)).let { (s, src) -> next = s; src }
         if (caps != null) next = clampSettings(next, caps)
+        // Macro (J16) is No scope's only: Scope's own settings keep it off (No scope's kept settings keep the person's choice).
+        if (next.cameraMode == CameraMode.SCOPE && next.macro) next = next.copy(macro = false)
         // Photos' aspect ratio: Eyepiece square is Scope's only; arriving in No scope (a configuration saved in Scope, a
         // remote) it is used as 1:1, logged.
         val aspectAskedBy = aspectSource ?: if (modeSource == "preset") "configuration" else modeSource ?: if (modeSwitch) "mode switch" else "settings"
@@ -1103,6 +1454,20 @@ class CameraController(private val context: Context) {
                         String.format(java.util.Locale.US, " asked=%.2f refused (%d since the last line)", next.zoom, lensLockRefusals)))
                 lensLockRefusals = 0
                 _state.update { it.copy(message = str(R.string.lens_locked)) }
+            }
+            next = next.copy(zoom = before.zoom)
+        }
+        // Macro holds its lens (J16): a zoom that would change lens is refused (a crop on Macro's own camera is fine).
+        val mr = macroRun
+        if (mr != null && next.zoom != before.zoom && next.cameraMode == before.cameraMode && !mountingFlag &&
+            !MacroRules.zoomAllowed(mr.plan, LensChoice.lensAt(next.zoom, caps?.lensButtons(next.cameraMode) ?: emptyList()))) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - macroZoomLoggedMs >= LENS_LOCK_LOG_MS) {
+                macroZoomLoggedMs = now
+                DiagnosticsLog.warn("macro.zoom_refused", mapOf("code" to "MACRO", "plan" to mr.plan.plan.raw, "zoom" to before.zoom,
+                    "asked" to next.zoom, "line" to String.format(java.util.Locale.US,
+                        "[MACRO] zoom %.2f -> %.2f refused: Macro holds the lens (%s, %s)", before.zoom, next.zoom, mr.plan.plan.raw, mr.plan.access.word)))
+                _state.update { it.copy(message = str(R.string.macro_zoom_locked)) }
             }
             next = next.copy(zoom = before.zoom)
         }
@@ -1188,9 +1553,22 @@ class CameraController(private val context: Context) {
         // The level's sensor runs only while its line can be seen (the loupe covers it; Screen off darkens it).
         else if (next.loupe != before.loupe || next.screenOff != before.screenOff) mainHandler.post { updateLevel("loupe or screen") }
         if (caps != null) lensChangeStarted(before, next, caps)
+        // Macro and the autofocus range (J16/J17): Macro follows the setting, the mode and mounting; a range clamp or
+        // manual hold ends with any change of range, Macro, focus mode or mode.
+        if (next.macro != before.macro || next.cameraMode != before.cameraMode) syncMacro("settings")
+        if (next.focusRange != before.focusRange || next.macro != before.macro || next.focusMode != before.focusMode ||
+            next.cameraMode != before.cameraMode) {
+            clearRange("settings changed")
+            if (next.cameraMode == CameraMode.NO_SCOPE && (next.focusRange != before.focusRange || next.macro != before.macro ||
+                    next.cameraMode != before.cameraMode)) logRangeApplied(next, if (next.cameraMode != before.cameraMode) "mode switch" else "changed")
+        }
         // Battery package: a change of settings counts as activity, so the camera leaves the still-picture 10 fps at once.
         stillResetAsked = true; pictureStill = false
         handler?.post { updateRepeating() }
+        if (next.shootMode != before.shootMode || next.preRollS != before.preRollS) {
+            if (next.preRollS != before.preRollS) preRollDisarmed = null
+            handler?.post { updatePreRoll("settings") }
+        }
     }
 
     /**
@@ -1536,7 +1914,9 @@ class CameraController(private val context: Context) {
 
     /** The last photo was deleted (from the thumbnail's hold menu): the thumbnail goes. */
     fun forgetLastPhoto(uri: android.net.Uri) {
-        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null) else it }
+        // Its quick preview goes with it (QuickPreview.kt), unless a newer photo's preview is already showing.
+        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null,
+            quickPreview = if (it.quickPreviewSeq <= it.lastPhotoSeq) null else it.quickPreview) else it }
     }
 
     /** A message from the hold menus (Flagged, Deleted, …). */
@@ -2025,21 +2405,34 @@ class CameraController(private val context: Context) {
         val s = st.settings
         val b = d.createCaptureRequest(template)
         b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+        // Macro J16: its own camera cropped to the main lens's framing, or the logical camera held at its ultra wide.
+        val macro = macroRun
+        val macroOwnCamera = macro != null && macro.plan.cameraId == caps.cameraId
+        val zoom = macroDeviceZoom(macro, caps, s.zoom) ?: s.zoom
         // Zoom on the main lens (Scope) or across the lenses (No scope, E23: the logical camera switches lens itself).
         // SOFTWARE zoom is applied to the picture on screen and to the saved photo instead.
         if (caps.zoomKind == ZoomKind.RATIO) {
             // Within this camera's real ratio range (a profile on the emulator may show a wider one).
-            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, s.zoom.coerceIn(caps.zoomMin, maxOf(caps.zoomMin, caps.zoomMaxAll)))
-        } else if (caps.zoomKind == ZoomKind.CROP && s.zoom > 1f) {
-            val w = (caps.activeWidth / s.zoom).toInt(); val hgt = (caps.activeHeight / s.zoom).toInt()
+            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(caps.zoomMin, maxOf(caps.zoomMin, caps.zoomMaxAll)))
+        } else if (caps.zoomKind == ZoomKind.CROP && zoom > 1f) {
+            val w = (caps.activeWidth / zoom).toInt(); val hgt = (caps.activeHeight / zoom).toInt()
             val l = (caps.activeWidth - w) / 2; val t = (caps.activeHeight - hgt) / 2
             b.set(CaptureRequest.SCALER_CROP_REGION, Rect(l, t, l + w, t + hgt))
         }
         // Focus.
+        val fixedFocus = macroOwnCamera && macro!!.plan.fixedFocus
+        val rangeFocus = rangeHoldDiopters ?: rangeClampDiopters
         when {
+            // A maker macro module has no autofocus (its only AF mode is OFF).
+            fixedFocus -> b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
             s.focusMode == FocusMode.MANUAL && caps.manualFocus -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, s.focusDiopters)
+            }
+            // Macro without a macro lens: the main lens held at its closest focus (manual focus still wins).
+            macro?.plan?.plan == MacroPlan.MAIN_CLOSEST && caps.manualFocus -> {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, caps.minFocusDiopters)
             }
             // A tap lock from before a camera pause: the distance it had, held with auto focus off (PauseFocusLock.kt).
             afRegion != null && pauseLockedFocus != null && caps.manualFocus -> {
@@ -2049,6 +2442,11 @@ class CameraController(private val context: Context) {
             afRegion != null -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 b.set(CaptureRequest.CONTROL_AF_REGIONS, afRegion)
+            }
+            // The autofocus range's clamp or manual hold (J17, rangeTick): the range's edge, autofocus off for now.
+            rangeFocus != null && caps.manualFocus -> {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, rangeFocus)
             }
             else -> b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
@@ -2114,7 +2512,7 @@ class CameraController(private val context: Context) {
         hold?.let { held ->
             if (held.aeAwb && s.exposureMode == ExposureMode.AUTO && caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
             if (held.aeAwb && !s.wbManual && caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
-            if (s.focusMode == FocusMode.AUTO && afRegion == null) {
+            if (s.focusMode == FocusMode.AUTO && afRegion == null && !fixedFocus) {
                 if (held.focusDiopters != null && caps.manualFocus) {
                     b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                     b.set(CaptureRequest.LENS_FOCUS_DISTANCE, held.focusDiopters)
@@ -2181,6 +2579,10 @@ class CameraController(private val context: Context) {
                 kelvin = gains?.let { if (it.red > 0f && it.blue > 0f) WhiteBalance.kelvinFromGains(it.red, it.blue) else null },
             )
             if (r != _state.value.readout) _state.update { it.copy(readout = r) }
+            // Macro's self-check reads the zoom and lens actually streaming; the range clamp reads focus and AF state (J16/J17).
+            lastResultZoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
+            lastActivePhysical = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+            rangeTick(r, now)
             // Field power saver: a shot or a live-frame mode started or ended, so the frame-rate cap changes (5 checks a second).
             if (saverCapNow() != saverCapApplied) handler?.post { updateRepeating() }
             // After a reopen, once the lens has had time to move: did the kept focus lock come back?
@@ -2303,7 +2705,7 @@ class CameraController(private val context: Context) {
         val s = session ?: return
         val surface = previewSurface ?: return
         try {
-            val videoSurface = if (recording) video.surface else null
+            val videoSurface = (if (recording) video.surface else null) ?: preRoll?.surface
             val b = baseRequest(if (videoSurface != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW) ?: return
             // Battery package: while the screen is dark the camera stops drawing the preview nobody sees (the analysis
             // frames, the remote stream and capture carry on). A request needs a target, so without an analysis
@@ -2576,6 +2978,11 @@ class CameraController(private val context: Context) {
     private val startRotations = java.util.ArrayDeque<Float>()
     @Volatile private var lastShotMoved = false
     @Volatile private var rawSkippedForZoom = false
+    /** J15: this Single's RAW is the whole sensor while zoomed in Scope (said on screen); RAW refused for storage. */
+    @Volatile private var rawWholeSensorZoomed = false
+    @Volatile private var rawSkippedStorage = false
+    /** J15: this Stack saves a 16-bit TIFF too (RAW on, storage allowing), decided at the press. */
+    @Volatile private var stackTiffAtPress = false
     /** The RAW was skipped in No scope (the screen says so in the iPhone's words). */
     @Volatile private var rawSkippedNoScope = false
 
@@ -2588,6 +2995,9 @@ class CameraController(private val context: Context) {
         @Volatile var sensorNs: Long? = null
         @Volatile var startedNs: Long? = null
         @Volatile var zslResult: Boolean? = null
+        /** When CameraCaptureSession.capture was called, and when the quick preview was on the thumbnail. */
+        @Volatile var askedNs: Long? = null
+        @Volatile var previewNs: Long? = null
     }
     @Volatile private var shotClock: ShotClock? = null
 
@@ -2595,9 +3005,44 @@ class CameraController(private val context: Context) {
     private fun logShotTiming(c: ShotClock?, savedNs: Long?) {
         c ?: return
         val details = ShutterTiming.event(c.source, c.mode.name, c.reference, c.refNs, c.sensorNs, c.timestampSource, c.startedNs,
-            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode)
+            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode, askedNs = c.askedNs, previewNs = c.previewNs)
         ShutterTiming.last = details
         DiagnosticsLog.info("shot.timing", details)
+    }
+
+    // Shutter sound (RegionShutterSound, R4): silent, except where the region requires the sound (Android 13+).
+    private val regionSound: android.media.MediaActionSound? by lazy {
+        val must = android.os.Build.VERSION.SDK_INT >= RegionShutterSound.FIRST_SDK && android.media.MediaActionSound.mustPlayShutterSound()
+        val plays = RegionShutterSound.plays(android.os.Build.VERSION.SDK_INT, must)
+        DiagnosticsLog.info("shutter.sound", mapOf("plays" to plays, "regionRequires" to must, "sdk" to android.os.Build.VERSION.SDK_INT,
+            "line" to if (plays) "shutter sound: played for every photo (required in this region)" else "shutter sound: off (photos are silent)"))
+        if (plays) android.media.MediaActionSound().apply { load(android.media.MediaActionSound.SHUTTER_CLICK) } else null
+    }
+
+    // Quick preview (QuickPreview.kt, J5): decoded on its own thread, never the camera's or the save thread.
+    private val previewer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-preview") }
+    private val previewCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Shows the Single photo's [bytes] on the thumbnail at once (preview number [seq]); logs shot.preview with its times. */
+    private fun showQuickPreview(bytes: ByteArray, clock: ShotClock?, seq: Int) {
+        previewer.execute {
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val decoded = try {
+                QuickPreview.decode(bytes)
+            } catch (e: Throwable) {   // includes OutOfMemoryError: the photo is still saved; only its early thumbnail is lost
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+                null
+            }
+            if (decoded == null) {
+                DiagnosticsLog.warn("shot.preview_failed", mapOf("why" to "JPEG not decodable", "bytes" to bytes.size))
+                return@execute
+            }
+            val now = SystemClock.elapsedRealtimeNanos()
+            clock?.previewNs = now
+            _state.update { if (seq > it.quickPreviewSeq) it.copy(quickPreview = decoded.first, quickPreviewSeq = seq) else it }
+            DiagnosticsLog.info("shot.preview", mapOf("how" to decoded.second, "px" to "${decoded.first.width}x${decoded.first.height}",
+                "decodeMs" to ShutterTiming.ms(t0, now), "pressToPreviewMs" to clock?.let { ShutterTiming.ms(it.refNs, now) }))
+        }
     }
 
     /** Camera shots since launch, for the PHOTO_QUALITY line's capture number. */
@@ -2714,19 +3159,49 @@ class CameraController(private val context: Context) {
         }
         val slowFrame = stillFrame(plan, caps)
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
-        // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
+        // RAW too (J15, RawAndResolution.kt, the iPhone's rules): Single and Repeat at 1x, and zoomed in Scope (the zoom
+        // stays on the main lens there and Camera2's RAW_SENSOR is always the whole sensor, so the same capture carries
+        // it); never off 1x in No scope: below 1x No scope is on the ultra wide, whose RAW the DNG would label with the
+        // main lens's calibration (RawSaver writes the logical camera's characteristics). Burst RAW is not built on
+        // Android yet (design note); Stack saves a 16-bit TIFF.
         val raw = rawReader
+        val rawShot = when (mode) {
+            ShootMode.SINGLE -> if (repeatRun != null) RawShot.REPEAT_SINGLE else RawShot.SINGLE
+            ShootMode.BURST -> RawShot.BURST
+            ShootMode.STACK -> RawShot.STACK
+            else -> RawShot.VIDEO
+        }
+        var rawPlan = RawPlanRule.plan(rawShot, st.raw, RawKind.BAYER, raw != null, false, !RawRule.allowed(st.zoom),
+            st.cameraMode == CameraMode.NO_SCOPE, if (mode == ShootMode.BURST) count else 0)
+        if (rawPlan.takesRaw || rawPlan.stackTiff) {
+            val px = caps.rawSize?.let { it.width * it.height } ?: (caps.activeWidth * caps.activeHeight)
+            val needed = if (rawPlan.stackTiff) LargeFileGuard.estimate(null, 0, tiffPixels = px) else LargeFileGuard.estimate(RawKind.BAYER, px)
+            val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+            if (!LargeFileGuard.allows(free, needed)) {
+                DiagnosticsLog.warn("raw.refused", mapOf("code" to "RAW_STORAGE_LOW", "needed" to needed, "free" to free,
+                    "line" to "raw plan [RAW_PLAN] refused: ${LargeFileGuard.megabytes(needed)} needed, ${free?.let { LargeFileGuard.megabytes(it) } ?: "?"} free (1 GB must stay free)"))
+                rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.LOW_STORAGE)
+            }
+        }
+        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(rawShot, rawPlan, st.zoom.toDouble())))
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
-        // E23 review: at 1× only (the main lens): below 1× No scope is on the ultra wide, whose RAW the DNG would label
-        // with the main lens's calibration (RawSaver writes the logical camera's characteristics).
-        val withRaw = wantRaw && RawRule.allowed(st.zoom)
-        rawSkippedForZoom = wantRaw && !withRaw
+        val withRaw = mode == ShootMode.SINGLE && raw != null && rawPlan.takesRaw
+        rawWholeSensorZoomed = withRaw && rawPlan.sensorFrameAfter
+        stackTiffAtPress = rawPlan.stackTiff
+        rawSkippedForZoom = wantRaw && !withRaw && rawPlan.skipped != RawPlanRule.Skip.LOW_STORAGE
         rawSkippedNoScope = rawSkippedForZoom && st.cameraMode == CameraMode.NO_SCOPE
+        rawSkippedStorage = wantRaw && rawPlan.skipped == RawPlanRule.Skip.LOW_STORAGE
         if (rawSkippedForZoom) DiagnosticsLog.info("raw.skipped", mapOf("zoom" to st.zoom, "mode" to st.cameraMode.key,
             "why" to if (rawSkippedNoScope) "No scope off the main lens (RAW only at 1x)" else "zoomed (RAW only at 1x)"))
+        if (mode == ShootMode.BURST && st.raw && raw != null) {
+            DiagnosticsLog.info("raw.burst_not_built", mapOf("line" to "Burst taken without RAW: Burst RAW is not built on Android yet (Design/RAW-And-High-Resolution.md)"))
+        }
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
+        // Sharpest from before the press (J11): Burst, or Single with Fast shutter; read before pre-capture empties the ring.
+        if (st.preCaptureBest && (mode == ShootMode.BURST || (mode == ShootMode.SINGLE && st.fastShutter)))
+            savePreCaptureSharpest(caps, SystemClock.elapsedRealtime(), alsoSavedAll = st.preCaptureS > 0f)
         if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps)
         // High-speed burst: the frames come from the live stream (collected on the analysis thread).
         if (mode == ShootMode.BURST && st.highSpeedBurst) {
@@ -2797,7 +3272,10 @@ class CameraController(private val context: Context) {
             if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
-                    if (clock.startedNs == null) clock.startedNs = SystemClock.elapsedRealtimeNanos()   // first frame only
+                    if (clock.startedNs == null) {   // first frame only
+                        clock.startedNs = SystemClock.elapsedRealtimeNanos()
+                        regionSound?.play(android.media.MediaActionSound.SHUTTER_CLICK)
+                    }
                     synchronized(startRotations) { startRotations.add(motion.rotationSpeed) }
                 }
 
@@ -2839,6 +3317,7 @@ class CameraController(private val context: Context) {
                 }
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
+            clock.askedNs = SystemClock.elapsedRealtimeNanos()
             DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
             logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw, slowest?.first,
                 if (zsl.on) "yes" else "no (${zsl.reason})")
@@ -3334,6 +3813,7 @@ class CameraController(private val context: Context) {
         val sc = shotScope
         val crop = shotCrop
         val whole = timelapseCopyFor(run, crop)
+        val stackTiff = stackTiffAtPress
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
@@ -3342,7 +3822,8 @@ class CameraController(private val context: Context) {
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole) else null
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole,
+                        tiff = stackTiff) else null
                 val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
@@ -3388,6 +3869,8 @@ class CameraController(private val context: Context) {
         val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
         val noRawNoScope = rawSkippedNoScope
+        val noRawStorage = rawSkippedStorage
+        val wholeSensor = rawWholeSensorZoomed
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -3399,6 +3882,9 @@ class CameraController(private val context: Context) {
         val whole = timelapseCopyFor(run, crop)
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
+        // On the thumbnail now, while it is adjusted and saved behind (QuickPreview.kt).
+        val seq = previewCount.incrementAndGet()
+        showQuickPreview(bytes, clock, seq)
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
@@ -3409,18 +3895,28 @@ class CameraController(private val context: Context) {
                 recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
-                    "processMs" to SystemClock.elapsedRealtime() - t0))
+                    "processMs" to SystemClock.elapsedRealtime() - t0,
+                    // J15: format, pixel size (header only) and bytes; its RAW, when taken, is logged by raw.saved.
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, name), SavedPhotoLine.Part("JPEG",
+                        android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            .also { android.graphics.BitmapFactory.decodeByteArray(out, 0, out.size, it) }
+                            .let { if (it.outWidth > 0) PixelSize(it.outWidth, it.outHeight) else null }, out.size.toLong()),
+                        null, null)))
                 _state.update { it.copy(message = str(when {
                         focusFellBack -> R.string.focus_bracket_unsupported
                         moved -> R.string.moved_during_shot
                         noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
+                        noRawStorage -> R.string.raw_storage_low
+                        wholeSensor -> R.string.raw_whole_sensor_saved
                         else -> R.string.photo_saved
                     }),
-                    photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                    photosSaved = it.photosSaved + 1, lastPhoto = uri, lastPhotoSeq = seq,
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
-                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                // The quick preview of a photo that was not saved goes: the thumbnail must not show a photo that is not there.
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1,
+                    quickPreview = if (it.quickPreviewSeq == seq) null else it.quickPreview) }
                 fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
@@ -3509,9 +4005,10 @@ class CameraController(private val context: Context) {
             } else if (seenWanted) {
                 if (sentToRemote) preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp),
                     SeenFrame.ringSeconds(if (preMode) st0.preCaptureS else 0f, true))
-            } else if (preMode && st0.preCaptureS > 0f) {
-                if (preRing.wants(now, st0.preCaptureS))
-                    preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp), st0.preCaptureS)
+            } else if (preMode && (st0.preCaptureS > 0f || st0.preCaptureBest)) {
+                val keepS = maxOf(st0.preCaptureS, if (st0.preCaptureBest) PreCaptureBest.WINDOW_S else 0f)
+                if (preRing.wants(now, keepS))
+                    preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp), keepS)
             } else {
                 preRing.clear()   // nothing keeps live frames now (e.g. the browser left): free their memory
             }
@@ -5104,6 +5601,343 @@ class CameraController(private val context: Context) {
         }
     }
 
+    // ---- Macro and the autofocus range (J16/J17, MacroRules.kt, Design/Macro.md, Design/Focus-Range-Limit.md) -------
+
+    /** Macro should run now: chosen, in No scope, not mounting. */
+    private fun macroWanted(s: CameraSettings = _state.value.settings): Boolean = s.macro && MacroRules.allowed(s.cameraMode) && !mountingFlag
+
+    /**
+     * The Focus tab's Macro switch and the remote's setMacro. Refused (logged, said) in Scope, while mounting and while
+     * a run holds the lens; true when the setting is now [on].
+     */
+    fun setMacro(on: Boolean, source: String): Boolean {
+        val s = _state.value.settings
+        val why = when {
+            !MacroRules.allowed(s.cameraMode) -> "Scope"
+            mountingFlag -> "mounting"
+            on != s.macro && runningForLens() -> "busy"
+            else -> null
+        }
+        if (why != null) {
+            DiagnosticsLog.warn("macro.refused", mapOf("code" to "MACRO", "reason" to why, "source" to source, "line" to MacroLog.refused(why, source)))
+            say(str(when (why) { "Scope" -> R.string.macro_refused_scope; "mounting" -> R.string.mounting_banner; else -> R.string.macro_refused_busy }))
+            return false
+        }
+        macroAskedBy = source
+        updateSettings { it.copy(macro = on) }
+        return _state.value.settings.macro == on
+    }
+
+    /** The Focus tab's More… "Autofocus range" and the remote's setFocusRange: No scope only (logged either way). */
+    fun setFocusRange(range: FocusRange, source: String): Boolean {
+        val s = _state.value.settings
+        val why = when {
+            !FocusRange.offered(s.cameraMode) -> "Scope"
+            mountingFlag -> "mounting"
+            else -> null
+        }
+        if (why != null) {
+            DiagnosticsLog.warn("focus_range.refused", mapOf("code" to "FOCUS_RANGE", "reason" to why, "source" to source,
+                "line" to FocusRangeLog.refused(range, why, source)))
+            say(str(if (why == "Scope") R.string.focus_range_refused_scope else R.string.mounting_banner))
+            return false
+        }
+        DiagnosticsLog.info("focus_range.chosen", mapOf("code" to "FOCUS_RANGE", "range" to range.raw, "source" to source,
+            "line" to FocusRangeLog.chosen(range, s.cameraMode, source)))
+        updateSettings { it.copy(focusRange = range) }
+        return true
+    }
+
+    /** Macro follows the setting, the mode and mounting (on the main thread, so changes from anywhere are taken in order). */
+    private fun syncMacro(why: String) { mainHandler.post { syncMacroNow(why) } }
+
+    private fun syncMacroNow(why: String) {
+        val plan = macroPlan ?: return   // the camera has not opened yet: checked again once it has (macroCameraReady)
+        val s = _state.value.settings
+        val run = macroRun
+        val want = macroWanted(s)
+        if (want && run == null) startMacro(plan, macroAskedBy ?: why)
+        else if (!want && run != null) stopMacro(run, when {
+            !s.macro -> "switched off by ${macroAskedBy ?: why}"
+            s.cameraMode != CameraMode.NO_SCOPE -> "Scope"
+            mountingFlag -> "mounting"
+            else -> why
+        })
+        macroAskedBy = null
+    }
+
+    private fun startMacro(plan: MacroRules.AndroidPlan, by: String) {
+        val caps = hwCaps ?: return
+        val s = _state.value.settings
+        macroRun = MacroRun(plan, SystemClock.elapsedRealtime())
+        clearRange("Macro on")
+        DiagnosticsLog.info("macro.start", mapOf("code" to "MACRO", "plan" to plan.plan.raw, "camera" to plan.cameraId,
+            "access" to plan.access.word, "by" to by))
+        when {
+            plan.plan == MacroPlan.MAIN_CLOSEST -> {
+                // The main lens: back to 1x when the zoom is on another lens, focus held at the closest (baseRequest), peaking on.
+                val toWide = LensChoice.lensAt(s.zoom, caps.lensButtons(CameraMode.NO_SCOPE)) != LensKind.WIDE
+                val turnPeakingOn = !s.peaking
+                macroTurnedPeakingOn = turnPeakingOn
+                if (toWide || turnPeakingOn) updateSettings { it.copy(zoom = if (toWide) 1f else it.zoom, peaking = true) }
+                val line = MacroLog.onMainClosest(plan.capability.mainMinMM, plan.capability.whyNotUltraWide, caps.minFocusDiopters, turnPeakingOn)
+                DiagnosticsLog.info("macro.on", mapOf("code" to "MACRO", "minFocusDiopters" to caps.minFocusDiopters, "line" to line))
+                if (!caps.manualFocus) DiagnosticsLog.warn("macro.no_manual_focus", mapOf("code" to "MACRO",
+                    "line" to "[MACRO] this camera cannot hold a focus distance: autofocus stays continuous (move the phone until sharp)"))
+                say(str(R.string.macro_main_closest))
+            }
+            plan.access == MacroRules.Access.STANDALONE -> {
+                // Its own camera id: the camera reopens on it (logged with the crop once it runs, macroCameraReady).
+                if (caps.cameraId != plan.cameraId) {
+                    macroOpenId = plan.cameraId
+                    reopenCamera("macro on")
+                } else logMacroOn(plan, caps)
+                say(str(R.string.macro_on_lens))
+            }
+            else -> {
+                logMacroOn(plan, caps)
+                say(str(R.string.macro_on_lens))
+            }
+        }
+        handler?.post { updateRepeating() }
+        if (plan.access != MacroRules.Access.STANDALONE || caps.cameraId == plan.cameraId) mainHandler.postDelayed({ macroSelfCheck() }, 1500)
+    }
+
+    /** The "on" line for Macro's close-focus lens (its own camera once it runs, or the logical camera's ultra wide). */
+    private fun logMacroOn(plan: MacroRules.AndroidPlan, caps: CameraCaps) {
+        val user = _state.value.settings.zoom.toDouble()
+        val deviceZoom = (macroDeviceZoom(macroRun, caps, _state.value.settings.zoom) ?: 1f).toDouble()
+        val line = when {
+            plan.fixedFocus -> MacroLog.onMacroModule(caps.cameraId, plan.moduleHyperfocalMM, deviceZoom, user)
+            plan.access == MacroRules.Access.STANDALONE -> MacroLog.onUltraWide(plan.capability.ultraWideMinMM, deviceZoom, user,
+                "ultraWide (camera ${caps.cameraId})", FocusRange.NEAR.raw)
+            else -> MacroLog.onUltraWide(plan.capability.ultraWideMinMM, deviceZoom, user,
+                "ultraWide (physical ${plan.cameraId} of logical camera ${caps.cameraId} at its ultra wide zoom; uncropped: a crop would switch lens)",
+                FocusRange.NEAR.raw)
+        }
+        DiagnosticsLog.info("macro.on", mapOf("code" to "MACRO", "camera" to caps.cameraId, "deviceZoom" to deviceZoom,
+            "wideFactor" to plan.wideFactor, "minFocusDiopters" to caps.minFocusDiopters, "line" to line))
+    }
+
+    private fun stopMacro(run: MacroRun, reason: String) {
+        macroRun = null
+        val s = _state.value.settings
+        val focusBack = if (s.focusMode == FocusMode.MANUAL) String.format(java.util.Locale.US, "lens %.3f D", s.focusDiopters) else "auto"
+        DiagnosticsLog.info("macro.off", mapOf("code" to "MACRO", "plan" to run.plan.plan.raw, "reason" to reason,
+            "seconds" to (SystemClock.elapsedRealtime() - run.startMs) / 1000.0, "line" to MacroLog.off(run.plan.plan, reason, focusBack)))
+        if (macroTurnedPeakingOn) {
+            macroTurnedPeakingOn = false
+            if (s.peaking) updateSettings { it.copy(peaking = false) }
+        }
+        clearRange("Macro off")
+        if (macroOpenId != null) {
+            macroOpenId = null
+            reopenCamera("macro off")
+        }
+        handler?.post { updateRepeating() }
+    }
+
+    /** Closes and opens the camera again (Macro's own camera id on or off); the open picks the id (openCamera). */
+    private fun reopenCamera(reason: String) {
+        mainHandler.post {
+            closeCamera(reason)
+            maybeOpen()
+        }
+    }
+
+    /** Macro's own camera would not open: Macro falls back to the main lens's closest focus, logged at error level. */
+    private fun macroCameraFailed(why: String) {
+        val id = macroOpenId
+        DiagnosticsLog.error("macro.camera_failed", mapOf("code" to "MACRO", "camera" to id, "why" to why,
+            "line" to "[MACRO] camera $id would not open ($why): falling back to the main lens's closest focus"))
+        macroPlan = macroPlan?.let { p -> p.copy(capability = p.capability.copy(plan = MacroPlan.MAIN_CLOSEST,
+            whyNotUltraWide = "camera $id would not open"), cameraId = null, access = MacroRules.Access.NONE, fixedFocus = false) }
+        macroRun = null
+        macroOpenId = null
+        _state.update { it.copy(macroPlan = MacroPlan.MAIN_CLOSEST) }
+        reopenCamera("macro camera failed")
+    }
+
+    /** Main, once a camera session runs: the plan and the range's support logged, Macro started if it is wanted. */
+    private fun macroCameraReady() {
+        val caps = hwCaps ?: return
+        val plan = macroPlan
+        val supported = FocusRangeClamp.supported(caps.focusCalibration, caps.manualFocus)
+        _state.update { it.copy(macroPlan = plan?.plan ?: MacroPlan.MAIN_CLOSEST, focusRangeSupported = supported) }
+        if (plan != null && caps.cameraId != plan.cameraId) {
+            DiagnosticsLog.info("macro.capability", mapOf("code" to "MACRO", "plan" to plan.plan.raw, "camera" to plan.cameraId,
+                "access" to plan.access.word, "fixedFocus" to plan.fixedFocus, "wideFactor" to plan.wideFactor,
+                "line" to MacroLog.capability(plan.capability, macroSeen)))
+        }
+        if (!supported && rangeUnsupportedLoggedFor != caps.cameraId) {
+            rangeUnsupportedLoggedFor = caps.cameraId
+            DiagnosticsLog.info("focus_range.unsupported", mapOf("code" to "FOCUS_RANGE",
+                "line" to FocusRangeLog.unsupported(caps.cameraId, caps.focusCalibration, caps.manualFocus)))
+        }
+        val run = macroRun
+        if (run != null && run.plan.access == MacroRules.Access.STANDALONE && caps.cameraId == run.plan.cameraId) {
+            logMacroOn(run.plan, caps)
+            mainHandler.postDelayed({ macroSelfCheck() }, 1500)
+        }
+        syncMacroNow("camera start")
+        val s = _state.value.settings
+        if (s.cameraMode == CameraMode.NO_SCOPE && (s.macro || s.focusRange != FocusRange.FULL)) logRangeApplied(s, "camera start")
+    }
+
+    /** The camera's zoom while Macro uses its close-focus lens, or null (the person's zoom applies). */
+    private fun macroDeviceZoom(run: MacroRun?, caps: CameraCaps, userZoom: Float): Float? {
+        val plan = run?.plan ?: return null
+        if (plan.plan != MacroPlan.ULTRA_WIDE) return null
+        return when {
+            caps.cameraId == plan.cameraId -> MacroRules.ultraWideZoom(userZoom.toDouble(), plan.wideFactor,
+                (if (caps.zoomKind == ZoomKind.RATIO) caps.zoomMaxAll else caps.zoomMax).toDouble()).toFloat()
+            plan.access == MacroRules.Access.LOGICAL_ZOOM -> caps.zoomMin
+            else -> null
+        }
+    }
+
+    /** 1.5 s after Macro starts: the lens actually streaming, the camera's zoom and focus read back (FAIL at error level). */
+    private fun macroSelfCheck() {
+        val run = macroRun ?: return
+        val caps = hwCaps ?: return
+        val ui = _state.value
+        val zoom = (lastResultZoom ?: macroDeviceZoom(run, caps, ui.settings.zoom) ?: ui.settings.zoom).toDouble()
+        val focus = ui.readout.focusDiopters
+        val physical = lastActivePhysical
+        val (lens, ok) = when {
+            run.plan.plan == MacroPlan.MAIN_CLOSEST ->
+                "main (camera ${caps.cameraId}${physical?.let { ", physical $it" } ?: ""})" to
+                    (caps.manualFocus && (ui.settings.focusMode == FocusMode.MANUAL ||
+                        (focus != null && abs(focus - caps.minFocusDiopters) <= caps.minFocusDiopters * 0.1f)))
+            run.plan.access == MacroRules.Access.STANDALONE -> "camera ${caps.cameraId}" to (caps.cameraId == run.plan.cameraId)
+            else -> "physical ${physical ?: "not reported"} of camera ${caps.cameraId}" to
+                (abs(zoom - caps.zoomMin) <= 0.05 && (physical == null || physical == run.plan.cameraId))
+        }
+        val line = MacroLog.selfCheck(run.plan.plan, lens, zoom, focus ?: -1f, ok)
+        val details = mapOf("code" to "MACRO", "result" to if (ok) "PASS" else "FAIL", "line" to line)
+        if (ok) DiagnosticsLog.info("macro.self_check", details) else DiagnosticsLog.error("macro.self_check", details)
+    }
+
+    /**
+     * Macro's plan from the characteristics (no model list): the main lens (the logical camera's main physical lens, or
+     * the camera itself), every other physical lens (reachable through the logical camera's zoom when it is the ultra
+     * wide the zoom reaches) and every other back camera id. Null (logged) when the characteristics cannot be read.
+     */
+    private fun computeMacroPlan(): MacroRules.AndroidPlan? = try {
+        val backIds = backCameraIds()
+        val mainId = mainBackId(backIds)
+        val mc = manager.getCameraCharacteristics(mainId)
+        fun cam(id: String, access: MacroRules.Access): MacroRules.AndroidCamera {
+            val c = manager.getCameraCharacteristics(id)
+            val f = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+            val sz = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val eq = if (f > 0f && sz != null && sz.width > 0f) CameraMath.equivalentFocal(f, sz.width, sz.height).toDouble() else 0.0
+            val minF = (c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f).toDouble()
+            val af = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AF_MODE_AUTO) == true
+            return MacroRules.AndroidCamera(id, eq, minF, (c.get(CameraCharacteristics.LENS_INFO_HYPERFOCAL_DISTANCE) ?: 0f).toDouble(),
+                af && minF > 0, c.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION) ?: MacroRules.CALIBRATION_UNCALIBRATED, access)
+        }
+        val physical = try { mc.physicalCameraIds.toList() } catch (_: Exception) { emptyList() }
+        // The logical camera's zoom reaches its ultra wide only when the ratio range goes below 1 (LensChoice.buttons).
+        val zoomReachesWide = (mc.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.lower ?: 1f) < 0.95f
+        val physCams = physical.mapNotNull { pid -> runCatching { cam(pid, if (pid in backIds) MacroRules.Access.STANDALONE else MacroRules.Access.NONE) }.getOrNull() }
+        val mainIdx = CameraMath.mainLensIndex(physCams.map { it.focalEqMm.toFloat() })
+        val main = physCams.getOrNull(mainIdx) ?: cam(mainId, MacroRules.Access.STANDALONE)
+        val mainEq = main.focalEqMm
+        val others = physCams.filter { it.id != main.id }.map { p ->
+            // A hidden physical ultra wide: reachable through the logical camera's zoom when that reaches below 1.
+            if (p.access == MacroRules.Access.NONE && zoomReachesWide && mainEq > 0 && p.focalEqMm > 0 &&
+                p.focalEqMm < mainEq * LensChoice.ULTRA_WIDE_BELOW) p.copy(access = MacroRules.Access.LOGICAL_ZOOM) else p
+        } + backIds.filter { it != mainId && it !in physical }.mapNotNull { runCatching { cam(it, MacroRules.Access.STANDALONE) }.getOrNull() }
+        val plan = MacroRules.androidPlan(main, others)
+        macroSeen = "camera $mainId (main ${main.id}: ${fmtCam(main)}; others: " +
+            others.joinToString("; ") { "${it.id} ${fmtCam(it)} ${it.access.word}" }.ifEmpty { "none" } + ")"
+        DiagnosticsLog.info("macro.plan", mapOf("code" to "MACRO", "plan" to plan.plan.raw, "camera" to plan.cameraId,
+            "access" to plan.access.word, "fixedFocus" to plan.fixedFocus, "wideFactor" to plan.wideFactor, "seen" to macroSeen))
+        plan
+    } catch (e: Exception) {
+        DiagnosticsLog.warn("macro.plan_failed", mapOf("code" to "MACRO", "error" to e.toString(),
+            "line" to "[MACRO] capability not read (${e.javaClass.simpleName}): Macro uses the main lens's closest focus"))
+        MacroRules.androidPlan(null, emptyList())
+    }
+
+    private fun fmtCam(c: MacroRules.AndroidCamera) = String.format(java.util.Locale.US, "%.0f mm eq, closest %.1f D, hyperfocal %.1f D, AF %s, %s",
+        c.focalEqMm, c.minFocusDiopters, c.hyperfocalDiopters, if (c.autofocus) "yes" else "no", FocusRangeLog.calibrationWord(c.calibration))
+
+    /** The range in effect, as it is applied on this camera (one line). */
+    private fun logRangeApplied(s: CameraSettings, reason: String) {
+        val caps = hwCaps ?: return
+        val macroOn = s.macro && s.cameraMode == CameraMode.NO_SCOPE
+        val eff = FocusRange.effective(s.focusRange, s.cameraMode, macroOn)
+        DiagnosticsLog.info("focus_range.applied", mapOf("code" to "FOCUS_RANGE", "chosen" to s.focusRange.raw, "applied" to eff.raw,
+            "line" to FocusRangeLog.appliedAndroid(s.focusRange, eff, s.cameraMode, macroOn,
+                FocusRangeClamp.supported(caps.focusCalibration, caps.manualFocus), reason, caps.minFocusDiopters.toDouble())))
+    }
+
+    /** Ends a clamp or a manual hold (any thread); logged when one was on. */
+    private fun clearRange(why: String) {
+        val had = rangeClampDiopters != null || rangeHoldDiopters != null
+        rangeClampDiopters = null; rangeHoldDiopters = null
+        synchronized(rangeClampTimes) { rangeClampTimes.clear() }
+        if (!had) return
+        DiagnosticsLog.info("focus_range.released", mapOf("code" to "FOCUS_RANGE", "line" to FocusRangeLog.released(rangeInEffect, why)))
+        _state.update { it.copy(focusRangeHold = null) }
+        handler?.post { updateRepeating() }
+    }
+
+    /**
+     * Camera thread, with the readout (5 a second): the app-side range limit (FocusRangeClamp). Only in No scope with
+     * continuous autofocus (no manual focus, tap lock, held run, Macro's held lens, mounting), on a camera that reports
+     * calibrated distances. A settled distance outside the range: AF off at the edge for 2 s; the third within 20 s holds
+     * manual focus at the edge until the range, Macro, the focus mode or the camera changes.
+     */
+    private fun rangeTick(r: Readout, now: Long) {
+        val s = _state.value.settings
+        val caps = hwCaps ?: return
+        val run = macroRun
+        val eff = FocusRange.effective(s.focusRange, s.cameraMode, run != null)
+        val applies = eff != FocusRange.FULL && s.focusMode == FocusMode.AUTO && afRegion == null && hold == null &&
+            pauseLockedFocus == null && run?.plan?.plan != MacroPlan.MAIN_CLOSEST && run?.plan?.fixedFocus != true &&
+            !mountingFlag && !_state.value.scopeFocusOn && FocusRangeClamp.supported(caps.focusCalibration, caps.manualFocus)
+        if (!applies || eff != rangeInEffect) {
+            if (rangeClampDiopters != null || rangeHoldDiopters != null) clearRange(if (!applies) "range not in use" else "range changed")
+            rangeInEffect = eff
+            if (!applies) return
+        }
+        if (rangeHoldDiopters != null) return
+        rangeClampDiopters?.let {
+            if (now < rangeClampUntilMs) return
+            rangeClampDiopters = null
+            DiagnosticsLog.info("focus_range.released", mapOf("code" to "FOCUS_RANGE", "line" to FocusRangeLog.released(eff, "after the 2 s hold")))
+            updateRepeating()
+            return
+        }
+        val times = synchronized(rangeClampTimes) {
+            while (rangeClampTimes.isNotEmpty() && now - rangeClampTimes.first() >= FocusRangeClamp.FALLBACK_WINDOW_MS) rangeClampTimes.removeFirst()
+            rangeClampTimes.toList()
+        }
+        val focus = r.focusDiopters?.toDouble()
+        when (val d = FocusRangeClamp.decide(eff, FocusRangeClamp.settled(r.afState), focus, true, caps.minFocusDiopters.toDouble(), times, now)) {
+            FocusRangeClamp.Decision.Leave -> {}
+            is FocusRangeClamp.Decision.Clamp -> {
+                synchronized(rangeClampTimes) { rangeClampTimes.addLast(now) }
+                rangeClampUntilMs = now + FocusRangeClamp.HOLD_MS
+                rangeClampDiopters = d.diopters.toFloat()
+                DiagnosticsLog.info("focus_range.clamp", mapOf("code" to "FOCUS_RANGE", "range" to eff.raw, "from" to focus, "to" to d.diopters,
+                    "afState" to r.afState, "line" to FocusRangeLog.clamped(eff, focus ?: 0.0, d.diopters, times.size + 1)))
+                updateRepeating()
+            }
+            is FocusRangeClamp.Decision.HoldManual -> {
+                synchronized(rangeClampTimes) { rangeClampTimes.clear() }
+                rangeHoldDiopters = d.diopters.toFloat()
+                DiagnosticsLog.warn("focus_range.hold", mapOf("code" to "FOCUS_RANGE", "range" to eff.raw, "from" to focus, "to" to d.diopters,
+                    "line" to FocusRangeLog.holding(eff, d.diopters)))
+                _state.update { it.copy(focusRangeHold = d.diopters.toFloat()) }
+                updateRepeating()
+            }
+        }
+    }
+
     // ---- Mounting mode (Mounting.kt, Design/Mounting-Mode.md; the iPhone's MountingCapture.swift) -------------------
 
     /** True (logged, with a short message at most every 2 s) when mounting mode is on and the capture must not start. */
@@ -5203,6 +6037,7 @@ class CameraController(private val context: Context) {
         mounting.turnOn(source, saved, SystemClock.elapsedRealtime())
         mountingFlag = true
         mainHandler.post { updateLevel("mounting on") }   // posted: also reached from init (mounting at launch)
+        syncMacro("mounting")   // J16: mounting holds the main lens at infinity; Macro comes back after Done
         mountingPrefs.edit().putBoolean(MOUNTING_ON_KEY, true).putString(MOUNTING_BY_KEY, source).apply()
         _state.update { it.copy(mounting = true, preflight = null) }
         DiagnosticsLog.info("mounting.on", mapOf("code" to "MOUNTING_ON", "source" to source, "line" to MountingLog.on(source)))
@@ -5219,6 +6054,7 @@ class CameraController(private val context: Context) {
         }
         mountingFlag = false
         mainHandler.post { updateLevel("mounting off") }
+        syncMacro("mounting done")
         mountingPrefs.edit().remove(MOUNTING_ON_KEY).remove(MOUNTING_BY_KEY).apply()
         _state.update { it.copy(mounting = false) }
         DiagnosticsLog.info("mounting.off", mapOf("code" to "MOUNTING_OFF", "source" to source, "afterS" to t.afterSeconds,

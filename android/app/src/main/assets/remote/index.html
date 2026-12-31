@@ -87,6 +87,10 @@
                 worktree-agent-a816bb968860087ff, E3/E14 Android): when the phone's state has bracketExtras true, More… →
                 Bracketing also offers Focus 3 / 5 / 9 photos and the Step row a Merge switch (command bracket with merge
                 and focusShots); an older phone sends no bracketExtras and the rows stay as they were
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a81a86168092629cb): Focus → Macro and the autofocus range Full / Near / Far (J16/J17;
+                commands setMacro / setFocusRange, state macro), shown only in No scope and only when the phone's state
+                has macro; "Not offered by this camera" when focusRangeSupported is false
 -->
 <html lang="en">
 <head>
@@ -366,7 +370,9 @@
             <button id="afCentre" data-t="afCentre"></button><button id="allAuto" data-t="allAuto"></button>
           </div>
           <div class="row" id="focusRow"><label data-t="distance"></label><input type="range" id="focusPos" min="0" max="1" step="0.001"><span class="val" id="focusVal"></span></div>
-          <div class="row"><button id="peaking" data-t="peaking"></button></div>
+          <div class="row"><button id="peaking" data-t="peaking"></button><button id="macroBtn" data-t="macro" style="display:none"></button></div>
+          <div class="row" id="rangeRow" style="display:none"><label data-t="focusRange"></label><span class="seg" id="rangeSeg"></span></div>
+          <div class="note" id="rangeNote" style="display:none"></div>
           <div class="row"><label data-t="tap"></label><span class="seg" id="tapSeg"></span></div>
           <div class="note" data-t="tapNote"></div>
         </div>
@@ -496,6 +502,8 @@
           <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
           <div class="row" id="bracketRow"><label data-t="bracketing"></label><span class="seg" id="bracketSeg"></span></div>
           <div class="row" id="bracketStepRow"><label data-t="bracketStep"></label><span class="seg" id="bracketStepSeg"></span><button id="bracketMerge" data-t="bracketMerge"></button></div>
+          <div class="row"><button id="oBest" data-t="sharpestBefore"></button></div>
+          <div class="row"><label data-t="preRoll"></label><span class="seg" id="preRollSeg"></span></div>
           <div class="row" id="aspectRow"><label data-t="aspectRatio"></label><span class="seg" id="aspectSeg"></span></div>
           <div class="note" id="aspectNote" data-t="aspectNote"></div>
         </div>
@@ -623,6 +631,10 @@ const T = {
     connected: "Connected to the phone", notConnected: "No connection to the phone",
     tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Settings" },
     peaking: "Peaking", tap: "Tap", taps: { FOCUS_EXPOSURE: "Focus + expo", FOCUS: "Focus", EXPOSURE: "Expo" },
+    macro: "Macro", focusRange: "AF range", ranges: { full: "Full", near: "Near", far: "Far" },
+    rangeNote: "Far ignores anything nearer than 3 m; Near keeps within 1 m. Autofocus only.",
+    rangeMacro: "Near while Macro is on", rangeUnsupported: "Not offered by this camera",
+    macroMain: "Macro: closest focus of the main lens (this phone has no macro lens)",
     manual: "Manual", slowest: "Slowest", any: "Any", shutterTime: "Shutter",
     expNow: (sh, iso) => `Now ${sh} · ISO ${iso}`, noManualExposure: "This camera can't set exposure by hand.",
     temp: "Temp", tint: "Tint", measured: k => `Measured ${k} K`, noManualWb: "This camera can't set white balance by hand.",
@@ -635,7 +647,7 @@ const T = {
     shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Whole picture", PLANET: "Small bright object" },
     luckyHint: { MOON: "Moon, landscape, large subjects", PLANET: "Planet, distant light" }, stackFrames: "Stack frames",
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
-    stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
+    stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture", preRoll: "Pre-roll", sharpestBefore: "Sharpest from before the press",
     aspectRatio: "Aspect ratio", aspectEyepiece: "Eyepiece square", aspectNote: "Photos only: video and timelapse keep the whole picture.",
     metering: "Metering", meter_whole: "Whole picture", meter_centre: "Centre-weighted", meter_spot: "Spot", meter_highlights: "Protect highlights",
     bracketing: "Bracketing", bracketStep: "Step", bracketMerge: "Merge",
@@ -707,6 +719,10 @@ const T = {
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
     tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Focení", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
+    macro: "Makro", focusRange: "Rozsah AF", ranges: { full: "Celý", near: "Blízko", far: "Daleko" },
+    rangeNote: "Daleko přehlíží vše blíž než 3 m; Blízko drží do 1 m. Jen automatické ostření.",
+    rangeMacro: "Při zapnutém Makru platí Blízko", rangeUnsupported: "Tato kamera rozsah nenabízí",
+    macroMain: "Makro: nejbližší ostření hlavního objektivu (tento telefon nemá makro objektiv)",
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
     temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
@@ -719,7 +735,7 @@ const T = {
     shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Celý obraz", PLANET: "Malý jasný objekt" },
     luckyHint: { MOON: "Měsíc, krajina, velké objekty", PLANET: "Planeta, vzdálené světlo" }, stackFrames: "Snímky skládání",
     burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
-    stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
+    stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam", preRoll: "Předzáznam videa", sharpestBefore: "Nejostřejší z doby před stisknutím",
     aspectRatio: "Poměr stran", aspectEyepiece: "Čtverec okuláru", aspectNote: "Jen fotky: video a časosběr zůstávají celé.",
     metering: "Měření", meter_whole: "Celý obraz", meter_centre: "Zdůrazněný střed", meter_spot: "Bodové", meter_highlights: "Chránit světla",
     bracketing: "Řada", bracketStep: "Krok", bracketMerge: "Sloučit",
@@ -1179,6 +1195,8 @@ function levelBar(db) {
   i.style.background = db > -3 ? "var(--red)" : db > -12 ? "var(--orange)" : "var(--good)";
   b.appendChild(i); return b;
 }
+const RANGES = ["full", "near", "far"];
+let rangeKey = "";
 function seg(id, values, label, onPick) {
   const e = $(id); e.textContent = "";
   values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
@@ -1189,7 +1207,7 @@ function select(id, values, label) {
   if (keep) e.value = keep;
 }
 // The phone's own choice lists arrive in its state (state.choices); these are only the first-paint defaults.
-let CH = { slowest: [0, 4000000, 2000000, 1000000], stackFrames: [12, 50, 100, 200, 300], preCapture: [0, 0.5, 1, 1.5, 2], fps: [10, 15, 30], brightMax: 4 };
+let CH = { slowest: [0, 4000000, 2000000, 1000000], stackFrames: [12, 50, 100, 200, 300], preCapture: [0, 0.5, 1, 1.5, 2], preRoll: [0, 5, 10, 20, 30], fps: [10, 15, 30], brightMax: 4 };
 const TABS = ["focus", "exposure", "colour", "zoom", "shoot", "more", "setups"];
 let tab = TABS.includes(localStorage.getItem("js-tab")) ? localStorage.getItem("js-tab") : "focus";
 const durText = s => s < 60 ? t().sec(s) : s % 60 === 0 ? t().min(s / 60) : t().sec(s);
@@ -1220,6 +1238,7 @@ function buildPhoneChoices() {
   seg("slowestSeg", CH.slowest, v => v === 0 ? t().any : shutterText(v).replace(" s", ""), v => cmd({ cmd: "slowest", value: v }));
   seg("stackSeg", CH.stackFrames, v => String(v), v => cmd({ cmd: "shootOptions", stackFrames: v }));
   seg("preSeg", CH.preCapture, preText, v => cmd({ cmd: "shootOptions", preCapture: v }));
+  seg("preRollSeg", CH.preRoll, preText, v => cmd({ cmd: "shootOptions", preRoll: v }));
   seg("brightSeg", Array.from({ length: CH.brightMax + 1 }, (_, i) => i), v => v === 0 ? t().off : "+" + v, v => cmd({ cmd: "options", brightView: v }));
   select("rFps", CH.fps, v => String(v));
   // Field power saver setting (build 11): Off / Automatic (at the phone's level, 50 % unless picked before) / Always on.
@@ -1324,6 +1343,8 @@ $("rFps").addEventListener("change", e => cmd({ cmd: "repeatSettings", fps: Numb
 // ---- Focus extras, Exposure (manual), Colour, More… ----
 const toggle = (id, f) => $(id).addEventListener("click", () => { if (state) f(state); });
 toggle("peaking", s => cmd({ cmd: "options", peaking: !s.options.peaking }));
+// Macro (J16): only sent to a phone whose state has macro (the button is hidden otherwise).
+toggle("macroBtn", s => { if (s.macro) cmd({ cmd: "setMacro", value: !s.macro.on }); });
 toggle("oWarn", s => cmd({ cmd: "options", exposureWarnings: !s.options.exposureWarnings }));
 toggle("oNight", s => cmd({ cmd: "options", nightMode: !s.options.nightMode }));
 // The phone's theme: the choice goes to the phone; the page follows with the next state.
@@ -1344,6 +1365,7 @@ $("vMicSel").addEventListener("change", e => videoSend({ microphone: e.target.va
 toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
 toggle("bracketMerge", s => { if (s.bracket) cmd(bracketCmd(s.bracket, bracketMenuValue(s.bracket), s.bracket.merge !== true)); });
 toggle("oHigh", s => cmd({ cmd: "shootOptions", highSpeedBurst: !s.shoot.highSpeedBurst }));
+toggle("oBest", s => cmd({ cmd: "shootOptions", preCaptureBest: !s.shoot.preCaptureBest }));
 
 // Logarithmic sliders (0..1000) for ISO and shutter time, as the phone's.
 const logVal = (p, lo, hi) => lo * Math.pow(hi / lo, p / 1000);
@@ -1752,6 +1774,18 @@ function renderRound2(s) {
   tb.forEach(b => b.classList.toggle("dot", (b.dataset.v === "more" && s.shoot.moreChanged) || (b.dataset.v === "colour" && s.picture.moreChanged)));
   // Focus extras.
   on("peaking", s.options.peaking); mark("tapSeg", s.options.tapMode);
+  // Macro and the autofocus range (J16/J17): No scope only, and only from a phone whose state has macro.
+  const mc = s.macro, showMacro = !!mc && s.scopeMode === "noScope";
+  $("macroBtn").style.display = showMacro ? "" : "none";
+  $("rangeRow").style.display = showMacro ? "" : "none"; $("rangeNote").style.display = showMacro ? "" : "none";
+  if (showMacro) {
+    on("macroBtn", mc.on);
+    const key = lang + "ranges";
+    if (rangeKey !== key) { rangeKey = key; seg("rangeSeg", RANGES, r => t().ranges[r], r => cmd({ cmd: "setFocusRange", value: r })); }
+    mark("rangeSeg", mc.on ? "near" : mc.focusRange);
+    $("rangeNote").textContent = !mc.focusRangeSupported ? t().rangeUnsupported
+      : mc.on ? (mc.plan === "mainClosest" ? t().macroMain + " · " : "") + t().rangeMacro : t().rangeNote;
+  }
   // Exposure.
   const ex = s.exposure, manual = ex.mode === "MANUAL";
   mark("expSeg", ex.mode);
@@ -1808,6 +1842,8 @@ function renderRound2(s) {
   // More…: Shoot options and screen.
   const sh = s.shoot;
   mark("luckySeg", sh.luckyTarget); mark("stackSeg", sh.stackFrames); mark("preSeg", sh.preCapture);
+  if (sh.preRoll !== undefined) mark("preRollSeg", sh.preRoll);
+  on("oBest", !!sh.preCaptureBest);
   $("luckyHint").textContent = t().luckyHint[sh.luckyTarget] || "";
   if (s.choices) { $("bShots").min = s.choices.burstShots[0]; $("bShots").max = s.choices.burstShots[1]; }
   setSlider("bShots", $("bShots").min, $("bShots").max, sh.burstShots);

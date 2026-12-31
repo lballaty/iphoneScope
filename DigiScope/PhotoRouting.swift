@@ -21,6 +21,11 @@ enum PhotoRouting {
         var forCamera: [CapturedPhoto] = []
         var queued = 0
         for shot in shots {
+            // Stack's 16-bit TIFF (J15, tens of MB) travels like a RAW: only with "Send RAW too"; else it stays here.
+            if shot.isTIFF16 && !settings.sendRaw {
+                forCamera.append(shot)
+                continue
+            }
             var files: [(role: String, source: TransferSource)] = []
             if let photo = shot.processed { files.append(("photo", .data(photo, ext: fileExtension(photo)))) }
             if settings.sendRaw, let raw = shot.raw { files.append(("raw", .data(raw, ext: "dng"))) }

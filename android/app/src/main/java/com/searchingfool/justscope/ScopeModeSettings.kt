@@ -26,6 +26,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and the focus bracket per mode (kept
 //               settings from before: off)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): Macro and the autofocus range kept per mode (kept settings without
+//               them read as off / Full), in the Photo-default differences and the summary line (J16/J17)
 
 package com.searchingfool.justscope
 
@@ -77,6 +80,9 @@ object ScopeModeSettings {
         // Merge bracket and the focus bracket (E3/E14): kept settings from before have them off.
         if (!kept.containsKey(BracketSettings.MERGE_KEY)) put(BracketSettings.MERGE_KEY, false)
         if (!kept.containsKey(BracketSettings.FOCUS_KEY)) put(BracketSettings.FOCUS_KEY, 0)
+        // Macro and the autofocus range (J16/J17) likewise: settings kept before them are Macro off, Full.
+        if (!kept.containsKey(CameraSettings.MACRO_KEY)) put(CameraSettings.MACRO_KEY, false)
+        if (!kept.containsKey(FocusRange.KEY)) put(FocusRange.KEY, FocusRange.FULL.raw)
     }
 
     /**
@@ -157,6 +163,8 @@ object ScopeModeSettings {
         if (s.armed != d.armed) add("armed")
         if (!s.adjustments.isNeutral || s.edgeProtection != 0) add("picture adjusted")
         if (s.aspectRatio != d.aspectRatio) add("aspect ratio ${s.aspectRatio.recordName}")
+        if (s.macro != d.macro) add("macro on")
+        if (s.focusRange != d.focusRange) add("focus range ${s.focusRange.raw}")
     }
 
     /** One line of the camera settings for the log (no names the person typed). */
@@ -176,6 +184,9 @@ object ScopeModeSettings {
         if (s.trigger != TriggerSensitivity.OFF) add("trigger ${word(s.trigger)}" + if (s.armed) " armed" else "")
         add(if (s.adjustments.isNeutral && s.edgeProtection == 0) "picture neutral" else "picture ${s.adjustments}")
         if (s.aspectRatio != AspectRatio.STANDARD) add("aspect ratio ${s.aspectRatio.recordName}")
+        // As iOS's SavedCameraSettings summary.
+        if (s.macro) add("macro on")
+        if (s.focusRange != FocusRange.FULL) add("focus range ${s.focusRange.raw}")
     }.joinToString(", ")
 
     /**

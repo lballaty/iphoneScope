@@ -24,6 +24,8 @@
 //               worktree-agent-a816bb968860087ff, E3/E14): modes MergedBracket ("Merged bracket of 3 (B…)") and
 //               FocusBracket ("Focus bracket 2 of 5, lens 0.612"), focusBracketLens and focusBracketStep (added only,
 //               schema 1); the merge fields are written by ExposureMerge.encode
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import AVFoundation
@@ -55,6 +57,8 @@ struct SetupRecord: Equatable {
         case single = "Single", burst = "Burst", stack = "Stack", video = "Video", timelapse = "Timelapse"
         /// Build 4: frames from the live picture: a high-speed burst, and the moments before a press.
         case highSpeedBurst = "HighSpeedBurst", preCapture = "PreCapture"
+        /// Build 13 (J11): the sharpest live frame from just before the press, saved beside the press's own photo.
+        case preCaptureSharpest = "PreCaptureSharpest"
         /// Build 5 Astro: Lucky (Moon/planet from the live stream), a long stack (more frames than Stack's 12,
         /// combined as they come), and star trails (a Repeat run's photos lightened into one).
         case lucky = "Lucky", longStack = "LongStack", starTrails = "StarTrails"
@@ -87,6 +91,8 @@ struct SetupRecord: Equatable {
     var framesUsed: Int?
     var keptIndex: Int?
     var keptCount: Int?
+    /// How long before the press the frame was taken (seconds): "from before the press" (PreCaptureSharpest).
+    var secondsBeforePress: Double?
     var trigger = Trigger.shutter
     var timerSeconds: Double?
     var steadyWaitSeconds: Double?
@@ -178,6 +184,8 @@ struct SetupRecord: Equatable {
             }
         case .preCapture:
             parts.append(keptIndex.flatMap { i in keptCount.map { "Before the press \(i) of \($0)" } } ?? "Before the press")
+        case .preCaptureSharpest:
+            parts.append(secondsBeforePress.map { "Sharpest from before the press (\(Self.number($0)) s before)" } ?? "Sharpest from before the press")
         case .timelapse:
             parts.append(framesUsed.map { "Timelapse of \($0)" } ?? "Timelapse")
         case .lucky:
@@ -261,6 +269,7 @@ struct SetupRecord: Equatable {
         add("framesUsed", framesUsed)
         add("keptIndex", keptIndex)
         add("keptCount", keptCount)
+        add("secondsBeforePress", secondsBeforePress)
         add("trigger", trigger.rawValue)
         add("timerSeconds", timerSeconds)
         add("steadyWaitSeconds", steadyWaitSeconds)

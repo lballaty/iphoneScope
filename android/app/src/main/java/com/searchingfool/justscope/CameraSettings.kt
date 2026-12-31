@@ -21,6 +21,8 @@
 //               feat/videosettings): videoStabilization is no longer a Shoot More… change of its own (the video settings,
 //               VideoControls.kt, read it once and own the stabilisation now)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a): ISO Auto in manual exposure (isoAuto, key "isoAuto") and its ceiling
 //               (isoCeiling, key "isoCeiling", 0 = Max, default 1600; J14 Design/Shutter-Priority.md), saved per mode with
 //               the other camera settings; the Slowest list now Any, 1/15 … 1/2000 s (SlowShutterRules.SLOWEST_CHOICES);
@@ -28,6 +30,10 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a816bb968860087ff, E3/E14 Android): bracketMerge (key "bracketMerge", Merge bracket) and
 //               focusBracketShots (key "focusBracketShots", 0 = off, 3 / 5 / 9), read into `bracket`
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): macro (key "macro", missing = off) and focusRange (key "focusRange",
+//               missing or unknown = full), No scope camera settings saved per mode and in configurations (J16/J17,
+//               MacroRules.kt); the Focus tab's More… card reports a range other than Full
 
 package com.searchingfool.justscope
 
@@ -109,6 +115,10 @@ data class CameraSettings(
     val highSpeedBurst: Boolean = false,
     /** Seconds of live frames kept and saved with a Single or Burst shot (0 = off). */
     val preCaptureS: Float = 0f,
+    /** "Sharpest from before the press" (J11): Burst and Single with Fast shutter save the sharpest live frame of the last second. */
+    val preCaptureBest: Boolean = false,
+    /** Video pre-roll in seconds (J11, PreRollRules.CHOICES; 0 = off, the default). */
+    val preRollS: Int = 0,
     /** Exposure locked (Lock AE), kept between launches as on the iPhone. */
     val aeLocked: Boolean = false,
     /** Screen off (tap to show), kept between launches as on the iPhone. */
@@ -138,6 +148,10 @@ data class CameraSettings(
     val isoAuto: Boolean = false,
     /** ISO Auto's ceiling: 400, 800, 1600, 3200 or 0 = Max (the camera's highest); default 1600. */
     val isoCeiling: Int = SlowShutterRules.DEFAULT_CEILING_SETTING,
+    /** Macro (J16, MacroRules.kt): No scope only; Scope never applies it (and keeps it off in its own settings). */
+    val macro: Boolean = false,
+    /** Autofocus range limit (J17): Full / Near / Far, No scope only; with Macro on, Near is in effect. */
+    val focusRange: FocusRange = FocusRange.FULL,
 ) {
     val bracket get() = BracketSettings(bracketShots, bracketStepThirds, if (bracketMerge) true else null,
         focusBracketShots.takeIf { it > 0 }).clamped()
@@ -159,12 +173,15 @@ data class CameraSettings(
                 if (burstShots != d.burstShots || burstKeep != d.burstKeep) add("burst size or keep count changed")
                 if (highSpeedBurst) add("high-speed burst on")
                 if (preCaptureS > 0f) add("pre-capture on")
+                if (preCaptureBest) add("sharpest from before the press on")
+                if (preRollS > 0) add("video pre-roll $preRollS s")
                 if (stackFrames != d.stackFrames) add("stack frames $stackFrames")
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
                 if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
                 if (bracket.isOn || bracket.isFocusOn) add("bracketing ${bracket.summary}")
             }
+            "Focus" -> if (focusRange != FocusRange.FULL) add("focus range ${focusRange.raw}")
             // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
             "Colour" -> {
                 if (detail != 0 || contrast != 0 || shadows != 0 || highlights != 0 || edgeProtection != 0) add("picture adjustments")
@@ -223,6 +240,8 @@ data class CameraSettings(
         "fastShutter" to fastShutter,
         "highSpeedBurst" to highSpeedBurst,
         "preCaptureS" to preCaptureS,
+        "preCaptureBest" to preCaptureBest,
+        "preRollS" to preRollS,
         "aeLocked" to aeLocked,
         "screenOff" to screenOff,
         "luckyTarget" to luckyTarget.name,
@@ -240,10 +259,16 @@ data class CameraSettings(
         ZebraLevel.KEY to zebraLevel,
         "isoAuto" to isoAuto,
         "isoCeiling" to isoCeiling,
+        // Always in the live settings and a mode's kept ones; a configuration stores them only when not off / full
+        // (SetupsModel.configOf), so older saves compare equal.
+        MACRO_KEY to macro,
+        FocusRange.KEY to focusRange.raw,
     )
 
     companion object {
         const val STEADY = -1
+        /** Macro's settings key (the same as iOS's SavedCameraSettings.macro). */
+        const val MACRO_KEY = "macro"
         /** Lowest zoom kept (No scope's ultra wide is about 0.5x-0.7x); the mode's own range is applied by the camera. */
         const val ZOOM_FLOOR = 0.1f
         /** Slowest choices (J14, as the iPhone): Any, 1/15, 1/30, 1/60, 1/125, 1/250, 1/500, 1/1000, 1/2000 s (ns, 0 = Any). */
@@ -318,6 +343,8 @@ data class CameraSettings(
                 highSpeedBurst = get("highSpeedBurst", d.highSpeedBurst) { it as Boolean },
                 preCaptureS = get("preCaptureS", d.preCaptureS) { (it as Number).toFloat() }
                     .let { v -> PRE_CAPTURE_CHOICES.minBy { kotlin.math.abs(it - v) } },
+                preCaptureBest = get("preCaptureBest", d.preCaptureBest) { it as Boolean },
+                preRollS = get("preRollS", d.preRollS) { (it as Number).toInt() }.let { PreRollRules.rounded(it) },
                 aeLocked = get("aeLocked", d.aeLocked) { it as Boolean },
                 screenOff = get("screenOff", d.screenOff) { it as Boolean },
                 luckyTarget = get("luckyTarget", d.luckyTarget) { LuckyImaging.Target.valueOf(it as String) },
@@ -339,6 +366,8 @@ data class CameraSettings(
                 isoAuto = get("isoAuto", d.isoAuto) { it as Boolean },
                 isoCeiling = get("isoCeiling", d.isoCeiling) { (it as Number).toInt() }
                     .let { if (it in SlowShutterRules.CEILING_SETTINGS) it else d.isoCeiling },
+                macro = get(MACRO_KEY, d.macro) { it as Boolean },
+                focusRange = FocusRange.from(m[FocusRange.KEY]),
             )
         }
     }

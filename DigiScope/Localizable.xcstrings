@@ -896,7 +896,7 @@
       }
     },
     "%lld s" : {
-      "comment" : "A duration in seconds\nTimer seconds",
+      "comment" : "A duration in seconds\nTimer seconds\nVideo pre-roll: seconds kept from before the press",
       "shouldTranslate" : false
     },
     "%lld saving" : {
@@ -1389,6 +1389,16 @@
     },
     "100%" : {
       "shouldTranslate" : false
+    },
+    "16-bit TIFF not saved – %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16bitový TIFF neuložen – %@"
+          }
+        }
+      }
     },
     "2 second timer" : {
       "localizations" : {
@@ -3019,6 +3029,29 @@
         }
       }
     },
+    "Autofocus range" : {
+      "comment" : "No scope: limit autofocus to near or far subjects",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozsah automatického ostření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autofokus-Bereich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Intervalo da focagem automática"
+          }
+        }
+      }
+    },
     "Automatic (%@ or less)" : {
       "comment" : "Field power saver setting: on by itself on battery at or below this charge, or in Low Power Mode",
       "localizations" : {
@@ -3183,6 +3216,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bateria muito fraca – iniciar mesmo assim?"
+          }
+        }
+      }
+    },
+    "Bayer: the sensor’s own data, unprocessed; about 12 MB a photo; at 1× only (zoomed in: the whole sensor at 1×)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bayer: vlastní data snímače bez zpracování; asi 12 MB na fotku; jen při 1× (při přiblížení celý snímač při 1×)."
           }
         }
       }
@@ -3444,16 +3487,16 @@
     },
     "Bracket: each press takes %lld photos, the metered one first, then darker and brighter by %@ steps, each saved on its own, plus one merged photo (experimental). No RAW." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Bracket: each press takes %1$lld photos, the metered one first, then darker and brighter by %2$@ steps, each saved on its own, plus one merged photo (experimental). No RAW."
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expoziční řada: fotek na jedno stisknutí %lld, nejdřív změřená, pak tmavší a světlejší po krocích %@, každá uložená zvlášť, a k tomu jedna sloučená fotka (experimentální). Bez RAW."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Bracket: each press takes %1$lld photos, the metered one first, then darker and brighter by %2$@ steps, each saved on its own, plus one merged photo (experimental). No RAW."
           }
         }
       }
@@ -3655,6 +3698,7 @@
       }
     },
     "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -3682,7 +3726,24 @@
         }
       }
     },
+    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
+          }
+        }
+      }
+    },
     "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -3700,6 +3761,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O contínuo tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
+    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
           }
         }
       }
@@ -3750,6 +3821,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O contínuo tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW in bursts of up to 10 photos" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW jen v sérii nejvýš 10 fotek"
+          }
+        }
+      }
+    },
+    "Burst without RAW: RAW needs 1× zoom in Burst" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: RAW v sérii potřebuje zoom 1×"
+          }
+        }
+      }
+    },
+    "Burst without RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série bez RAW: málo úložiště"
           }
         }
       }
@@ -7661,6 +7762,51 @@
         }
       }
     },
+    "Far" : {
+      "comment" : "Autofocus range: distant subjects only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daleko"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fern"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Longe"
+          }
+        }
+      }
+    },
+    "Far keeps autofocus off branches in front of a bird. The iPhone takes it as a hint." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daleko nedovolí ostření skočit na větve před ptákem. iPhone to bere jako doporučení."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fern hält den Autofokus von Ästen vor einem Vogel fern. Das iPhone nimmt es als Hinweis."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Longe impede a focagem de saltar para ramos à frente de uma ave. O iPhone toma-o como sugestão."
+          }
+        }
+      }
+    },
     "Fast shutter" : {
       "localizations" : {
         "cs" : {
@@ -8785,6 +8931,36 @@
     "Focus, %lld photos" : {
       "comment" : "Bracket menu: a focus bracket of this many photos, near to far (plural)",
       "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotky"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotek"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotek"
+                }
+              }
+            }
+          }
+        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -8798,36 +8974,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Focus, %lld photos"
-                }
-              }
-            }
-          }
-        },
-        "cs" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ostření, %lld fotka"
-                }
-              },
-              "few" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ostření, %lld fotky"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ostření, %lld fotek"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ostření, %lld fotek"
                 }
               }
             }
@@ -9226,6 +9372,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Náklon vpřed a vzad"
+          }
+        }
+      }
+    },
+    "Full" : {
+      "comment" : "Autofocus range: no limit",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celý"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voll"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Total"
+          }
+        }
+      }
+    },
+    "Full (%lld MP)" : {
+      "comment" : "Photo size choice: the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné (%lld MP)"
+          }
+        }
+      }
+    },
+    "Full resolution (%lld MP)" : {
+      "comment" : "Scope: switch for the sensor's full resolution in megapixels",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plné rozlišení (%lld MP)"
           }
         }
       }
@@ -11703,6 +11894,139 @@
         }
       }
     },
+    "Macro" : {
+      "comment" : "No scope: close-up switch (the ultra wide lens at close focus, or the main lens at its closest focus)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro"
+          }
+        }
+      }
+    },
+    "Macro is for No scope – switch to No scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro je jen v režimu Bez dalekohledu – přepněte na Bez dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro gibt es nur ohne Spektiv – auf Ohne Spektiv umschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro é só para Sem telescópio – mude para Sem telescópio"
+          }
+        }
+      }
+    },
+    "Macro not changed while taking pictures – try again after it" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro nezměněno během focení – zkuste to potom"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro während der Aufnahme nicht geändert – danach erneut versuchen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro não alterado durante a captura – tente depois"
+          }
+        }
+      }
+    },
+    "Macro uses Near while it is on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapnuté Makro používá Blízko."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro nutzt Nah, solange es an ist."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Macro usa Perto enquanto está ligado."
+          }
+        }
+      }
+    },
+    "Macro uses the ultra wide lens at close focus, cropped to the 1x picture." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro používá ultraširoký objektiv zaostřený zblízka, oříznutý na záběr 1×."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro nutzt das Ultraweitwinkel mit Nahfokus, auf das 1×-Bild zugeschnitten."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Macro usa a lente ultra grande angular com focagem próxima, recortada para a imagem 1×."
+          }
+        }
+      }
+    },
+    "Macro: closest focus of the main lens (this phone has no macro lens)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makro: nejbližší ostření hlavního objektivu (tento telefon nemá makro objektiv)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Makro: nächster Fokus des Hauptobjektivs (dieses Telefon hat kein Makroobjektiv)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macro: focagem mais próxima da lente principal (este telefone não tem lente macro)"
+          }
+        }
+      }
+    },
     "Magnification" : {
       "comment" : "Framing field",
       "localizations" : {
@@ -13245,6 +13569,29 @@
         }
       }
     },
+    "Near" : {
+      "comment" : "Autofocus range: close subjects only",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blízko"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nah"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Perto"
+          }
+        }
+      }
+    },
     "Near here" : {
       "localizations" : {
         "cs" : {
@@ -14513,6 +14860,28 @@
         }
       }
     },
+    "Not offered by this camera: autofocus searches the full range." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tato kamera to nenabízí: ostření hledá v celém rozsahu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Kamera bietet das nicht an: der Autofokus sucht im ganzen Bereich."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta câmara não o oferece: a focagem procura em todo o intervalo."
+          }
+        }
+      }
+    },
     "Not saved on the remote" : {
       "localizations" : {
         "cs" : {
@@ -14671,7 +15040,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo stabilisation: off",
+      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo pre-roll: off\nVideo stabilisation: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16580,6 +16949,94 @@
         }
       }
     },
+    "Pre-roll" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video-Vorlauf"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação"
+          }
+        }
+      }
+    },
+    "Pre-roll armed" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam aktivní"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aktiv"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação ativa"
+          }
+        }
+      }
+    },
+    "Pre-roll off – battery low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa vypnut – slabá baterie"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aus – Akku schwach"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação desligada – bateria fraca"
+          }
+        }
+      }
+    },
+    "Pre-roll off – phone hot" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předzáznam videa vypnut – telefon je horký"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorlauf aus – Telefon heiß"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-gravação desligada – telefone quente"
+          }
+        }
+      }
+    },
     "Preparing %lld photos…" : {
       "localizations" : {
         "cs" : {
@@ -16720,6 +17177,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Předchozí snímek"
+          }
+        }
+      }
+    },
+    "ProRAW keeps a processed RAW of what you see, zoom included. Picture adjustments apply to the normal photo only." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW uchová zpracovaný RAW toho, co vidíte, i se zoomem. Úpravy obrazu platí jen pro běžnou fotku."
+          }
+        }
+      }
+    },
+    "ProRAW: processed like a normal photo, works zoomed in; about 25 MB a photo (more at full resolution)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ProRAW: zpracovaný jako běžná fotka, funguje i při přiblížení; asi 25 MB na fotku (v plném rozlišení víc)."
           }
         }
       }
@@ -16971,6 +17448,7 @@
     },
     "RAW is unavailable in %@ mode. Choose Single in Shoot. A DNG is saved only at 1× zoom." : {
       "comment" : "The argument is a shooting mode (Burst, Stack, Video, Lucky)",
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16988,6 +17466,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O RAW não está disponível no modo %@. Escolha Simples em Captura. Um DNG só é guardado com zoom 1×."
+          }
+        }
+      }
+    },
+    "RAW is unavailable in %@ mode. Choose Single, Burst or Stack in Shoot." : {
+      "comment" : "The argument is a shooting mode (Video, Lucky)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden, Série nebo Skládání na kartě Focení."
           }
         }
       }
@@ -17032,6 +17521,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O RAW guarda a imagem completa, sem zoom e sem processamento. Os ajustes de imagem aplicam-se só à fotografia normal."
+          }
+        }
+      }
+    },
+    "RAW kind" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druh RAW"
           }
         }
       }
@@ -19070,16 +19569,16 @@
     },
     "Saved focus bracket %lld of %lld" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Saved focus bracket %1$lld of %2$lld"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uložena ostřicí řada: %1$lld z %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved focus bracket %1$lld of %2$lld"
           }
         }
       }
@@ -19162,6 +19661,16 @@
         }
       }
     },
+    "Saved photo + RAW of the whole sensor (1×)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena + RAW celého snímače (1×)"
+          }
+        }
+      }
+    },
     "Saved photo – no RAW: RAW needs 1× zoom" : {
       "localizations" : {
         "cs" : {
@@ -19180,6 +19689,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia guardada – sem RAW: o RAW precisa de zoom 1×"
+          }
+        }
+      }
+    },
+    "Saved photo – no RAW: storage low" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka uložena – bez RAW: málo úložiště"
           }
         }
       }
@@ -19370,6 +19889,28 @@
         }
       }
     },
+    "Saved the sharpest photo from before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložena nejostřejší fotka z doby před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfstes Foto vor dem Auslösen gesichert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guardada a foto mais nítida antes de premir"
+          }
+        }
+      }
+    },
     "Saved to Photos" : {
       "localizations" : {
         "cs" : {
@@ -19410,6 +19951,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo guardado (%@)"
+          }
+        }
+      }
+    },
+    "Saved video (%@) with %lld s before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video uloženo (%@) s %lld s před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video gesichert (%@) mit %lld s vor dem Auslösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vídeo guardado (%@) com %lld s antes de premir"
           }
         }
       }
@@ -20883,6 +21446,28 @@
         }
       }
     },
+    "Sharpest from before the press" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejostřejší z doby před stisknutím"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfstes vor dem Auslösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais nítida antes de premir"
+          }
+        }
+      }
+    },
     "Sharpness" : {
       "localizations" : {
         "cs" : {
@@ -21191,6 +21776,29 @@
         }
       }
     },
+    "Shutter sound" : {
+      "comment" : "Shoot → More… switch (camera phone): on, photos make the shutter sound; off, silent where iOS allows it",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zvuk spouště"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auslösegeräusch"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Som do obturador"
+          }
+        }
+      }
+    },
     "Side buttons" : {
       "comment" : "Shoot → More… row: what the volume buttons do",
       "localizations" : {
@@ -21233,6 +21841,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Simples"
+          }
+        }
+      }
+    },
+    "Single photos. Full resolution makes larger files and saves more slowly." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jednotlivé fotky. Plné rozlišení dává větší soubory a ukládá se pomaleji."
           }
         }
       }
@@ -21486,6 +22104,7 @@
       }
     },
     "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -21509,6 +22128,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A pilha combina as %1$lld mais nítidas de %2$lld fotografias numa só, com muito menos grão. Só motivos parados. Sem RAW."
+          }
+        }
+      }
+    },
+    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Se zapnutým RAW se uloží i jako 16bitový TIFF."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
           }
         }
       }
@@ -21642,6 +22277,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Padrão"
+          }
+        }
+      }
+    },
+    "Standard (12 MP)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardní (12 MP)"
           }
         }
       }
@@ -22220,6 +22865,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pouco espaço para fotos em espera"
+          }
+        }
+      }
+    },
+    "Storage low – photo taken at standard resolution" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Málo úložiště – fotka pořízena ve standardním rozlišení"
           }
         }
       }
@@ -23819,6 +24474,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta semana"
+          }
+        }
+      }
+    },
+    "Through a scope this adds size, not detail: the eyepiece limits what the sensor can record." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přes dalekohled to přidá velikost, ne detail: okulár omezuje, co snímač zachytí."
           }
         }
       }
@@ -26219,6 +26884,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zoom"
+          }
+        }
+      }
+    },
+    "Zoomed in, the RAW is the whole sensor at 1×, taken right after the photo (the picture shows 1× for a moment)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při přiblížení je RAW celý snímač při 1×, pořízený hned po fotce (obraz na okamžik ukáže 1×)."
           }
         }
       }

@@ -50,8 +50,13 @@
 //               feat/aspectratio): RemoteCommand.setAspectRatio, RemoteState.aspectRatio and aspectCrop (the live mask)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): RemoteCommand.setMetering / setBracket, RemoteState.metering, meteringCorrection, bracket
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): RemoteCommand.setISOAuto / setISOCeiling, RemoteState.slowShutter
 //               (SlowShutterState), frameProgressText says "Exposing N s" and "Long exposure k of n"
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): RemoteCommand.setMacro / setFocusRange, RemoteState.macro (MacroState)
 //
 
 import CryptoKit
@@ -84,6 +89,11 @@ enum RemoteCommand: Codable, Equatable {
     case setShutterLimit(Double?)
     case setPreCapture(Double)
     case setHighSpeedBurst(Bool)
+    /// Video pre-roll length in seconds, 0 = off (PreRoll.swift, J11). Sent only to a camera phone whose
+    /// fastShooting has preRollSeconds.
+    case setPreRoll(Int)
+    /// "Sharpest from before the press" (J11). Sent only to a camera phone whose fastShooting has preCaptureBest.
+    case setPreCaptureBest(Bool)
     case focusAndLockCentre
     case unlock
     /// Focus only back to continuous auto; exposure stays as it is (the Focus tab's Auto, 2026-12-18). Sent only to a
@@ -191,11 +201,33 @@ enum RemoteCommand: Codable, Equatable {
     /// The Photo / Video switch: true = Video mode, false = the photo mode used last. Sent only to a camera phone whose
     /// state has videoSettings.
     case setPhotoVideo(Bool)
+    /// RAW kind (J15, Design/RAW-And-High-Resolution.md) by its raw value ("bayer", "proRAW"). Sent only to a camera phone
+    /// whose state has rawKind (an older one cannot read it); refused while mounting like the other Shoot options.
+    case setRawKind(String)
+    /// Photo resolution of the camera phone's current Scope mode ("standard", "full"). Sent only to a camera phone whose
+    /// state has photoResolution.
+    case setPhotoResolution(String)
     /// Manual exposure with ISO chosen by the camera from the metered brightness (shutter priority, J14). Sent only to a
     /// camera phone whose state has slowShutter (an older one cannot read it).
     case setISOAuto(Bool)
     /// ISO Auto's ceiling: 400, 800, 1600, 3200, or nil for Max (the camera's highest). Same condition as setISOAuto.
     case setISOCeiling(Double?)
+    /// Macro on or off (J16, Design/Macro.md; No scope only). Sent only to a camera phone whose state has macro.
+    case setMacro(Bool)
+    /// The autofocus range limit by its raw value ("full", "near", "far"; J17, Design/Focus-Range-Limit.md). Same
+    /// condition as setMacro.
+    case setFocusRange(String)
+}
+
+/// The camera phone's Macro and autofocus range limit, as the remote shows them (J16/J17).
+struct MacroState: Codable, Equatable {
+    var on: Bool
+    /// How Macro is done on this camera phone (MacroRules.Plan raw value: "ultraWide" or "mainClosest").
+    var plan: String
+    /// The person's chosen autofocus range (FocusRange raw value); with Macro on, near is in effect.
+    var focusRange: String
+    /// The camera takes a range (iOS: isAutoFocusRangeRestrictionSupported).
+    var focusRangeSupported: Bool
 }
 
 /// The camera phone's slow shutter and ISO Auto, as the remote shows them (J3/J14).
@@ -446,9 +478,19 @@ struct RemoteState: Codable, Equatable {
     /// The 16:9 video's part of the upright live picture in Video mode ([x, y, width, height], 0...1), dimmed outside
     /// like the photos' aspect mask. Nil outside Video mode and from an older build.
     var videoCrop: [Double]? = nil
+    /// J15: the RAW kinds the camera phone has and the one chosen (RawKind raw value), and its Full resolution size
+    /// (nil when its camera has none) with the current mode's choice (PhotoResolution raw value). Nil from an older
+    /// build: the remote offers neither choice.
+    var bayerRawSupported: Bool? = nil
+    var proRAWSupported: Bool? = nil
+    var rawKind: String? = nil
+    var fullResolutionPixels: PixelSize? = nil
+    var photoResolution: String? = nil
     /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
     /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
     var slowShutter: SlowShutterState? = nil
+    /// Macro and the autofocus range on the camera phone (J16/J17). Nil from an older build: the remote hides both.
+    var macro: MacroState? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

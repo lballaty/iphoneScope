@@ -69,6 +69,12 @@
 //               J7): Colour → More… → "Light" menu: Auto, Daylight, Cloudy, Shade, Tungsten, Fluorescent (WhiteBalancePreset)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): Expo → metering menu beside EV; Shoot → More… → Bracket and Step (Single)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): Shoot → More… → Shutter sound (camera phone, where iOS allows it off)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb, J16/J17): No scope's Macro button (Focus tab) and Autofocus range (its More…)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
 
 import SwiftUI
@@ -114,6 +120,8 @@ struct ControlPanel: View {
     var sideButtons: Binding<Bool>? = nil
     /// "Hold volume up to lock focus and exposure" (J6, VolumeHold.swift), shown under "Side buttons take a photo".
     @AppStorage(VolumeHold.enabledKey) private var volumeHold = true
+    /// Camera phone only, where iOS allows it: "Shutter sound" in the Shoot tab's More… card (ShutterSound; nil elsewhere).
+    var shutterSound: Binding<Bool>? = nil
     /// The shutter's hold (PresetHold.swift): "camera phone" or "remote" for its log; nil: no hold on the shutter.
     var presetPhone: String? = nil
     /// Opens the full Settings screen (the preset list's All settings…).
@@ -747,6 +755,36 @@ struct ControlPanel: View {
                             identifier: "tapActionPicker")
             }
         }
+        // The autofocus range and what Macro does on this camera phone (J16/J17): No scope only.
+        if let macro = state.macro, ScopeMode.from(state.scopeMode) == .noScope {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Autofocus range", comment: "No scope: limit autofocus to near or far subjects").font(.caption).foregroundStyle(.themeDim)
+                FitSegments(title: "Autofocus range", selection: ControlProbe.binding("Focus range", scope: probeScope, Binding(
+                    get: { FocusRange.from(macro.focusRange) }, set: { send(.setFocusRange($0.rawValue)) })),
+                            segments: [FitSegment(value: FocusRange.full, label: LocalizedStringResource("Full", comment: "Autofocus range: no limit")),
+                                       FitSegment(value: FocusRange.near, label: LocalizedStringResource("Near", comment: "Autofocus range: close subjects only")),
+                                       FitSegment(value: FocusRange.far, label: LocalizedStringResource("Far", comment: "Autofocus range: distant subjects only"))],
+                            identifier: "focusRangePicker")
+                Group {
+                    if !macro.focusRangeSupported {
+                        Text("Not offered by this camera: autofocus searches the full range.")
+                    } else if macro.on {
+                        Text("Macro uses Near while it is on.")
+                    } else {
+                        Text("Far keeps autofocus off branches in front of a bird. The iPhone takes it as a hint.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(macro.plan == MacroRules.Plan.ultraWide.rawValue
+                     ? LocalizedStringResource("Macro uses the ultra wide lens at close focus, cropped to the 1x picture.")
+                     : LocalizedStringResource("Macro: closest focus of the main lens (this phone has no macro lens)"))
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
         Text("Peaking outlines the sharpest edges in red, on this screen only; photos are not changed.")
             .font(.caption)
             .foregroundStyle(.themeDim)
@@ -770,6 +808,20 @@ struct ControlPanel: View {
                 .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
                 // Counted as drawn for the camera's E23 self-check (not the invisible sizing copies).
                 .scopeAidOnScreen(.scopeFocusAssistant, counted: !sizingCopy && !active)
+            }
+            // Macro (J16, Design/Macro.md): No scope only, in the assistant's place. Hidden for a camera phone on an older
+            // build (no macro in its state).
+            if !active, let macro = state.macro, ScopeMode.from(state.scopeMode) == .noScope {
+                Button(action: ControlProbe.action("Macro", scope: probeScope) { send(.setMacro(!macro.on)) }) {
+                    Label(String(localized: "Macro", comment: "No scope: close-up switch (the ultra wide lens at close focus, or the main lens at its closest focus)"),
+                          systemImage: "camera.macro")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.bordered)
+                .nightAwareTint(role: macro.on ? .on : nil)
+                .fixedSize()
+                .accessibilityIdentifier("macroButton")
+                .accessibilityValue(macro.on ? Text("On") : Text("Off"))
             }
             if !active {
                 // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained
@@ -1378,6 +1430,15 @@ struct ControlPanel: View {
                                                   Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
                     Text("RAW (DNG) too")
                 }
+                // J15: "RAW: Bayer / ProRAW" only where the camera phone has both (Pro iPhones), not in Stack (TIFF there).
+                if state.rawEnabled, state.captureMode != .stack, let kind = state.rawKind,
+                   RawRule.offersKindChoice(bayer: state.bayerRawSupported == true, proRAW: state.proRAWSupported == true) {
+                    rawKindChoice(RawKind.from(kind))
+                }
+            }
+            // J15: Full resolution (e.g. 48 MP) for Single photos, only where the camera phone's sensor has it.
+            if let full = state.fullResolutionPixels, state.captureMode == .single {
+                fullResolutionRow(full, on: PhotoResolution.from(state.photoResolution) == .full)
             }
             if let fast = state.fastShooting {
                 if state.captureMode == .burst {
@@ -1409,6 +1470,32 @@ struct ControlPanel: View {
                             }
                         }
                         .accessibilityIdentifier("preCapturePicker")
+                    }
+                    .stable()
+                }
+                // J11: the sharpest live frame from just before the press, saved beside the photo (Burst, Single + Fast shutter).
+                if let best = fast.preCaptureBest, state.captureMode == .burst || (state.captureMode == .single && fast.fastShutter) {
+                    Toggle(isOn: Binding(get: { best }, set: { send(.setPreCaptureBest($0)) })) {
+                        Text("Sharpest from before the press")
+                    }
+                    .accessibilityIdentifier("preCaptureBestToggle")
+                }
+                // J11: video pre-roll, the last seconds before the press kept in the clip.
+                if let preRoll = fast.preRollSeconds, state.captureMode == .video {
+                    StableMenu(key: "pre-roll \(preRoll)") {
+                        Picker("Pre-roll", selection: Binding(
+                            get: { preRoll }, set: { send(.setPreRoll($0)) }
+                        )) {
+                            ForEach(PreRollRules.offered, id: \.self) { seconds in
+                                if seconds == 0 {
+                                    Text("Off", comment: "Video pre-roll: off").tag(seconds)
+                                } else {
+                                    Text("\(seconds) s", comment: "Video pre-roll: seconds kept from before the press").tag(seconds)
+                                }
+                            }
+                        }
+                        .disabled(state.isRecording)
+                        .accessibilityIdentifier("preRollPicker")
                     }
                     .stable()
                 }
@@ -1459,6 +1546,13 @@ struct ControlPanel: View {
                 .onChange(of: volumeHold) { _, on in
                     CaptureDiagnostics.mark("volume up hold to lock: \(on ? "on" : "off (volume up is only the shutter)") (camera phone) [VOLUME_HOLD]")
                 }
+            }
+            // Camera phone only, where iOS allows silent photos (not in regions that require the sound, release plan R4).
+            if let shutterSound {
+                Toggle(isOn: shutterSound) {
+                    Text("Shutter sound")
+                }
+                .accessibilityIdentifier("shutterSoundToggle")
             }
             Text(shootNote)
                 .font(.caption)
@@ -1566,11 +1660,90 @@ struct ControlPanel: View {
         }
     }
 
-    private var rawUnavailableReason: LocalizedStringResource? {
-        if state.captureMode != .single {
-            return LocalizedStringResource("RAW is unavailable in \(state.captureMode.shownName) mode. Choose Single in Shoot. A DNG is saved only at 1× zoom.",
-                                           comment: "The argument is a shooting mode (Burst, Stack, Video, Lucky)")
+    /// "RAW  [Bayer ▾]" (J15): the sensor's own data, or Apple ProRAW (processed, larger, works zoomed).
+    private func rawKindChoice(_ current: RawKind) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("RAW kind")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                StableMenu(key: "raw kind \(current.rawValue) \(probeScope)") {
+                    Picker("RAW kind", selection: ControlProbe.binding("RAW kind", scope: probeScope,
+                                                                       Binding(get: { current },
+                                                                               set: { send(.setRawKind($0.rawValue)) }))) {
+                        Text(verbatim: "Bayer").tag(RawKind.bayer)
+                        Text(verbatim: "ProRAW").tag(RawKind.proRAW)
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("rawKindPicker")
+                }
+                .stable()
+            }
+            Text(current == .proRAW
+                 ? "ProRAW: processed like a normal photo, works zoomed in; about 25 MB a photo (more at full resolution)."
+                 : "Bayer: the sensor’s own data, unprocessed; about 12 MB a photo; at 1× only (zoomed in: the whole sensor at 1×).")
+                .font(.caption)
+                .foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// J15 (fullResolutionPixels = the camera phone's largest size, e.g. 8064 x 6048): in No scope a size choice
+    /// "Resolution [12 MP ▾]"; in Scope a "Full resolution (48 MP)" switch with the note that a scope adds size, not detail.
+    @ViewBuilder
+    private func fullResolutionRow(_ full: PixelSize, on: Bool) -> some View {
+        let set = { (choice: PhotoResolution) in send(.setPhotoResolution(choice.rawValue)) }
+        if state.shownScopeMode == .noScope {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Resolution")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    StableMenu(key: "resolution \(on) \(probeScope)") {
+                        Picker("Resolution", selection: ControlProbe.binding("Resolution", scope: probeScope,
+                                                                             Binding(get: { on ? PhotoResolution.full : .standard },
+                                                                                     set: { set($0) }))) {
+                            Text("Standard (12 MP)").tag(PhotoResolution.standard)
+                            Text("Full (\(full.megapixels) MP)", comment: "Photo size choice: the sensor's full resolution in megapixels").tag(PhotoResolution.full)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("resolutionPicker")
+                    }
+                    .stable()
+                }
+                Text("Single photos. Full resolution makes larger files and saves more slowly.")
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle(isOn: ControlProbe.binding("Full resolution", scope: probeScope,
+                                                  Binding(get: { on }, set: { set($0 ? .full : .standard) }))) {
+                    Text("Full resolution (\(full.megapixels) MP)", comment: "Scope: switch for the sensor's full resolution in megapixels")
+                }
+                .accessibilityIdentifier("fullResolutionToggle")
+                Text("Through a scope this adds size, not detail: the eyepiece limits what the sensor can record.")
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var rawUnavailableReason: LocalizedStringResource? {
+        // J15: RAW in Single, Burst and Stack (a 16-bit TIFF there); Video and Lucky use the live picture.
+        if state.captureMode == .video || state.captureMode == .lucky {
+            return LocalizedStringResource("RAW is unavailable in \(state.captureMode.shownName) mode. Choose Single, Burst or Stack in Shoot.",
+                                           comment: "The argument is a shooting mode (Video, Lucky)")
+        }
+        if state.captureMode == .stack { return nil }
         return state.rawSupported ? nil : "The connected camera doesn’t support RAW capture."
     }
 
@@ -1717,9 +1890,9 @@ struct ControlPanel: View {
             case (true, false):
                 return "Burst takes \(b.shots) lower-resolution live frames and keeps the \(b.keep) sharpest. Saving runs behind the shutter. No RAW in burst."
             case (false, true):
-                return "Burst takes \(b.shots) full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst."
+                return "Burst takes \(b.shots) full-resolution photos and keeps them all. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
             case (false, false):
-                return "Burst takes \(b.shots) full-resolution photos and keeps the \(b.keep) sharpest. Saving runs behind the shutter. No RAW in burst."
+                return "Burst takes \(b.shots) full-resolution photos and keeps the \(b.keep) sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
             }
         case .stack:
             if let n = state.stackFrames, n > CameraModel.stackCount {
@@ -1728,7 +1901,7 @@ struct ControlPanel: View {
                 }
                 return "Long stack: \(n) frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: none kept."
             }
-            return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
+            return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
         case .video:
             return "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly."
         case .lucky:
@@ -1754,8 +1927,18 @@ struct ControlPanel: View {
             return "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain."
         }
         if !state.rawSupported { return "RAW isn't available on this camera." }
-        // iOS only takes RAW at 1x zoom; zoomed in, photos are saved without RAW.
+        // J15: the kind this camera phone takes (RawRule.kind) decides what zoom does to the RAW.
+        let kind = RawRule.kind(chosen: RawKind.from(state.rawKind), bayer: state.bayerRawSupported ?? state.rawSupported,
+                                proRAW: state.proRAWSupported == true)
+        if state.rawEnabled && kind == .proRAW {
+            return "ProRAW keeps a processed RAW of what you see, zoom included. Picture adjustments apply to the normal photo only."
+        }
+        // iOS takes Bayer RAW only at 1x: zoomed in, Scope takes the whole sensor at 1x right after the photo; No scope
+        // (its camera switches lenses) saves the photo without RAW.
         if state.rawEnabled && state.zoom > 1.001 {
+            if state.shownScopeMode == .scope && state.rawKind != nil {
+                return "Zoomed in, the RAW is the whole sensor at 1×, taken right after the photo (the picture shows 1× for a moment)."
+            }
             return "RAW is only taken at 1× zoom. At \(ShownNumber.fixed(state.zoom, decimals: 1))× photos are saved without RAW."
         }
         if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Picture adjustments apply to the normal photo only." }
@@ -1903,6 +2086,21 @@ struct ShutterButton: View {
                 .foregroundStyle(.themeInk(on: .text))
             }
             .frame(width: 64, height: 64)
+            // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
+            .overlay(alignment: .top) {
+                if state.fastShooting?.preRollArmed == true && !state.isRecording && !mounting {
+                    Text("Pre-roll armed")
+                        .font(.caption2.bold())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(.themeInk(on: .error))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(.themeError))
+                        .offset(y: -14)
+                        .accessibilityIdentifier("preRollArmedBadge")
+                }
+            }
             // Photos still being saved behind the shutter (the shutter stays usable).
             .overlay(alignment: .topTrailing) {
                 if let saving = state.pendingSaves, saving > 0 {

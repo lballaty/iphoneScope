@@ -26,6 +26,11 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a816bb968860087ff, E3/E14 Android): bracket takes the optional "merge" (bool) and
 //               "focusShots" (0, 3, 5, 9); a remote that sends no "merge" keeps the phone's own Merge setting
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
+//               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -147,7 +152,9 @@ sealed class RemoteCommand {
     data class ShootOptions(val burstShots: Int? = null, val burstKeep: Int? = null, val stackFrames: Int? = null,
                             val luckyTarget: LuckyImaging.Target? = null, val raw: Boolean? = null,
                             val videoStabilization: Boolean? = null, val fastShutter: Boolean? = null,
-                            val highSpeedBurst: Boolean? = null, val preCapture: Float? = null) : RemoteCommand()
+                            val highSpeedBurst: Boolean? = null, val preCapture: Float? = null,
+                            /** J11: video pre-roll seconds (PreRollRules.CHOICES) and "Sharpest from before the press". */
+                            val preRoll: Int? = null, val preCaptureBest: Boolean? = null) : RemoteCommand()
     /** Screen and tap options; null fields stay as they are. */
     data class Options(val peaking: Boolean? = null, val exposureWarnings: Boolean? = null, val nightMode: Boolean? = null,
                        val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null,
@@ -174,6 +181,11 @@ sealed class RemoteCommand {
     /** The Photo / Video switch: {"cmd":"photoVideo","value":"video"} or "photo". */
     data class PhotoVideo(val video: Boolean) : RemoteCommand()
 
+    /** Macro on or off (J16, MacroRules.kt; No scope only): {"cmd":"setMacro","value":true}. */
+    data class SetMacro(val on: Boolean) : RemoteCommand()
+    /** The autofocus range limit (J17): {"cmd":"setFocusRange","value":"full"|"near"|"far"}. */
+    data class SetFocusRange(val range: FocusRange) : RemoteCommand()
+
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
         is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
@@ -188,6 +200,7 @@ sealed class RemoteCommand {
         is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"; is SetCameraMode -> "setScopeMode"
         is SetAspectRatio -> "aspectRatio"; is SetMetering -> "metering"; is SetBracket -> "bracket"
         is SetVideoSettings -> "videoSettings"; is PhotoVideo -> "photoVideo"
+        is SetMacro -> "setMacro"; is SetFocusRange -> "setFocusRange"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -242,6 +255,9 @@ sealed class RemoteCommand {
                     if (o.has("focusShots") && !o.isNull("focusShots")) int(o, "focusShots").also {
                         if (it != 0 && it !in BracketSettings.FOCUS_CHOICES) bad("focusShots", "0, 3, 5 or 9") }.takeIf { it > 0 } else null),
                     mergeSent = o.has("merge") && !o.isNull("merge"))
+                "setMacro" -> SetMacro(bool(o, "value"))
+                "setFocusRange" -> SetFocusRange(FocusRange.entries.firstOrNull { it.raw == o.opt("value") }
+                    ?: bad("value", "\"full\", \"near\" or \"far\" needed"))
                 "focusStep" -> FocusStep(int(o, "value").also { if (it != -1 && it != 1) bad("value", "must be -1 or 1") })
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())
@@ -322,6 +338,8 @@ sealed class RemoteCommand {
                     preCapture = if (!o.has("preCapture")) null else num(o, "preCapture", 0.0, 10.0).toFloat().let { v ->
                         CameraSettings.PRE_CAPTURE_CHOICES.firstOrNull { kotlin.math.abs(it - v) < 1e-4f } ?: bad("preCapture", "not one of the choices")
                     },
+                    preRoll = optChoice(o, "preRoll", PreRollRules.offered),
+                    preCaptureBest = optBool(o, "preCaptureBest"),
                 ).also { if (it == ShootOptions()) bad("shootOptions", "nothing to change") }
                 "options" -> Options(
                     peaking = optBool(o, "peaking"),

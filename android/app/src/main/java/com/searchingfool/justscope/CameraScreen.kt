@@ -84,6 +84,14 @@
 //               worktree-agent-a816bb968860087ff, E3/E14 Android): Shoot → More… Bracketing is one menu (Off / 3 / 5 photos
 //               / Focus 3 / 5 / 9 photos, tag bracket-shots); Step and the Merge switch (tag bracket-merge) on one row
 //               while the exposure bracket is on; the note says what a press takes (merged photo, focus near to far)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): the last-photo slot shows the quick preview of a Single shot before it
+//               is saved (QuickPreview.kt), then the saved photo's thumbnail
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a81a86168092629cb): No scope Focus tab: Macro (J16) in the scope focus assistant's place,
+//               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 
 package com.searchingfool.justscope
 
@@ -369,7 +377,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
         // when the card opens or closes, so the picture keeps its size; systemBarsPadding on the outer box keeps the
         // card clear of the system bars too.
         val moreTab = CameraSettings.TABS[s.tab]
-        val cardShown = moreCard && caps != null && !s.fullScreen && !ui.mounting && (moreTab == "Colour" || moreTab == "Shoot")
+        val cardShown = moreCard && caps != null && !s.fullScreen && !ui.mounting && (moreTab == "Colour" || moreTab == "Shoot" ||
+            (moreTab == "Focus" && FocusRange.offered(s.cameraMode)))
         val density = androidx.compose.ui.platform.LocalDensity.current
         // Always-on lines (DiagnosticsLog): layout.more_card_open {tab, previewDp, cardDp, coverDp, coveredDp} once the
         // card has settled, layout.more_card_closed {tab, previewDp, closedBy}, and the self-check layout.self_check
@@ -461,6 +470,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 val dismiss = { by: String -> closeCard(by); moreCard = false }
                 when (moreTab) {
                     "Colour" -> AdjustCard(s, controller, done, onHelp, limit, coveredDp, dismiss)
+                    "Focus" -> FocusCard(ui, controller, done, onHelp, limit, coveredDp, dismiss)
                     else -> ShootCard(s, caps, ui.darkInfo, controller, done, onHelp, limit, coveredDp, dismiss)
                 }
             }
@@ -1033,6 +1043,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it, c) }
+                // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.
+                if (ui.preRollArmed && ui.recordingSince == null) Badge(stringResource(R.string.preroll_armed), th.error, filled = true)
                 when (ui.triggerState) {
                     TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
                     TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
@@ -1595,7 +1607,7 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                     ring?.side?.let { side -> Note(stringResource(ringHintRes(flipMode.hint(side)))) }
                 }
             }
-            "Focus" -> FocusPanel(ui, caps, c)
+            "Focus" -> FocusPanel(ui, caps, c, onMore)
             "Exposure" -> ExposurePanel(ui, caps, c)
             "Colour" -> ColourPanel(ui, caps, c, onMore)
             "Shoot" -> {
@@ -2051,6 +2063,20 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 b.isFocusOn -> Note(stringResource(R.string.bracket_note_focus))
             }
         }
+        // J11: the sharpest live frame of the last second before the press, saved beside the photo (Burst; Single with
+        // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode).
+        Toggle(stringResource(R.string.sharpest_before_press), s.preCaptureBest, "sharpest-before") {
+            c.updateSettings { it.copy(preCaptureBest = !s.preCaptureBest) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.pre_roll), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            val offRoll = stringResource(R.string.off)
+            Choice(PreRollRules.offered.map { if (it == 0) offRoll else "$it s" },
+                PreRollRules.offered.indexOf(s.preRollS).coerceAtLeast(0), "preroll", compact = true) { i ->
+                c.updateSettings { it.copy(preRollS = PreRollRules.offered[i]) }
+            }
+        }
         // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
         // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.
         Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
@@ -2117,6 +2143,39 @@ private fun MoreCardFrame(tab: String, tag: String, limitDp: Float, coveredDp: F
                 "message" to "layout self-check FAILED: More… card on the $tab tab scrolls although its content fits: " +
                     "content ${natural.roundToInt()} dp in a ${card.roundToInt()} dp card, limit ${limitDp.roundToInt()} dp"))
         }
+    }
+}
+
+/**
+ * The Focus tab's More… card in No scope (J17, Design/Focus-Range-Limit.md): the autofocus range Full / Near / Far, the
+ * label above the choice (Czech at 320 dp), with a note saying what is in effect: not offered by this camera, Near while
+ * Macro is on, focus held at the edge (the fallback), or what the choices do.
+ */
+@Composable
+private fun FocusCard(ui: CameraUiState, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, limitDp: Float,
+                      coveredDp: Float, onDismiss: (String) -> Unit) {
+    val s = ui.settings
+    MoreCardFrame("Focus", "focus-card", limitDp, coveredDp, onDismiss, footer = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            HelpButton(Manual.FOCUS, "help-focus", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "focus-done", onClose)
+        }
+    }) {
+        Text(stringResource(R.string.focus_range), color = Dim, fontSize = 12.sp, maxLines = 1)
+        val ranges = FocusRange.entries
+        val shown = if (s.macro) FocusRange.NEAR else s.focusRange
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Choice(listOf(stringResource(R.string.focus_range_full), stringResource(R.string.focus_range_near), stringResource(R.string.focus_range_far)),
+                ranges.indexOf(shown), "focus-range", compact = true) { i -> c.setFocusRange(ranges[i], "screen") }
+        }
+        val hold = ui.focusRangeHold
+        Note(when {
+            !ui.focusRangeSupported -> stringResource(R.string.focus_range_unsupported)
+            s.macro -> stringResource(R.string.focus_range_macro_note)
+            hold != null -> stringResource(R.string.focus_range_holding, CameraMath.focusText(hold))
+            else -> stringResource(R.string.focus_range_note)
+        }, lines = 3)
     }
 }
 
@@ -2210,7 +2269,7 @@ private fun PictureNotesView(n: PictureNoteState) {
 }
 
 @Composable
-private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
+private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
     val s = ui.settings
     // Scope focus assistant running: the phone's own focus controls give way to Done, Sound and Vibrate, each a button
     // carrying its own name and symbol, lit when on (iPhone ddcb3ca: the switches' labels sat apart from them).
@@ -2256,11 +2315,26 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     } else {
         Note(stringResource(if (ui.afLocked) R.string.focus_locked_note else R.string.focus_tap_note))
     }
-    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row.
+    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row. No scope (J16/J17): Macro in the
+    // assistant's place, peaking, and More… for the autofocus range ("⋯" on a narrow phone, as the Shoot tab).
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val narrow = maxWidth < 360.dp
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
         // Scope only (E23): No scope has no scope focus knob to guide.
         if (ScopeModeRules.showsScopeFocus(s.cameraMode)) SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
+        if (MacroRules.allowed(s.cameraMode)) {
+            Toggle(stringResource(R.string.macro), s.macro, "macro") {
+                DiagnosticsLog.info("macro.switch", mapOf("on" to !s.macro, "from" to "focus tab"))
+                c.setMacro(!s.macro, "screen")
+            }
+            Spacer(Modifier.width(6.dp))
+        }
         Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
+        if (FocusRange.offered(s.cameraMode)) {
+            Spacer(Modifier.width(6.dp))
+            MoreButton(if (narrow) "⋯" else stringResource(R.string.more_card), "focus-more", "Focus", s.hiddenChanges("Focus", false), onMore)
+        }
+    }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.tap), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
@@ -2540,7 +2614,10 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     else -> stringResource(R.string.timer_seconds, s.timerSeconds)
                 }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
             }
-            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri, c) { onReview(uri) } }
+            // The quick preview (QuickPreview.kt) shows the newest shot before it is saved, then its saved thumbnail.
+            if (ui.lastPhoto != null || ui.quickPreview != null) {
+                LastPhotoThumb(ui.lastPhoto, ui, c) { ui.lastPhoto?.let(onReview) }
+            }
         }
     }
 }
@@ -2599,15 +2676,19 @@ private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen:
 }
 
 @Composable
-private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: () -> Unit) {
+private fun LastPhotoThumb(uri: android.net.Uri?, ui: CameraUiState, c: CameraController, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var saved by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var holdMenu by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
-        thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (uri == null) return@LaunchedEffect
+        saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
         }
     }
+    val quick = ui.quickPreview
+    val quickImage = remember(quick) { quick?.asImageBitmap() }
+    val thumb = if (QuickPreview.shows(quick != null, ui.quickPreviewSeq, ui.lastPhotoSeq, saved != null)) quickImage else saved
     Box {
         // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
         Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
@@ -2620,7 +2701,8 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
             thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
-        LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
+        // The hold menu acts on a saved photo only (none yet while only the quick preview shows).
+        if (uri != null) LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
     }
 }
 

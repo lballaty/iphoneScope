@@ -17,6 +17,9 @@
 //               feat/aspectratio): CapturedPhoto.aspectApplied (the aspect-ratio crop made on the processed photo)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): bracketed captures (CapturedPhoto.bracketParts, one per photo of the bracket)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a7ae900e54c0ea5b5): shutter delay per photo (ShutterDelay.swift): the processor stamps when
+//               the sensor took it and the frame's own time; CapturedPhoto carries the clock to the save
 //
 
 import AVFoundation
@@ -47,6 +50,16 @@ struct CapturedPhoto {
     var bracketParts: [CapturedPhoto] = []
     /// The photo's place in its capture request (AVCapturePhoto.photoCount, 1-based); used for bracket parts.
     var sequence = 0
+    /// Which RAW `raw` is (J15): Bayer or Apple ProRAW; nil without RAW.
+    var rawKind: RawKind?
+    /// How the RAW was taken when it is not the photo's own frame (a zoomed shot's whole-sensor RAW at 1x), for the log.
+    var rawNote: String?
+    /// `processed` is Stack's 16-bit TIFF (J15): saved as its own Photos item, sent to the remote only with "Send RAW too".
+    var isTIFF16 = false
+    /// Shutter delay (ShutterDelay.swift): the press and the camera's times, logged once the photo is in Photos.
+    var timing: ShutterDelay.Clock?
+    /// iOS's capture ID (AVCapturePhotoSettings.uniqueID), for the SHUTTER_TIMING line.
+    var captureID: Int64 = 0
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
@@ -94,12 +107,22 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     /// into the file's EXIF orientation by the same writer (no re-encode, no pixel cost). For a photo held landscape the
     /// caller passes FlipMode.forPhoto(captureAngle:), so it matches the live frames.
     private let flip: FlipMode
+    /// The RAW kind asked (J15), carried into the result with the RAW.
+    private let rawKind: RawKind?
+    /// Shutter delay (ShutterDelay.swift): the press and when the camera was asked, completed here with when the sensor
+    /// took it and the frame's own time. `frameClock`: the session's clock, which AVCapturePhoto.timestamp is on.
+    private var timing: ShutterDelay.Clock?
+    private let frameClock: CMClock?
 
-    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current,
+    init(geo: CaptureGeo? = nil, resolveGeo: (() -> CaptureGeo?)? = nil, flip: FlipMode = FlipMode.current, rawKind: RawKind? = nil,
+         timing: ShutterDelay.Clock? = nil, frameClock: CMClock? = nil,
          onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.rawKind = rawKind
         self.geo = geo
         self.resolveGeo = resolveGeo
         self.flip = flip
+        self.timing = timing
+        self.frameClock = frameClock
         self.onCaptured = onCaptured
         self.completion = completion
     }
@@ -144,8 +167,22 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         return true
     }
 
+    /// When the camera was asked: set right after capturePhoto (session queue), before iOS calls back.
+    func asked(at time: Double) {
+        lock.lock()
+        timing?.asked = time
+        lock.unlock()
+    }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
-        CaptureDiagnostics.mark("capture \(resolvedSettings.uniqueID) taken by the sensor")
+        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        lock.lock()
+        timing?.taken = now
+        let start = timing?.start
+        let reference = timing?.reference ?? "press"
+        lock.unlock()
+        CaptureDiagnostics.mark("capture \(resolvedSettings.uniqueID) taken by the sensor"
+                                + (start.map { " (\(ShutterDelay.ms($0, now)) ms after the \(reference))" } ?? ""))
         signalCaptured()
     }
 
@@ -153,6 +190,13 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         if let error {
             firstError = firstError ?? error
             return
+        }
+        // The frame's own time (the first part delivered: RAW and processed share it), on the host clock like the press.
+        if photo.timestamp.isValid {
+            let host = frameClock.map { CMSyncConvertTime(photo.timestamp, from: $0, to: CMClockGetHostTimeClock()) } ?? photo.timestamp
+            lock.lock()
+            if timing != nil, timing?.frame == nil { timing?.frame = host.seconds }
+            lock.unlock()
         }
         // RAW: the camera's bytes exactly. Processed photo: the camera's file with EXIF GPS added through
         // AVFoundation's customiser (replacement metadata), so the image is not re-encoded.
@@ -175,8 +219,13 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
         } else {
             data = photo.fileDataRepresentation()
         }
+        if data == nil {
+            CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): the camera's file writer gave no data for the \(photo.isRawPhoto ? "RAW" : "photo") (pixel buffer \(photo.pixelBuffer != nil ? "present" : "none"))",
+                                    level: .error)
+        }
         if photo.isRawPhoto {
             result.raw = data
+            result.rawKind = rawKind ?? .bayer
         } else if photo.bracketSettings != nil {
             // One photo of a bracket (Design/Bracketing.md): kept on its own, in the order delivered.
             var part = CapturedPhoto()
@@ -194,6 +243,10 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
         signalCaptured()
+        lock.lock()
+        result.timing = timing
+        lock.unlock()
+        result.captureID = resolvedSettings.uniqueID
         if let error = error ?? firstError {
             finish(.failure(error))
         } else if result.processed == nil && result.raw == nil && result.bracketParts.isEmpty {
@@ -365,6 +418,12 @@ enum PhotoLibrary {
                 }
             }
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            // J15: every saved item's format, pixel size and bytes, and its RAW's kind, size and bytes (header reads only).
+            for shot in shots {
+                CaptureDiagnostics.mark(SavedPhotoLine.text(name: shot.photoName, photo: shot.processed.map(savedPart),
+                                                            raw: shot.raw.map(savedPart), rawKind: shot.rawKind, rawNote: shot.rawNote),
+                                        capture: capture)
+            }
             JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
             recordTestPhotos(newIDs.values, capture: capture)
             // Album (2026-12-17) after the save, so an album problem can never cost the photo.
@@ -390,6 +449,17 @@ enum PhotoLibrary {
         }
         await MainActor.run { DiagnosticsLog.shared.checkPermissions(reason: "Photos save") }
         return after
+    }
+
+    /// Format, pixel size and bytes of one saved file (ImageIO reads the header only; DNG included).
+    static func savedPart(_ data: Data) -> SavedPhotoLine.Part {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return SavedPhotoLine.Part(format: "unknown", size: nil, bytes: data.count)
+        }
+        let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let w = p?[kCGImagePropertyPixelWidth] as? Int, h = p?[kCGImagePropertyPixelHeight] as? Int
+        return SavedPhotoLine.Part(format: SavedPhotoLine.format(uti: CGImageSourceGetType(source) as String?),
+                                   size: w.flatMap { w in h.map { PixelSize(width: w, height: $0) } }, bytes: data.count)
     }
 
     /// Uniform type of image data, read from the data itself.
