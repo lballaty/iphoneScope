@@ -40,11 +40,14 @@ exactly. Android: `LENS_FOCUS_DISTANCE` in diopters, d = minimumFocusDistance ×
   capture result.
 - Afterwards the focus is put back as found: continuous or single autofocus as it was, a locked lens at its old position.
 - **The camera that holds the lens:** Scope uses the main lens alone (it can). No scope uses the phone's virtual camera,
-  which on the iPhone 12/13 refuses a custom lens position (the macro worker's "focus set to lens refused", 2026-12-30);
-  then the lens streaming now (`activePrimaryConstituent`), which the lens lock keeps while a capture runs, is used if it
-  can. If neither can, or the first position is not reached (refused), **one ordinary photo** is taken, said on screen
-  ("This camera cannot focus-bracket – one photo taken") and logged with the reason. The device test records which path
-  each phone takes.
+  which on the iPhone 12/13 refuses a custom lens position (the macro worker's "focus set to lens refused", 2026-12-30).
+  Then, or when the first position is not reached (refused), **one ordinary photo** is taken, said on screen ("This camera
+  cannot focus-bracket – one photo taken") and logged with the reason. Each lens move waits at most 2.5 s, so a camera
+  that never answers cannot hang the bracket.
+- **Device evidence, iPhone 12, 2026-12-31 00:37 UTC** (dark room, `focusbracket.sh`): Scope, lens at 1.000: positions
+  0.976, 0.988, 1.000 each reached exactly in 228–259 ms, focus put back locked at 1.000. No scope: the first build tried
+  the virtual camera's streaming wide lens (`activePrimaryConstituent`); iOS answered after 81 s with the lens unmoved,
+  so that path was removed and No scope on the iPhone 12 falls back to one photo at once.
 
 ## What is saved
 
@@ -75,7 +78,8 @@ Cost: no per-frame work; one lens move and one still per photo.
    and 10 in No scope are starting values to be tuned on real scope photos.
 3. **Centred on the focus now** (not starting at it): the person has focused on the subject; the bracket covers in front
    and behind.
-4. **No scope fallback:** the lens streaming now before giving up; switching the session to the main lens alone for the
-   bracket (a camera reconfiguration, about a second, a visible jump) was not built.
+4. **No scope fallback = one photo** on phones whose virtual camera refuses (iPhone 12 measured). Switching the session
+   to the main lens alone for the bracket (a camera reconfiguration, about a second, a visible jump) was not built; it is
+   the way to offer No scope focus brackets on these phones later.
 5. **No focus stacking merge yet** (later): it needs alignment for focus breathing (magnification changes with focus) and a
    sharpness-weighted blend; the photos carry what it will need (shared id, order, lens positions).

@@ -86,7 +86,10 @@ reference was a justScope photo returned nothing. The old caption is now removed
   bracket section:** the memory guard's steps, the record (mode, id, count, no place/EV), the source list, time and memory
   in the photo, the caption, a smaller merge when short of memory, a refusal for a bracket that does not line up.
 - **Device:** `Tools/DeviceTests/focusbracket.sh` (part 3): a 3-photo bracket with Merge on; merged photo saved with its
-  time and memory, or the refusal said. Pending on the iPhone 12 when it is free (see the report).
+  time and memory, or the refusal said. First run, iPhone 12, 2026-12-31 00:38 UTC, in a dark room: the bracket's 3
+  photos saved (1/14 s at ISO 5000, 2500, 5000: the +1 EV photo limited by the camera's range), the merge refused in
+  583 ms ("photo 2 has too little detail to line up": frame brightness 0.011, 94 % black), 2036 MB free, nothing else
+  lost. A merge's time and memory on a real 12 MP bracket in light is still to be measured.
 
 ## Decisions for the operator to review
 

@@ -5096,24 +5096,31 @@ final class CameraModel: NSObject, ObservableObject {
 
     // MARK: - Focus bracketing (E14, Design/Focus-Bracketing.md; rules in FocusBracket.swift)
 
-    /// The camera that can hold a lens position (session queue): the camera itself, else (No scope's virtual camera on
-    /// the iPhone 12/13 refuses a custom lens position) the lens streaming now, which lens switching keeps while a
-    /// capture runs (applyLensLock). Nil when neither can.
+    /// The camera that can hold a lens position (session queue), nil when it cannot. No scope's virtual camera on the
+    /// iPhone 12 refuses a custom lens position; locking its streaming wide lens instead was tried and dropped: on the
+    /// iPhone 12 (device run 2026-12-31 00:37 UTC) iOS answered after 81 s and the lens had not moved, so No scope there
+    /// falls back to one photo at once.
     private func focusBracketDevice() -> (device: AVCaptureDevice, name: String)? {
-        guard let d = device else { return nil }
-        if d.isLockingFocusWithCustomLensPositionSupported { return (d, d.isVirtualDevice ? "virtual camera" : "main lens") }
-        if d.isVirtualDevice, let p = d.activePrimaryConstituent, p.isLockingFocusWithCustomLensPositionSupported {
-            return (p, "\(Self.lensKind(p.deviceType).rawValue) lens of the virtual camera")
-        }
-        return nil
+        guard let d = device, d.isLockingFocusWithCustomLensPositionSupported else { return nil }
+        return (d, d.isVirtualDevice ? "virtual camera" : "main lens")
     }
 
+    /// Longest wait for a lens move (the main lens takes about 0.25 s, iPhone 12 2026-12-31): past it the lens counts as
+    /// not reached, so a camera that never answers cannot hang the bracket.
+    static let lensLockTimeout = 2.5
+
     /// Session queue -> async: locks `dev`'s lens at `position` (a quarter-stop below a stop, as setLensPosition does) and
-    /// returns where the lens is when iOS says it has arrived, with the time taken; nil if the camera could not be locked.
+    /// returns where the lens is when iOS says it has arrived (or after lensLockTimeout), with the time taken; nil if the
+    /// camera could not be locked.
     private func lockLensForBracket(_ dev: AVCaptureDevice, at position: Double) async -> (reached: Double, ms: Int)? {
         await withCheckedContinuation { continuation in
             sessionQueue.async {
                 let started = Date()
+                let answered = OSAllocatedUnfairLock(initialState: false)
+                func finish(_ value: (reached: Double, ms: Int)?) {
+                    let first = answered.withLock { done -> Bool in defer { done = true }; return !done }
+                    if first { continuation.resume(returning: value) }
+                }
                 let positions = Float(FocusBracket.lensPositions)
                 let k = (Float(position) * positions).rounded()
                 let sent = k > 0 ? (k - 0.25) / positions : 0
@@ -5121,14 +5128,17 @@ final class CameraModel: NSObject, ObservableObject {
                     try dev.lockForConfiguration()
                 } catch {
                     CaptureDiagnostics.mark("focus bracket: camera could not be locked for focus: \(error.localizedDescription) [FOCUS_BRACKET]", level: .error)
-                    continuation.resume(returning: nil)
+                    finish(nil)
                     return
                 }
                 self.noteLensRequest()
                 dev.setFocusModeLocked(lensPosition: sent) { _ in
-                    continuation.resume(returning: (Double(dev.lensPosition), Int(Date().timeIntervalSince(started) * 1000)))
+                    finish((Double(dev.lensPosition), Int(Date().timeIntervalSince(started) * 1000)))
                 }
                 dev.unlockForConfiguration()
+                self.sessionQueue.asyncAfter(deadline: .now() + Self.lensLockTimeout) {
+                    finish((Double(dev.lensPosition), Int(Date().timeIntervalSince(started) * 1000)))
+                }
             }
         }
     }
@@ -5163,7 +5173,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         guard let found else {
             let virtual = device?.isVirtualDevice ?? false
-            try await fallback("unsupported: this camera can't lock a lens position (\(virtual ? "virtual camera, and its lens streaming now can't either" : "one lens"), \(scope ? "Scope" : "No scope"))")
+            try await fallback("unsupported: this camera can't lock a lens position (\(virtual ? "virtual camera" : "one lens"), \(scope ? "Scope" : "No scope"))")
             return
         }
         let positions = FocusBracket.plan(shots: shots, current: found.lens, step: step)

@@ -68,7 +68,9 @@ else
 fi
 
 # Settings as found: both modes' camera settings (bracket, focus bracket, merge, mode, exposure), Scope mode, mounting mode.
-cam camera_plain 5
+# Keys the run created (No scope's settings on a phone never put in No scope, scopeMode; first device run 2026-12-31) are
+# removed by the put-back launch (-diagPutBackKeys "found").
+cam camera_putback 6 -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
 prefs "$C" "$OUT/after-camera.plist"
 python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" > "$OUT/focusbracket-settings.txt" <<'EOF'
 import json, plistlib, sys
