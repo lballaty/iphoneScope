@@ -509,7 +509,13 @@ enum Sweeps {
                 more.tap()
                 let load = u.app.buttons["config.action.load.\(config)"].firstMatch
                 // The actions open under the row, so near the bottom of the screen the Load row can be below the fold.
-                guard u.waitFor(load, 3) else { return u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯") }
+                // Up to 8 s: the sheet is redrawn about 6 times a second while it is open (its own self-check, 18:46 run:
+                // "SETTINGS_SHEET_REDRAWS … the app never idles"), which slows the test's snapshots; 3 s was not enough
+                // at 19:00 although the app logged "configuration actions shown for Portrait".
+                guard u.waitFor(load, 8) else {
+                    print("UISIM \(u.role.rawValue) setups: no config.action.load.\(config) after ⋯; list: \(sheetList.debugDescription.prefix(4000))")
+                    return u.report("setups ⋯ Load", ok: false, "Load row not shown after ⋯")
+                }
                 guard u.reveal(load, in: sheetList, what: "Load row for “\(config)”") else { return }
                 load.tap()
             } expect: { s in [same("configuration", config, s, "cam.config")] }
