@@ -5,8 +5,8 @@
 high-contrast scenes. Settings, order, how each platform takes it, what is saved, logging, checks, decisions.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
 **Created:** 2026-12-30
-**Last Updated:** 2026-12-30
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14): the Merge switch and focus brackets in the same menu
 
 ## The setting
 
@@ -67,5 +67,6 @@ shutter × ISO). A request iOS never delivers is given up after 15 s plus 4 expo
 3. **Order 0, −, +** (the cameras' default), not darkest to brightest.
 4. **No RAW in brackets** (keeps the request simple and within the camera's buffer limit).
 5. **Review grouping not done.** The photos carry a shared `bracketId`; grouping them in Review is left for the merge
-   work (E3), where it matters.
+   work (E3), where it matters. Since 2026-12-31 the **Merge** switch on the Step row makes one merged photo after each
+   bracket (`Design/Merge-Exposures.md`), and the same Bracket menu offers focus brackets (`Design/Focus-Bracketing.md`).
 6. **Android without manual sensor control** waits a fixed 700 ms per step instead of watching AE converge.

@@ -13,6 +13,8 @@
 //              source row is a FitSegments row; testTopFitsAt320InEveryState (no overlaps, browsing and comparing)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //              iphone-review-hold): select mode by long-press replaces the Compare button; testSelectAndFilter
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a5c95f3297497ca6c, E8): Stretch fits 320 x 693 pt in English and Czech and saves a copy
 //
 
 #if targetEnvironment(simulator)
@@ -272,6 +274,71 @@ final class ReviewModuleTests: XCTestCase {
     }
 
     /// Runs last (alphabetical): deletes the oldest photo through the system's own confirmation.
+    /// Stretch (E8, Design/Stretch.md) on the Stack photo (photo 1 carries a setup record with mode Stack): the wand
+    /// button is offered, the screen opens with Auto applied, every control lies inside 320 x 693 pt, and Save as copy
+    /// adds a new photo while the original stays. Runs after the delete test (one photo fewer, photo 1 still first).
+    func testZZStretchFitsAndSavesACopy() {
+        let before = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.cell.'")).count
+        openPhoto(0)
+        assertStretchScreenFits(language: "English")
+        XCTAssertTrue(app.staticTexts["stretch.source"].label.contains("8-bit"), "source line: \(app.staticTexts["stretch.source"].label)")
+        // Auto has moved the midtones from 0.5 (the synthetic photo is not a flat 0.5 grey).
+        let mid = app.staticTexts["stretch.mid.value"].label
+        XCTAssertFalse(mid.hasPrefix("0.500") || mid.hasPrefix("0,500"), "Auto applied on open: midtones \(mid)")
+        button("stretch.save").tap()
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 60), "back from Save as copy")
+        if app.navigationBars.buttons["Review"].exists { app.navigationBars.buttons["Review"].tap() }
+        let deadline = Date().addingTimeInterval(15)
+        var after = before
+        while Date() < deadline {
+            after = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.cell.'")).count
+            if after == before + 1 { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertEqual(after, before + 1, "one photo more after Save as copy (the original kept)")
+    }
+
+    /// The same screen in Czech (Roztažení jasu): every control inside 320 x 693 pt.
+    func testZZStretchFitsInCzech() {
+        app.terminate()
+        app.launchArguments += ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
+        app.launch()
+        let row = app.segmentRow("review.source")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "source row (Czech)")
+        row.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(cell(0).waitForExistence(timeout: 15), "first photo in the grid (Czech)")
+        if !isPad {
+            let pinned = app.descendants(matching: .any)["review.testFrame"].firstMatch
+            XCTAssertTrue(pinned.waitForExistence(timeout: 5), "pinned 320 x 693 frame (Czech)")
+            frame = pinned.frame
+        }
+        openPhoto(0)
+        assertStretchScreenFits(language: "Czech")
+        XCTAssertTrue(app.staticTexts["stretch.source"].label.contains("8 bitů"), "Czech source line: \(app.staticTexts["stretch.source"].label)")
+        button("stretch.cancel").tap()
+    }
+
+    /// Opens Stretch from the shown photo and checks every control lies inside the frame (scrolling the list).
+    private func assertStretchScreenFits(language: String, file: StaticString = #filePath, line: UInt = #line) {
+        assertInside(button("review.stretch"), "Stretch button (\(language))", file: file, line: line)
+        button("review.stretch").tap()
+        XCTAssertTrue(app.images["stretch.preview"].waitForExistence(timeout: 30), "stretch preview (\(language))", file: file, line: line)
+        assertInside(button("stretch.save"), "Save as copy (\(language))", file: file, line: line)
+        assertInside(button("stretch.cancel"), "Cancel (\(language))", file: file, line: line)
+        assertInside(app.staticTexts["stretch.source"], "source line (\(language))", file: file, line: line)
+        for id in ["stretch.black", "stretch.mid", "stretch.white", "stretch.flatten"] {
+            let slider = app.sliders[id]
+            for _ in 0..<6 where !(slider.exists && slider.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+            assertInside(slider, "\(id) (\(language))", file: file, line: line)
+        }
+        for id in ["stretch.auto", "stretch.reset"] {
+            let b = button(id)
+            for _ in 0..<6 where !(b.exists && b.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+            assertInside(b, "\(id) (\(language))", file: file, line: line)
+        }
+        for _ in 0..<6 { app.collectionViews.firstMatch.swipeDown() }
+    }
+
     func testZDeleteWithSystemConfirmation() {
         let before = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.cell.'")).count
         openPhoto(before - 1)

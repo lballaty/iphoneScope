@@ -46,6 +46,11 @@ extension BracketSettings {
         n == 0 ? LocalizedStringResource("Off", comment: "Exposure bracketing: off")
                : LocalizedStringResource("\(n) photos", comment: "Exposure bracketing: photos per press (plural)")
     }
+
+    /// "Focus, 5 photos": a focus bracket's choice in the same Bracket menu (E14).
+    static func shownFocusShots(_ n: Int) -> LocalizedStringResource {
+        LocalizedStringResource("Focus, \(n) photos", comment: "Bracket menu: a focus bracket of this many photos, near to far (plural)")
+    }
 }
 
 extension CameraModel {

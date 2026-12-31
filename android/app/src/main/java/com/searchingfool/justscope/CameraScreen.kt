@@ -80,6 +80,10 @@
 //               opens Shoot → More…), the video settings first in the Shoot card in Video mode (VideoSettingsSection;
 //               the old Stabilize video switch is gone, its stored value feeds the stabilisation), the sound level bar
 //               beside REC; the drift arrow sits above the switch on narrow pictures
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): Shoot → More… Bracketing is one menu (Off / 3 / 5 photos
+//               / Focus 3 / 5 / 9 photos, tag bracket-shots); Step and the Merge switch (tag bracket-merge) on one row
+//               while the exposure bracket is on; the note says what a press takes (merged photo, focus near to far)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a7ae900e54c0ea5b5): the last-photo slot shows the quick preview of a Single shot before it
 //               is saved (QuickPreview.kt), then the saved photo's thumbnail
@@ -91,6 +95,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               android-rawgaps): Shoot More… Full resolution (Single only, cameras with a maximum-resolution mode): No
 //               scope size choice, Scope switch with the "adds size, not detail" note, as the iPhone
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the result of a Long exposure, Stack or star-trail run builds up over
+//               the live view with its label and Stop and keep (LiveCompositeOverlay)
 
 package com.searchingfool.justscope
 
@@ -986,6 +993,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
                 },
             )
+            // J18: the result built so far covers the live view (which keeps running underneath); the aids stay on top.
+            ui.liveComposite?.preview?.let { b ->
+                androidx.compose.foundation.Image(b.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().background(th.background).testTag("live-composite-picture"))
+            }
             // Grid and the tapped-spot square in the theme's colours (the picture itself is never tinted).
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             // Photos' aspect ratio: the theme's background over what a photo will not keep (dark in every ready-made theme).
@@ -1093,6 +1105,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
             // Slow shutter J3: "Exposing 2 s" / "Long exposure 3 of 8 · 6 s" while a slow photo exposes.
             ui.exposing?.let { ExposingLine(it, Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
+            // J18: "Long exposure · frames: 8 · 0:08" and Stop and keep over the result building up.
+            ui.liveComposite?.let { lc ->
+                LiveCompositeOverlay(lc, { c.stopAndKeep("camera") },
+                    Modifier.align(Alignment.TopCenter).padding(top = if (ui.exposing != null) 42.dp else 8.dp))
+            }
             // The More… cards are drawn by CameraScreen over the bottom of the whole screen (MoreCardFrame, 2026-12-29),
             // so they cover the tab row, panel and shutter row as well as the bottom of the picture.
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
@@ -2057,28 +2074,42 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
         }
-        // Exposure bracketing (Bracketing.kt), a Single drive option: Off / 3 / 5 photos, then the step. Each row scrolls
-        // sideways if it does not fit beside its label (Czech at 320 dp).
+        // Bracketing (Bracketing.kt, FocusBracket.kt), a Single drive option: ONE menu (Off / 3 / 5 photos / Focus 3 / 5 / 9
+        // photos, E14) so the crowded card gets no new row; while the exposure bracket is on, the step and the Merge switch
+        // (E3) share the next row. Each row scrolls sideways if it does not fit beside its label (Czech at 320 dp).
         if (s.shootMode == ShootMode.SINGLE) {
             val b = s.bracket
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
                 .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(stringResource(R.string.bracketing), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
                 val off = stringResource(R.string.off)
-                Choice(BracketSettings.SHOT_CHOICES.map { if (it == 0) off else pluralStringResource(R.plurals.photos_count, it, it) },
-                    BracketSettings.SHOT_CHOICES.indexOf(b.shots).coerceAtLeast(0), "bracket-shots", compact = true) { i ->
-                    c.setBracket(b.copy(shots = BracketSettings.SHOT_CHOICES[i]), "screen")
+                val labels = BracketSettings.MENU_CHOICES.map { v ->
+                    when {
+                        v == 0 -> off
+                        v > 0 -> pluralStringResource(R.plurals.photos_count, v, v)
+                        else -> pluralStringResource(R.plurals.focus_photos_count, -v, -v)
+                    }
+                }
+                MenuChoice(labels, BracketSettings.MENU_CHOICES.indexOf(b.menuValue).coerceAtLeast(0), "bracket-shots") { i ->
+                    c.setBracket(b.choosing(BracketSettings.MENU_CHOICES[i]), "screen")
                 }
             }
             if (b.isOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
                 .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(stringResource(R.string.bracket_step), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
-                Choice(BracketSettings.STEP_CHOICES.map { BracketSettings.stepText(it) },
-                    BracketSettings.STEP_CHOICES.indexOf(b.stepThirds).coerceAtLeast(0), "bracket-step", compact = true) { i ->
+                MenuChoice(BracketSettings.STEP_CHOICES.map { BracketSettings.stepText(it) },
+                    BracketSettings.STEP_CHOICES.indexOf(b.stepThirds).coerceAtLeast(0), "bracket-step") { i ->
                     c.setBracket(b.copy(stepThirds = BracketSettings.STEP_CHOICES[i]), "screen")
                 }
+                Spacer(Modifier.width(10.dp))
+                Toggle(stringResource(R.string.bracket_merge), b.merge == true, "bracket-merge") {
+                    c.setBracket(b.copy(merge = if (b.merge == true) null else true), "screen")
+                }
             }
-            if (b.isOn) Note(stringResource(R.string.bracket_note))
+            when {
+                b.isOn -> Note(stringResource(if (b.merge == true) R.string.bracket_note_merge else R.string.bracket_note))
+                b.isFocusOn -> Note(stringResource(R.string.bracket_note_focus))
+            }
         }
         // J11: the sharpest live frame of the last second before the press, saved beside the photo (Burst; Single with
         // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode). Each shows
@@ -2328,8 +2359,9 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController,
     if (s.focusMode == FocusMode.MANUAL) {
         // Square-root scale: fine steps near infinity, where a scope is focused.
         val p = if (caps.minFocusDiopters > 0) sqrt(s.focusDiopters / caps.minFocusDiopters) else 0f
+        // 72 dp: Czech "Vzdálenost" needed 115 % of the default 62 dp at 320 dp (layout matrix AND-TAB-FOCUS, build 13).
         LabeledSlider(stringResource(R.string.distance), CameraMath.focusText(s.focusDiopters), p, 0f..1f, "focus",
-            onReset = { c.resetControl(ResetControl.FOCUS, "screen") }) { v ->
+            labelWidth = 72, onReset ={ c.resetControl(ResetControl.FOCUS, "screen") }) { v ->
             c.updateSettings { it.copy(focusDiopters = v * v * caps.minFocusDiopters) }
         }
     } else {

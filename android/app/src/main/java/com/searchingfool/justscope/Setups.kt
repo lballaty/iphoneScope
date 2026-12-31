@@ -36,6 +36,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): the zebra level is per phone (never in a configuration); metering and bracketing are
 //               camera settings, so they are in configurations
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and the focus bracket are stored in a
+//               configuration only when on (older saves compare equal); a configuration without them loads them off, and
+//               the changes list compares them even when the configuration has none
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): a configuration stores macro and focusRange only when on / not full
 //               (J16/J17); none loads Macro off and Full; the changes list gets them when the current value differs
@@ -262,13 +266,19 @@ data class SetupsModel(
         /** A configuration of [s]; photos' aspect ratio only when not 4:3 (AspectRatio.storedValue), so older saves compare equal. */
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
             .let { c -> if (s.aspectRatio.storedValue == null) c - AspectRatio.KEY else c }
+            // Merge bracket and the focus bracket (E3/E14) only when on, as the iPhone's optional fields: older saves compare equal.
+            .let { c -> if (!s.bracketMerge) c - BracketSettings.MERGE_KEY else c }
+            .let { c -> if (s.focusBracketShots <= 0) c - BracketSettings.FOCUS_KEY else c }
             // Macro and the autofocus range (J16/J17) only when on / not Full, so older saves compare equal.
             .let { c -> if (!s.macro) c - CameraSettings.MACRO_KEY else c }
             .let { c -> if (s.focusRange == FocusRange.FULL) c - FocusRange.KEY else c }
 
         /** What a configuration without these keys means (saved before they existed, or at their usual value). */
         private val ABSENT_MEANS: Map<String, Any> = mapOf(AspectRatio.KEY to AspectRatio.STANDARD.raw,
-            CameraSettings.MACRO_KEY to false, FocusRange.KEY to FocusRange.FULL.raw)
+            CameraSettings.MACRO_KEY to false, FocusRange.KEY to FocusRange.FULL.raw,
+            BracketSettings.MERGE_KEY to false, BracketSettings.FOCUS_KEY to 0)
+        /** The ones compared even when a configuration leaves them out (aspect ratio, Macro, range: their own lines below). */
+        private val OPTIONAL_COMPARED = listOf(BracketSettings.MERGE_KEY, BracketSettings.FOCUS_KEY)
 
         /**
          * Loads a configuration onto the current settings (per-phone choices stay as they are). A configuration without
@@ -292,10 +302,12 @@ data class SetupsModel(
             val keys = config.keys.filter { k -> k != LENS_CHOICE && k != ScopeFocusRule.CHOSEN_KEY && k !in ABSENT_MEANS && k != Mount.KEY &&
                 !same(now[k], config[k]) }
             val aspectDiffers = AspectRatio.from(config[AspectRatio.KEY]) != current.aspectRatio
+            // Merge bracket and the focus bracket: compared even when the configuration has none (none = off).
+            val optional = OPTIONAL_COMPARED.filter { k -> !same(current.toMap()[k], config[k] ?: ABSENT_MEANS[k]) }
             // Macro and the range likewise: compared even when the configuration has none (none = off / Full).
             val macroDiffers = (config[CameraSettings.MACRO_KEY] as? Boolean ?: false) != current.macro
             val rangeDiffers = FocusRange.from(config[FocusRange.KEY]) != current.focusRange
-            return (keys + listOfNotNull(AspectRatio.KEY.takeIf { aspectDiffers }, CameraSettings.MACRO_KEY.takeIf { macroDiffers },
+            return (keys + optional + listOfNotNull(AspectRatio.KEY.takeIf { aspectDiffers }, CameraSettings.MACRO_KEY.takeIf { macroDiffers },
                 FocusRange.KEY.takeIf { rangeDiffers })).sorted()
         }
 

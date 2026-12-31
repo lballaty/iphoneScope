@@ -86,10 +86,15 @@ struct SavedCameraSettings: Codable, Equatable {
     /// Exposure bracketing in Single: photos per press and step in thirds of an EV; nil = off (older saves too).
     var bracketShots: Int?
     var bracketStepThirds: Int?
+    /// Merge bracket (E3, Design/Merge-Exposures.md) and the focus bracket's photos per press (E14,
+    /// Design/Focus-Bracketing.md); nil = off (older saves too), so a save without them compares equal.
+    var bracketMerge: Bool?
+    var focusBracketShots: Int?
 
     var bracket: BracketSettings {
-        guard let bracketShots else { return .off }
-        return BracketSettings(shots: bracketShots, stepThirds: bracketStepThirds ?? 3).clamped
+        guard bracketShots != nil || bracketMerge != nil || focusBracketShots != nil else { return .off }
+        return BracketSettings(shots: bracketShots ?? 0, stepThirds: bracketStepThirds ?? 3, merge: bracketMerge,
+                               focusShots: focusBracketShots).clamped
     }
     /// Manual exposure with ISO chosen from the light (J14, Design/Shutter-Priority.md); nil = off.
     var isoAuto: Bool?
@@ -141,6 +146,8 @@ struct SavedCameraSettings: Codable, Equatable {
         s.metering = nil      // the phone's own metering, as the Camera app
         s.bracketShots = nil  // one photo per press
         s.bracketStepThirds = nil
+        s.bracketMerge = nil
+        s.focusBracketShots = nil
         return s
     }
 

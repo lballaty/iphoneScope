@@ -20,6 +20,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): mode Bracket ("Bracket 2 of 3, -1 EV"), bracketId/Index/Count/EV, metering and
 //               meteringCorrectionEV (added only, schema 1)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14): modes MergedBracket ("Merged bracket of 3 (B…)") and
+//               FocusBracket ("Focus bracket 2 of 5, lens 0.612"), focusBracketLens and focusBracketStep (added only,
+//               schema 1); the merge fields are written by ExposureMerge.encode
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 //
@@ -60,6 +64,9 @@ struct SetupRecord: Equatable {
         case lucky = "Lucky", longStack = "LongStack", starTrails = "StarTrails"
         /// Build 13: one photo of an exposure bracket (Design/Bracketing.md).
         case bracket = "Bracket"
+        /// Build 13 E3: the one photo merged from an exposure bracket (Design/Merge-Exposures.md); E14: one photo of a
+        /// focus bracket (Design/Focus-Bracketing.md).
+        case mergedBracket = "MergedBracket", focusBracket = "FocusBracket"
         /// Photos ranked or numbered among several kept from one press.
         var numbersKept: Bool { self == .burst || self == .highSpeedBurst || self == .preCapture }
     }
@@ -139,6 +146,10 @@ struct SetupRecord: Equatable {
     var bracketIndex: Int?
     var bracketCount: Int?
     var bracketEV: Double?
+    /// Focus bracket (E14): the lens position asked for this photo (travel 0 nearest … 1 farthest) and the step
+    /// between photos; `lensPosition` holds where the lens was when the photo was taken.
+    var focusBracketLens: Double?
+    var focusBracketStep: Double?
     /// Metering choice when the photo was taken ("Whole picture", "Centre-weighted", "Spot", "Protect highlights"), and
     /// the app's correction then (EV; Design/Metering.md).
     var metering: String?
@@ -193,6 +204,15 @@ struct SetupRecord: Equatable {
                 let r = (ev * 10).rounded() / 10
                 t += ", " + (r == 0 ? "0" : (r > 0 ? "+" : "-") + (r == r.rounded() ? "\(Int(abs(r)))" : String(format: "%.1f", abs(r)))) + " EV"
             }
+            parts.append(t)
+        case .mergedBracket:
+            // "Merged bracket of 3 (B1A2B3C4D)": which bracket's photos it came from.
+            var t = bracketCount.map { "Merged bracket of \($0)" } ?? "Merged bracket"
+            if let bracketId { t += " (\(bracketId))" }
+            parts.append(t)
+        case .focusBracket:
+            var t = bracketIndex.flatMap { i in bracketCount.map { "Focus bracket \(i) of \($0)" } } ?? "Focus bracket"
+            if let lens = focusBracketLens { t += String(format: ", lens %.3f", lens) }
             parts.append(t)
         default:
             parts.append(mode.rawValue)
@@ -292,6 +312,8 @@ struct SetupRecord: Equatable {
         add("bracketIndex", bracketIndex)
         add("bracketCount", bracketCount)
         add("bracketEV", bracketEV)
+        add("focusBracketLens", focusBracketLens)
+        add("focusBracketStep", focusBracketStep)
         add("metering", metering)
         add("meteringCorrectionEV", meteringCorrectionEV)
         return f

@@ -11,6 +11,11 @@
 //              setup record. Pure Kotlin, JVM-tested (BracketingTest).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): BracketSettings gains the optional merge (Merge bracket,
+//               BracketMerge.kt) and focusShots (focus bracket 3 / 5 / 9, FocusBracket.kt), exclusive with the exposure
+//               bracket (clamped), the one Bracketing menu's value (menuValue / choosing, as the iPhone's), JSON as the
+//               iPhone's Codable (keys shots, stepThirds, merge, focusShots; absent = off)
 
 package com.searchingfool.justscope
 
@@ -22,14 +27,42 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Photos per press (0 = off, 3, 5) and the step in thirds of an EV (1, 2, 3, 6). */
-data class BracketSettings(val shots: Int = 0, val stepThirds: Int = 3) {
+/**
+ * Photos per press (0 = off, 3, 5) and the step in thirds of an EV (1, 2, 3, 6); since build 13 E3/E14 also [merge]
+ * (Merge bracket: one merged photo after an exposure bracket; kept as a preference while the bracket is off) and
+ * [focusShots] (focus bracket of 3, 5 or 9 photos; never together with the exposure bracket). Both optional, as in the
+ * iPhone's Codable struct: absent = off, so older builds ignore them and a focus bracket (shots 0) reads as "off" there.
+ */
+data class BracketSettings(val shots: Int = 0, val stepThirds: Int = 3, val merge: Boolean? = null, val focusShots: Int? = null) {
     val isOn get() = shots >= 3
     val stepEV get() = stepThirds / 3.0
+    /** The merged photo is made (exposure bracket on and Merge bracket on). */
+    val mergesExposures get() = isOn && merge == true
+    val isFocusOn get() = (focusShots ?: 0) >= 3
 
-    fun clamped(): BracketSettings = BracketSettings(
-        if (shots in SHOT_CHOICES) shots else if (shots >= 5) 5 else if (shots >= 3) 3 else 0,
-        if (stepThirds in STEP_CHOICES) stepThirds else STEP_CHOICES.minBy { abs(it - stepThirds) })
+    /** Only the offered values (nearest offered, off when unknown); a focus bracket turns the exposure bracket off. */
+    fun clamped(): BracketSettings {
+        val focus = focusShots?.let { n -> if (n >= 3) (if (n in FOCUS_CHOICES) n else FOCUS_CHOICES.minBy { abs(it - n) }) else null }
+        return BracketSettings(
+            if (focus != null) 0 else if (shots in SHOT_CHOICES) shots else if (shots >= 5) 5 else if (shots >= 3) 3 else 0,
+            if (stepThirds in STEP_CHOICES) stepThirds else STEP_CHOICES.minBy { abs(it - stepThirds) },
+            if (merge == true) true else null,
+            focus)
+    }
+
+    /** The one Bracketing menu's choice as one value: 0 off, 3 and 5 exposure, -3, -5, -9 focus (the iPhone's menuValue). */
+    val menuValue: Int get() = if (isFocusOn) -(focusShots ?: 0) else if (isOn) shots else 0
+
+    /** The setting after a choice in the Bracketing menu: the step and Merge kept, the other kind of bracket off. */
+    fun choosing(menu: Int): BracketSettings =
+        (if (menu < 0) copy(shots = 0, focusShots = -menu) else copy(shots = menu, focusShots = null)).clamped()
+
+    /** The iPhone's JSON (Codable): "shots", "stepThirds", and "merge" / "focusShots" only when set. */
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("shots", shots); put("stepThirds", stepThirds)
+        merge?.let { put("merge", it) }
+        focusShots?.let { put("focusShots", it) }
+    }
 
     /** Offsets from the metered exposure in the order taken (EV): 0, −s, +s (, −2s, +2s). */
     val offsets: List<Double> get() {
@@ -38,15 +71,32 @@ data class BracketSettings(val shots: Int = 0, val stepThirds: Int = 3) {
         return if (shots == 5) listOf(0.0, -s, s, -2 * s, 2 * s) else listOf(0.0, -s, s)
     }
 
-    val summary: String get() = if (!isOn) "off"
-        else "$shots photos, ${stepText(stepThirds)} steps (" + offsets.joinToString(", ") { Bracketing.evText(it) } + ")"
+    /** For the log: "3 photos, 1 EV steps (0, -1, +1), merge on", "focus 5 photos", "off" (the iPhone's summary). */
+    val summary: String get() = when {
+        isFocusOn -> "focus $focusShots photos"
+        !isOn -> if (merge == true) "off (merge kept on)" else "off"
+        else -> "$shots photos, ${stepText(stepThirds)} steps (" + offsets.joinToString(", ") { Bracketing.evText(it) } + ")" +
+            (if (merge == true) ", merge on" else "")
+    }
 
     companion object {
         val OFF = BracketSettings()
         val SHOT_CHOICES = listOf(0, 3, 5)
         val STEP_CHOICES = listOf(1, 2, 3, 6)
+        val FOCUS_CHOICES = listOf(3, 5, 9)
+        /** The Bracketing menu: Off, 3 photos, 5 photos, Focus 3 / 5 / 9 photos (menuValue). */
+        val MENU_CHOICES = listOf(0, 3, 5, -3, -5, -9)
         const val SHOTS_KEY = "bracketShots"
         const val STEP_KEY = "bracketStepThirds"
+        /** Saved settings (the iPhone's bracketMerge / focusBracketShots); Android stores false / 0 for "not set". */
+        const val MERGE_KEY = "bracketMerge"
+        const val FOCUS_KEY = "focusBracketShots"
+
+        /** From the iPhone's JSON; a missing "merge" / "focusShots" = off. Clamped. */
+        fun fromJson(o: org.json.JSONObject): BracketSettings = BracketSettings(
+            o.optInt("shots", 0), o.optInt("stepThirds", 3),
+            if (o.has("merge") && !o.isNull("merge")) o.optBoolean("merge") else null,
+            if (o.has("focusShots") && !o.isNull("focusShots")) o.optInt("focusShots") else null).clamped()
 
         fun stepText(thirds: Int): String = when (thirds) {
             1 -> "⅓ EV"
