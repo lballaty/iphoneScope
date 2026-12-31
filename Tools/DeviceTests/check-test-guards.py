@@ -124,6 +124,8 @@ setups_body = users[i9:users.find("// MARK: Human mistakes", i9)] if i9 >= 0 els
 check("ui: setups scrolls the configuration row, ⋯ and Load into view (reveal)",
       setups_body.count("u.reveal(") >= 3 and "u.waitFor(row, 3) { row.tap() }" not in setups_body
       and "guard u.waitFor(more, 3) else" not in setups_body, "setups() not found" if i9 < 0 else "")
+check("ui: setups uses the list's last configuration when none is in use (not a SKIP that leaves the scroll untested)",
+      'NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")' in setups_body and "using the list's last of" in setups_body)
 
 # 10. Review's photo number is drawn as the bar's middle item that shrinks (the plain title was dropped at 320 pt beside
 #     Blink, 100% and Edit: "2 of 1,135" only as the bar's identifier), and the swipe test reads that drawn text.

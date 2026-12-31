@@ -437,7 +437,27 @@ enum Sweeps {
         // With saved settings the button opens the quick choice; the sheet is its "All settings…" (SetupsView.swift).
         if let why = u.app.openSettingsSheet() { return u.report("setups", ok: false, why) }
         u.pause(1.5)
-        let config = u.state()["cam.config"] ?? "none"
+        var config = u.state()["cam.config"] ?? "none"
+        var rowLabel = config
+        if config == "none" {
+            // Nothing in use (a run whose earlier parts loaded none): take the list's last configuration, the one
+            // furthest below the fold, so the scrolling below is always exercised (17:19 rerun: "setups SKIP" left the
+            // Moon fix untested). Its name from the ⋯ identifier, its shown name from the ⋯ label. The sheet is then
+            // closed and opened again, so it starts at the top. The run's settings restore puts the found state back.
+            let list = u.app.collectionViews.firstMatch
+            for _ in 0..<10 { list.swipeUp(); u.pause(0.3) }
+            let mores = u.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")).allElementsBoundByIndex
+            if let last = mores.last(where: { $0.exists }) {
+                config = String(last.identifier.dropFirst("config.more.".count))
+                let prefix = "More for configuration "
+                rowLabel = last.label.hasPrefix(prefix) ? String(last.label.dropFirst(prefix.count)) : config
+                print("UISIM \(u.role.rawValue) setups: no configuration in use; using the list's last of \(mores.count) shown, “\(config)” (row “\(rowLabel)”)")
+                u.tap("Done")
+                u.pause(1)
+                if let why = u.app.openSettingsSheet() { return u.report("setups", ok: false, "reopening the sheet: \(why)") }
+                u.pause(1.5)
+            }
+        }
         if config != "none" {
             // The sheet is a long list (start-up procedure, In use, Framings, then both modes' configurations: 17 on the
             // test phones), so the chosen configuration's row is usually below the fold, and a lazy list has no element
@@ -446,7 +466,7 @@ enum Sweeps {
             // while the app's log showed "setups sheet opened" and the configuration in use; the row was off screen).
             let sheetList = u.app.collectionViews.firstMatch
             u.step("Setups: load “\(config)”", settle: 2) {
-                let row = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", config)).firstMatch
+                let row = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rowLabel)).firstMatch
                 guard u.reveal(row, in: sheetList, what: "Settings sheet row “\(config)”", swipes: 10) else { return }
                 print("UISIM \(u.role.rawValue) setups: row “\(config)” in view at \(row.frame) (list \(sheetList.frame))")
                 row.tap()
