@@ -103,6 +103,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): Macro and the autofocus range (state, saved settings, commands,
 //               the lens lock holds for Macro, ends on a switch to Scope); MacroCamera.swift
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): liveComposite (the result building up), the remote gets that picture instead of live frames, the 12-frame
+//               Stack and star trails feed the preview, Stop and keep (stopAndKeep command)
 //
 
 import AVFoundation
@@ -227,6 +230,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// A long stack is running (the shutter stops it), and why it was asked to stop (main).
     @Published var isLongStacking = false
     var longStackStopReason: String?
+    /// Watch a long exposure build up (J18, LiveComposite.swift): the result so far on screen, and the run's preview
+    /// session (main).
+    @Published var liveComposite: LiveCompositeFrame?
+    var liveCompositeSession: LiveCompositeSession?
 
     func setStackFrames(_ n: Int) {
         guard !isCapturing, Self.stackFrameChoices.contains(n) else { return }
@@ -817,6 +824,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var streamRequestedFPS: Double?
     /// A Lucky or Stack run is taking its frames: the stream to the remote pauses (frameQueue).
     private var heavyRunActive = false
+    /// A run's result is building up (J18): the remote gets that picture, not live frames (frameQueue).
+    private var liveCompositeOnRemote = false
     /// The camera's own pressure level (AVCaptureDevice.systemPressureState), mirrored for frameQueue.
     private var framePressure = CameraPressure.nominal
     /// The stream rate last logged (frameQueue), so each change is logged once with why.
@@ -4177,8 +4186,17 @@ final class CameraModel: NSObject, ObservableObject {
         repeatStopReason = nil
         repeatFrames = []
         trailRun = settings.trails == true ? TrailBuilder(queue: timelapseQueue, context: timelapseContext) : nil
-        if trailRun != nil {
+        if let trail = trailRun {
             CaptureDiagnostics.mark("star trails on for this run (photos lightened together\(settings.timelapse ? "; the timelapse shows the trail building" : ""))")
+            // Watch the trail build up (J18): the live composite on screen and on the remote after each photo.
+            let composite = MainActor.assumeIsolated { beginLiveComposite(.starTrails) }
+            let context = timelapseContext
+            trail.queue.async {
+                trail.liveComposite = composite
+                trail.onAdded = { added, image in
+                    if composite.frameCombined(total: added) { composite.render(image, context: context) }
+                }
+            }
         }
         repeatShots = 0
         repeatElapsed = 0
@@ -4302,7 +4320,9 @@ final class CameraModel: NSObject, ObservableObject {
             // On the timelapse queue: after every photo has been added, before the timelapse is made.
             trail.queue.async {
                 let data = trail.finish()
+                let composite = trail.liveComposite as? LiveCompositeSession
                 Task { @MainActor in
+                    if let composite { self.endLiveComposite(composite, resultMean: nil) }
                     guard let data else {
                         CaptureDiagnostics.mark("star trails: nothing to save (\(trail.added) photos added)", level: .warning)
                         return
@@ -4881,20 +4901,35 @@ final class CameraModel: NSObject, ObservableObject {
         // photos don't bend a linear drift (independent review M3). The request moment stands in for the exposure: the
         // photos are taken one after another with the same settings, so the delay to the exposure is about constant.
         var takenAt: [Double] = []
+        // Watch it build up (J18, LiveComposite.swift): a preview-size mean of the frames taken so far (not yet lined
+        // up), about once a second; Stop and keep combines the frames taken (at least 2).
+        let composite = beginLiveComposite(.stack)
+        let previewMean = StackPreviewMean(context: processingContext)
         do {
             for i in 1...Self.stackCount {
+                if composite.isStopAsked, shots.count >= 2 {
+                    CaptureDiagnostics.mark("stack stopped early: Stop and keep after \(shots.count) of \(Self.stackCount) frames")
+                    break
+                }
                 burstProgress = i
                 let asked = CACurrentMediaTime()
-                shots.append(try await takePhoto(raw: false, fast: true))
+                let shot = try await takePhoto(raw: false, fast: true)
+                shots.append(shot)
                 takenAt.append(asked)
+                if let data = shot.processed { previewMean.add(data, composite: composite) }
                 CaptureDiagnostics.mark("frame \(i) done")
             }
         } catch {
+            await previewMean.drain()
+            endLiveComposite(composite, resultMean: nil)
             restoreCameraSettings(held)
             throw error
         }
+        await previewMean.drain()
+        endLiveComposite(composite, resultMean: nil)
         restoreCameraSettings(held)
         burstProgress = nil
+        let takenCount = shots.count
 
         let withData = shots.filter { $0.processed != nil }
         let stackTimes = zip(shots, takenAt).filter { $0.0.processed != nil }.map(\.1)
@@ -4910,7 +4945,7 @@ final class CameraModel: NSObject, ObservableObject {
         let (shutter, sensitivity) = (exposureDuration, iso)
         // One setup record per frame (main); the reference frame's is stamped on the result.
         let records0 = recordSetupInPhotos ? withData.map {
-            setupRecord(mode: .stack, shot: $0, framesTaken: Self.stackCount, trigger: trigger)
+            setupRecord(mode: .stack, shot: $0, framesTaken: takenCount, trigger: trigger)
         } : []
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?, tiff: Data?, name: String?) in
             let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
@@ -4972,7 +5007,7 @@ final class CameraModel: NSObject, ObservableObject {
                 ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (data, result.used, Self.stackCount - result.used, setupProblem, withData[result.reference].geo, native, tiff, name)
+            return (data, result.used, takenCount - result.used, setupProblem, withData[result.reference].geo, native, tiff, name)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -6155,7 +6190,12 @@ final class CameraModel: NSObject, ObservableObject {
             photoResolution: photoResolution.rawValue,
             slowShutter: slowShutterState,
             macro: MacroState(on: macroOn, plan: macroCapability.plan.rawValue, focusRange: focusRange.rawValue,
-                              focusRangeSupported: focusRangeSupported)
+                              focusRangeSupported: focusRangeSupported),
+            liveComposite: liveComposite.map {
+                var state = $0.state
+                state.elapsedSeconds = Date().timeIntervalSince($0.started)
+                return state
+            }
         )
     }
 
@@ -6250,6 +6290,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setManualExposure(let duration, let iso): setManualExposure(duration: duration, iso: iso)
         case .setISOAuto(let on): setISOAuto(on)
         case .setISOCeiling(let ceiling): setISOCeiling(ceiling)
+        case .stopAndKeep: MainActor.assumeIsolated { stopAndKeepLiveComposite(source: source) }
         case .setMacro(let on): setMacro(on, source: source)
         case .setFocusRange(let raw): setFocusRange(raw: raw, source: source)
         case .autoExposure: setAutoExposure()
@@ -6594,7 +6635,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                                            Self.thermalName(frameThermal), framePressure.name,
                                            framePowerSaver ? ", power saver" : "", heavyRunActive ? ", paused for a Lucky or Stack run" : ""))
         }
-        let wantStream = streamEnabled && frameSink != nil && streamRate > 0
+        let wantStream = streamEnabled && frameSink != nil && streamRate > 0 && !liveCompositeOnRemote
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamRate
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
@@ -6903,6 +6944,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         lastFrameSent = now
         frameWork.streamBytes += jpeg.count
         sink(jpeg)
+    }
+
+    /// J18 (LiveComposite.swift): while a run's result builds up, the remote gets that picture instead of live frames.
+    func setLiveCompositeOnRemote(_ on: Bool) {
+        frameQueue.async { self.liveCompositeOnRemote = on }
+    }
+
+    /// Sends one preview of the result so far to the remote (at most one a second), when the remote takes the stream.
+    func sendLiveCompositeFrame(_ jpeg: Data) {
+        frameQueue.async {
+            guard self.streamEnabled, let sink = self.frameSink else { return }
+            self.lastFrameSent = Date()
+            self.frameWork.streamBytes += jpeg.count
+            sink(jpeg)
+        }
     }
 
     /// Haze black levels of a live frame, timed for the load line (frameQueue).

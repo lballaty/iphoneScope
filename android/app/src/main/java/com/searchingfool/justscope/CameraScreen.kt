@@ -88,6 +88,9 @@
 //               peaking and More… ("⋯" under 360 dp); the Focus More… card with the autofocus range Full / Near / Far (J17)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the result of a Long exposure, Stack or star-trail run builds up over
+//               the live view with its label and Stop and keep (LiveCompositeOverlay)
 
 package com.searchingfool.justscope
 
@@ -983,6 +986,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
                 },
             )
+            // J18: the result built so far covers the live view (which keeps running underneath); the aids stay on top.
+            ui.liveComposite?.preview?.let { b ->
+                androidx.compose.foundation.Image(b.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().background(th.background).testTag("live-composite-picture"))
+            }
             // Grid and the tapped-spot square in the theme's colours (the picture itself is never tinted).
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             // Photos' aspect ratio: the theme's background over what a photo will not keep (dark in every ready-made theme).
@@ -1090,6 +1098,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
             // Slow shutter J3: "Exposing 2 s" / "Long exposure 3 of 8 · 6 s" while a slow photo exposes.
             ui.exposing?.let { ExposingLine(it, Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
+            // J18: "Long exposure · frames: 8 · 0:08" and Stop and keep over the result building up.
+            ui.liveComposite?.let { lc ->
+                LiveCompositeOverlay(lc, { c.stopAndKeep("camera") },
+                    Modifier.align(Alignment.TopCenter).padding(top = if (ui.exposing != null) 42.dp else 8.dp))
+            }
             // The More… cards are drawn by CameraScreen over the bottom of the whole screen (MoreCardFrame, 2026-12-29),
             // so they cover the tab row, panel and shutter row as well as the bottom of the picture.
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).

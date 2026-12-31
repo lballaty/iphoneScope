@@ -28,6 +28,8 @@
 //               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): StopAndKeep (stopAndKeep, J18 Stop and keep from the remote)
 
 package com.searchingfool.justscope
 
@@ -78,6 +80,8 @@ sealed class RemoteCommand {
     /** Scope / No scope (plan E23): {"cmd":"setScopeMode","value":"scope"|"noScope"} (the shared command name); the page's switch. */
     data class SetCameraMode(val mode: CameraMode) : RemoteCommand()
     object CancelTimer : RemoteCommand()
+    /** J18: Stop and keep over a run's result building up (LiveComposite.kt). */
+    object StopAndKeep : RemoteCommand()
     data class Mode(val mode: ShootMode) : RemoteCommand()
     data class Timer(val seconds: Int) : RemoteCommand()
     data class Zoom(val value: Float) : RemoteCommand()
@@ -184,7 +188,7 @@ sealed class RemoteCommand {
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
-        is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
+        is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; StopAndKeep -> "stopAndKeep"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
         is FocusStep -> "focusStep"; FocusInfinity -> "focusInfinity"; is FocusPosition -> "focusPosition"
         AfCentre -> "afCentre"; FitZoomToEyepiece -> "fitZoomToEyepiece"; AllAuto -> "allAuto"; Unlock -> "unlock"; is Tap -> "tap"; is Ev -> "ev"
         is AeLock -> "aeLock"; is WbLock -> "wbLock"; is RepeatRun -> "repeat"; is RepeatSettings -> "repeatSettings"
@@ -232,6 +236,7 @@ sealed class RemoteCommand {
                     seenSeq = optWhole(o, "seenSeq", 1L..Long.MAX_VALUE), shownForMs = optWhole(o, "shownForMs", 0L..SHOWN_LIMIT_MS))
                 "setMounting" -> SetMounting(bool(o, "value"))
                 "cancelTimer" -> CancelTimer
+                "stopAndKeep" -> StopAndKeep
                 "mode" -> Mode(enumOf<ShootMode>(o, "value"))
                 "timer" -> Timer(int(o, "value").also { if (it !in CameraSettings.TIMER_CHOICES) bad("value", "not a timer choice") })
                 // From 0.1: No scope's ultra wide is below 1x (the camera clamps to the mode's range).

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_live_long.xml
+  Description: Czech strings for watching a long exposure build up (J18) and Stretch in Review (E8); English in
+               values/strings_live_long.xml. Terms from Design/Czech-Glossary.md.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8)
+  Created: 2026-12-30
+-->
+<resources>
+    <string name="live_composite_long_exposure">Dlouhá expozice · snímků: %1$d · %2$s</string>
+    <string name="live_composite_stack">Skládání · snímků: %1$d · %2$s</string>
+    <string name="live_composite_long_stack">Dlouhé skládání · snímků: %1$d · %2$s</string>
+    <string name="live_composite_star_trails">Stopy hvězd · fotek: %1$d · %2$s</string>
+    <string name="live_composite_stop_keep">Zastavit a ponechat</string>
+
+    <string name="stretch_open">Roztáhnout jas…</string>
+    <string name="stretch_title">Roztažení jasu</string>
+    <string name="stretch_source_tiff">Zdroj: 16bitový TIFF</string>
+    <string name="stretch_source_photo">Zdroj: fotka, 8 bitů</string>
+    <string name="stretch_black">Černý bod</string>
+    <string name="stretch_mid">Střední tóny</string>
+    <string name="stretch_white">Bílý bod</string>
+    <string name="stretch_flatten">Vyrovnat pozadí</string>
+    <string name="stretch_auto">Auto</string>
+    <string name="stretch_reset">Obnovit</string>
+    <string name="stretch_save">Uložit jako kopii</string>
+    <string name="stretch_saved">Roztažená kopie uložena</string>
+    <string name="stretch_failed">Roztažení neuloženo: %1$s</string>
+    <string name="stretch_open_failed">Fotku se pro roztažení jasu nepodařilo otevřít (%1$s).</string>
+    <string name="stretch_saving">Ukládá se kopie…</string>
+</resources>

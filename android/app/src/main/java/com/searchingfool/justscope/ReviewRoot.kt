@@ -27,6 +27,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/videosettings): justScope videos (E11): "▶ Video" on their grid cells, the frame viewer
 //               (ReviewVideoView) in the photo view, no 100 % / Edit / hold details for a video, shared and opened as video
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): the photo's menu offers Stretch for stack and star photos (E8, ReviewStretch.kt; route Stretch)
 
 package com.searchingfool.justscope
 
@@ -151,6 +153,8 @@ private sealed class ReviewRoute {
     /** Two to four photos side by side. */
     data class Compare(val ids: List<Long>) : ReviewRoute()
     data class Edit(val photo: ReviewPhoto) : ReviewRoute()
+    /** E8: Stretch for a stack photo (ReviewStretch.kt); saves a new photo beside it. */
+    data class Stretch(val photo: ReviewPhoto) : ReviewRoute()
 }
 
 /** Launches a system request (delete, favourite, write) and reports whether the user allowed it. */
@@ -552,6 +556,7 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                     }
                 },
                 onEdit = { p -> route = ReviewRoute.Edit(p) },
+                onStretch = { p -> route = ReviewRoute.Stretch(p) },
                 onCompare = { a, b ->
                     DiagnosticsLog.info("review.compare", mapOf("a" to ReviewRules.ref(a), "b" to ReviewRules.ref(b), "with" to "next"))
                     route = ReviewRoute.Compare(listOf(a, b))
@@ -559,6 +564,11 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                 onChanged = { p -> refresh(p, again = true) },
             )
             is ReviewRoute.Compare -> CompareScreen(lib, r.ids.mapNotNull { id -> photos.firstOrNull { it.id == id } }) { route = ReviewRoute.Grid }
+            is ReviewRoute.Stretch -> ReviewStretchScreen(lib, r.photo) { saved ->
+                // The copy is a new photo: the list is read again; back on the original.
+                if (saved) { message = context.getString(R.string.stretch_saved); reload++ }
+                route = ReviewRoute.Photo(shown.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
+            }
             is ReviewRoute.Edit -> ReviewEditScreen(lib, r.photo, launchSender) { saved ->
                 if (saved) refresh(r.photo, again = true)
                 route = ReviewRoute.Photo(shown.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
@@ -827,7 +837,7 @@ private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: 
 private fun PhotoScreen(
     lib: ReviewLibrary, photos: List<ReviewPhoto>, start: Int, rejectVersion: Int, launchSender: SenderLauncher,
     onBack: () -> Unit, onFlag: (ReviewPhoto) -> Unit, onReject: (ReviewPhoto) -> Unit, onDelete: (ReviewPhoto, Int) -> Unit,
-    onEdit: (ReviewPhoto) -> Unit, onCompare: (Long, Long) -> Unit, onChanged: (ReviewPhoto) -> Unit,
+    onEdit: (ReviewPhoto) -> Unit, onStretch: (ReviewPhoto) -> Unit, onCompare: (Long, Long) -> Unit, onChanged: (ReviewPhoto) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -853,6 +863,9 @@ private fun PhotoScreen(
     @Suppress("UNUSED_EXPRESSION") rejectVersion
     val rejected = lib.rejects.isRejected(photo.id)
     val edited = remember(photo.id, reloadToken) { lib.originals.hasOriginal(photo.id) }
+    // E8: Stretch is offered for stack and star photos (their setup record, read from the photo's header).
+    var stretchOffered by remember(photo.id) { mutableStateOf(false) }
+    LaunchedEffect(photo.id) { stretchOffered = withContext(Dispatchers.IO) { StretchWork.offered(context, photo) } }
 
     LaunchedEffect(photo.id) {
         fullSize = false; problem = null
@@ -886,6 +899,8 @@ private fun PhotoScreen(
                 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
                     modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                    if (stretchOffered) DropdownMenuItem(text = { Text(stringResource(R.string.stretch_open)) }, modifier = Modifier.testTag("review-stretch-open"),
+                        onClick = { menu = false; DiagnosticsLog.info("review.stretch_menu", mapOf("photo" to ReviewRules.ref(photo.id))); onStretch(photo) })
                     DropdownMenuItem(text = { Text((if (blinkBlown) "✓  " else "     ") + stringResource(R.string.blink_blown)) },
                         modifier = Modifier.testTag("review-blink-toggle"), onClick = {
                             menu = false

@@ -2,7 +2,6 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "${action} Repeat" : {
@@ -56,7 +55,6 @@
       }
     },
     "%@" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "%@  ISO %@" : {
@@ -223,7 +221,6 @@
       }
     },
     "%@ AE" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "%@ ISO %lld, %lld frames, %lld hot pixels" : {
@@ -326,7 +323,6 @@
     },
     "%@ s" : {
       "comment" : "Pre-capture: seconds kept from before the press",
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "%@ s · ISO %lld" : {
@@ -436,7 +432,18 @@
       }
     },
     "%lld" : {
-      "localizations" : {},
+      "shouldTranslate" : false
+    },
+    "%lld %%" : {
+      "comment" : "Zebra level: percent of full brightness",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
+          }
+        }
+      },
       "shouldTranslate" : false
     },
     "%lld dB" : {
@@ -456,17 +463,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld sn./s"
-          }
-        }
-      }
-    },
-    "%lld %%" : {
-      "comment" : "Zebra level: percent of full brightness",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld %%"
           }
         }
       }
@@ -624,7 +620,7 @@
       }
     },
     "%lld min" : {
-      "comment" : "A duration in minutes\nRepeat: stop after this many minutes",
+      "comment" : "A duration in minutes\nMinutes of video that fit\nRepeat: stop after this many minutes",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -750,7 +746,7 @@
       }
     },
     "%lld photos" : {
-      "comment" : "Repeat: stop after this many photos\nSession log text file: how many photos",
+      "comment" : "Exposure bracketing: photos per press (plural)\nRepeat: stop after this many photos\nSession log text file: how many photos",
       "localizations" : {
         "cs" : {
           "variations" : {
@@ -890,7 +886,6 @@
     },
     "%lld s" : {
       "comment" : "A duration in seconds\nTimer seconds",
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "%lld saving" : {
@@ -1193,7 +1188,6 @@
       }
     },
     "%lld%%" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "%lld%% across, %lld%% down" : {
@@ -1226,7 +1220,6 @@
       }
     },
     "+" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "+%lld stops" : {
@@ -1373,7 +1366,6 @@
       }
     },
     "100%" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "16-bit TIFF not saved – %@" : {
@@ -1397,7 +1389,6 @@
       }
     },
     "2s" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "5 second timer" : {
@@ -1411,7 +1402,6 @@
       }
     },
     "5s" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "A configuration called “%@” already exists" : {
@@ -2920,7 +2910,7 @@
       }
     },
     "Auto" : {
-      "comment" : "White balance mode: the camera sets it",
+      "comment" : "White balance mode: the camera sets it\nWhite balance preset: the camera measures the light",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -3361,6 +3351,28 @@
         }
       }
     },
+    "Black point" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Černý bod"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schwarzpunkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponto negro"
+          }
+        }
+      }
+    },
     "Blink blown areas" : {
       "comment" : "Review: flash the overexposed parts of the photo",
       "localizations" : {
@@ -3660,16 +3672,16 @@
     },
     "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Se zapnutým RAW má každá ponechaná fotka svůj RAW (nejvýš 10 fotek, při 1×)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
           }
         }
       }
@@ -4428,28 +4440,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ověřování spárování s %@…"
-          }
-        }
-      }
-    },
-    "Select photos" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vybrat fotky"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Fotos auswählen"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Selecionar fotografias"
           }
         }
       }
@@ -5610,6 +5600,7 @@
       }
     },
     "Custom" : {
+      "comment" : "White balance preset menu: Temp or Tint set by hand, no preset",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -5925,7 +5916,7 @@
       }
     },
     "Daylight" : {
-      "comment" : "Theme name",
+      "comment" : "Theme name\nWhite balance preset: sunlight, 5500 K",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8253,6 +8244,28 @@
         }
       }
     },
+    "Flatten background" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyrovnat pozadí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hintergrund ebnen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aplanar o fundo"
+          }
+        }
+      }
+    },
     "Flip picture" : {
       "comment" : "⋯ menu: flip or mirror the live picture and photos for a star diagonal or refractor",
       "localizations" : {
@@ -9626,29 +9639,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Mantenha premido para voltar a ligar o disparador"
-          }
-        }
-      }
-    },
-    "Photo + hold lock" : {
-      "comment" : "Side buttons: a press takes the photo; holding volume up 0.5 s toggles the AE/AF lock",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotka + zámek"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Foto + Halten sperrt"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Foto + manter bloqueia"
           }
         }
       }
@@ -11053,6 +11043,35 @@
         }
       }
     },
+    "Long exposure · frames: %lld · %@" : {
+      "comment" : "A long exposure building up: frames combined so far, elapsed time m:ss",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhá expozice · snímků: %1$lld · %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langzeitbelichtung · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Long exposure · frames: %1$lld · %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição longa · fotogramas: %1$lld · %2$@"
+          }
+        }
+      }
+    },
     "Long exposure: %lld × %@ s" : {
       "comment" : "Full-screen drag readout note: a shutter longer than the camera's longest is made of this many frames of its longest, for example 8 × 1 s",
       "localizations" : {
@@ -11094,6 +11113,35 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Obturador lento (%@) – a imagem ao vivo atualiza devagar"
+          }
+        }
+      }
+    },
+    "Long stack · frames: %lld · %@" : {
+      "comment" : "A long stack building up: frames combined so far, elapsed time m:ss",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dlouhé skládání · snímků: %1$lld · %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Langer Stapel · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Long stack · frames: %1$lld · %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Empilhamento longo · fotogramas: %1$lld · %2$@"
           }
         }
       }
@@ -11683,7 +11731,6 @@
       }
     },
     "M" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "MF" : {
@@ -12225,6 +12272,17 @@
         }
       }
     },
+    "Metering" : {
+      "comment" : "Exposure tab: how the exposure is measured",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Měření expozice"
+          }
+        }
+      }
+    },
     "Microphone" : {
       "localizations" : {
         "cs" : {
@@ -12235,13 +12293,24 @@
         }
       }
     },
-    "Metering" : {
-      "comment" : "Exposure tab: how the exposure is measured",
+    "Midtones" : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Měření expozice"
+            "value" : "Střední tóny"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mitteltöne"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Meios-tons"
           }
         }
       }
@@ -14747,7 +14816,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off",
+      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo stabilisation: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -15315,6 +15384,7 @@
       }
     },
     "Photo" : {
+      "comment" : "Side buttons: a press takes the photo",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -15378,6 +15448,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia %lld"
+          }
+        }
+      }
+    },
+    "Photo + hold lock" : {
+      "comment" : "Side buttons: a press takes the photo; holding volume up 0.5 s toggles the AE/AF lock",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotka + zámek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto + Halten sperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto + manter bloqueia"
           }
         }
       }
@@ -16831,6 +16924,17 @@
         }
       }
     },
+    "Previous frame" : {
+      "comment" : "Review video viewer: one frame back",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předchozí snímek"
+          }
+        }
+      }
+    },
     "ProRAW keeps a processed RAW of what you see, zoom included. Picture adjustments apply to the normal photo only." : {
       "localizations" : {
         "cs" : {
@@ -16847,17 +16951,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ProRAW: zpracovaný jako běžná fotka, funguje i při přiblížení; asi 25 MB na fotku (v plném rozlišení víc)."
-          }
-        }
-      }
-    },
-    "Previous frame" : {
-      "comment" : "Review video viewer: one frame back",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Předchozí snímek"
           }
         }
       }
@@ -16880,28 +16973,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Problema"
-          }
-        }
-      }
-    },
-    "Protect highlights" : {
-      "comment" : "Metering: darker so bright parts (white birds, the Moon) keep detail",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chránit světla"
-          }
-        }
-      }
-    },
-    "Pure white only" : {
-      "comment" : "Zebra level 100 %: only fully blown parts are marked",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jen čistě bílá"
           }
         }
       }
@@ -16948,6 +17019,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Registos de problemas guardados (%lld) – enviar ou apagar"
+          }
+        }
+      }
+    },
+    "Protect highlights" : {
+      "comment" : "Metering: darker so bright parts (white birds, the Moon) keep detail",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chránit světla"
+          }
+        }
+      }
+    },
+    "Pure white only" : {
+      "comment" : "Zebra level 100 %: only fully blown parts are marked",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen čistě bílá"
           }
         }
       }
@@ -18254,6 +18347,28 @@
         }
       }
     },
+    "Reset" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obnovit"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurücksetzen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repor"
+          }
+        }
+      }
+    },
     "Reset all" : {
       "localizations" : {
         "cs" : {
@@ -18578,6 +18693,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Guardar"
+          }
+        }
+      }
+    },
+    "Save as copy" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit jako kopii"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Als Kopie sichern"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guardar como cópia"
           }
         }
       }
@@ -20110,6 +20247,28 @@
         }
       }
     },
+    "Select photos" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vybrat fotky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos auswählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selecionar fotografias"
+          }
+        }
+      }
+    },
     "Select the framing ${framing}" : {
       "localizations" : {
         "cs" : {
@@ -21532,12 +21691,46 @@
         }
       }
     },
-    "Stabilisation" : {
+    "Source: 16-bit TIFF" : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stabilizace"
+            "value" : "Zdroj: 16bitový TIFF"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quelle: 16-Bit-TIFF"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Origem: TIFF de 16 bits"
+          }
+        }
+      }
+    },
+    "Source: the photo, 8-bit" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdroj: fotka, 8 bitů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quelle: das Foto, 8 Bit"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Origem: a foto, 8 bits"
           }
         }
       }
@@ -21549,6 +21742,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bodové (místo klepnutí)"
+          }
+        }
+      }
+    },
+    "Stabilisation" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabilizace"
           }
         }
       }
@@ -21628,16 +21831,16 @@
     },
     "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Se zapnutým RAW se uloží i jako 16bitový TIFF."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF."
           }
         }
       }
@@ -21730,6 +21933,35 @@
         }
       }
     },
+    "Stack · frames: %lld · %@" : {
+      "comment" : "A Stack building up: frames taken so far, elapsed time m:ss",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládání · snímků: %1$lld · %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stapeln · Bilder: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack · frames: %1$lld · %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Empilhar · fotogramas: %1$lld · %2$@"
+          }
+        }
+      }
+    },
     "Stack: nothing combined (%@)" : {
       "localizations" : {
         "cs" : {
@@ -21753,7 +21985,7 @@
       }
     },
     "Standard" : {
-      "comment" : "Theme name",
+      "comment" : "Theme name\nVideo stabilisation: standard",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -21869,6 +22101,35 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Rastos de estrelas guardados – montagem não registada: %@"
+          }
+        }
+      }
+    },
+    "Star trails · photos: %lld · %@" : {
+      "comment" : "Star trails building up: photos added so far, elapsed time m:ss",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopy hvězd · fotek: %1$lld · %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sternspuren · Fotos: %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Star trails · photos: %1$lld · %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rastos de estrelas · fotos: %1$lld · %2$@"
           }
         }
       }
@@ -22170,6 +22431,28 @@
         }
       }
     },
+    "Stop and keep" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zastavit a ponechat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stoppen und behalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Parar e manter"
+          }
+        }
+      }
+    },
     "Stop at battery" : {
       "localizations" : {
         "cs" : {
@@ -22391,6 +22674,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Endireitar"
+          }
+        }
+      }
+    },
+    "Stretch" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roztažení jasu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Strecken"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esticar"
           }
         }
       }
@@ -23173,6 +23478,29 @@
         }
       }
     },
+    "The copy couldn't be found after saving." : {
+      "comment" : "Review stretch: save failed",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopii se po uložení nepodařilo najít."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Kopie wurde nach dem Sichern nicht gefunden."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A cópia não foi encontrada depois de guardar."
+          }
+        }
+      }
+    },
     "The exposure was locked in brighter light." : {
       "localizations" : {
         "cs" : {
@@ -23258,6 +23586,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A fotografia mais recente do justScope. Apagar pede confirmação; as fotografias apagadas ficam em Apagados recentemente durante 30 dias."
+          }
+        }
+      }
+    },
+    "The original couldn't be read." : {
+      "comment" : "Review stretch: the photo could not be opened",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originál se nepodařilo načíst."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Original konnte nicht gelesen werden."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível ler o original."
           }
         }
       }
@@ -25896,6 +26247,28 @@
         }
       }
     },
+    "White point" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bílý bod"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Weißpunkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponto branco"
+          }
+        }
+      }
+    },
     "Whole photo" : {
       "localizations" : {
         "cs" : {
@@ -25919,7 +26292,7 @@
       }
     },
     "Whole picture" : {
-      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)",
+      "comment" : "Lucky imaging target: the subject fills the picture (Moon, landscape, large subjects)\nMetering: the whole image (inside the eyepiece circle in Scope)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -27409,7 +27782,6 @@
     },
     "justScope" : {
       "comment" : "Review tab: the app's own album in Photos (product name)",
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "justScope Remote" : {
@@ -28291,6 +28663,36 @@
         }
       }
     },
+    "review.bar.stretch" : {
+      "comment" : "Review bottom bar: open Stretch for a stacked photo (short)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stretch"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roztáhnout"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Strecken"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esticar"
+          }
+        }
+      }
+    },
     "review.sector.e" : {
       "comment" : "Compass sector: east",
       "extractionState" : "extracted_with_value",
@@ -28991,6 +29393,29 @@
         }
       }
     },
+    "stopped: Stop and keep" : {
+      "comment" : "Why a Repeat run with star trails ended",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zastaveno: Zastavit a ponechat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "gestoppt: Stoppen und behalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "parado: Parar e manter"
+          }
+        }
+      }
+    },
     "superseded" : {
       "localizations" : {
         "cs" : {
@@ -29666,15 +30091,12 @@
       }
     },
     "•" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "−" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "∞" : {
-      "localizations" : {},
       "shouldTranslate" : false
     },
     "≤ %@" : {

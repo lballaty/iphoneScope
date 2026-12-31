@@ -37,6 +37,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): commands setMacro / setFocusRange; state macro {on, plan, focusRange,
 //               focusRangeSupported} (J16/J17, the iPhone's MacroState)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): state.liveComposite (kind, blend, frames, elapsedSeconds) and command stopAndKeep (J18)
 
 package com.searchingfool.justscope
 
@@ -200,6 +202,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 c.shutter(source)
             }
             RemoteCommand.CancelTimer -> c.cancelTimer()
+            RemoteCommand.StopAndKeep -> c.stopAndKeep("remote")
             is RemoteCommand.Mode -> c.updateSettings { it.copy(shootMode = cmd.mode) }
             is RemoteCommand.Timer -> c.updateSettings { it.copy(timerSeconds = cmd.seconds) }
             is RemoteCommand.Zoom -> c.updateSettings { it.copy(zoom = cmd.value) }   // the camera clamps to its range
@@ -622,7 +625,14 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("videoOffered", vc.offered.value?.toJson() ?: JSONObject.NULL)
         o.put("audioLevel", vc.audioLevel.value ?: JSONObject.NULL)
         // Battery package: the live picture pauses while a Lucky or long-stack run uses every frame (the page says so).
-        o.put("streamPaused", frames.runActive)
+        o.put("streamPaused", frames.runActive && !frames.compositeActive)
+        // J18: a run's result building up (the picture is that result): kind, blend, frames, elapsed seconds.
+        ui.liveComposite?.let { lc ->
+            o.put("liveComposite", JSONObject().apply {
+                put("kind", lc.kind.key); put("blend", lc.kind.blend.key); put("frames", lc.frames)
+                put("elapsedSeconds", ((SystemClock.elapsedRealtime() - lc.startMs) / 1000.0))
+            })
+        }
         // The theme in use (Design/Themes.md): the page applies its role colours as CSS variables and lists the themes
         // so it can choose one (command "theme").
         o.put("theme", ThemeRemote.json(controller.themeInUse(), controller.themes.value, controller::themeName))

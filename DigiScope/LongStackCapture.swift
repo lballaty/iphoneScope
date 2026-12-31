@@ -21,6 +21,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J3): Long exposure (a Single press beyond the camera's longest shutter)
 //               runs as a long stack of frames at that longest (runLongStack longExposure:)
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the running mean shown as it builds up (LiveComposite.swift), at
+//               most once a second, rendered on the stacker's queue; Stop and keep ends it like the shutter
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               blocked while mounting mode is on (MountingCapture.swift)
 //
@@ -149,6 +152,25 @@ final class LongStacker: @unchecked Sendable {
         return "long stack frame \(number): \(detail)"
     }
 
+    /// Combines one frame and, when the live preview is due (J18, LiveComposite.swift), renders the running mean at
+    /// preview size on this queue, so it never races the accumulator.
+    func add(_ data: Data, number: Int, composite: LiveCompositeSession) async -> String {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let line = autoreleasepool { () -> String in
+                    let before = self.outcome.combined
+                    let line = self.combine(data, number: number)
+                    if self.outcome.combined > before, let mean = self.mean,
+                       composite.frameCombined(total: self.outcome.combined) {
+                        composite.render(mean.image, context: self.context)
+                    }
+                    return line
+                }
+                continuation.resume(returning: line)
+            }
+        }
+    }
+
     /// The state so far (queue-safe).
     func snapshot() async -> Outcome {
         await withCheckedContinuation { c in queue.async { c.resume(returning: self.outcome) } }
@@ -238,6 +260,8 @@ extension CameraModel {
             longStackStopReason = nil
             burstProgress = nil
         }
+        // Watch it build up (J18): the running mean on screen and on the remote, about once a second.
+        let composite = beginLiveComposite(longExposure != nil ? .longExposure : .longStack)
         var firstData: Data?
         var taken = 0
         var combining: Task<String, Never>?
@@ -295,7 +319,7 @@ extension CameraModel {
             if firstData == nil { firstData = data }
             // One frame combined while the next is taken; never more (memory).
             if let previous = combining { CaptureDiagnostics.mark(await previous.value) }
-            combining = Task { await stacker.add(data, number: i) }
+            combining = Task { await stacker.add(data, number: i, composite: composite) }
         }
         if let previous = combining { CaptureDiagnostics.mark(await previous.value) }
         restoreCameraSettings(held)
@@ -306,7 +330,10 @@ extension CameraModel {
         let counted = outcome.combined + skipped == taken
         CaptureDiagnostics.mark("long stack SELF-CHECK \(counted ? "PASS" : "FAIL"): combined \(outcome.combined) + skipped \(skipped) = taken \(taken)",
                                 level: counted ? .info : .error)
-        guard let firstData, let result = await stacker.result() else {
+        let combinedResult = firstData == nil ? nil : await stacker.result()
+        // The live preview ends with the frames (the result is combined and saved next); its self-checks.
+        endLiveComposite(composite, resultMean: combinedResult?.mean)
+        guard let firstData, let result = combinedResult else {
             show("Stack: nothing combined (\(shownReason))")
             return
         }

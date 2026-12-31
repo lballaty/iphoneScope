@@ -24,6 +24,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 Review video frames): a video opens in the frame viewer (ReviewVideoView, E11); no 100 % or
 //               Edit for a video; Info shows "Video" and its length
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand, bottom bar) for Stack, long stack and star-trail photos; the
+//               saved copy is shown afterwards
 //
 import MapKit
 import Photos
@@ -38,6 +41,9 @@ struct ReviewPhotoView: View {
     @State private var fullSize = false
     @State private var showInfo = false
     @State private var editing = false
+    /// Stretch (E8, ReviewStretchView.swift): offered for Stack, long stack and star-trail photos.
+    @State private var stretching = false
+    @State private var stretchable = false
     @State private var reloadToken = 0
     /// Press and hold: the setup details shown while held, and the wait before they show.
     @State private var heldInfo: ReviewPhotoInfo?
@@ -129,6 +135,26 @@ struct ReviewPhotoView: View {
         .navigationDestination(isPresented: $editing) {
             if let asset { ReviewEditView(library: library, asset: asset) }
         }
+        .navigationDestination(isPresented: $stretching) {
+            if let asset {
+                ReviewStretchView(library: library, asset: asset) { created in
+                    // Show the new copy: the list is read again and the copy selected when it is shown.
+                    Task {
+                        await library.open(library.source)
+                        if let i = library.assets.firstIndex(where: { $0.localIdentifier == created.localIdentifier }) {
+                            index = i
+                            ReviewLog.mark("stretch: the new copy \(ReviewLog.ref(created)) shown (\(i + 1) of \(library.assets.count))")
+                        } else {
+                            ReviewLog.mark("stretch: the new copy \(ReviewLog.ref(created)) is not among the photos shown (filter or source)", level: .warning)
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: asset?.localIdentifier) {
+            guard let asset else { stretchable = false; return }
+            stretchable = await library.stretchMode(for: asset) != nil
+        }
         .onChange(of: editing) { _, open in if !open { reloadToken += 1 } }
         .onChange(of: index) { _, _ in fullSize = false; log("shown") }
         .onAppear { log("shown") }
@@ -175,6 +201,13 @@ struct ReviewPhotoView: View {
                 library.setRejected(asset, !rejected)
             }
             bar("Info", "info.circle", id: "review.info", key: .info) { showInfo = true }
+            // Stretch (E8) in the bottom bar, not the top: at 320 pt the top bar (blink, 100 %, Edit) has no room left and
+            // iOS hid a fourth item there (simulator 2026-12-31 after the build 13 merge).
+            if stretchable {
+                bar(LocalizedStringResource("review.bar.stretch", defaultValue: "Stretch",
+                                            comment: "Review bottom bar: open Stretch for a stacked photo (short)"),
+                    "wand.and.stars", id: "review.stretch", key: nil) { stretching = true }
+            }
             bar("Delete", "trash", id: "review.delete", key: .delete) {
                 Task {
                     if await library.delete([asset]) {
@@ -189,7 +222,7 @@ struct ReviewPhotoView: View {
         .background(.themePanel)
     }
 
-    private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut,
+    private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut?,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -200,7 +233,7 @@ struct ReviewPhotoView: View {
         }
         .accessibilityIdentifier(id)
         .accessibilityLabel(Text(label))
-        .reviewKey(key)
+        .modifier(OptionalReviewKey(key: key))
     }
 
     /// The swipe ended: move to the next or previous photo if it was a sideways swipe (ReviewSwipe.step), else spring back.
@@ -458,5 +491,13 @@ struct ReviewInfoView: View {
             Text(verbatim: name)
         }
         .font(.callout)
+    }
+}
+
+/// A bar button's keyboard shortcut when it has one (Stretch has none).
+private struct OptionalReviewKey: ViewModifier {
+    let key: ReviewShortcut?
+    func body(content: Content) -> some View {
+        if let key { content.reviewKey(key) } else { content }
     }
 }

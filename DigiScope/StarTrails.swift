@@ -9,6 +9,9 @@
 //              bright as the brightest photo added (a lighten can only brighten).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the trail so far shown as it builds up (the live composite,
+//               LiveComposite.swift), rendered on this queue after each photo, at most once a second
 //
 
 import CoreImage
@@ -23,6 +26,11 @@ final class TrailBuilder: @unchecked Sendable {
     private var firstData: Data?
     private var brightestFrame = 0.0
     private(set) var added = 0
+    /// Watch the trail build up (J18, LiveComposite.swift): called here after each photo is added, on the queue that
+    /// owns the trail, with the photos added so far and the trail's picture (the caller renders it when due); and the
+    /// run's preview session, kept for when the run ends (CoreImage-only here, so the Mac check builds this file alone).
+    var onAdded: ((Int, CIImage) -> Void)?
+    var liveComposite: AnyObject?
 
     init(queue: DispatchQueue, context: CIContext) {
         self.queue = queue
@@ -48,6 +56,7 @@ final class TrailBuilder: @unchecked Sendable {
             added += 1
             brightestFrame = max(brightestFrame, Self.mean(image, context: context))
             if added % 10 == 1 { CaptureDiagnostics.mark("star trails: \(added) photo(s) added") }
+            onAdded?(added, trail.image)
             if let snapshot {
                 let e = trail.extent
                 let scale = min(1, 1920 / max(e.width, e.height))

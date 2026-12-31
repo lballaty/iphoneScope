@@ -61,6 +61,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ae4bf219993be8a40): PreRollCheck (video pre-roll ring, trim and a real segmented encode + export; sharpest frame before the press)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a): SlowShutterCheck (slow shutter with a smooth live view, Long exposure, Auto ISO, J3/J14)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb): MacroCheck (Macro where possible and the autofocus range limit, J16/J17)
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): LiveCompositeCheck (watch a long exposure build up) and StretchCheck (stretch for star stacks)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -79,6 +80,7 @@ CHECKS=(
   "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
   "EdgeProtectionCheck|$D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/PhotoTools.swift|$OUT/edge-out"
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
+  "ReviewMeasurements/StretchCheck|$D/Review/StretchMath.swift $D/Review/StretchPipeline.swift $D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
   "ReviewMeasurements/ReviewSwipeCheck|$D/Review/ReviewSwipe.swift|"
@@ -93,6 +95,7 @@ CHECKS=(
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "FullScreenGestures/FullScreenGestureCheck|$D/FullScreenGestureRules.swift $D/ExposureResponseSummary.swift|$D"
   "SlowShutter/SlowShutterCheck|$D/SlowShutterRules.swift $D/FullScreenGestureRules.swift|$D"
+  "LiveComposite/LiveCompositeCheck|$D/LiveCompositeRules.swift $D/LiveCompositeRender.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift $D/EyepieceRing.swift|"
   "Macro/MacroCheck|$D/MacroRules.swift $D/ScopeMode.swift $D/QuickSettings.swift $D/ReadyMadeConfigurations.swift $D/MountingMode.swift $D/ScopeFocusRule.swift $D/ScopeModeSettings.swift|$D"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift $D/ReadyMadeConfigurations.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
