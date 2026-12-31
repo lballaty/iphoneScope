@@ -1993,7 +1993,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
-            Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+            // Burst only, as on the iPhone (build 13 merge: one line less in Single at 320 dp).
+            if (s.shootMode == ShootMode.BURST)
+                Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
         }
         // Side buttons as one choice row: Off / Photo / Photo + hold lock. Off: the volume keys change the volume again
         // (for a clamp that presses them; Design/Mounting-Mode.md). J6: with "Photo + hold lock" a short press of volume
@@ -2012,8 +2014,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 if (hold != volumeHold) c.setVolumeHold(hold, "screen")
             }
         }
-        // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+        // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp). Single and Burst only, as on
+        // the iPhone (the only modes that save it).
+        if (s.shootMode == ShootMode.SINGLE || s.shootMode == ShootMode.BURST) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
             .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
             Text(stringResource(R.string.pre_capture), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
             val off = stringResource(R.string.off)
@@ -2046,11 +2049,14 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             if (b.isOn) Note(stringResource(R.string.bracket_note))
         }
         // J11: the sharpest live frame of the last second before the press, saved beside the photo (Burst; Single with
-        // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode).
-        Toggle(stringResource(R.string.sharpest_before_press), s.preCaptureBest, "sharpest-before") {
-            c.updateSettings { it.copy(preCaptureBest = !s.preCaptureBest) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+        // Fast shutter), and video pre-roll (the last seconds before the press kept in the clip; Video mode). Each shows
+        // only where it applies, as on the iPhone (build 13 merge: shown always, they pushed Aspect ratio under the card's
+        // footer at 320 dp in English and Czech, layout matrix AND-CARD-SHOOT-MORE).
+        if (s.shootMode == ShootMode.BURST || (s.shootMode == ShootMode.SINGLE && s.fastShutter))
+            Toggle(stringResource(R.string.sharpest_before_press), s.preCaptureBest, "sharpest-before") {
+                c.updateSettings { it.copy(preCaptureBest = !s.preCaptureBest) }
+            }
+        if (s.shootMode == ShootMode.VIDEO) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
             .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
             Text(stringResource(R.string.pre_roll), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
             val offRoll = stringResource(R.string.off)

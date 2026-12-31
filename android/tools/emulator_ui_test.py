@@ -63,6 +63,8 @@
 #               main Setups check scrolls to Save as new at 411 dp too
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               geofix): location checks read location.written (what went into the photo) and check location.shot_fix agrees
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 13
+#               integration): Burst is chosen before High-speed burst (the switch now shows in Burst only, as on the iPhone)
 
 import argparse
 import json
@@ -487,8 +489,9 @@ def run(d):
     d.check("typed names never in the log", "TestConfigA" not in json.dumps(d.events()))
 
     # High-speed burst and pre-capture (1 s): live frames saved, and they are real pictures (not blank).
-    d.tap("tab-Shoot"); d.tap("timer-0"); d.tap("shoot-more"); time.sleep(0.4); d.tap("high-speed"); d.tap("pre-2"); d.tap("shoot-done")
-    d.tap("mode-1"); time.sleep(2.0)
+    # Burst first: High-speed burst shows in Burst only (build 13, as on the iPhone).
+    d.tap("tab-Shoot"); d.tap("timer-0"); d.tap("mode-1"); time.sleep(0.4)
+    d.tap("shoot-more"); time.sleep(0.4); d.tap("high-speed"); d.tap("pre-2"); d.tap("shoot-done"); time.sleep(2.0)
     s = d.last_seq(); d.tap("shutter")
     p = d.wait_event("precapture.saved", 20, after_seq=s)
     h = d.wait_event("burst.high_speed_saved", 30, after_seq=s)
