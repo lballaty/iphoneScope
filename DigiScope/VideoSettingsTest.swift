@@ -11,6 +11,9 @@
 //              touched. Tools/DeviceTests/videosettings.sh reads the lines.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/videosettings)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the 2026-12-31 crash reproduced first (manual 1/4 s at the photo format's
+//               highest ISO, then Video mode and 30 / fastest / 30 fps); the exposure found is put back
 //
 
 import AVFoundation
@@ -57,10 +60,36 @@ extension CameraModel {
             await pause(3)
         }
 
+        // The build 13 crash (2026-12-31 03:12:45, iPhone 12): a manual exposure held on the photo format with an ISO above
+        // the video format's maximum, and a slow shutter, then Video mode and frame-rate changes. Before the fix the
+        // session queue aborted in setActiveVideoMaxFrameDuration. The exposure found is put back at the end.
+        let foundManual = isManualExposure, foundLocked = isExposureLocked, foundDuration = exposureDuration, foundISO = iso
+        let photoMaxISO = maxISO
+        if customExposureSupported {
+            setPhotoVideo(false, source: "video settings test (frame-rate crash reproduction)")
+            await pause(2)
+            setManualExposure(duration: 0.25, iso: photoMaxISO)
+            await pause(2)
+            CaptureDiagnostics.mark(String(format: "videosettings test: frame-rate crash reproduction: manual 1/4 s ISO %.0f held on the photo format (its maximum), now Video mode and frame-rate changes", photoMaxISO))
+        }
+
         // Video mode via the Photo / Video switch.
         setPhotoVideo(true, source: "video settings test")
         await pause(2)
         check(captureMode == .video, "Photo / Video switch: Video mode (\(captureMode.rawValue))")
+        if customExposureSupported {
+            let fastest = VideoFormatRules.offeredFrameRates(cameraFormatsForTest, resolution: .hd1080).filter { $0 <= 60 }.max() ?? 30
+            for fps in [30, fastest, 30] {
+                setVideoSettings(VideoSettings(resolution: .hd1080, fps: fps, sound: false, stabilization: .off),
+                                 source: "video settings test (frame-rate crash reproduction)")
+                await pause(2)
+            }
+            // Reaching this line is the first check: the session queue did not abort.
+            check(true, String(format: "frame-rate changes with manual 1/4 s ISO %.0f held: still running (30, %d, 30 fps)", photoMaxISO, fastest))
+            check(iso <= maxISO + 0.5 && iso >= minISO - 0.5,
+                  String(format: "shown ISO %.0f inside the video format's %.0f…%.0f (as the camera runs it)", iso, minISO, maxISO))
+            check(isManualExposure, "manual exposure kept through the format change")
+        }
 
         let fastest720 = VideoFormatRules.offeredFrameRates(cameraFormatsForTest, resolution: .hd720).filter { $0 <= 60 }.max() ?? 30
         let cases: [(VideoSettings, String)] = [
@@ -103,6 +132,20 @@ extension CameraModel {
         setVideoSettings(foundSettings, source: "video settings test (put back)")
         setCaptureMode(foundMode)
         await pause(2)
+        if customExposureSupported {
+            // The exposure as found (the crash reproduction set a manual one), on the format of the mode put back.
+            if foundManual {
+                setManualExposure(duration: foundDuration, iso: foundISO)
+            } else {
+                setAutoExposure()
+                if foundLocked {
+                    await pause(1.5)
+                    if !isExposureLocked { toggleExposureLock() }
+                }
+            }
+            await pause(1)
+            check(isManualExposure == foundManual, "exposure put back (\(isManualExposure ? "manual" : "auto")\(isExposureLocked ? ", locked" : ""))")
+        }
         check(videoSettings == foundSettings, "settings put back (\(videoSettings.logText(scopeMode: scopeMode.rawValue)))")
         check(captureMode == foundMode, "mode put back (\(captureMode.rawValue))")
         if foundMounting {

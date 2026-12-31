@@ -480,6 +480,24 @@ enum SetupAction: Codable, Equatable {
     case setConfigurationMount(name: String, mount: String)
 }
 
+/// The configurations' list lines (shownSummary, ~15 localized texts each), made again only when the configurations or
+/// the language change. Build 13 CPU reports (2026-12-31, iPhone 12, 57–78% over 2 min during the controls and shutter
+/// sweeps): about 30% of the samples were CameraScreen.body → snapshot → setupsState → shownSummary, rebuilt for every
+/// configuration on every screen update. Logged when the lines are made, with the count and time.
+enum SetupsSummaryCache {
+    static let shared = ListLineCache<CameraConfiguration>()
+
+    static func summaries(_ now: [CameraConfiguration]) -> [String] {
+        let lang = Locale.preferredLanguages.first ?? ""
+        let got = shared.lines(for: now, language: lang) { $0.shownSummary }
+        if let made = got.made {
+            CaptureDiagnostics.mark(String(format: "setups: list lines made for %d configurations in %.1f ms (%@, make %d)",
+                                           now.count, made.ms, lang, made.count))
+        }
+        return got.lines
+    }
+}
+
 extension CameraModel {
     /// The settings as a configuration (main).
     func currentConfiguration() -> CameraConfiguration {
@@ -504,10 +522,14 @@ extension CameraModel {
                 CaptureDiagnostics.mark("setups: \(DiagnosticsText.userText(name)) \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
             }
         }
+        let summaries = SetupsSummaryCache.summaries(lib.configurations.map(\.configuration))
         return SetupsState(
-            // The list line in the camera phone's language (sent as text, as before).
-            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary, readyMade: $0.readyMade,
-                                                           mode: ScopeMode.from($0.mode).rawValue, mount: lib.mount(of: $0).rawValue) },
+            // The list line in the camera phone's language (sent as text, as before), made again only when the library
+            // or the language changes (SetupsSummaryCache).
+            configurations: lib.configurations.enumerated().map { i, c in
+                .init(name: c.name, summary: summaries[i], readyMade: c.readyMade,
+                      mode: ScopeMode.from(c.mode).rawValue, mount: lib.mount(of: c).rawValue)
+            },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,

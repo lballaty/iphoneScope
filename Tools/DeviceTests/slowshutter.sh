@@ -13,6 +13,7 @@
 #              Adds 4 photos to Photos (test photos of whatever the camera sees; not deleted).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a6f9e1a7a0e84436a)
 # Created: 2026-12-30
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -25,6 +26,9 @@ T2=$(now); cam one_second 60 -diagManualShutter 1 -diagManualISO 50 -diagCapture
 T3=$(now); cam iso_auto 25 -diagManualShutter 0.002 -diagManualISO 100 -diagISOAuto YES
 T4=$(now)
 cam settings_restore 12 -diagSettingsTest restore
+# Inside run-all.sh the restore used up the suite's backup: made again (as found now) for the suite's final restore
+# (build 13 camera-only run 2026-12-31: the same pattern in suggestions.sh left the UI tests' camera settings behind).
+[[ -n $DEVICE_SUITE ]] && cam settings_backup_for_suite 8 -diagSettingsTest backup
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/slowshutter-camera.jsonl"
 # Leave justScope open in front (the phone auto-locks on the home screen), without test arguments.
 xcrun devicectl device process launch --device "$C" --terminate-existing "$B" >/dev/null 2>&1 || say "final launch failed"

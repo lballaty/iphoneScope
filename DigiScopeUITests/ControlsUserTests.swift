@@ -234,8 +234,33 @@ enum Sweeps {
         u.step("mode Video for stabilize") { u.segment("Video", in: "Burst") } expect: { s in [same("mode", "Video", s, "cam.mode")] }
         let stab = u.state()["cam.stabilize"] ?? "false"
         u.openMore()
-        u.step("Stabilize switched") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab == "true" ? "false" : "true", s, "cam.stabilize")] }
-        u.step("Stabilize back") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab, s, "cam.stabilize")] }
+        if u.app.buttons["videoSettingsRow"].firstMatch.exists || u.app.descendants(matching: .any)["videoSettingsRow"].firstMatch.exists {
+            // Build 13 (Design/Video-Settings.md): the Stabilize video switch became the Video settings sheet's
+            // Stabilisation choice (device run 2026-12-31: "switch “Stabilize video” not on screen").
+            func stabilisation(_ choice: String) {
+                // By coordinate, like the switch it replaced: inside the More… card iOS reports the row "not hittable"
+                // (device run 2026-12-31 06:35, a plain tap() failed the whole test and left the phone in Video mode).
+                let row = u.app.descendants(matching: .any)["videoSettingsRow"].firstMatch
+                guard row.exists else { return u.report("Stabilisation \(choice)", ok: false, "Video settings row not on screen") }
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                let picker = u.app.descendants(matching: .any)["videoStabilisationPicker"].firstMatch
+                guard picker.waitForExistence(timeout: 5) else { return u.report("Stabilisation \(choice)", ok: false, "Video settings sheet did not open") }
+                let segment = picker.buttons[choice].firstMatch
+                if segment.exists { segment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                else { u.report("Stabilisation \(choice)", ok: false, "Stabilisation “\(choice)” not offered") }
+                u.pause(1)
+                let done = u.app.navigationBars.buttons["Done"].firstMatch
+                if done.exists { done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                u.pause(1)
+            }
+            u.step("Stabilize switched") { stabilisation(stab == "true" ? "Off" : "Standard") } expect: { s in
+                [same("stabilize", stab == "true" ? "false" : "true", s, "cam.stabilize")]
+            }
+            u.step("Stabilize back") { stabilisation(stab == "true" ? "Standard" : "Off") } expect: { s in [same("stabilize", stab, s, "cam.stabilize")] }
+        } else {
+            u.step("Stabilize switched") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab == "true" ? "false" : "true", s, "cam.stabilize")] }
+            u.step("Stabilize back") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab, s, "cam.stabilize")] }
+        }
         u.closeMore()
         u.step("mode Single") { u.segment("Single", in: "Burst") } expect: { s in [same("mode", "Single", s, "cam.mode")] }
         let trigger = u.state()["cam.trigger"] ?? "Off"

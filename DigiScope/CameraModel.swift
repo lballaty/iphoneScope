@@ -566,14 +566,12 @@ final class CameraModel: NSObject, ObservableObject {
                     return
                 }
                 let frame = CMTime(value: 1, timescale: CMTimeScale(cap))
-                // The longest frame first, so the shortest never exceeds it (AVFoundation refuses that).
-                if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
-                    d.activeVideoMaxFrameDuration = frame
-                }
-                d.activeVideoMinFrameDuration = frame
+                // The shortest frame capped; the longest kept, or raised to the cap (safe with a custom exposure too).
+                let longest = d.activeVideoMaxFrameDuration.isValid && CMTimeCompare(d.activeVideoMaxFrameDuration, frame) >= 0
+                    ? d.activeVideoMaxFrameDuration : frame
+                Self.setFrameDurations(d, min: frame, max: longest, reason: "power saver cap, \(reason)")
             } else {
-                d.activeVideoMinFrameDuration = .invalid
-                d.activeVideoMaxFrameDuration = .invalid
+                Self.setFrameDurations(d, min: .invalid, max: .invalid, reason: "full rate, \(reason)")
             }
             let fps = d.activeVideoMinFrameDuration.seconds > 0 ? 1 / d.activeVideoMinFrameDuration.seconds : 0
             CaptureDiagnostics.mark(String(format: "camera frame rate: %@ (%@); camera now at most %.0f fps",
@@ -3188,6 +3186,17 @@ final class CameraModel: NSObject, ObservableObject {
         storeVideoSettings(new, source: source)
     }
 
+    /// The video settings read again from what is stored (the settings test's restore put the found key back, or its
+    /// absence); nothing is written. Main.
+    func reloadVideoSettings(reason: String) {
+        let loaded = Self.loadVideoSettings()
+        guard loaded != videoSettings else { return }
+        videoSettings = loaded
+        stabilizeVideo = loaded.effectiveStabilization(scopeMode: scopeMode.rawValue) != .off
+        CaptureDiagnostics.mark("video settings [VIDEO_SETTINGS]: \(loaded.logText(scopeMode: scopeMode.rawValue)), read back (\(reason); not saved)")
+        applyVideoFormat(reason: reason)
+    }
+
     private func storeVideoSettings(_ new: VideoSettings, source: String) {
         videoSettings = new
         UserDefaults.standard.set(new.stored, forKey: VideoSettings.key)
@@ -3225,16 +3234,63 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         let frame = CMTime(value: 1, timescale: CMTimeScale(fps))
-        // A custom exposure longer than the new frame would be refused: shorten it first.
-        if d.exposureMode == .custom, d.isExposureModeSupported(.custom), d.exposureDuration.seconds > frame.seconds + 1e-9 {
-            d.setExposureModeCustom(duration: frame, iso: max(d.activeFormat.minISO, min(d.activeFormat.maxISO, d.iso)), completionHandler: nil)
-        }
-        if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
-            d.activeVideoMaxFrameDuration = frame
-        }
-        d.activeVideoMinFrameDuration = frame
-        d.activeVideoMaxFrameDuration = frame
+        // Safe in every exposure state (crash 2026-12-31: a held custom ISO above the new format's maximum).
+        setFrameDurations(d, min: frame, max: frame, reason: "video \(fps) fps, \(reason)")
         CaptureDiagnostics.mark("camera frame rate: video \(fps) fps exactly (\(reason))")
+    }
+
+    /// The only place the camera's frame durations are set (device locked; FrameRateExposure.swift). `.invalid` puts the
+    /// format's default back. With a custom exposure, AVFoundation re-applies it inside the frame-duration setters and
+    /// raises an exception that cannot be caught when its shutter or ISO is outside the active format (build 13 crash
+    /// 2026-12-31 03:12:45, ISO 5804 on a video format whose maximum is 3168): the held values are brought inside the
+    /// format and the longest frame first, the durations set with the exposure automatic, then the custom exposure put
+    /// back. Nothing is touched when the durations asked are already the camera's. Logged with the values.
+    nonisolated static func setFrameDurations(_ d: AVCaptureDevice, min minFrame: CMTime, max maxFrame: CMTime, reason: String) {
+        func sec(_ t: CMTime) -> Double? { t.isValid && t.seconds > 0 ? t.seconds : nil }
+        guard FrameRateExposure.needsChange(currentMin: sec(d.activeVideoMinFrameDuration), currentMax: sec(d.activeVideoMaxFrameDuration),
+                                            askedMin: sec(minFrame), askedMax: sec(maxFrame)) else { return }
+        let f = d.activeFormat
+        let custom = d.exposureMode == .custom && d.isExposureModeSupported(.custom)
+        var held: (duration: Double, iso: Float)?
+        var plan: FrameRateExposure.Plan?
+        // Held values that already fit are left exactly as they are: stepping through automatic then made the next call
+        // read the automatic values still in flight (device run 2026-12-31 03:55: "held 1/120 s ISO 33") and put those
+        // back as the person's manual exposure.
+        if custom, !FrameRateExposure.safe(duration: d.exposureDuration.seconds, iso: d.iso,
+                                           minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
+                                           minISO: f.minISO, maxISO: f.maxISO, longestFrame: sec(maxFrame)).changed {
+            held = (d.exposureDuration.seconds, d.iso)
+        } else if custom {
+            held = (d.exposureDuration.seconds, d.iso)
+            plan = FrameRateExposure.safe(duration: d.exposureDuration.seconds, iso: d.iso,
+                                          minDuration: f.minExposureDuration.seconds, maxDuration: f.maxExposureDuration.seconds,
+                                          minISO: f.minISO, maxISO: f.maxISO, longestFrame: sec(maxFrame))
+            if d.isExposureModeSupported(.continuousAutoExposure) {
+                d.exposureMode = .continuousAutoExposure
+            } else if let plan {
+                // No automatic mode to step through: the safe custom values before the durations change.
+                d.setExposureModeCustom(duration: CMTime(seconds: plan.duration, preferredTimescale: 1_000_000), iso: plan.iso,
+                                        completionHandler: nil)
+            }
+        }
+        if sec(maxFrame) != nil {
+            // The longest frame first when it grows, so the shortest never exceeds it (AVFoundation refuses that).
+            if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, maxFrame) < 0 {
+                d.activeVideoMaxFrameDuration = maxFrame
+            }
+            d.activeVideoMinFrameDuration = minFrame
+            d.activeVideoMaxFrameDuration = maxFrame
+        } else {
+            d.activeVideoMinFrameDuration = minFrame
+            d.activeVideoMaxFrameDuration = maxFrame
+        }
+        if custom, let plan, d.isExposureModeSupported(.custom) {
+            d.setExposureModeCustom(duration: CMTime(seconds: plan.duration, preferredTimescale: 1_000_000), iso: plan.iso,
+                                    completionHandler: nil)
+        }
+        CaptureDiagnostics.mark(FrameRateExposure.logLine(reason: reason, askedMin: sec(minFrame), askedMax: sec(maxFrame),
+                                                          custom: custom, held: held, plan: plan),
+                                level: plan?.changed == true ? .warning : .info)
     }
 
     /// What the person set on the camera, carried over a format change (which resets the device's exposure, white
@@ -3259,7 +3315,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Puts the carried settings back on the new format (device locked); the shutter no longer than one frame at
     /// `fps`. Returns what was done, for the log.
-    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?) -> String {
+    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?,
+                         manualWB: (temperature: Float, tint: Float)? = nil) -> String {
         var parts: [String] = []
         d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, c.zoom))
         if c.focusMode == .locked, d.isLockingFocusWithCustomLensPositionSupported {
@@ -3279,7 +3336,16 @@ final class CameraModel: NSObject, ObservableObject {
             d.exposureMode = c.exposureMode
             d.setExposureTargetBias(max(d.minExposureTargetBias, min(d.maxExposureTargetBias, c.bias)), completionHandler: nil)
         }
-        if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
+        if let manualWB, d.isWhiteBalanceModeSupported(.locked),
+           customWhiteBalanceSupported(d, asked: "manual white balance carried over a format change") {
+            // The person's manual white balance as set, not the gains the camera reported: a temperature set just before
+            // (at launch) is not applied yet when carried (device run 2026-12-31 04:12: 4465 K set, the old gains 4095 K
+            // carried back; ui-camera ZoomShootScreen "shown temperature: expected 4095, got 4465" on every step).
+            let raw = d.deviceWhiteBalanceGains(for: .init(temperature: manualWB.temperature, tint: manualWB.tint))
+            let g = WhiteBalanceGainLimits.clamp(red: raw.redGain, green: raw.greenGain, blue: raw.blueGain, maxGain: d.maxWhiteBalanceGain)
+            d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
+            parts.append(String(format: "white balance manual %.0f K tint %.0f (as set)", manualWB.temperature, manualWB.tint))
+        } else if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
             let g = WhiteBalanceGainLimits.clamp(red: c.gains.redGain, green: c.gains.greenGain, blue: c.gains.blueGain, maxGain: d.maxWhiteBalanceGain)
             d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
             parts.append("white balance locked")
@@ -3293,6 +3359,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// carrying over what the person set (exposure, white balance, focus, zoom). Main.
     func applyVideoFormat(reason: String) {
         let video = captureMode == .video, settings = videoSettings, scope = scopeMode.rawValue
+        // Manual white balance as the person set it (carried by value, see restore).
+        let manualWB: (temperature: Float, tint: Float)? = whiteBalance == .manual ? (temperature, tint) : nil
         sessionQueue.async {
             guard let d = self.device else { return }
             let candidates = Self.videoCandidates(d)
@@ -3316,7 +3384,7 @@ final class CameraModel: NSObject, ObservableObject {
                     try d.lockForConfiguration()
                     if d.activeFormat != format { d.activeFormat = format }
                     Self.setFrameRate(d, fps: made.fps, reason: reason)
-                    let restored = self.restore(carried, on: d, fps: made.fps)
+                    let restored = self.restore(carried, on: d, fps: made.fps, manualWB: manualWB)
                     d.unlockForConfiguration()
                     CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera settings carried over: \(restored)")
                 } catch {
@@ -3334,9 +3402,8 @@ final class CameraModel: NSObject, ObservableObject {
                 if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }
                 do {
                     try d.lockForConfiguration()
-                    d.activeVideoMinFrameDuration = .invalid
-                    d.activeVideoMaxFrameDuration = .invalid
-                    let restored = self.restore(carried, on: d, fps: nil)
+                    Self.setFrameDurations(d, min: .invalid, max: .invalid, reason: "back to the photo format, \(reason)")
+                    let restored = self.restore(carried, on: d, fps: nil, manualWB: manualWB)
                     d.unlockForConfiguration()
                     CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: back to the photo format \(d.activeFormat.formatDescription.dimensions.width)x\(d.activeFormat.formatDescription.dimensions.height), camera settings carried over: \(restored) (\(reason))")
                 } catch {
@@ -3350,7 +3417,14 @@ final class CameraModel: NSObject, ObservableObject {
                 let m = VideoFormatRules.uprightMask(frameWidth: c.candidate.width, frameHeight: c.candidate.height)
                 return [m.x, m.y, m.width, m.height]
             }
+            // The exposure ranges of the format now in use (build 13 regression 2026-12-31: the video format's ISO tops out
+            // at 3168 on the iPhone 12, the photo format's higher; the screen kept showing ISO 5805 while the camera ran 3168).
+            let af = d.activeFormat
+            let ranges = (minD: af.minExposureDuration.seconds, maxD: af.maxExposureDuration.seconds, minI: af.minISO, maxI: af.maxISO,
+                          custom: d.isExposureModeSupported(.custom))
             DispatchQueue.main.async {
+                self.applyExposureRanges(minDuration: ranges.minD, deviceMaxDuration: ranges.maxD, minISO: ranges.minI, maxISO: ranges.maxI,
+                                         custom: ranges.custom, reason: "video format, \(reason)")
                 self.videoOffered = offered
                 self.videoChoice = choice
                 self.videoCrop = crop
@@ -3364,6 +3438,36 @@ final class CameraModel: NSObject, ObservableObject {
                     self.updatePreRoll("video format changed")
                 }
             }
+        }
+    }
+
+    /// The exposure ranges of the camera's active format on the main side (main), after a video/photo format change. A
+    /// manual exposure shown outside them is brought inside, as the camera already did (restore), so the screen, the
+    /// remote and the saved settings show what the camera runs (FrameRateExposure.safe). Logged only when something moved.
+    func applyExposureRanges(minDuration minD: Double, deviceMaxDuration maxD: Double, minISO minI: Float, maxISO maxI: Float,
+                             custom: Bool, reason: String) {
+        let offeredMax = Self.longestOffered(deviceMax: maxD, custom: custom)
+        let rangesChanged = abs(minISO - minI) > 0.5 || abs(maxISO - maxI) > 0.5 || abs(minDuration - minD) > 1e-9 || abs(maxDuration - offeredMax) > 1e-9
+        minDuration = minD
+        maxDuration = offeredMax
+        deviceMaxDuration = maxD
+        minISO = minI
+        maxISO = maxI
+        var shown = ""
+        if isManualExposure {
+            let plan = FrameRateExposure.safe(duration: exposureDuration, iso: iso, minDuration: minD, maxDuration: offeredMax,
+                                              minISO: minI, maxISO: maxI, longestFrame: nil)
+            if plan.changed {
+                shown = String(format: "; manual exposure shown %@ ISO %.0f -> %@ ISO %.0f (as the camera runs it)",
+                               FrameRateExposure.SecondsText.text(exposureDuration), iso,
+                               FrameRateExposure.SecondsText.text(plan.duration), plan.iso)
+                exposureDuration = plan.duration
+                iso = plan.iso
+            }
+        }
+        if rangesChanged || !shown.isEmpty {
+            CaptureDiagnostics.mark(String(format: "exposure ranges [EXPOSURE_RANGES]: 1/%.0f…%.2f s, ISO %.0f…%.0f (%@)%@",
+                                           1 / max(minD, 1e-9), maxD, minI, maxI, reason, shown))
         }
     }
 

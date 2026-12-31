@@ -56,6 +56,9 @@
 //               feat/scopemode): the E23 keys (scopeMode, driftArrow.noScope, levelIndicator) may be put back
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopeui): levelPitch (the front/back tilt switch) is put back after tests
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the keys the scripts ask to put back (side buttons, suggestions, last photo
+//               mode, video settings, Stabilize video); a refused key is logged as a FAIL instead of skipped silently
 //
 
 import SwiftUI
@@ -89,7 +92,17 @@ enum UITestSupport {
                              "mountingMode.on", "mountingMode.by",
                              // Scope / No scope (E23): the layout matrix starts in Scope (scopeMode removed) and walks No
                              // scope; No scope's own drift arrow and level line switches, and the front/back tilt's (2026-12-30).
-                             "scopeMode", "driftArrow.noScope", "levelIndicator", "levelPitch"]
+                             "scopeMode", "driftArrow.noScope", "levelIndicator", "levelPitch",
+                             // Keys the device scripts asked for and the app skipped without a word (build 13
+                             // suggestions run 2026-12-31: suggestionsTurnedOff left behind, "put back keys: " empty):
+                             // "Side buttons take a photo" (lib.sh putback_json), Smart suggestions' switch and its
+                             // turned-off list (suggestions.sh), the Photo / Video switch's last photo mode, the video
+                             // settings and the older Stabilize video switch (videosettings.sh, suggestions.sh).
+                             // Tools/DeviceTests/check-putback-keys.py fails a script key missing here.
+                             // (Written out, so the check can read them; MountingDefaults.sideButtonsKey,
+                             // SmartSuggestions.enabledKey / offKey, VideoSettings.key, CameraModel's stabilizeKey.)
+                             "sideButtonsShutter", "suggestionsEnabled", "suggestionsTurnedOff",
+                             "lastPhotoMode", "videoSettings", "stabilizeVideo"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// Put-back keys whose values are link identifiers: never logged.
@@ -114,6 +127,13 @@ enum UITestSupport {
         }
         let defaults = UserDefaults.standard
         var done: [String] = []
+        // Every key asked for that is not allowed is said so (build 13 suggestions run 2026-12-31: skipped silently, the
+        // line read "put back keys: " and suggestionsTurnedOff stayed behind).
+        let asked = Array((json["present"] as? [String: Any] ?? [:]).keys) + (json["absent"] as? [String] ?? [])
+        let refused = Set(asked.filter { !screenKeys.contains($0) }).sorted()
+        if !refused.isEmpty {
+            CaptureDiagnostics.mark("put back keys: FAIL – not allowed: \(refused.joined(separator: ", ")) (UITestSupport.screenKeys)", level: .error)
+        }
         for (key, value) in json["present"] as? [String: Any] ?? [:] where screenKeys.contains(key) {
             defaults.set(value, forKey: key)
             // A link identifier is never written to the log (link.sh "no-ids"): linkLastCamera holds the camera's link

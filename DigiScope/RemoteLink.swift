@@ -886,7 +886,7 @@ final class RemoteLink: NSObject, ObservableObject {
         gate.setRole(remote: role == .remote)
         gate.setOpen(false)
         PairingStore.forgetTestPairingsIfRequested()
-        CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")\(PairingStore.testGroupTag.map { "; test group \($0): only devices of this group are connected to" } ?? "")")
+        CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")\(PairingStore.testGroupTag.map { "; test group \($0): only devices of this group are connected to" } ?? (PairingStore.pairsWithAnyForTests ? "; no test group (no -diagPairGroup and no \(TestLogFiles.pairGroupFileName))" : ""))")
         if showPairingPreviewIfRequested(role: role) { return }
         LinkNetwork.shared.start()
         LinkNetwork.shared.onChange = { [weak self] text in

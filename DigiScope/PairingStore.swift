@@ -54,7 +54,7 @@ enum PairingStore {
     }
     private static let groupTokenFile: String? = {
         guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
-              let text = try? String(contentsOf: docs.appendingPathComponent("Diagnostics/test-pair-group.txt"), encoding: .utf8)
+              let text = try? String(contentsOf: docs.appendingPathComponent("Diagnostics/\(TestLogFiles.pairGroupFileName)"), encoding: .utf8)
         else { return nil }
         let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return token.isEmpty ? nil : token

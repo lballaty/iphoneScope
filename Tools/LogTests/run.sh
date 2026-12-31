@@ -14,6 +14,8 @@
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, -05/-06): shutter rules; timelapse writer
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/loglonger): always-on log volume (LogCoalescer, LogRotation, PictureSummary; LogVolumeTests.swift)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 regression fixes): configuration list lines kept between screen updates (ListLineCacheTests.swift)
 HERE="${0:A:h}"
 APP="$HERE/../../DigiScope"
 DIR="$(mktemp -d)"
@@ -30,6 +32,7 @@ for name source test mode in \
   "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
   "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library \
   "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library \
+  "configuration list lines kept between screen updates (build 13 CPU)" ListLineCache.swift ListLineCacheTests.swift library \
   "app version and release notes (About)" AppVersion.swift+ReleaseNotes.swift AppVersionTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0

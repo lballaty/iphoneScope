@@ -19,6 +19,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 13 J1): testSelectFromMenuDeletesTwoJustTaken (select mode from ⋯ → Select photos, two taps,
 //               delete the two photos the test just took); the photo-taking and deleting shared by both delete tests
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the two photos are taken in Single with the timer off, whatever mode was left
 //
 
 #if !targetEnvironment(simulator)
@@ -151,6 +153,17 @@ final class ReviewSelectDeviceTests: XCTestCase {
         // Two photos on the camera screen, each counted by the strip (local.capturesEnded).
         let u = UserSimulation(role: .camera)
         try u.launch()
+        // Single with the timer off, so each press is one photo that ends in a second or two (build 13 regression
+        // 2026-12-31: the phone was left in Lucky Moon by an earlier test; the second Lucky run of 200 frames did not end
+        // within 15 s and the test failed "photo 2 taken (captures ended 1 → 1)" on a correct app). The run's settings
+        // restore puts the found mode back.
+        let photoSide = u.app.buttons["photoVideoSwitch.photo"].firstMatch
+        if photoSide.exists, !photoSide.isSelected { photoSide.tap(); u.pause(1) }
+        if u.showTab("Shoot") {
+            u.segment("Off", in: "5s")
+            u.segment("Single", in: "Burst")
+            print("REVIEWSELECT camera set to Single, timer off: mode now \(u.state()["cam.mode"] ?? "unknown")")
+        }
         for i in 1...2 {
             let ended = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
             u.tap("Shutter")

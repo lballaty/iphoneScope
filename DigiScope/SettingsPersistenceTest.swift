@@ -21,6 +21,8 @@
 //               up and put back too; the picture put back is the current mode's
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): the mode ("scopeMode") and peaking backed up and put back too
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the stored video settings backed up and put back exactly (absence kept)
 //
 
 import Foundation
@@ -44,6 +46,11 @@ extension CameraModel {
                                     "recordLocationInPhotos",
                                     // Saved framings and configurations (setups device test).
                                     "setupLibrary"]
+    /// The video settings exactly as found (build 13 regression 2026-12-31: putting back "Stabilize video" through its
+    /// setter wrote stabilization Standard into a stored videoSettings that had no such key, the mode default). Put back
+    /// only from backups that recorded them (an older backup's missing key must not delete the user's settings).
+    private static let includesVideoSettings = "includesVideoSettings"
+    private static let videoSettingsKeys = [VideoSettings.key]
 
     private struct Expected: Codable {
         var camera: SavedCameraSettings
@@ -85,11 +92,14 @@ extension CameraModel {
         // Setters above can persist effective defaults. Apply the snapshot last to preserve absence.
         // Older backups have no record of the fast-capture settings.
         let keys = Self.savedKeys + (backup[Self.includesFrameBurst] as? Bool == true ? Self.frameBurstKeys : [])
+            + (backup[Self.includesVideoSettings] as? Bool == true ? Self.videoSettingsKeys : [])
         for key in keys {
             if let value = backup[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
         defaults.removeObject(forKey: Self.backupKey)
         defaults.removeObject(forKey: Self.expectedKey)
+        // The in-memory video settings follow the key just put back (or its absence: the mode defaults).
+        reloadVideoSettings(reason: "settings test restore")
         refreshFrameSettings()
         setups = SetupLibrary.load()
         // In memory only: an unset key stays unset (on by default).
@@ -147,8 +157,8 @@ extension CameraModel {
         } else {
             saved = defaults.persistentDomain(forName: domain) ?? [:]
         }
-        var backup: [String: Any] = [Self.includesFrameBurst: true]
-        for key in Self.savedKeys + Self.frameBurstKeys {
+        var backup: [String: Any] = [Self.includesFrameBurst: true, Self.includesVideoSettings: true]
+        for key in Self.savedKeys + Self.frameBurstKeys + Self.videoSettingsKeys {
             if let value = saved[key] { backup[key] = value }
         }
         defaults.set(backup, forKey: Self.backupKey)
