@@ -130,6 +130,12 @@ if let fitsAt = helper.range(of: ").changed {"), let autoAt = helper.range(of: "
 } else {
     gate(false, "the helper checks whether the held values fit before stepping through automatic")
 }
+// Device run 2026-12-31 04:12: a manual white balance set at launch was carried over the format change as the camera's
+// old gains (4095 K instead of 4465 K). The person's temperature and tint are carried by value.
+gate(cameraModel.contains("restore(carried, on: d, fps: made.fps, manualWB: manualWB)")
+     && cameraModel.contains("restore(carried, on: d, fps: nil, manualWB: manualWB)")
+     && cameraModel.contains("whiteBalance == .manual ? (temperature, tint) : nil"),
+     "a format change carries the manual white balance as set, both ways")
 gate(cameraModel.contains("self.applyExposureRanges(") && cameraModel.contains("func applyExposureRanges("),
      "applyVideoFormat publishes the new format's exposure ranges to the screen")
 

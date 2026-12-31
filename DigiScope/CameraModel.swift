@@ -3302,7 +3302,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Puts the carried settings back on the new format (device locked); the shutter no longer than one frame at
     /// `fps`. Returns what was done, for the log.
-    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?) -> String {
+    private func restore(_ c: CarriedCamera, on d: AVCaptureDevice, fps: Int?,
+                         manualWB: (temperature: Float, tint: Float)? = nil) -> String {
         var parts: [String] = []
         d.videoZoomFactor = max(d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, c.zoom))
         if c.focusMode == .locked, d.isLockingFocusWithCustomLensPositionSupported {
@@ -3322,7 +3323,16 @@ final class CameraModel: NSObject, ObservableObject {
             d.exposureMode = c.exposureMode
             d.setExposureTargetBias(max(d.minExposureTargetBias, min(d.maxExposureTargetBias, c.bias)), completionHandler: nil)
         }
-        if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
+        if let manualWB, d.isWhiteBalanceModeSupported(.locked),
+           customWhiteBalanceSupported(d, asked: "manual white balance carried over a format change") {
+            // The person's manual white balance as set, not the gains the camera reported: a temperature set just before
+            // (at launch) is not applied yet when carried (device run 2026-12-31 04:12: 4465 K set, the old gains 4095 K
+            // carried back; ui-camera ZoomShootScreen "shown temperature: expected 4095, got 4465" on every step).
+            let raw = d.deviceWhiteBalanceGains(for: .init(temperature: manualWB.temperature, tint: manualWB.tint))
+            let g = WhiteBalanceGainLimits.clamp(red: raw.redGain, green: raw.greenGain, blue: raw.blueGain, maxGain: d.maxWhiteBalanceGain)
+            d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
+            parts.append(String(format: "white balance manual %.0f K tint %.0f (as set)", manualWB.temperature, manualWB.tint))
+        } else if c.whiteBalanceMode == .locked, customWhiteBalanceSupported(d, asked: "locked white balance carried over a format change") {
             let g = WhiteBalanceGainLimits.clamp(red: c.gains.redGain, green: c.gains.greenGain, blue: c.gains.blueGain, maxGain: d.maxWhiteBalanceGain)
             d.setWhiteBalanceModeLocked(with: .init(redGain: g.red, greenGain: g.green, blueGain: g.blue), completionHandler: nil)
             parts.append("white balance locked")
@@ -3336,6 +3346,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// carrying over what the person set (exposure, white balance, focus, zoom). Main.
     func applyVideoFormat(reason: String) {
         let video = captureMode == .video, settings = videoSettings, scope = scopeMode.rawValue
+        // Manual white balance as the person set it (carried by value, see restore).
+        let manualWB: (temperature: Float, tint: Float)? = whiteBalance == .manual ? (temperature, tint) : nil
         sessionQueue.async {
             guard let d = self.device else { return }
             let candidates = Self.videoCandidates(d)
@@ -3359,7 +3371,7 @@ final class CameraModel: NSObject, ObservableObject {
                     try d.lockForConfiguration()
                     if d.activeFormat != format { d.activeFormat = format }
                     Self.setFrameRate(d, fps: made.fps, reason: reason)
-                    let restored = self.restore(carried, on: d, fps: made.fps)
+                    let restored = self.restore(carried, on: d, fps: made.fps, manualWB: manualWB)
                     d.unlockForConfiguration()
                     CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: camera settings carried over: \(restored)")
                 } catch {
@@ -3378,7 +3390,7 @@ final class CameraModel: NSObject, ObservableObject {
                 do {
                     try d.lockForConfiguration()
                     Self.setFrameDurations(d, min: .invalid, max: .invalid, reason: "back to the photo format, \(reason)")
-                    let restored = self.restore(carried, on: d, fps: nil)
+                    let restored = self.restore(carried, on: d, fps: nil, manualWB: manualWB)
                     d.unlockForConfiguration()
                     CaptureDiagnostics.mark("video format [VIDEO_FORMAT]: back to the photo format \(d.activeFormat.formatDescription.dimensions.width)x\(d.activeFormat.formatDescription.dimensions.height), camera settings carried over: \(restored) (\(reason))")
                 } catch {

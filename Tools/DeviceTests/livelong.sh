@@ -17,6 +17,7 @@
 #              Release, must be installed first, e.g. by run-all.sh or `xcrun devicectl device install app`).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18)
 # Created: 2026-12-30
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 mkdir -p "$OUT"
@@ -43,6 +44,9 @@ T1=$(now); cam long_exposure 45 -diagManualShutter 6 -diagManualISO 100 -diagCap
 T2=$(now); cam stop_and_keep 45 -diagCaptureMode stack -diagStackFrames 50 -diagStopAndKeepAfter 6 -diagAutoShoot 1
 T3=$(now)
 cam settings_restore 12 -diagSettingsTest restore
+# Inside run-all.sh the restore used up the suite's backup: made again (as found now) for the suite's final restore
+# (build 13 camera-only run 2026-12-31: the same pattern in suggestions.sh left the UI tests' camera settings behind).
+[[ -n $DEVICE_SUITE ]] && cam settings_backup_for_suite 8 -diagSettingsTest backup
 if [[ -n $found_mounting ]]; then
   say "mounting mode back on (by $mounting_by), as found"
   launch "$C" camera -isRemoteMode NO -diagPutBackKeys "{\"present\":{\"mountingMode.on\":true,\"mountingMode.by\":\"$mounting_by\"},\"absent\":[]}"
