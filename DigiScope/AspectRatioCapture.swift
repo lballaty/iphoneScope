@@ -10,6 +10,10 @@
 //              that cannot be made saves the photo whole, never loses it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): Auto (Scope's default; AspectAuto with its margin, the shape it takes
+//              logged at each press and when it changes), the phone hold logged at each press (PHONE_HOLD), the mode's
+//              own default when a ratio is loaded (Design/Phone-Hold.md)
 //
 
 import CoreImage
@@ -24,9 +28,22 @@ extension CameraModel {
     /// The live picture's shape: 3 wide per 4 high (the sensor's 4:3, upright; LoupeView.pictureRect).
     static let livePictureAspect = 0.75
 
+    /// Auto's shape now (main): AspectAuto from the zoom-1 ring's fit zoom and the camera's zoom, with the margin kept
+    /// by the shape it took last; a change is logged once ([ASPECT_RATIO]).
+    func autoAspectChoice() -> AspectAuto.Choice {
+        let choice = AspectAuto.choose(previousSquare: autoAspectSquare, fitZoom: eyepieceRing?.fitFactor,
+                                       deviceZoom: aspectCropInputs.deviceZoom)
+        if choice.square != autoAspectSquare {
+            CaptureDiagnostics.mark("aspect ratio: Auto now \(choice.ratio.recordName): \(choice.reason) [ASPECT_RATIO]")
+            autoAspectSquare = choice.square
+        }
+        return choice
+    }
+
     /// The crop for the setting now, in the upright live picture (main).
     func aspectCropNow() -> AspectCrop {
-        let ratio = usableAspectRatio
+        let chosen = usableAspectRatio
+        let ratio = chosen == .auto ? autoAspectChoice().ratio : chosen
         let inputs = aspectCropInputs
         var cx: Double?, cy: Double?, radius: Double?
         if ratio == .eyepieceSquare, let r1 = eyepieceRing {
@@ -36,6 +53,7 @@ extension CameraModel {
         }
         var crop = AspectCrop.plan(ratio, frameAspect: Self.livePictureAspect, ringCentreX: cx, ringCentreY: cy, ringRadius: radius)
         crop.captureAngle = inputs.captureAngle
+        crop.auto = chosen == .auto
         return crop
     }
 
@@ -49,7 +67,14 @@ extension CameraModel {
     /// The crop for photos taken by this press (main); nil = whole (4:3), nothing to do. `label` names the capture in
     /// the log line written for an Eyepiece square (which circle was used, or none); nil writes none.
     func aspectCropAtPress(_ label: String?) -> AspectCrop? {
+        // Every press path asks for its crop with its label (Stack, Lucky, long stack and trails ask again with their
+        // own after the press's unlabelled ask), so the phone hold is logged here once (PhoneHoldCapture.swift).
+        if let label { logHoldAtPress(label) } else { refreshHold() }
         let crop = aspectCropNow()
+        if crop.auto, let label {
+            let why = autoAspectChoice().reason
+            CaptureDiagnostics.mark("aspect ratio: Auto at the press (\(label)): \(crop.ratio.recordName), \(why) [ASPECT_CROP]")
+        }
         guard !crop.isWhole else { return nil }
         if crop.ratio == .eyepieceSquare, let label {
             let ringText = crop.source == "ring"
@@ -62,7 +87,7 @@ extension CameraModel {
         return crop
     }
 
-    /// From either phone (RemoteCommand.setAspectRatio): a raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece").
+    /// From either phone (RemoteCommand.setAspectRatio): a raw value ("4:3", "3:2", "16:9", "1:1", "eyepiece", "auto").
     func setAspectRatio(raw: String, source: String) {
         guard let asked = AspectRatio(rawValue: raw) else {
             CaptureDiagnostics.mark("aspect ratio: unknown value \"\(raw)\" ignored (asked by \(source)) [ASPECT_RATIO]", level: .warning)
@@ -81,8 +106,10 @@ extension CameraModel {
         guard used != aspectRatio else { return }
         let old = aspectRatio
         aspectRatio = used
+        autoAspectSquare = nil
         var notes: [String] = []
         if captureMode == .video { notes.append("photos only: Video records the whole picture") }
+        if used == .auto { notes.append("Auto: \(autoAspectChoice().ratio.recordName) now") }
         if used == .eyepieceSquare { notes.append(eyepieceRing == nil ? "no eyepiece circle seen now (frame centre until one is)" : "eyepiece circle seen") }
         if let mask = aspectMaskNow {
             notes.append(String(format: "mask %.3f,%.3f %.3fx%.3f of the picture", mask.x, mask.y, mask.width, mask.height))

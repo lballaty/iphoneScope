@@ -25,6 +25,10 @@
 //               worktree-agent-a13a9803975018289, E29): the camera phone's smart-suggestion chip on the remote's picture
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): the drift arrow rises above the Photo/Video switch when that sits inside the photo
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a206325089ad82cf3): No scope: the picture turned upright for the camera phone's hold
+//               (pictureTurn, RemoteState.hold; Design/Phone-Hold.md item 7) with its grid, marks and aspect mask, taps
+//               and holds mapped back to the camera's picture; the loupe stays as it was (not turned)
 //
 
 import SwiftUI
@@ -69,6 +73,9 @@ struct RemotePreview: View {
     /// The camera phone's smart-suggestion chip (E29), and what its buttons send.
     var suggestion: ShownSuggestion? = nil
     var onSuggestion: (ShownSuggestion, SuggestionAnswer) -> Void = { _, _ in }
+    /// No scope: how far the camera phone's picture is turned to show the scene upright (PhoneHold.pictureTurn: 0, ±90,
+    /// 180 degrees clockwise). Not while the loupe is on (its drag and mini-map work in the camera's own picture).
+    var pictureTurn: Int = 0
 
     @State private var tapMark: CGPoint?
     /// Where the finger came down, for the hold (SwiftUI's long press gives no location).
@@ -78,7 +85,11 @@ struct RemotePreview: View {
         GeometryReader { geo in
             // Both the portrait stream and its loupe crop cover the same normalized 3:4 region.
             // A rounded JPEG size must not move that region or its hit targets.
-            let rect = LoupeView.pictureRect(in: geo.size)
+            // No scope with the camera phone held sideways or upside down: the picture as shown is turned (4:3 when a
+            // quarter turn), so `rect` is the picture as shown and `upright` the camera's portrait picture's size in it.
+            let turn = loupeArea == nil ? pictureTurn : 0
+            let rect = turn == 0 ? LoupeView.pictureRect(in: geo.size) : Self.turnedRect(in: geo.size, turn: turn)
+            let upright = abs(turn) == 90 ? CGSize(width: rect.height, height: rect.width) : rect.size
             // Device tests: a tap anywhere on this view (0...1 of it), margins included, as a finger.
             let _ = ControlProbe.handler("Screen tap") { (p: CGPoint) in
                 let point = CGPoint(x: p.x * geo.size.width, y: p.y * geo.size.height)
@@ -95,44 +106,40 @@ struct RemotePreview: View {
             ZStack {
                 // Around the picture: the theme's Background (the picture itself is never tinted).
                 Rectangle().fill(.themeBackground)
-                if let image {
-                    // Drawn straight into a layer (E21, LiveFrameStore.swift): already decoded off the main thread.
-                    LiveLayerView(image: image)
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                        .allowsHitTesting(false)
-                } else {
+                if image == nil {
                     VStack(spacing: 8) {
                         ProgressView()
                         Text("Waiting for picture…").font(.caption).foregroundStyle(.themeDim)
                     }
                 }
-                if image != nil, let clipMask {
-                    Image(decorative: clipMask, scale: 1)
-                        .resizable()
-                        .interpolation(.none)
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                        .allowsHitTesting(false)
+                // The camera's picture and what lies on it in its own (portrait) terms, turned as one for the hold.
+                ZStack {
+                    if let image {
+                        // Drawn straight into a layer (E21, LiveFrameStore.swift): already decoded off the main thread.
+                        LiveLayerView(image: image)
+                    }
+                    if image != nil, let clipMask {
+                        Image(decorative: clipMask, scale: 1)
+                            .resizable()
+                            .interpolation(.none)
+                    }
+                    if image != nil, let peakMarks {
+                        Image(decorative: peakMarks, scale: 1)
+                            .resizable()
+                            .interpolation(.none)
+                    }
+                    if showGrid {
+                        GridOverlay()
+                    }
+                    // The camera phone's photo aspect ratio, as on its own screen (nil: whole picture, Video, loupe on).
+                    if image != nil, loupeArea == nil {
+                        AspectMaskOverlay(crop: aspectCrop, pictureRect: CGRect(origin: .zero, size: upright), phone: "remote")
+                    }
                 }
-                if image != nil, let peakMarks {
-                    Image(decorative: peakMarks, scale: 1)
-                        .resizable()
-                        .interpolation(.none)
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                        .allowsHitTesting(false)
-                }
-                if showGrid {
-                    GridOverlay()
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                        .allowsHitTesting(false)
-                }
-                // The camera phone's photo aspect ratio, as on its own screen (nil: whole picture, Video, loupe on).
-                if image != nil, loupeArea == nil {
-                    AspectMaskOverlay(crop: aspectCrop, pictureRect: rect, phone: "remote")
-                }
+                .frame(width: upright.width, height: upright.height)
+                .rotationEffect(.degrees(Double(turn)))
+                .position(x: rect.midX, y: rect.midY)
+                .allowsHitTesting(false)
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 if image != nil, let tipInputs {
                     TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
@@ -212,6 +219,12 @@ struct RemotePreview: View {
                 onHold(CGPoint(x: 0.5, y: 0.5))
             }
             .onChange(of: loupeArea == nil) { _, _ in tapMark = nil }
+            .onChange(of: turn, initial: true) { old, new in
+                tapMark = nil
+                if old != new || new != 0 {
+                    CaptureDiagnostics.mark("remote picture: turned \(new)° for the camera phone's hold (\(pictureTurn)° asked\(loupeArea != nil ? ", loupe on: not turned" : "")) [PHONE_HOLD]")
+                }
+            }
             // Always-on layout and loupe checks (see LayoutLog in Loupe.swift).
             .onChange(of: layoutContext + [Self.rectKey(rect.offsetBy(dx: geo.frame(in: .global).minX,
                                                                       dy: geo.frame(in: .global).minY))],
@@ -249,9 +262,10 @@ struct RemotePreview: View {
             CaptureDiagnostics.mark("tap on the photo swallowed: it ended a hold")
             return
         }
-        let p = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
-        CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
-                                       location.x, location.y, rect.minX, rect.minY, rect.width, rect.height, p.x, p.y))
+        let p = cameraPoint(location, rect: rect)
+        CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt%@): focus at photo point %.3f,%.3f",
+                                       location.x, location.y, rect.minX, rect.minY, rect.width, rect.height,
+                                       shownTurn == 0 ? "" : ", turned \(shownTurn)°", p.x, p.y))
         tapMark = location
         onTap(p)
     }
@@ -263,11 +277,30 @@ struct RemotePreview: View {
                                                 loupeArea != nil ? "loupe on" : onHold == nil ? "not connected" : "outside the photo"))
             return
         }
-        let p = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
+        let p = cameraPoint(location, rect: rect)
         CaptureDiagnostics.mark(String(format: "touch: remote picture hold at %.0f,%.0f pt: AE/AF lock at photo point %.3f,%.3f",
                                        location.x, location.y, p.x, p.y))
         tapMark = location
         onHold(p)
+    }
+
+    /// The turn in effect (none while the loupe is on).
+    private var shownTurn: Int { loupeArea == nil ? pictureTurn : 0 }
+
+    /// A point on the picture as shown, as a point of the camera's portrait picture (0...1), undoing the turn.
+    private func cameraPoint(_ location: CGPoint, rect: CGRect) -> CGPoint {
+        let u = (location.x - rect.minX) / rect.width, v = (location.y - rect.minY) / rect.height
+        let p = PhoneHold.portraitPoint(shownX: Double(u), shownY: Double(v), turn: shownTurn)
+        return CGPoint(x: p.x, y: p.y)
+    }
+
+    /// The picture's place when turned: 4:3 for a quarter turn, the 3:4 portrait for a half turn, centred and as large
+    /// as fits.
+    static func turnedRect(in size: CGSize, turn: Int) -> CGRect {
+        guard size.width > 0, size.height > 0 else { return .zero }
+        let aspect = PhoneHold.shownAspect(turn: turn)   // width per height
+        let w = min(size.width, size.height * aspect), h = w / aspect
+        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
     private static func rectKey(_ r: CGRect) -> String {

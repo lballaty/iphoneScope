@@ -81,6 +81,10 @@
 //               worktree-agent-a13a9803975018289, E29): the remote's Suggestions switch (hides the chip here) and the chip's answers sent to the camera phone
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout; ⋯ → Screen and power → Picture aids
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import SwiftUI
@@ -671,11 +675,15 @@ struct RemoteScreen: View {
                       // Photos' aspect ratio, or in Video mode the 16:9 video's part (Design/Video-Settings.md).
                       aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil,
                       suggestion: link.connectedPeer != nil && suggestionsOn ? state.suggestion : nil,
-                      onSuggestion: { chip, answer in link.send(.suggestion(kind: chip.kind.rawValue, answer: answer.rawValue)) })
+                      onSuggestion: { chip, answer in link.send(.suggestion(kind: chip.kind.rawValue, answer: answer.rawValue)) },
+                      // No scope: the picture upright for the camera phone's hold (Design/Phone-Hold.md item 7).
+                      pictureTurn: link.connectedPeer != nil ? PhoneHold.pictureTurn(hold: state.hold) : 0)
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
+            // Turned with the picture when the camera phone is held sideways (the line follows the scene's horizon).
             .overlay {
                 if levelLine && !loupe {
-                    LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil,
+                    let turn = link.connectedPeer != nil ? PhoneHold.pictureTurn(hold: state.hold) : 0
+                    LevelIndicator(roll: state.levelTilt.map { $0 - Double(turn) }, pitch: levelPitchOn ? state.levelPitch : nil,
                                    calibrated: state.levelPitchCalibrated == true)
                 }
             }

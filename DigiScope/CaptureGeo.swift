@@ -21,6 +21,10 @@
 //               geofix): no position worse than 100 m is recorded (was 1000 m), and the reason says so
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): ScopeAim.calibrateWithSpread (the samples' spread, for the calibration's log)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import AVFoundation
@@ -492,6 +496,10 @@ struct AimCalibration: Codable, Equatable {
     var offsetDeg: Double
     /// False when the bearing had to be taken as magnetic (no location access, so the attitude is magnetic).
     var trueNorth: Bool = true
+    /// The phone's hold on the mount when calibrated: the capture angle of "up" in the phone's frame (PhoneHold.upAngle;
+    /// 90 upright, 0 top to the left). Scope saves photos at its nearest quarter turn (Design/Phone-Hold.md). Nil from a
+    /// calibration made before build 13: portrait.
+    var holdDeg: Double? = nil
 
     var json: String? { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } }
     static func from(json: String?) -> AimCalibration? {
@@ -585,6 +593,15 @@ enum ScopeAim {
             .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "°", with: "")
         guard !t.isEmpty, let v = Double(t), v.isFinite else { return nil }
         return v
+    }
+
+    /// The phone's hold over `samples` (phone→world matrices): the mean "up" (0, 0, 1 in the world) in the phone's frame
+    /// as PhoneHold.upAngle (Design/Phone-Hold.md). Nil without samples or when the phone pointed straight up or down.
+    static func holdDeg(_ samples: [[Double]]) -> Double? {
+        guard !samples.isEmpty else { return nil }
+        var ux = 0.0, uy = 0.0
+        for r in samples { let up = toPhone(r, [0, 0, 1]); ux += up[0]; uy += up[1] }
+        return PhoneHold.upAngle(upX: ux / Double(samples.count), upY: uy / Double(samples.count))
     }
 
     /// The scope's elevation and bearing (in the attitude's north) now, from the phone→world matrix `r`.

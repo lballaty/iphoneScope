@@ -4,8 +4,8 @@
 **Description:** The photos' aspect ratio on iPhone, iPad and Mac (camera phone and remotes) and Android: the choices, where the control is, how the crop is made and saved, the live mask, what is shared between the platforms (values, remote fields, setup-record fields, log lines), the checks, and the device test plan the lead runs.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 **Created:** 2026-12-30
-**Last Updated:** 2026-12-30
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a206325089ad82cf3): section 7, Auto (Scope's new default) and photos from the live picture following the phone hold (Design/Phone-Hold.md)
 
 ## Why
 
@@ -74,6 +74,12 @@ Prepare: build from `feat/aspectratio`, "Record setup in photos" on, Scope mode,
 13. **Layout.** At 320 x 693 pt (Display Zoom) in English and Czech: Shoot → More… shows Aspect ratio / Poměr stran with "Eyepiece square" / "Čtverec okuláru" selected on one line, and the note under it; the More… card fits without being cut (`layout self-check` lines show no FAILED).
 14. **Older peer.** A remote on build 12 without this change connected to a camera with it (or the reverse): they pair; the old remote shows no Aspect ratio control and no mask.
 15. **Mounting.** Mounting on: changing the ratio from the remote is refused (`MOUNTING_COMMAND_REFUSED setAspectRatio`).
+
+## 7. Build 13: Auto in Scope, and the phone hold (2026-12-31)
+
+- **Auto** (raw value `"auto"`, Czech **Automaticky**) is Scope's default and is offered first in Scope only: the Eyepiece square while the eyepiece circle is in the picture, the whole 4:3 once zoomed in to the circle's fit zoom, back to the square only below 90 % of it; no circle found yet, the whole picture. An explicit choice stays. In No scope Auto is used as 4:3. Details, log lines and checks: Design/Phone-Hold.md.
+- **Stored per mode**: the mode's default is not stored (Auto in Scope, 4:3 in No scope); an old Scope save without a ratio is now Auto (intended); 4:3 chosen in Scope is stored.
+- **Photos from the live picture** (pre-capture, sharpest before the press, high-speed burst) are now saved at the phone's hold like every other photo, so their crop keeps the hold (item 2's `forLiveFrames` is gone).
 
 ## 6. Not done, and why
 

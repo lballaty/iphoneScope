@@ -40,6 +40,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): a configuration's metering and bracket count as changes
 //               feat/aspectratio): "aspect ratio" in a configuration's differences
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import Foundation
@@ -112,7 +116,8 @@ struct CameraConfiguration: Codable, Equatable {
         if !near(a.shutterLimit, b.shutterLimit, 0.000_01) { out.append("shutter limit") }
         if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
         if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
-        if AspectRatio.from(a.aspectRatio) != AspectRatio.from(b.aspectRatio) { out.append("aspect ratio") }
+        // As stored: nil is the mode's default (Auto in Scope), so a stored "4:3" differs from it (Design/Phone-Hold.md).
+        if a.aspectRatio != b.aspectRatio { out.append("aspect ratio") }
         if MeteringMode.from(a.metering) != MeteringMode.from(b.metering) { out.append("metering") }
         if a.bracket != b.bracket { out.append("bracket") }
         if picture != other.picture { out.append("picture adjustments") }

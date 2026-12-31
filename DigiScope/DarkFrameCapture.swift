@@ -14,6 +14,9 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               blocked while mounting mode is on (MountingCapture.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a206325089ad82cf3): the master records the phone hold (audit D3), the dark frames keep one
+//               hold, and a stack gets the master turned to its own hold before the flip (Design/Phone-Hold.md)
 //
 
 import CoreImage
@@ -38,7 +41,10 @@ extension CameraModel {
         CaptureDiagnostics.mark(String(format: "dark frames start: %d frames at 1/%.0f s ISO %.0f%@", DarkFrames.frameCount,
                                        1 / shutter, sensitivity, acceptAnyway ? " (test: accepted whatever the brightness)" : ""))
         isCapturing = true
-        defer { isCapturing = false; darkProgress = nil }
+        // Every dark frame at one phone hold (PhoneHold), recorded with the master (audit D3).
+        let darkHold = logHoldAtPress("dark frames")
+        beginHoldRun("dark frames")
+        defer { isCapturing = false; darkProgress = nil; endHoldRun() }
         let held = await holdCameraSettings()
         // Each shot's file carries the current Flip picture in its orientation; the master is undone back to the
         // camera's own orientation below, so it fits a stack taken with any flip (review E13 2026-12-27).
@@ -76,11 +82,11 @@ extension CameraModel {
         CaptureDiagnostics.mark(String(format: "dark SELF-CHECK %@: average %.4f (at most %.2f with the scope capped)",
                                        mean <= DarkFrames.maxMean ? "PASS" : "SKIPPED (test accepts it)", mean, DarkFrames.maxMean))
         let info = DarkFrameInfo(exposureSeconds: shutter, iso: sensitivity, width: width, height: height,
-                                 frames: shots.count, mean: mean, hotPixels: hotPixels, taken: Date())
+                                 frames: shots.count, mean: mean, hotPixels: hotPixels, taken: Date(), hold: darkHold)
         do {
             try DarkFrames.save(master, info: info, context: context, in: DarkFrames.folder())
             darkFrame = info
-            CaptureDiagnostics.mark("dark frames kept: \(info.summary), \(width)x\(height), average \(String(format: "%.4f", mean))")
+            CaptureDiagnostics.mark("dark frames kept: \(info.summary), \(width)x\(height), average \(String(format: "%.4f", mean)), hold \(darkHold)° [PHONE_HOLD]")
             show("Dark frames kept: \(info.shownSummary)")
         } catch {
             CaptureDiagnostics.mark("dark frames not kept: \(error.localizedDescription)", level: .error)
@@ -97,28 +103,37 @@ extension CameraModel {
         show("Dark frames removed")
     }
 
-    /// The kept master and its description, for a Stack about to be combined (main).
+    /// The kept master and its description, for a Stack about to be combined (main), turned to the stack's phone hold
+    /// (captureHoldAngle: the run's own hold; audit D3).
     func darkForStack() -> (master: CIImage, info: DarkFrameInfo)? {
         guard darkFrame != nil, let dir = try? DarkFrames.folder(), let kept = DarkFrames.load(from: dir) else { return nil }
+        // Hot pixels sit on the sensor: a master taken at another hold is turned to this one (Design/Phone-Hold.md).
+        let hold = captureHoldAngle
+        let from = DarkFrames.hold(of: kept.info)
+        let turned = DarkFrames.turned(kept.master, info: kept.info, to: hold)
+        CaptureDiagnostics.mark(from == hold
+            ? "dark frames: master taken at the stack's hold \(hold)°\(kept.info.hold == nil ? " (hold not recorded, taken from its shape)" : "") [PHONE_HOLD]"
+            : "dark frames: master turned \(DarkFrames.turnDegrees(from: from, to: hold))° from hold \(from)° to the stack's \(hold)°\(kept.info.hold == nil ? " (hold not recorded, taken from its shape)" : "") [PHONE_HOLD]")
         // The master is kept in the camera's own orientation (no flip); the stack's frames are taken now, with the
         // current Flip picture, so the master gets the same flip before it is subtracted (review E13 2026-12-27).
         let flip = currentPhotoFlip()
         if flip != .off { CaptureDiagnostics.mark("dark frames: master flipped to match the stack (\(flip.logName))") }
-        return (flip.applied(to: kept.master), kept.info)
+        return (flip.applied(to: turned.master), turned.info)
     }
 
     /// Stack frames with the master subtracted when it matches; the log line says what was done.
     static func applyDark(_ images: [CIImage], dark: (master: CIImage, info: DarkFrameInfo)?, exposure: Double, iso: Float,
-                          context: CIContext) -> [CIImage] {
+                          hold: Int? = nil, context: CIContext) -> [CIImage] {
         guard let first = images.first else { return images }
         guard let dark else {
             CaptureDiagnostics.mark("stack: no dark frames kept")
             return images
         }
         let w = Int(first.extent.width), h = Int(first.extent.height)
-        guard DarkFrames.matches(dark.info, exposureSeconds: exposure, iso: iso, width: w, height: h) else {
-            CaptureDiagnostics.mark(String(format: "stack: dark frames not used (kept %@ %dx%d; this stack 1/%.0f s ISO %.0f %dx%d)",
-                                           dark.info.summary, dark.info.width, dark.info.height, 1 / exposure, iso, w, h))
+        guard DarkFrames.matches(dark.info, exposureSeconds: exposure, iso: iso, width: w, height: h, hold: hold) else {
+            CaptureDiagnostics.mark(String(format: "stack: dark frames not used (kept %@ %dx%d hold %d°; this stack 1/%.0f s ISO %.0f %dx%d hold %@)",
+                                           dark.info.summary, dark.info.width, dark.info.height, DarkFrames.hold(of: dark.info),
+                                           1 / exposure, iso, w, h, hold.map { "\($0)°" } ?? "not checked"))
             return images
         }
         let out = images.map { DarkFrames.subtract(dark.master, from: $0) }

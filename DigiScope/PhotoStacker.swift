@@ -10,6 +10,10 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-27 by Claude Opus 5.5 (iphonescope lead-f11abb, B6 rework): FrameAlignment instead of Vision;
 //              the "still, so combine unshifted" fallback removed
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import CoreImage
@@ -218,6 +222,13 @@ enum PhotoStacker {
                       shifts: used.map { shiftOf[$0]! }, fromSpares: fromSpares, offLine: offLine,
                       circle: aligner.circle, records: record.values.sorted { $0.frame < $1.frame },
                       windowPlacement: aligner.windowPlacement)
+    }
+
+    /// The frames (by index) of the first frame's size, in order: a Stack frame of another size (the phone turned
+    /// mid-run, before the hold was kept for a run) is left out rather than cropped to the first (Design/Phone-Hold.md).
+    static func sameSizeIndices(_ sizes: [(Int, Int)]) -> [Int] {
+        guard let first = sizes.first else { return [] }
+        return sizes.indices.filter { sizes[$0] == first }
     }
 
     /// Pixel-by-pixel mean of aligned images, cropped to `extent`. Also used by LuckyImaging.

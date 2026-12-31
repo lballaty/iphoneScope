@@ -17,6 +17,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              feat/scopelevelcal): scopePitchDeg (the scope's elevation while a calibration is in use) from the same
 //              gravity reading and the calibrated axis (ScopePitch.scopeDegrees)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): rollDeg nil while the phone lies nearly flat (PhoneHold.levelRoll, audit
+//              D6), also No scope's photo hold (Design/Phone-Hold.md)
 //
 
 import CoreMotion
@@ -98,7 +101,8 @@ final class MotionMonitor {
     }
 
     /// The phone's tilt about the screen's axis from gravity (degrees, 0 = held level upright; any thread), for No
-    /// scope's level line (E23, Design/Scope-Modes.md). From the readings already taken: no extra sensor work.
+    /// scope's level line (E23, Design/Scope-Modes.md) and No scope's photo hold (PhoneHold). From the readings already
+    /// taken: no extra sensor work. Nil while the phone lies nearly flat (PhoneHold.levelRoll, audit D6).
     var rollDeg: Double? {
         lock.lock()
         defer { lock.unlock() }
@@ -205,7 +209,9 @@ final class MotionMonitor {
                 }
             }
             let g = data.gravity
-            let roll = atan2(g.x, -g.y) * 180 / .pi
+            // Nil while the phone lies nearly flat (no horizon: the line spun, audit D6; Android's 0.85 cutoff), which
+            // also keeps No scope's hold as it was (PhoneHold.updated).
+            let roll = PhoneHold.levelRoll(gx: g.x, gy: g.y, gz: g.z)
             let pitch = ScopePitch.degrees(gx: g.x, gy: g.y, gz: g.z)
             // The scope's own elevation while calibrated: one dot product with the calibrated axis.
             let scopePitch = cal.flatMap { ScopePitch.scopeDegrees(gx: g.x, gy: g.y, gz: g.z, axis: [$0.x, $0.y, $0.z]) }

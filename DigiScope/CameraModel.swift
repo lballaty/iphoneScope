@@ -117,6 +117,10 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 leftovers): picture adjustments and pre-capture frames read at the press (pictureAtPress, preCaptureTake),
 //               not when a delayed capture task starts (R12 haze, C05 pre-capture frames from after the press)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import AVFoundation
@@ -265,11 +269,13 @@ final class CameraModel: NSObject, ObservableObject {
         .effectiveStabilization(scopeMode: UserDefaults.standard.string(forKey: ScopeMode.key)) != .off
     /// Photos' aspect ratio (AspectRatio.swift, AspectRatioCapture.swift): photos are cropped when saved; saved with the
     /// mode's camera settings and in configurations. Set through setAspectRatio.
-    @Published var aspectRatio: AspectRatio = .standard
+    @Published var aspectRatio: AspectRatio = AspectRatio.modeDefault(scopeMode: UserDefaults.standard.string(forKey: ScopeMode.key))
+    /// The shape Auto took last (true: Eyepiece square), for AspectAuto's margin; nil: none yet. Main.
+    var autoAspectSquare: Bool?
     /// For the aspect-ratio crop (AspectRatioCapture.swift): the camera's own zoom (the eyepiece ring is kept in zoom-1
-    /// terms) and the phone's hold as the photo's capture angle (90 upright).
+    /// terms) and the phone's hold as the photo's capture angle (90 upright; PhoneHold, Design/Phone-Hold.md).
     var aspectCropInputs: (deviceZoom: Double, captureAngle: Double) {
-        (Double(device?.videoZoomFactor ?? zoom), Double(rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90))
+        (Double(device?.videoZoomFactor ?? zoom), Double(captureHoldAngle))
     }
     /// The flipped picture for star diagonals and refractors (FlipMode.swift). Kept between launches.
     @Published private(set) var flipMode: FlipMode = FlipMode.current
@@ -711,7 +717,7 @@ final class CameraModel: NSObject, ObservableObject {
     let sessionQueue = DispatchQueue(label: "DigiScope.session")
     private let photoOutput = AVCapturePhotoOutput()
     private let log = Logger(subsystem: "DigiScope", category: "camera")
-    private let motionMonitor = MotionMonitor()
+    let motionMonitor = MotionMonitor()
     /// Location and the camera's aim for each shot (CaptureGeo), made on main in start() before any capture.
     private(set) lazy var captureGeo: CaptureGeoSource = {
         let source = CaptureGeoSource(motion: motionMonitor)
@@ -746,7 +752,22 @@ final class CameraModel: NSObject, ObservableObject {
     private var proRAWFormat: OSType?
     /// The photo sizes the current camera's format can deliver (sessionQueue), for Standard / Full resolution.
     private var photoSizesQ: [PixelSize] = []
-    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    /// The camera's own horizon-level angle: used for the phone hold only without a motion sensor (PhoneHold.decide).
+    var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    // Phone hold (PhoneHold.swift, PhoneHoldCapture.swift, Design/Phone-Hold.md).
+    /// No scope's tracked hold (main, from each motion reading); nil until the first reading after entering No scope.
+    var noScopeHold: Int?
+    /// The hold capture paths use (set on main by refreshHold, read on any queue).
+    let holdNow = OSAllocatedUnfairLock(initialState: PhoneHold.Decision(angle: PhoneHold.portrait, source: .noCalibration))
+    /// A multi-frame run (Stack, long stack, dark frames, star trails) keeps the hold it started with, so every frame
+    /// has the same size and the frames line up.
+    let holdForRun = OSAllocatedUnfairLock<Int?>(initialState: nil)
+    /// The hold a recording started with (startRecording; read by the video writer and the pre-roll export).
+    let recordingHold = OSAllocatedUnfairLock(initialState: PhoneHold.portrait)
+    /// The camera screen's icons' turn (degrees; No scope only, 0 in Scope), published only on a change.
+    @Published var iconTurn: Double = 0
+    /// The hold sent to the remotes so they show the picture upright (No scope only; nil in Scope).
+    @Published var remoteHold: Int?
     private var observations: [NSKeyValueObservation] = []
     /// In-flight capture delegates, keyed by settings id (sessionQueue only).
     private var processors: [Int64: PhotoCaptureProcessor] = [:]
@@ -1434,7 +1455,7 @@ final class CameraModel: NSObject, ObservableObject {
         let preCapture = FrameBurstSettings.savedPreCaptureSeconds
         s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
         s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
-        s.aspectRatio = aspectRatio.storedValue
+        s.aspectRatio = aspectRatio.storedValue(scopeMode: scopeMode.rawValue)
         s.metering = metering.storedValue
         if bracket.isOn {
             s.bracketShots = bracket.shots
@@ -1657,8 +1678,9 @@ final class CameraModel: NSObject, ObservableObject {
         setStackFrames(s.stackFrames ?? Self.stackCount)
         setMotionTrigger(s.motionTrigger)
         if s.armed == true { setArmed(true) }
-        // Photos' aspect ratio: the mode's own or the configuration's (none saved = 4:3).
-        setAspectRatio(AspectRatio.from(s.aspectRatio), source: resetOthers ? "configuration" : "saved settings")
+        // Photos' aspect ratio: the mode's own or the configuration's (none saved = the mode's default: Auto in Scope,
+        // 4:3 in No scope; Design/Phone-Hold.md).
+        setAspectRatio(AspectRatio.from(s.aspectRatio, scopeMode: scopeMode.rawValue), source: resetOthers ? "configuration" : "saved settings")
         // Metering and the bracket: the mode's own or the configuration's (none saved = Whole picture, off).
         setMetering(MeteringMode.from(s.metering), source: resetOthers ? "configuration" : "saved settings")
         setBracket(s.bracket, source: resetOthers ? "configuration" : "saved settings")
@@ -1880,6 +1902,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         updateShakeLevel(now)
         updateLevelLine(now)
+        refreshHold()
         // Smart suggestions (E29): twice a second from this handler, which already runs (no timer of its own).
         if now.timeIntervalSince(lastSuggestionTick) >= SmartSuggestions.tick - 0.02 {
             lastSuggestionTick = now
@@ -3627,19 +3650,13 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// The flip a photo taken now gets (the phone's present hold).
     func currentPhotoFlip() -> FlipMode {
-        photoFlip(captureAngle: rotationCoordinator?.videoRotationAngleForHorizonLevelCapture)
+        photoFlip(captureAngle: CGFloat(captureHoldAngle))
     }
 
-    /// How to turn live-stream frames (sensor landscape) upright for a Lucky photo: level with the horizon,
-    /// as photos are (the live view itself always uses portrait).
+    /// How to turn live-stream frames (sensor landscape) for a Lucky photo: at the phone's hold, as photos are
+    /// (PhoneHold: Scope's calibrated hold, No scope's horizon level; the live view itself always uses portrait).
     func luckyOrientation() -> CGImagePropertyOrientation {
-        let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
-        switch Int(angle.rounded()) {
-        case 0: return .up
-        case 180: return .down
-        case 270: return .left
-        default: return .right
-        }
+        frameOrientation(captureHoldAngle)
     }
 
     func setLuckyTarget(_ target: LuckyImaging.Target) {
@@ -3819,6 +3836,9 @@ final class CameraModel: NSObject, ObservableObject {
         MainActor.assumeIsolated { warningMonitor.checkStorage() }
         isRecording = true
         recordingSeconds = 0
+        // The video's hold, as at the start (a pre-roll clip's too, set when it is exported).
+        let videoHold = logHoldAtPress(preRollArmed ? "video (pre-roll)" : "video")
+        recordingHold.withLock { $0 = videoHold }
         recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video, trigger: trigger).quickTimeMetadata : []
         CaptureDiagnostics.mark(recordSetupInPhotos
             ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
@@ -4052,12 +4072,14 @@ final class CameraModel: NSObject, ObservableObject {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
         do {
-            // Back camera frames are landscape; rotate 90° for the portrait app.
+            // Back camera frames are landscape; the track is turned to the phone's hold at the start (PhoneHold:
+            // portrait 90° as before; No scope sideways 0° or 180°).
+            let hold = recordingHold.withLock { $0 }
             let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
-                                         transform: CGAffineTransform(rotationAngle: .pi / 2),
+                                         transform: CGAffineTransform(rotationAngle: PhoneHold.trackRotation(hold)),
                                          metadata: recordingMetadata, plan: recordingPlan)
             recorder = made
-            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), crop \(Int(made.sourceCrop.width))x\(Int(made.sourceCrop.height)) at \(Int(made.sourceCrop.minX)),\(Int(made.sourceCrop.minY)), \(made.fps) fps, bitrate \(made.bitrate.map { String(format: "%.1f Mb/s", Double($0) / 1_000_000) } ?? "encoder's choice"), audio \(made.hasAudio ? "AAC" : "none"), made \(when)")
+            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), hold \(hold)° [PHONE_HOLD], crop \(Int(made.sourceCrop.width))x\(Int(made.sourceCrop.height)) at \(Int(made.sourceCrop.minX)),\(Int(made.sourceCrop.minY)), \(made.fps) fps, bitrate \(made.bitrate.map { String(format: "%.1f Mb/s", Double($0) / 1_000_000) } ?? "encoder's choice"), audio \(made.hasAudio ? "AAC" : "none"), made \(when)")
             return true
         } catch {
             frameQueue.async { self.recordingActive = false }
@@ -4294,7 +4316,8 @@ final class CameraModel: NSObject, ObservableObject {
             Task {
                 let seconds: Double
                 do {
-                    seconds = try await VideoRecorder.exportPreRoll(file: file, trimOffset: PreRollRules.trimOffset(plan), metadata: metadata, to: out)
+                    seconds = try await VideoRecorder.exportPreRoll(file: file, trimOffset: PreRollRules.trimOffset(plan), metadata: metadata, to: out,
+                                                                    rotation: PhoneHold.trackRotation(self.recordingHold.withLock { $0 }))
                 } catch {
                     failed(error.localizedDescription)
                     return
@@ -4494,6 +4517,10 @@ final class CameraModel: NSObject, ObservableObject {
         repeatElapsed = 0
         repeatNextIn = nil
         isRepeating = true
+        // One phone hold for the whole run: a timelapse and a star trail need every frame the same size
+        // (Design/Phone-Hold.md). Ended in finishRepeat.
+        refreshHold()
+        beginHoldRun("Repeat")
         UIDevice.current.isBatteryMonitoringEnabled = true
         updateBattery()
         let limits = [settings.limitCount ? "\(settings.count) photos" : nil,
@@ -4595,6 +4622,8 @@ final class CameraModel: NSObject, ObservableObject {
         updateBattery()
         CaptureDiagnostics.mark("repeat finished: \(reason); \(shots) shots, \(frames.count) timelapse frames, battery \(batteryPercent.map { "\($0)%" } ?? "unknown")")
         isRepeating = false
+        // The trail photo's crop below is still taken at the run's hold (aspectCropAtPress reads it), then it ends.
+        defer { endHoldRun() }
         repeatNextIn = nil
         repeatStopReason = nil
         repeatFrames = []
@@ -5012,6 +5041,8 @@ final class CameraModel: NSObject, ObservableObject {
             : nil
         // Photos' aspect ratio as at the press (AspectRatioCapture.swift): applied when they are saved.
         let crop = aspectCropAtPress(captureMode == .single || captureMode == .burst ? "\(captureMode.rawValue.lowercased())" : nil)
+        // The phone hold at the press (logged by aspectCropAtPress): photos made from the live picture are turned to it.
+        let pressHold = captureHoldAngle
         // Where and which way at the press, for photos made from the live picture (pre-capture, high-speed
         // burst). Camera photos take their own snapshot when the camera is asked (takePhoto).
         // "When I move" without a fix good for a photo at the press: bound when the photos are saved (resolve; no wait
@@ -5054,7 +5085,7 @@ final class CameraModel: NSObject, ObservableObject {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {
                     await self.savePreCapture(before, adjustments: adjustments, setup: preSetup,
-                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) }, crop: crop?.forLiveFrames)
+                                              geo: frameShot.flatMap { self.captureGeo.resolve($0) }, crop: crop, hold: pressHold)
                 }
             }
         }
@@ -5066,7 +5097,7 @@ final class CameraModel: NSObject, ObservableObject {
             let bestSetup = recordSetupInPhotos ? setupRecord(mode: .preCaptureSharpest, framesTaken: nil, trigger: trigger) : nil
             Task { @MainActor in
                 await self.savePreCaptureSharpest(press: press, alsoSavedAll: alsoAll, adjustments: adjustments, setup: bestSetup,
-                                                  geo: self.captureGeo.resolve(bestGeo), crop: crop?.forLiveFrames)
+                                                  geo: self.captureGeo.resolve(bestGeo), crop: crop, hold: pressHold)
             }
         }
         do {
@@ -5078,7 +5109,7 @@ final class CameraModel: NSObject, ObservableObject {
                 try await heavyRun("Stack") { try await runStack(trigger: trigger) }
             case .burst where highSpeed:
                 try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup,
-                                            geo: frameShot.flatMap { captureGeo.resolve($0) }, crop: crop?.forLiveFrames)
+                                            geo: frameShot.flatMap { captureGeo.resolve($0) }, crop: crop, hold: pressHold)
             case .lucky:
                 try await heavyRun("Lucky") { await runLucky(trigger: trigger) }
             case .burst:
@@ -5237,6 +5268,11 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("stack start")
         // Photos' aspect ratio as at the press: the combined photo is cropped when it is saved (AspectRatioCapture.swift).
         let stackCrop = aspectCropAtPress("stack")
+        // Every frame at one phone hold (Design/Phone-Hold.md); a Repeat run already keeps its own.
+        let ownHoldRun = holdForRun.withLock { $0 } == nil
+        if ownHoldRun { beginHoldRun("stack") }
+        defer { if ownHoldRun { endHoldRun() } }
+        let stackHold = captureHoldAngle
         warningMonitor.checkStorage()
         // J15: with RAW on, the combined result is saved as a 16-bit TIFF too (storage allowing).
         let wantsTIFF = rawPlanNow(.stack).stackTIFF
@@ -5293,11 +5329,27 @@ final class CameraModel: NSObject, ObservableObject {
         let records0 = recordSetupInPhotos ? withData.map {
             setupRecord(mode: .stack, shot: $0, framesTaken: takenCount, trigger: trigger)
         } : []
+        // The whole lists under other names, so the size check below can keep the frames of one size under the old ones.
+        let (withDataAll, framesAll, peaksAll, stackTimesAll, records0All) = (withData, frames, peaks, stackTimes, records0)
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?, tiff: Data?, name: String?) in
-            let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
-            // Dark frames (build 5) subtracted when shutter, ISO and size match.
-            let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
+            let decodedAll = framesAll.compactMap { PhotoTools.uprightImage($0) }
+            guard decodedAll.count == framesAll.count else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
+            // Size check (Design/Phone-Hold.md): a frame of another size than the first (the phone turned mid-run) is
+            // left out and logged, as long stack and trails do; the stack crops to the first frame's size.
+            let sizes = decodedAll.map { (Int($0.extent.width), Int($0.extent.height)) }
+            let same = PhotoStacker.sameSizeIndices(sizes)
+            for k in decodedAll.indices where !same.contains(k) {
+                CaptureDiagnostics.mark("stack frame \(k + 1): skipped (size \(sizes[k].0)x\(sizes[k].1), the first frame's \(sizes[0].0)x\(sizes[0].1)) [PHONE_HOLD]",
+                                        level: .warning)
+            }
+            let decoded = same.map { decodedAll[$0] }
+            let withData = same.map { withDataAll[$0] }
+            let frames = same.map { framesAll[$0] }
+            let peaks = same.map { peaksAll[$0] }
+            let stackTimes = stackTimesAll.count == decodedAll.count ? same.map { stackTimesAll[$0] } : stackTimesAll
+            let records0 = records0All.count == decodedAll.count ? same.map { records0All[$0] } : records0All
+            // Dark frames (build 5) subtracted when shutter, ISO, size and hold match (audit D3).
+            let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, hold: stackHold, context: context)
             // The Lucky measure inside the eyepiece circle (brightness-normalised; research review recommendation 8),
             // on the decoded frames the stack combines. The circle is found once, on the first frame.
             let circle = images.first.flatMap { FrameAlignment.circle(in: $0, context: context) }
@@ -5479,7 +5531,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// like Burst (sharpness, halved if the picture moved enough to blur the frame), the sharpest kept.
     @MainActor
     private func runHighSpeedBurst(plan: BurstSettings, adjustments: PictureSettings, setup: SetupRecord?,
-                                   geo: CaptureGeo?, crop: AspectCrop?) async throws {
+                                   geo: CaptureGeo?, crop: AspectCrop?, hold: Int) async throws {
+        let orientation = frameOrientation(hold)
         let count = plan.shots
         let started = Date()
         let frames = await frameCollector.collect(count: count, timeout: 1 + Double(count) / 15, on: frameQueue)
@@ -5492,7 +5545,7 @@ final class CameraModel: NSObject, ObservableObject {
             if !plan.keepsAll { self.show("Picking the sharpest…") }
             let context = self.processingContext
             let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                let shots = frames.compactMap { FrameSaving.photo($0, context: context, geo: geo) }
+                let shots = frames.compactMap { FrameSaving.photo($0, context: context, geo: geo, orientation: orientation) }
                 if shots.count < frames.count {
                     CaptureDiagnostics.mark("high-speed burst: \(frames.count - shots.count) frames could not be made into photos")
                 }
@@ -5518,9 +5571,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// Pre-capture (build 4): the kept frames from before the press, all saved, oldest first.
     @MainActor
     private func savePreCapture(_ frames: [KeptFrame], adjustments: PictureSettings, setup: SetupRecord?, geo: CaptureGeo?,
-                                crop: AspectCrop?) async {
+                                crop: AspectCrop?, hold: Int) async {
         let context = processingContext
-        let shots = await Task.detached(priority: .userInitiated) { frames.compactMap { FrameSaving.photo($0, context: context, geo: geo) } }.value
+        let orientation = frameOrientation(hold)
+        let shots = await Task.detached(priority: .userInitiated) {
+            frames.compactMap { FrameSaving.photo($0, context: context, geo: geo, orientation: orientation) }
+        }.value
         if shots.count < frames.count {
             CaptureDiagnostics.mark("pre-capture: \(frames.count - shots.count) frames could not be made into photos", level: .error)
         }
@@ -5534,7 +5590,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// and saves the best marked "from before the press" (setup record mode PreCaptureSharpest, secondsBeforePress).
     @MainActor
     private func savePreCaptureSharpest(press: Double, alsoSavedAll: Bool, adjustments: PictureSettings, setup: SetupRecord?,
-                                        geo: CaptureGeo?, crop: AspectCrop?) async {
+                                        geo: CaptureGeo?, crop: AspectCrop?, hold: Int) async {
+        let orientation = frameOrientation(hold)
         let before = await frameCollector.preCapture(from: press - PreCaptureBest.windowSeconds, to: press, on: frameQueue)
         // The ring runs at 10 a second: wait for the first frame after the press, to compare with.
         try? await Task.sleep(nanoseconds: 150_000_000)
@@ -5565,7 +5622,7 @@ final class CameraModel: NSObject, ObservableObject {
         record?.secondsBeforePress = (ago * 100).rounded() / 100
         let frame = before[best]
         await queueSave("sharpest from before the press", photos: 1, kind: .preCaptureFrames) {
-            let shot = await Task.detached(priority: .userInitiated) { FrameSaving.photo(frame, context: context, geo: geo) }.value
+            let shot = await Task.detached(priority: .userInitiated) { FrameSaving.photo(frame, context: context, geo: geo, orientation: orientation) }.value
             guard let shot else {
                 CaptureDiagnostics.mark("sharpest from before the press: the frame could not be made into a photo", level: .error)
                 return
@@ -5994,7 +6051,8 @@ final class CameraModel: NSObject, ObservableObject {
                 // Let the frames reach zoom 1 before the RAW is asked: asked at once, iOS delivered a RAW pixel buffer
                 // its DNG writer gave no data for (iPhone 12, 2026-12-30, three runs). Session queue only, 0.3 s.
                 Thread.sleep(forTimeInterval: 0.3)
-                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                // The phone hold (PhoneHold.swift): Scope's calibrated hold, No scope's horizon level, a run's own.
+                let captureAngle: CGFloat? = CGFloat(self.captureHoldAngle)
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
@@ -6087,7 +6145,8 @@ final class CameraModel: NSObject, ObservableObject {
                 // Where a press's wait goes (SHUTTER_TIMING): the session queue may be busy with camera settings.
                 var timing = timing
                 timing?.onQueue = Self.hostNow()
-                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                // The phone hold (PhoneHold.swift): Scope's calibrated hold, No scope's horizon level, a run's own.
+                let captureAngle: CGFloat? = CGFloat(self.captureHoldAngle)
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
@@ -6585,7 +6644,8 @@ final class CameraModel: NSObject, ObservableObject {
         try mountingRefusesPhoto()
         return try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
-                let captureAngle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture
+                // The phone hold (PhoneHold.swift): Scope's calibrated hold, No scope's horizon level, a run's own.
+                let captureAngle: CGFloat? = CGFloat(self.captureHoldAngle)
                 if let connection = self.photoOutput.connection(with: .video), let angle = captureAngle,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
@@ -6754,6 +6814,7 @@ final class CameraModel: NSObject, ObservableObject {
             customExposureSupported: customExposureSupported,
             aspectRatio: usableAspectRatio.rawValue,
             aspectCrop: aspectMaskNow?.sent,
+            hold: remoteHold,
             metering: metering.rawValue,
             meteringCorrection: (Double(meterBias) * 10).rounded() / 10,
             bracket: bracket,
@@ -7725,7 +7786,9 @@ extension CameraModel {
         let shows = ScopeAids.of(scopeMode).levelIndicator
         let local = shows && levelLineOn && !screenDark
         let remote = shows && hasRemotePreview && remoteWatching
-        guard local || remote, let roll = motionMonitor.rollDeg else {
+        // The phone lying nearly flat (rollDeg nil, audit D6): no line (it spun), but the front/back tilt stays (the
+        // scope's elevation matters most when it points high; Design/Phone-Hold.md).
+        guard local || remote, motionMonitor.rollDeg != nil || motionMonitor.pitchDeg != nil else {
             levelRoll = nil
             levelPitchShown = nil
             if levelTilt != nil { levelTilt = nil }
@@ -7735,7 +7798,7 @@ extension CameraModel {
             if remoteLevelPitchCalibrated != nil { remoteLevelPitchCalibrated = nil }
             return
         }
-        let next = ScopeLevel.updated(levelRoll, rollDeg: roll)
+        let next = motionMonitor.rollDeg.map { ScopeLevel.updated(levelRoll, rollDeg: $0) }
         levelRoll = next
         // Scope with a scope calibration: the scope's own elevation, else the phone camera's (No scope ignores it).
         let isScope = scopeMode == .scope
@@ -7847,6 +7910,7 @@ extension CameraModel {
         lensInfo = info
         minZoom = CGFloat(mode == .noScope ? info.minUserZoom : 1)
         applyScopeAids(mode, reason: "switched by \(source)")
+        holdModeChanged("the switch to \(mode == .scope ? "Scope" : "No scope")")
         if !carrySettings {
             CaptureDiagnostics.mark(ScopeModeSettingsLog.entered(mode, source: enterSource, event: "switch", summary: "set by the configuration"))
         }

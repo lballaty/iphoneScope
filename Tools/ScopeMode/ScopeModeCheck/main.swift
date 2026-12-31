@@ -335,7 +335,8 @@ check("no switch with photos in flight or the trigger armed", model.contains("ph
 check("RAW choice remembered per mode", model.contains("ScopeModeRules.rawKey(from)") && model.contains("ScopeModeRules.rawAfterSwitch("))
 check("a failed swap rolls back and saves nothing", model.contains("rollBackScopeMode(rollback, failed: mode")
       && !model.contains("scopeMode = mode\n        UserDefaults.standard.set(mode.rawValue, forKey: ScopeMode.key)"))
-check("level line: hysteresis, nothing when unseen, remote at a low rate", model.contains("ScopeLevel.updated(levelRoll, rollDeg: roll)")
+// Build 13 (Design/Phone-Hold.md): the roll is nil while the phone lies flat, so the update is mapped over it.
+check("level line: hysteresis, nothing when unseen, remote at a low rate", model.contains("ScopeLevel.updated(levelRoll, rollDeg: $0)")
       && model.contains("levelTilt: remoteLevelTilt,") && model.contains("let local = shows && levelLineOn && !screenDark")
       && model.contains("let shows = ScopeAids.of(scopeMode).levelIndicator"))
 // The level line and tilt in Scope too (operator 2026-12-30): no screen may gate its switch on No scope again.

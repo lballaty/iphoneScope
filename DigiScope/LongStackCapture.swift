@@ -26,6 +26,10 @@
 //               most once a second, rendered on the stacker's queue; Stop and keep ends it like the shutter
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               blocked while mounting mode is on (MountingCapture.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import CoreImage
@@ -235,6 +239,11 @@ extension CameraModel {
         // J15 (Design/RAW-And-High-Resolution.md): with RAW on, the combined result is saved as a 16-bit TIFF too, for a
         // long stack from Stack's frame count and for a slow-shutter Long exposure alike (both run here).
         let wantsTIFF = rawPlanNow(.longStack).stackTIFF
+        // Every frame at one phone hold, and the dark master turned to it (Design/Phone-Hold.md, audit D3); a Repeat run
+        // already keeps its own.
+        let ownHoldRun = holdForRun.withLock { $0 } == nil
+        if ownHoldRun { beginHoldRun("long stack") }
+        defer { if ownHoldRun { endHoldRun() } }
         let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: frameDuration, iso: frameISO)
         let held = await holdCameraSettings()
         // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).

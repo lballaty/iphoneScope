@@ -75,6 +75,10 @@
 //               worktree-agent-a81a86168092629cb, J16/J17): No scope's Macro button (Focus tab) and Autofocus range (its More…)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import SwiftUI
@@ -2020,6 +2024,8 @@ struct ControlPanel: View {
                 }
             }
             .frame(width: 44, height: 44)
+            // No scope on the camera phone: the last photo turns with the hold (HoldIconTurn.swift; 0 on the remote).
+            .turnsWithHold()
         }
     }
 }
@@ -2088,6 +2094,8 @@ struct ShutterButton: View {
                     }
                 }
                 .foregroundStyle(.themeInk(on: .text))
+                // No scope on the camera phone: turned with the hold (HoldIconTurn.swift; 0 on the remote).
+                .turnsWithHold()
             }
             .frame(width: 64, height: 64)
             // Video pre-roll armed (J11): the last seconds are being kept; a press saves them with what follows.

@@ -19,6 +19,10 @@
 //               worktree-agent-ae4bf219993be8a40): segmented mode for video pre-roll (J11)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 13
 //               integration): video settings' plan and the pre-roll's segmented mode together (segments never carry sound)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
+//              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
+//              master hold, flat cutoff, Stack size check, remote upright picture
 //
 
 import AVFoundation
@@ -270,7 +274,11 @@ final class VideoRecorder: NSObject, AVAssetWriterDelegate, @unchecked Sendable 
 
     /// The pre-roll file (init segment + kept segments, PreRollRing) as a .mov at `out`, starting `trimOffset` seconds
     /// after its first frame, with `metadata` (the setup record). Returns the saved clip's length in seconds.
-    static func exportPreRoll(file: URL, trimOffset: Double, metadata: [AVMetadataItem], to out: URL) async throws -> Double {
+    /// `rotation`: the track's turn for the phone's hold at the press (PhoneHold.trackRotation; the writer was made when
+    /// pre-roll was armed, perhaps held another way), set on a passthrough composition (no re-encoding); nil keeps the
+    /// file's own.
+    static func exportPreRoll(file: URL, trimOffset: Double, metadata: [AVMetadataItem], to out: URL,
+                              rotation: Double? = nil) async throws -> Double {
         let asset = AVURLAsset(url: file)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw RecorderError.failed("the pre-roll file has no video")
@@ -278,10 +286,22 @@ final class VideoRecorder: NSObject, AVAssetWriterDelegate, @unchecked Sendable 
         let range = try await track.load(.timeRange)
         let start = range.start + CMTime(seconds: max(0, trimOffset), preferredTimescale: 600)
         guard start < range.end else { throw RecorderError.failed("nothing after the trim start") }
-        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
+        var source: AVAsset = asset
+        var exportRange = CMTimeRange(start: start, end: range.end)
+        if let rotation {
+            let composition = AVMutableComposition()
+            guard let turned = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                throw RecorderError.failed("no composition track for the hold")
+            }
+            try turned.insertTimeRange(exportRange, of: track, at: .zero)
+            turned.preferredTransform = CGAffineTransform(rotationAngle: rotation)
+            source = composition
+            exportRange = CMTimeRange(start: .zero, duration: exportRange.duration)
+        }
+        guard let export = AVAssetExportSession(asset: source, presetName: AVAssetExportPresetPassthrough) else {
             throw RecorderError.failed("no passthrough export")
         }
-        export.timeRange = CMTimeRange(start: start, end: range.end)
+        export.timeRange = exportRange
         export.metadata = metadata
         try await export.export(to: out, as: .mov)
         let saved = AVURLAsset(url: out)
