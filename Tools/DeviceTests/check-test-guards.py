@@ -21,7 +21,7 @@
 #              From the build 13 upload gate (iPhone 12 full camera-only run 2026-12-31; photos were saved and counted):
 #                8. Counts shown by SwiftUI are read past 999 ("1,108 selected"); no bare Int(label.split(" ").first).
 #                9. The Settings sheet's configuration row, ⋯ and Load are scrolled into view before the touch.
-#               10. Review's photo number is drawn (a shrinking principal item) and the swipe test reads the drawn text.
+#               10. Review's photo number is drawn (a strip above the photo on a compact width) and the swipe test reads it.
 #              Usage: check-test-guards.py [repo root] (run by Tools/run-mac-checks.sh as TestGuards). Exit 0 = PASS.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a3417d015d3a76998)
 # Created: 2026-12-31
@@ -127,14 +127,16 @@ check("ui: setups scrolls the configuration row, ⋯ and Load into view (reveal)
 check("ui: setups uses the list's last configuration when none is in use (not a SKIP that leaves the scroll untested)",
       'NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")' in setups_body and "using the list's last of" in setups_body)
 
-# 10. Review's photo number is drawn as the bar's middle item that shrinks (the plain title was dropped at 320 pt beside
-#     Blink, 100% and Edit: "2 of 1,135" only as the bar's identifier), and the swipe test reads that drawn text.
+# 10. Review's photo number is a strip above the photo on a compact width (the bar's title, and a shrinking principal
+#     item, were dropped at 320 pt beside Blink, 100% and Edit: "2 of 1,135" only as the bar's identifier), and the
+#     swipe test reads that drawn text.
 photo_view = open(os.path.join(root, "DigiScope", "Review", "ReviewPhotoView.swift"), encoding="utf-8").read()
-i10 = photo_view.find("ToolbarItem(placement: .principal)")
-principal = photo_view[i10:i10 + 900] if i10 >= 0 else ""
-check("review: the photo number is a shrinking principal item with its width logged",
-      'accessibilityIdentifier("review.position")' in principal and "minimumScaleFactor" in principal
-      and "photo number shown:" in principal)
+i10 = photo_view.find("private func photoNumberStrip(")
+strip = photo_view[i10:i10 + 1200] if i10 >= 0 else ""
+check("review: on a compact width the photo number is a strip above the photo, its width logged",
+      'accessibilityIdentifier("review.position")' in strip and "photo number shown:" in strip
+      and "if sizeClass == .compact, let asset { photoNumberStrip(asset) }" in photo_view
+      and "ToolbarItem(placement: .principal) { EmptyView() }" in photo_view)
 check("reviewselect: the swipe test reads the drawn photo number (review.position, width > 0)",
       'matching(identifier: "review.position")' in review and "e.frame.width >= 1" in review
       and "app.staticTexts.matching(NSPredicate(format: \"label BEGINSWITH %@\", \"\\(n) of \"))" not in review)

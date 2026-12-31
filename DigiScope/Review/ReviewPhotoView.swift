@@ -28,8 +28,8 @@
 //               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand, bottom bar) for Stack, long stack and star-trail photos; the
 //               saved copy is shown afterwards
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               build13 upload-gate fixes): the photo number ("2 of 1,135") is the bar's middle item, shrinking to fit
-//               320 pt beside Blink, 100% and Edit (the plain title was dropped there); its shown width is logged
+//               build13 upload-gate fixes): on a compact width the photo number ("2 of 1,135") is a strip above the
+//               photo (the bar's title was dropped at 320 pt beside Blink, 100% and Edit); its drawn width is logged
 //
 import MapKit
 import Photos
@@ -56,8 +56,30 @@ struct ReviewPhotoView: View {
     /// Blinking blown areas (BlownBlink, Design/Zebras-And-Blinkies.md), remembered on this phone.
     @AppStorage(BlownBlink.key) private var blinkBlown = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
+
+    /// The photo number ("2 of 1,135") in a thin strip above the photo on a compact width. As the navigation title it was
+    /// not drawn at all on a 320 pt phone: about 63 pt is left between the back button and Blink, 100% and Edit, and
+    /// UIKit drops a title that needs more (build 13 iPhone 12 runs 2026-12-31 17:05 and 18:19: the bar's identifier said
+    /// "2 of 1,135" / "1 of 1,143" and the bar held no text; a shrinking principal item was dropped the same way although
+    /// SwiftUI sized it 83 pt). Its drawn width is logged when it changes; 0 pt is a warning.
+    private func photoNumberStrip(_ asset: PHAsset) -> some View {
+        Text(verbatim: shownTitle(asset))
+            .font(.footnote.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(.themeText)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            .background(.themePanel)
+            .accessibilityIdentifier("review.position")
+            .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { width in
+                // Numbers, not the quoted title: quoted text is logged as the user's own and hidden.
+                ReviewLog.mark("photo number shown: \(index + 1) of \(library.assets.count) in a strip \(width) pt wide\(width < 1 ? " – NOT SHOWN" : "")",
+                               level: width < 1 ? .warning : nil)
+            }
+    }
     /// Videos have no 100 % and no editor (their frames are saved as photos instead, ReviewVideoView).
     private var isVideo: Bool { asset?.mediaType == .video }
 
@@ -103,27 +125,14 @@ struct ReviewPhotoView: View {
                     .onAppear { ReviewLog.mark("photo view: index \(index) of \(library.assets.count) not available", level: .warning) }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if sizeClass == .compact, let asset { photoNumberStrip(asset) } }
         .navigationTitle(asset.map { shownTitle($0) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // The photo number in the middle, one line, shrinking rather than dropped. As a plain navigation title it was
-            // not drawn at all on a 320 pt phone beside Blink, 100% and Edit once the total had four digits (build 13
-            // iPhone 12 run 2026-12-31 17:05: the bar's identifier said "2 of 1,135", no text on screen; the swipe test
-            // failed "swipe left: next photo" while the app logged "photo swipe left -> 2 of 1135"). The title stays for
-            // the back button and VoiceOver.
-            ToolbarItem(placement: .principal) {
-                if let asset {
-                    let title = shownTitle(asset)
-                    Text(verbatim: title)
-                        .font(.headline).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                        .accessibilityIdentifier("review.position")
-                        .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { width in
-                            // Numbers, not the quoted title: quoted text is logged as the user's own and hidden.
-                            ReviewLog.mark("photo number shown: \(index + 1) of \(library.assets.count) in \(width) pt\(width < 1 ? " – NOT SHOWN" : "")",
-                                           level: width < 1 ? .warning : nil)
-                        }
-                }
+            // On a compact width the photo number is the strip above the photo (photoNumberStrip), so the bar's title is
+            // left empty there rather than drawn twice where it fits (the title still names the back button and VoiceOver).
+            if sizeClass == .compact {
+                ToolbarItem(placement: .principal) { EmptyView() }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // Blinking blown areas (fitted view; BlownBlink): lit while on.
