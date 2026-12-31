@@ -22,6 +22,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the camera phone's aspect-ratio mask over the picture (AspectMaskView.swift)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the camera phone's smart-suggestion chip on the remote's picture
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): the drift arrow rises above the Photo/Video switch when that sits inside the photo
 //
 
@@ -64,6 +66,9 @@ struct RemotePreview: View {
     var layoutContext: [String] = []
     /// The camera phone's photo crop (RemoteState.aspectCrop): the part a photo leaves out is shaded (AspectMaskView.swift).
     var aspectCrop: [Double]? = nil
+    /// The camera phone's smart-suggestion chip (E29), and what its buttons send.
+    var suggestion: ShownSuggestion? = nil
+    var onSuggestion: (ShownSuggestion, SuggestionAnswer) -> Void = { _, _ in }
 
     @State private var tapMark: CGPoint?
     /// Where the finger came down, for the hold (SwiftUI's long press gives no location).
@@ -132,11 +137,18 @@ struct RemotePreview: View {
                 if image != nil, let tipInputs {
                     TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
                 }
+                // Smart suggestions (SmartSuggestionsView.swift, E29): the camera phone's chip, answered there.
+                let switchPlace = photoVideoSwitchShown ? PhotoVideoSwitchLayout.place(picture: rect) : nil
+                let driftLift = loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : PhotoVideoSwitchLayout.driftLift(switchPlace)
+                if image != nil {
+                    // Above the drift arrow and an inside Photo/Video switch (all three sat at the bottom middle).
+                    SuggestionOverlay(chip: suggestion, pictureRect: rect,
+                                      bottomInset: bottomInset + PhotoVideoSwitchLayout.chipLift(driftShown: driftArrow != nil,
+                                                                                                driftLift: driftLift, switchResult: switchPlace),
+                                      phone: "remote", answer: onSuggestion)
+                }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
-                                  bottomInset: bottomInset,
-                                  lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth)
-                                      : photoVideoSwitchShown ? PhotoVideoSwitchLayout.driftLift(PhotoVideoSwitchLayout.place(picture: rect)) : 0,
-                                  phone: "remote")
+                                  bottomInset: bottomInset, lift: driftLift, phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(
                         onDrag: { delta in

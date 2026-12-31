@@ -546,6 +546,17 @@ enum PhotoVideoSwitchLayout {
         return Double(result.size.height) + gap
     }
 
+    /// How far above the photo's bottom inset a bottom-centre chip (E29 smart suggestion) must sit to clear what is
+    /// already there: the drift arrow (24 pt badge raised by `driftLift`) when it shows, else the switch when it is inside
+    /// the photo. Build 13 merge: the chip and the drift arrow were both drawn at the bottom middle, on top of each other.
+    static func chipLift(driftShown: Bool, driftLift: Double, switchResult: Result?) -> Double {
+        if driftShown { return driftLift + driftBadgeHeight + gap }
+        return self.driftLift(switchResult)
+    }
+
+    /// The drift arrow badge's height (caption, 5 pt padding top and bottom; measured 24 pt on the iPhone 12).
+    static let driftBadgeHeight: Double = 24
+
     /// The always-on log line (one per change of place).
     static func logText(_ result: Result?, picture r: CGRect, phone: String) -> String {
         let photo = "photo \(Int(r.width.rounded()))x\(Int(r.height.rounded())) pt"

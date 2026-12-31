@@ -9,7 +9,7 @@
 
 ## The setting
 
-**Where:** ⋯ → Screen and power → **Flip picture** (Czech: **Otočit obraz**). It's the camera phone's own setting, kept between launches.
+**Where:** ⋯ → Screen and power → Picture aids → **Flip picture** (Czech: **Otočit obraz**). It's the camera phone's own setting, kept between launches.
 
 **The four choices:**
 

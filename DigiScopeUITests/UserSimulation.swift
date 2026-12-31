@@ -789,7 +789,7 @@ extension XCUIApplication {
          ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Power saver setting", "Bright view (screen only)",
           "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Nastavení úspory energie"], nil),
         (["Picture aids", "Pomůcky v obraze"],
-         ["Drift arrow", "Zebra level", "Level line", "Front/back tilt", "Flip picture", "Tips",
+         ["Drift arrow", "Zebra level", "Level line", "Front/back tilt", "Flip picture", "Tips", "Suggestions",
           "Šipka pohybu", "Úroveň zeber"], ["Screen and power", "Displej a napájení"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
          ["About justScope", "Send diagnostics", "Send feedback", "View the log",

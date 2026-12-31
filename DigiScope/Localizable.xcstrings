@@ -3164,6 +3164,17 @@
         }
       }
     },
+    "Battery %@: the power saver makes it last longer." : {
+      "comment" : "Suggestion chip: low battery during a heavy mode; the value is the battery, e.g. 15 %",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie %@: úspora energie ji prodlouží."
+          }
+        }
+      }
+    },
     "Battery 12%" : {
       "localizations" : {
         "cs" : {
@@ -3553,6 +3564,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Clara +%lld"
+          }
+        }
+      }
+    },
+    "Bright background, dark subject: Protect highlights keeps the bright parts." : {
+      "comment" : "Suggestion chip: backlit scene",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jasné pozadí, tmavý objekt: Chránit světla zachová jasná místa."
+          }
+        }
+      }
+    },
+    "Bright background, dark subject: a 3-photo bracket keeps both." : {
+      "comment" : "Suggestion chip: backlit scene on a still mount",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jasné pozadí, tmavý objekt: expoziční řada 3 snímků zachytí obojí."
           }
         }
       }
@@ -6510,6 +6543,17 @@
         }
       }
     },
+    "Dim and hand-held: %@ with ISO Auto keeps it sharp." : {
+      "comment" : "Suggestion chip: dark scene while hand-held; the value is a shutter speed, e.g. 1/125 s",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Málo světla a v ruce: %@ s ISO auto udrží ostrost."
+          }
+        }
+      }
+    },
     "Dim text" : {
       "comment" : "Theme colour role: secondary text",
       "localizations" : {
@@ -6573,6 +6617,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Texto atenuado no painel"
+          }
+        }
+      }
+    },
+    "Dim, and the phone is still: Stack combines frames into a cleaner photo." : {
+      "comment" : "Suggestion chip: dark scene on a still mount",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Málo světla a telefon stojí: Skládání spojí snímky do čistší fotky."
           }
         }
       }
@@ -6683,6 +6738,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tento tip už neukazovat"
+          }
+        }
+      }
+    },
+    "Don't suggest this again" : {
+      "comment" : "Suggestion card: turn this kind of suggestion off for good",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento návrh už nenabízet"
           }
         }
       }
@@ -9687,6 +9753,28 @@
         }
       }
     },
+    "Hand-held: Lucky needs a steady mount. Burst keeps the sharpest." : {
+      "comment" : "Suggestion chip: Lucky while hand-held",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V ruce: Lucky chce pevné uchycení. Série nechá nejostřejší."
+          }
+        }
+      }
+    },
+    "Hand-held: this will blur. Burst keeps the sharpest." : {
+      "comment" : "Suggestion chip: Stack or a slow shutter while hand-held",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V ruce: tohle se rozmaže. Série nechá nejostřejší."
+          }
+        }
+      }
+    },
     "Haptic" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11690,6 +11778,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Režim nízké spotřeby je zapnutý, proto je zapnutá i úspora energie v terénu"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on: the power saver uses less." : {
+      "comment" : "Suggestion chip: iOS Low Power Mode during a heavy mode",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úsporný režim je zapnutý: úspora energie spotřebuje méně."
           }
         }
       }
@@ -17087,6 +17186,17 @@
         }
       }
     },
+    "Power saver" : {
+      "comment" : "Suggestion chip button: turn the Field power saver on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úspora"
+          }
+        }
+      }
+    },
     "Power saver setting" : {
       "comment" : "⋯ menu: Field power saver Off / Automatic / Always on",
       "localizations" : {
@@ -17458,6 +17568,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Registos de problemas guardados (%lld) – enviar ou apagar"
+          }
+        }
+      }
+    },
+    "Protect" : {
+      "comment" : "Suggestion chip button: metering Protect highlights",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chránit"
           }
         }
       }
@@ -22384,6 +22505,17 @@
         }
       }
     },
+    "Stack 50" : {
+      "comment" : "Suggestion chip button: Stack with 50 frames",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládat 50"
+          }
+        }
+      }
+    },
     "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23284,6 +23416,94 @@
         }
       }
     },
+    "Suggested because it is dim and the phone has been still for the last 5 seconds." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože je málo světla a telefon posledních 5 sekund stojí."
+          }
+        }
+      }
+    },
+    "Suggested because it is dim and the phone is hand-held: ISO Auto raises the ISO, up to its ceiling, instead of slowing the shutter." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože je málo světla a telefon je v ruce: ISO auto zvýší ISO až po strop, místo aby prodloužilo čas."
+          }
+        }
+      }
+    },
+    "Suggested because part of the picture is pure white while most of it is dark." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože část obrazu je čistě bílá, zatímco většina je tmavá."
+          }
+        }
+      }
+    },
+    "Suggested because parts of the picture wobble against each other: heat shimmer. Lucky takes many short frames and keeps the sharpest." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože se části obrazu vůči sobě vlní: tetelení vzduchu. Lucky pořídí mnoho krátkých snímků a nechá nejostřejší."
+          }
+        }
+      }
+    },
+    "Suggested because the battery is low, Low Power Mode is on or the phone is hot, in a mode that works the phone hard." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože baterie dochází, je zapnutý úsporný režim nebo je telefon horký, v režimu, který telefon hodně zatěžuje."
+          }
+        }
+      }
+    },
+    "Suggested because the phone has been moving for the last 5 seconds, so each frame of a stack or a slow shutter blurs." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože se telefon posledních 5 sekund hýbe, takže každý snímek skládání nebo dlouhého času se rozmaže."
+          }
+        }
+      }
+    },
+    "Suggestion" : {
+      "comment" : "VoiceOver: the smart-suggestion chip on the picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Návrh"
+          }
+        }
+      }
+    },
+    "Suggestions" : {
+      "comment" : "⋯ menu switch: smart suggestions, a small chip that offers a better way to take the picture (e.g. Burst when hand-held)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Návrhy"
+          }
+        }
+      }
+    },
     "Switches both phones between the adjusted and the original picture" : {
       "localizations" : {
         "cs" : {
@@ -23789,6 +24009,17 @@
         }
       }
     },
+    "The air is shimmering at %@: Lucky keeps the steadiest moments." : {
+      "comment" : "Suggestion chip: heat shimmer at high zoom; the value is the zoom, e.g. 4×",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vzduch se vlní při %@: Lucky nechá nejklidnější okamžiky."
+          }
+        }
+      }
+    },
     "The album is empty." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -24226,6 +24457,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível ler o original."
+          }
+        }
+      }
+    },
+    "The phone is hot: the power saver lets it cool." : {
+      "comment" : "Suggestion chip: hot phone during a heavy mode",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je horký: úspora energie ho nechá vychladnout."
           }
         }
       }
@@ -26021,6 +26263,39 @@
         }
       }
     },
+    "Use Burst" : {
+      "comment" : "Suggestion chip button: switch to Burst",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série"
+          }
+        }
+      }
+    },
+    "Use Lucky" : {
+      "comment" : "Suggestion chip button: switch to Lucky",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lucky"
+          }
+        }
+      }
+    },
+    "Use Stack" : {
+      "comment" : "Suggestion chip button: switch to Stack",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládání"
+          }
+        }
+      }
+    },
     "Use my default" : {
       "comment" : "When justScope starts: open in the default role",
       "localizations" : {
@@ -26159,6 +26434,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Versão"
+          }
+        }
+      }
+    },
+    "Very dark, and the phone is still: a 50-frame stack gathers more light." : {
+      "comment" : "Suggestion chip: very dark scene on a still mount in Stack",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velká tma a telefon stojí: skládání 50 snímků nasbírá víc světla."
           }
         }
       }

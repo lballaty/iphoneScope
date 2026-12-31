@@ -65,6 +65,9 @@
 #               geofix): location checks read location.written (what went into the photo) and check location.shot_fix agrees
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 13
 #               integration): Burst is chosen before High-speed burst (the switch now shows in Burst only, as on the iPhone)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a13a9803975018289, E29): Tips and Suggestions on Screen and power's "Tips and suggestions ›"
+#               page (menu-hints) in MENU_ROW_PAGE and the menu-groups pages
 
 import argparse
 import json
@@ -86,7 +89,9 @@ MENU_ROW_PAGE = {
     "menu-power-saver": "menu-screen-power",
     "menu-power-auto": "menu-screen-power",
     "menu-drift": "menu-screen-power",
-    "menu-tips": "menu-screen-power",
+    "menu-hints": "menu-screen-power",
+    "menu-tips": "menu-hints",
+    "menu-suggestions": "menu-hints",
     "menu-flip": "menu-screen-power",
     "menu-bright": "menu-screen-power",
     "menu-about": "menu-about-diagnostics",
@@ -2383,8 +2388,9 @@ def menu_groups_checks(d):
     pages = [  # (opener taps after ⋯, page logName, rows expected on it, screenshot)
         ([], "main", ["menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
                       "menu-language", "menu-about-diagnostics"], "90-menu"),
-        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-flip", "menu-bright"],
+        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-hints", "menu-flip", "menu-bright"],
          "91-menu-screen-power"),
+        (["menu-screen-power", "menu-hints"], "hints", ["menu-back", "menu-tips", "menu-suggestions"], "92e-menu-hints"),
         (["menu-screen-power", "menu-flip"], "flip", ["menu-back", "flip-off", "flip-mirror", "flip-upsideDown", "flip-turnedRound"],
          "92d-menu-flip"),
         (["menu-screen-power", "menu-power-auto"], "power_auto",

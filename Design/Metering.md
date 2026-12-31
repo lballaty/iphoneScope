@@ -80,7 +80,7 @@ before build 13. The choice adds three more ways.
 2. **Protect highlights' thresholds** (0.5 % down, 0.1 % up, 3 s) are chosen, not measured on a real white bird.
    Check them on the scope; they are constants in Metering.swift and Metering.kt.
 3. **Spot follows the tap** (and the AE-lock hold). A tap in "focus only" mode does not move it.
-4. **The Android menu row** for the zebra level is on the ⋯ top level; on iPhone it is in Screen and power (see
+4. **The Android menu row** for the zebra level is on the ⋯ top level; on iPhone it is in Screen and power → Picture aids (see
    Design/Zebras-And-Blinkies.md).
 
 ## Checks

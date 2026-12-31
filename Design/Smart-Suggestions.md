@@ -1,0 +1,92 @@
+# Smart suggestions (plan E29, build 13 first rules)
+
+**File:** Design/Smart-Suggestions.md
+**Description:** The first smart-suggestion rules, built for the operator's priority "picture quality and the ability to take pictures under adverse conditions": when the situation makes the chosen way of shooting a poor fit (dark, hand-held, heat shimmer, backlight, low battery or heat), a small one-tap chip offers a better one. It never changes anything by itself. Rules, thresholds and their sources, the chip, logging, tests and the decisions made for the operator. Source of truth for `DigiScope/SmartSuggestions.swift` and `android/.../SmartSuggestions.kt`. The full design and research are in the release plan's `designs/E29-Smart-Suggestions.md` (operator's folder, not in the repo).
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
+**Created:** 2026-12-31
+**Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
+
+## What the user sees
+
+- A slim chip at the **bottom of the live picture**, centred, at most 360 pt wide: one or two lines of reason with the real value ("The air is shimmering at 4×: …"), an **action button** ("Use Lucky") and **×** (not now).
+- A tap on the reason (or the ⓘ) opens a small card: one more sentence, **Don't suggest this again** and **OK**.
+- Nothing changes until the action is tapped. The action does exactly what the Shoot or Exposure tab would do, and the usual confirmation shows.
+- **⋯ → Screen and power → Picture aids → Suggestions** (CS **Návrhy**; Picture aids since the build 13 layout fixes, 2026-12-31: Screen and power had eleven rows, past a 320 x 693 pt phone) switches them all on or off, next to Tips. On by default; each phone its own.
+- **Remote:** the iPhone/iPad/Mac remote shows the same chip from the camera phone's state; its buttons act on the camera phone. The remote's own Suggestions switch hides the chip on the remote only.
+
+The operator's request, verbatim (2026-12-29): *"if a phone is handheld do we really want to stack? maybe not? so ask the user"*. The chip is that question: it asks, the person decides.
+
+## The rules (most important first; one chip at a time)
+
+| Kind (log id) | When | Action | Chip text (EN) |
+|---|---|---|---|
+| `power` | battery ≤ 20 % unplugged, Low Power Mode, or thermal state / camera pressure serious or worse, **while** in a heavy mode (Stack, Lucky, Video, Long exposure, bracket) and the power saver is off | Field power saver on (this session) | Battery 15 %: the power saver makes it last longer. / The phone is hot: the power saver lets it cool. / Low Power Mode is on: the power saver uses less. |
+| `handheldShake` | hand-held, and Lucky; or Stack whose frames will blur (measured blur ≥ 1.5 px, or high magnification); or Single at 1/15 s or slower that will blur | Burst | Hand-held: Lucky needs a steady mount. Burst keeps the sharpest. / Hand-held: this will blur. Burst keeps the sharpest. |
+| `lowLightHandheld` | hand-held, dim, Single or Burst, ISO Auto off, and the shutter now is slower than one that keeps the measured movement under 0.5 px | Manual shutter at that speed with ISO Auto (its ceiling, 1600 by default) | Dim and hand-held: 1/125 s with ISO Auto keeps it sharp. |
+| `lowLightMounted` | still mount, dim, Single or Burst | Stack | Dim, and the phone is still: Stack combines frames into a cleaner photo. |
+|  | still mount, very dark, Stack of 12 | Stack 50 frames | Very dark, and the phone is still: a 50-frame stack gathers more light. |
+| `shimmer` | still mount, high magnification, median shimmer ≥ 0.5 px over 5 s, not dim, Single/Burst/Stack, Lucky offered | Lucky | The air is shimmering at 4×: Lucky keeps the steadiest moments. |
+| `backlit` | auto exposure, over 2 % of the picture blown and the picture's average under 0.35, metering not Protect highlights, no bracket | Protect highlights; on a still mount in Single, a 3-photo bracket of ±1 EV instead | Bright background, dark subject: Protect highlights keeps the bright parts. / … a 3-photo bracket keeps both. |
+
+**Very shaky** (the shake dot reads shaking) suppresses every chip: the person is moving or repositioning, and the E16 shake tip already speaks.
+
+### Derived situations and their thresholds
+
+| Situation | Rule | Source |
+|---|---|---|
+| Hand-held | motion sensors read *not still* in ≥ 60 % of the last 5 s (≥ 8 samples at 2 a second), and no remote/Siri/trigger press in the last 10 s | E29 §4; sensor levels from `MotionMonitor` (still < 0.02 rad/s, scaled for No scope by `ScopeAids.shakeScale`). On the scope in a breeze the sensors read 0.003–0.004 rad/s (Design/Stabilize-Tremor-and-Shimmer.md), far under the still limit |
+| Mounted | sensors *still* in ≥ 80 % of the last 5 s, or a remote/Siri/trigger press in the last 10 s | E29 §4 |
+| Dim | (auto exposure or ISO Auto) and ISO ≥ 1600 or ≥ 80 % of the camera's highest; or the picture's average under 0.12; or auto exposure at 1/15 s or slower | E16 `Tips.darkISO`, `Tips.darkMean`; `SlowShutterRules.liveSlowest` |
+| Very dark | average under 0.06, or ISO ≥ 95 % of the highest | half of E16's dark mean; the camera at its limit [U, tune from the log] |
+| Blur per frame | confirmed peak picture speed × shutter ≥ 1.5 px; without a measurable picture: shutter ≥ 1/15 s or high magnification | `PictureSteadiness.settlingBlur` (1.5 px), tuned on the device 2026-12-11 |
+| Hand-held shutter | 0.5 px ÷ picture speed, rounded down to 1/30, 1/60, 1/125, 1/250 or 1/500 s; 1/60 s when not measurable | `PictureSteadiness.stillBlur` (0.5 px); Google Night Sight's motion metering (E29 §2.1); 1/60 s is twice the "1 / focal length" rule at 26 mm |
+| High magnification | zoom ≥ 3×, or the eyepiece ring found in Scope | E29 §4 |
+| Shimmer | median of the picture checks' tile disagreement over 5 s ≥ 0.5 photo px | Design/Stabilize-Tremor-and-Shimmer.md: baseline 0.12 px, "well above ~0.5 photo px" is its line for shimmer that matters |
+| Backlit | blown share > 2 % of the 16 × 12 grid (≥ 250/255) and average < 0.35 | E16 `Tips.clippedShare`; 0.35 is under mid-grey (18 % grey ≈ 0.46 in sRGB), so most of the picture is dark while part is blown [U, tune from the log] |
+| Low battery / hot | unplugged ≤ 20 %; Low Power Mode; thermal or camera pressure serious+ | E29 §4 (same test as `HeavyRunCooldown`) |
+
+All are starting values: every chip and every suppressed rule is logged with the measured values, so field logs tune them.
+
+### Rate limits and exclusions
+
+- A rule must **hold 3 s** (E16's hold) before its chip appears; hand-held needs its 5 s window first.
+- **At most one chip every 3 minutes** (any kind), **each kind at most every 10 minutes**.
+- **×** keeps that kind quiet for the rest of the session **in that mode**; "Don't suggest this again" turns the kind off for good; switching Suggestions off and on again brings back every turned-off kind (decision 5).
+- A chip goes by itself after **12 s**, or as soon as its situation ends, without counting as an answer.
+- **Never during capture**: a chip on screen goes the moment a shot, recording, Repeat, countdown or Steady wait starts. Never while mounting, in the first 5 s after the camera starts, or while nobody can see it (camera screen off and no remote).
+
+## Cost and battery
+
+The rules read values the app already keeps on the main thread (sensor level at 30 Hz, picture checks at 10 a second, the brightness grid twice a second, battery and heat on change). They run **twice a second**, from the motion handler that already runs (no new timer, sensor, frame read or render). The engine keeps two 5 s rings (10 entries each). The chip is drawn only while it shows. Battery effect: none measurable.
+
+## Logging (always on, no personal data)
+
+- `SUGGEST_SHOWN kind=<id> action=<id> (<phone>); <measured values>` — mode, hand-held share, shutter and exposure mode, ISO of max, mean, clipped, zoom and ring, picture speed and blur, shimmer median, battery, Low Power Mode, heat, saver, metering, bracket.
+- `SUGGEST_ANSWER kind=<id> answer=accept|dismiss|neverAgain|timeout|gone|shooting|excluded after 2.4 s (<phone>)`; an accepted action logs its own usual line ("capture mode …", "[AUTO_ISO] …", "metering …") from the source "suggestion".
+- `SUGGEST_SUPPRESSED kind=<id> reason=dismissedThisSession|sameKindWithin10min|anotherWithin3min|veryShaky; <values>` — once per kind and reason per session, so "why didn't it suggest?" can be answered.
+- `SUGGEST_FORCED kind=<id> (-diagFakeSuggestion)` for the device test; `smart suggestions switched on/off (<phone>)`; `suggestion turned off: <id>; off now: …`.
+- The chip on screen logs `SUGGEST_CHIP drawn kind=<id> (<phone>)` once when it appears (proves it was drawn, for the device test).
+
+## Tests
+
+- **Mac check** `Tools/SmartSuggestions/SmartSuggestionsCheck` (in `Tools/run-mac-checks.sh`): each rule triggers on its values and not on the near miss; priority; very shaky suppresses; the 3 s hold; the 3-minute gap, the 10-minute per kind, the session quiet after ×; never while busy / mounting / unseen / starting; the chip ends on a shot, on timeout and when the situation ends; turned-off kinds and their stored form; the hand-held shutter; every kind has English and Czech text that fits two lines at 13 pt in the chip's width at 320 pt.
+- **Android JVM** `SmartSuggestionsTest`: the same cases on `SmartSuggestions.kt`.
+- **Device** `Tools/DeviceTests/suggestions.sh` (iPhone 12, camera alone): one launch per kind with `-diagFakeSuggestion <kind>`, which feeds the real engine fixed measurements for that rule (it still holds 3 s, logs the values and is rate limited); checks `SUGGEST_SHOWN` with the right action and values, `SUGGEST_CHIP drawn`, and with `-diagSuggestionAnswer accept` the action carried out (its own log line). Settings restored and compared; mounting mode turned off for the run and back on after.
+
+## Parity
+
+- Android has the same rules, chip, switch, strings and logging, except **shimmer**: Android computes no shimmer measure (its drift measure follows the whole picture only). Adding one would be new per-frame work, which this feature must not add, so Android has no `shimmer` rule (android/PARITY.md).
+- Browser remote (Android's web remote): no chip yet.
+- **Android's switch is one tap deeper:** Screen and power was at its 10-row limit at 320 dp, so Tips and Suggestions share a page there: ⋯ → Screen and power → Tips and suggestions › (CS "Tipy a návrhy"). iPhone: Suggestions is a row after Tips in Screen and power → Picture aids (build 13 layout fixes).
+- Android test hook: debug launch extras `diagFakeSuggestion <kind>` and `diagSuggestionAnswer …` (answers 1 s after the chip). Its "very shaky / hand-held" input needs a gyroscope; without one, neither hand-held nor mounted is decided (power and backlit still work). Android's power text says "Low Power Mode" where Android calls it "Battery saver" (to reword at the text review).
+
+## Decisions made for the operator (overnight, 2026-12-31)
+
+1. **A chip, not a card above the tabs.** E29 §6.2 drew a card above the tab row; the build 13 brief asked for "a small one-tap suggestion chip". The chip sits at the bottom of the picture, never over the shutter, tabs, "!" or histogram. It covers about a fifth of the photo at 320 pt while it shows, so the overlay log reports it as a prompt the person answers ("opened by the user"), exempt from the 5 % overlay rule like an opened card; it goes by itself after 12 s.
+2. **Hand-held Stack in the dark is left alone** unless its frames will blur (E29 S2: that is what HDR+ and Night Sight do). Hand-held Lucky always gets the Burst chip.
+3. **Hand-held low light suggests ISO Auto at a measured shutter** (motion metering), not Stack: a fixed sharp shutter with ISO rising to its ceiling. The ceiling stays as the person set it (1600 by default).
+4. **Backlit:** hand-held → Protect highlights (works on any shot); on a still mount in Single → a 3-photo ±1 EV bracket, which keeps both ends for merging (E3 merge is not in the app yet).
+5. **× is "not now"** (quiet for the session in that mode); "Don't suggest this again" is in the chip's card (E29 Q4 (a)). The master switch restores turned-off kinds when switched back on (E29 Q5's list is not built; this is the simplest way back).
+6. **Power saver from a chip is the session switch** (Field power saver on), not the saved setting.
+7. **No "saves battery" claims** in the texts beyond "makes it last longer" for the power saver itself (E29 Q7).

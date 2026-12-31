@@ -111,6 +111,8 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): liveComposite (the result building up), the remote gets that picture instead of live frames, the 12-frame
 //               Stack and star trails feed the preview, Stop and keep (stopAndKeep command)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): smart suggestions: the chip state, the rules' inputs (suggestionInputs), run twice a second from handleMotion, .suggestion answers
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): a tap in Scope at infinity says what it did; the save bound is a load (ShutterRules.maxLoad, RAW counts 2)
 //
 
@@ -349,8 +351,9 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var shotsTaken = 0
     /// The newest photo as it was taken (ShotRecords.swift), sent in the state for an assistant's picture tools.
     @Published var lastShot: ShotInfo?
-    /// In load units (ShutterRules.maxLoad: 12, a photo with RAW 2), so 12 processed or 6 RAW photos may wait.
-    static let maxPendingSaves = ShutterRules.maxLoad
+    /// In load units (ShutterRules.maxLoad: 12, a photo with RAW 2), so 12 processed or 6 RAW photos may wait. A literal,
+    /// because the Mac connector's mirror (Tools/MacConnector/WireMirror.swift) is checked against it.
+    static let maxPendingSaves = 12
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
     @Published var message: String?
@@ -617,6 +620,16 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var exposure: ExposureAnalysis?
     /// Last sample at a tip threshold change. Avoid publishing noise to SwiftUI and the remote.
     @Published var tipLight: PictureChecks.Light?
+    /// Smart suggestions (E29, SmartSuggestionsCamera.swift): the chip on screen, shown on both phones. Main.
+    @Published var suggestion: ShownSuggestion?
+    var suggestionEngine = SuggestionEngine()
+    var lastSuggestionTick = Date.distantPast
+    /// The latest brightness grid reading (twice a second; tipLight is published only at its thresholds). Any queue.
+    let suggestionLight = OSAllocatedUnfairLock<PictureChecks.Light?>(initialState: nil)
+    /// The latest measurable picture check's shimmer, photo px (nil when not measurable). Main.
+    var suggestionShimmer: Double?
+    /// When and from where the shutter was last pressed (a remote, Siri or trigger press means the phone isn't held). Main.
+    var lastShutterPress: (at: Date, source: String)?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
     /// Exposure correction the app adds to the person's EV for the metering choice (MeteringWatch, Metering.swift): in
@@ -1763,6 +1776,11 @@ final class CameraModel: NSObject, ObservableObject {
         }
         updateShakeLevel(now)
         updateLevelLine(now)
+        // Smart suggestions (E29): twice a second from this handler, which already runs (no timer of its own).
+        if now.timeIntervalSince(lastSuggestionTick) >= SmartSuggestions.tick - 0.02 {
+            lastSuggestionTick = now
+            tickSuggestions(now, inputs: suggestionInputs(now))
+        }
         let level = sensorLevel
         if level != .still {
             // Hold the motion trigger until 1 s after the phone is still again. Checking only at
@@ -1872,6 +1890,7 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("picture steadiness: picture jumped (no tile matched, \(sample.tiles) of 16 with detail): shaking")
         }
         notePictureMeasurable(sample.measurable, tiles: sample.tiles, now: now)
+        suggestionShimmer = sample.measurable && !sample.jumped ? Double(sample.shimmer) : nil
         guard sample.measurable else {
             pictureLevel = nil
             pictureCalmSince = nil
@@ -1900,6 +1919,40 @@ final class CameraModel: NSObject, ObservableObject {
         }
         updateShakeLevel(now)
         resumeSteadyIfCalm(now)
+    }
+
+    /// A remote shows this phone's picture (smart suggestions' log says the chip is on both phones). Main.
+    var snapshotHasRemote: Bool { hasRemotePreview }
+
+    /// What smart suggestions judge, from values this phone already keeps (E29; SmartSuggestions.swift). Main.
+    func suggestionInputs(_ now: Date) -> SuggestionInputs {
+        let mode: SuggestionInputs.Mode
+        switch captureMode {
+        case .single: mode = .single
+        case .burst: mode = .burst
+        case .stack: mode = .stack
+        case .lucky: mode = .lucky
+        case .video: mode = .video
+        }
+        let light = suggestionLight.withLock { $0 }
+        let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
+        let speed: Double? = pictureLevel == nil ? nil : recentPictureSpeed.map(\.1).max().map(Double.init)
+        let press = lastShutterPress.flatMap { now.timeIntervalSince($0.at) <= 10 ? $0.source : nil }
+        let ownPress = press == nil || press == CaptureSource.screenCommandSource || press == CaptureSource.sideButtonCommandSource
+        return SuggestionInputs(
+            mode: mode, stackFrames: stackFrames, luckyOffered: true,
+            autoExposure: !isManualExposure, isoAuto: isoAuto, exposure: exposureDuration,
+            deviceMaxExposure: deviceMaxDuration, iso: Double(iso), maxISO: Double(maxISO),
+            mean: light?.mean, clipped: light?.clipped, meteringHighlights: metering == .highlights,
+            bracketOn: bracket.isOn && captureMode == .single, zoom: Double(zoom), scope: scopeMode == .scope,
+            ringFound: eyepieceRing != nil, sensorStill: sensorLevel == .still, veryShaky: shake == .shaking,
+            pictureSpeed: speed, shimmer: suggestionShimmer, remotePressRecent: !ownPress,
+            batteryUnplugged: unpluggedBatteryLevel, lowPowerMode: lowPowerMode,
+            hot: thermal.rawValue >= ProcessInfo.ThermalState.serious.rawValue || cameraPressure >= .serious,
+            powerSaverOn: fieldPowerSaver, mounting: mounting.isOn,
+            busy: isCapturing || isRepeating || isRecording || isLongStacking || countdown != nil || isWaitingForSteady
+                || exposingSeconds != nil,
+            unseen: screenDark && !hasRemotePreview)
     }
 
     private func configureSession() {
@@ -4493,6 +4546,7 @@ final class CameraModel: NSObject, ObservableObject {
     func shutter(delay: Int) {
         // Shutter delay is measured from here (ShutterDelay.swift, SHUTTER_TIMING lines).
         let pressedAt = Self.hostNow()
+        lastShutterPress = (Date(), commandSource)
         if recordLocation { captureGeo.wantFreshFix() }
         if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
             pendingTriggerOverride = nil
@@ -6457,7 +6511,8 @@ final class CameraModel: NSObject, ObservableObject {
                 var state = $0.state
                 state.elapsedSeconds = Date().timeIntervalSince($0.started)
                 return state
-            }
+            },
+            suggestion: suggestion
         )
     }
 
@@ -6588,6 +6643,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
+        case .suggestion(let kind, let answer): answerSuggestion(kind: kind, answer: answer, source: source)
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
         case .logFocusReading: focusAid.requestLog(from: source)

@@ -35,6 +35,8 @@
 //               worktree-agent-a81a86168092629cb, J16/J17): setMacro and setFocusRange refused while mounting
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): stopAndKeep allowed while mounting (it only ends a run)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the suggestion command refused while mounting
 //
 
 import Foundation
@@ -196,6 +198,9 @@ enum MountingRules {
         "setISOAuto", "setISOCeiling",
         // Macro and the autofocus range (J16/J17, Design/Macro.md): lens and focus settings, set after Done.
         "setMacro", "setFocusRange",
+        // Smart suggestions (E29, Design/Smart-Suggestions.md): no chip shows while mounting; a late answer would change
+        // the mode or exposure, so it is refused like the setting it carries.
+        "suggestion",
     ])
 
     /// The case name of a command as the log writes it ("shutter(delay: 0)" -> "shutter").

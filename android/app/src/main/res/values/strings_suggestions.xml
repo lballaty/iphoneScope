@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_suggestions.xml
+  Description: English strings for smart suggestions (plan E29, Design/Smart-Suggestions.md): the chip's reason texts
+               with the real value, its action buttons, the card's one more sentence per kind, "Don't suggest this again",
+               and the ⋯ menu's Suggestions switch with its "Tips and suggestions" page. Czech in
+               values-cs/strings_suggestions.xml (StringsTest keeps the two in step; SmartSuggestionsTest checks every kind
+               has its texts and that they fit two lines at 320 dp).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
+  Created: 2026-12-31
+-->
+<resources>
+    <!-- ⋯ → Screen and power → Tips and suggestions › → Suggestions. -->
+    <string name="suggestions">Suggestions</string>
+    <string name="menu_hints">Tips and suggestions</string>
+    <!-- The chip's content description, its × ("not now") and the card. -->
+    <string name="suggest_chip">Suggestion</string>
+    <string name="suggest_dismiss">Not now</string>
+    <string name="suggest_never">Don\'t suggest this again</string>
+    <string name="suggest_ok">OK</string>
+    <!-- power -->
+    <string name="suggest_power_battery">Battery %1$d %%: the power saver makes it last longer.</string>
+    <string name="suggest_power_hot">The phone is hot: the power saver lets it cool.</string>
+    <string name="suggest_power_low">Low Power Mode is on: the power saver uses less.</string>
+    <string name="suggest_action_power_saver">Power saver</string>
+    <string name="suggest_why_power">Suggested because a demanding mode is running while the battery is low, the phone is hot or the battery saver is on. The power saver stays on for this session.</string>
+    <!-- handheldShake -->
+    <string name="suggest_shake_lucky">Hand-held: Lucky needs a steady mount. Burst keeps the sharpest.</string>
+    <string name="suggest_shake_other">Hand-held: this will blur. Burst keeps the sharpest.</string>
+    <string name="suggest_action_burst">Use Burst</string>
+    <string name="suggest_why_handheld_shake">Suggested because the phone has been moving for the last 5 seconds.</string>
+    <!-- lowLightHandheld: %1$s is the suggested shutter ("1/125 s"). -->
+    <string name="suggest_low_handheld">Dim and hand-held: %1$s with ISO Auto keeps it sharp.</string>
+    <string name="suggest_action_iso_auto">ISO Auto</string>
+    <string name="suggest_why_low_light_handheld">Suggested because the picture is dim and the phone is held in the hand: a shorter shutter stops the blur and ISO Auto keeps the brightness.</string>
+    <!-- lowLightMounted -->
+    <string name="suggest_low_mounted_stack">Dim, and the phone is still: Stack combines frames into a cleaner photo.</string>
+    <string name="suggest_action_stack">Use Stack</string>
+    <string name="suggest_low_mounted_long">Very dark, and the phone is still: a 50-frame stack gathers more light.</string>
+    <string name="suggest_action_long_stack">Stack 50</string>
+    <string name="suggest_why_low_light_mounted">Suggested because the picture is dim and the phone has been still for the last 5 seconds.</string>
+    <!-- shimmer: %1$s is the zoom ("4×"). Never shown on Android (no shimmer measure), kept for parity. -->
+    <string name="suggest_shimmer">The air is shimmering at %1$s: Lucky keeps the steadiest moments.</string>
+    <string name="suggest_action_lucky">Use Lucky</string>
+    <string name="suggest_why_shimmer">Suggested because the picture has been shimmering at high magnification for the last 5 seconds.</string>
+    <!-- backlit -->
+    <string name="suggest_backlit_protect">Bright background, dark subject: Protect highlights keeps the bright parts.</string>
+    <string name="suggest_action_protect">Protect</string>
+    <string name="suggest_backlit_bracket">Bright background, dark subject: a 3-photo bracket keeps both.</string>
+    <string name="suggest_action_bracket">Bracket</string>
+    <string name="suggest_why_backlit">Suggested because part of the picture is blown out while most of it is dark.</string>
+</resources>

@@ -11,7 +11,7 @@
 
 - A small "!" in a round chip at the **top right of the photo**, once a tip has applied for **3 seconds** (no flicker). It goes when the tip no longer applies.
 - A tap opens a small card: the tip, **Don't show this tip** (turns that one off for good), **OK**.
-- **⋯ → Screen and power → Tips** switches all tips on or off (each phone its own; on by default).
+- **⋯ → Screen and power → Picture aids → Tips** switches all tips on or off (each phone its own; on by default).
 
 ## The tips (most urgent first; a turned-off one gives way to the next)
 

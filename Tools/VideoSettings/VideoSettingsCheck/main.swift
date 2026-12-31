@@ -213,6 +213,12 @@ do {
           PhotoVideoSwitchLayout.logText(p, picture: phone, phone: "camera phone"))
     check("log line: not shown names the share", PhotoVideoSwitchLayout.logText(nil, picture: small, phone: "remote").contains("5.8 %"),
           PhotoVideoSwitchLayout.logText(nil, picture: small, phone: "remote"))
+    // The E29 suggestion chip (bottom centre) clears the drift arrow, else an inside switch, else sits at the bottom.
+    check("chip above the drift arrow", PhotoVideoSwitchLayout.chipLift(driftShown: true, driftLift: 0, switchResult: p) == 30)
+    check("chip above a lifted drift arrow and the inside switch",
+          PhotoVideoSwitchLayout.chipLift(driftShown: true, driftLift: PhotoVideoSwitchLayout.driftLift(q), switchResult: q) == 54 + 30)
+    check("chip above the inside switch, no drift arrow", PhotoVideoSwitchLayout.chipLift(driftShown: false, driftLift: 0, switchResult: q) == 54)
+    check("chip at the bottom: nothing there", PhotoVideoSwitchLayout.chipLift(driftShown: false, driftLift: 0, switchResult: p) == 0)
     let ipad = CGRect(x: 129, y: 60, width: 623, height: 831)  // iPad Air remote, sideways
     check("iPad remote: in the margin", PhotoVideoSwitchLayout.place(picture: ipad)?.placement == .margin)
 }

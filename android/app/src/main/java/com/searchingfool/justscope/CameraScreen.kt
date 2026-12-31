@@ -93,8 +93,14 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and Sharpest from before the press (J11, PreRoll.kt)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): Shoot More… Full resolution (Single only, cameras with a maximum-resolution mode): No
+//               scope size choice, Scope switch with the "adds size, not detail" note, as the iPhone
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the result of a Long exposure, Stack or star-trail run builds up over
 //               the live view with its label and Stop and keep (LiveCompositeOverlay)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip (SuggestionChip.kt) at the bottom centre
+//               of the picture; ⋯ → Screen and power → Tips and suggestions › (Tips, Suggestions)
 
 package com.searchingfool.justscope
 
@@ -507,6 +513,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     var menu by remember { mutableStateOf(false) }
     val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
     val tipsOn by c.tipsOn.collectAsStateWithLifecycle()
+    val suggestionsOn by c.suggestionsOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -641,6 +648,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // The "!" tips on the picture (TipBadge.kt, plan E16).
                         tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
                             pick { c.setTips(!tipsOn, "menu") }
+                        }
+                        // The smart-suggestion chips (SuggestionChip.kt, plan E29), beside Tips.
+                        tag == "menu-suggestions" -> MenuToggle(stringResource(R.string.suggestions), suggestionsOn, tag) {
+                            pick { c.setSuggestions(!suggestionsOn, "menu") }
                         }
                         // Flip picture (FlipMode.kt, E13): Off, Mirror, Upside down, Turned round.
                         tag.startsWith("flip-") -> {
@@ -805,6 +816,7 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.POWER_AUTO -> stringResource(R.string.power_mode)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
     MenuPage.FLIP -> stringResource(R.string.flip_picture)
+    MenuPage.HINTS -> stringResource(R.string.menu_hints)
     MenuPage.ZEBRA -> stringResource(R.string.zebra_level)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
@@ -1171,6 +1183,18 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
             TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
+            // The smart-suggestion chip (SuggestionChip.kt, plan E29): bottom centre of the picture, above the Photo /
+            // Video switch and the Repeat line; not over an open More… or Repeat card or the scope focus strip.
+            val suggestionChip by c.suggestion.collectAsStateWithLifecycle()
+            if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
+                // Above the drift arrow too when it shows (build 13 merge: on a narrow picture the drift arrow is lifted
+                // 40 dp over the switch and the chip at 46 dp lay on it).
+                val driftShown = driftOn && ui.driftArrow != null
+                val chipLift = maxOf(6 + (if (pvShown) 40 else 0) + (if (ui.repeatStatus != null) 28 else 0),
+                    if (driftShown) driftLift.toInt() + DRIFT_BADGE_DP + 6 else 0)
+                SuggestionChip(suggestionChip, onAnswer = { a, k -> c.answerSuggestion(a, k) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = chipLift.dp))
+            }
             // The full-screen drags' readout and one-time tip (FullScreenGestures.kt).
             FullScreenDragOverlay(dragReadout, fsDrags, tipsEnabled, Modifier.align(Alignment.TopCenter))
             ui.countdown?.let {
@@ -1486,6 +1510,9 @@ private fun VideoSettingsSection(c: CameraController) {
 
 /** Below this picture width (dp) the drift arrow sits above the Photo / Video switch rather than beside it. */
 private const val PV_BESIDE_DRIFT_DP = 420f
+
+/** The drift arrow badge's height (12 sp text, 5 dp padding top and bottom), for what must sit above it. */
+private const val DRIFT_BADGE_DP = 24
 
 /**
  * Photo / Video (J10): two segments on the live picture; the chosen one filled. Disabled while recording or during a
@@ -2013,6 +2040,35 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             // Burst only, as on the iPhone (build 13 merge: one line less in Single at 320 dp).
             if (s.shootMode == ShootMode.BURST)
                 Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+        }
+        // Build 13 Full resolution (FullResolutionRule): Single photos only, only on a camera with a maximum-resolution
+        // mode, as on the iPhone: No scope a size choice "Resolution: Standard / Full", Scope a switch with the note that
+        // a scope adds size, not detail. The choice is kept per Scope mode.
+        caps.fullPhoto?.let { full ->
+            if (s.shootMode == ShootMode.SINGLE) {
+                val res by c.photoResolution.collectAsStateWithLifecycle()
+                val fullMp = ((full.width.toLong() * full.height + 500_000) / 1_000_000).toInt()
+                if (s.cameraMode == CameraMode.NO_SCOPE) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        Text(stringResource(R.string.full_resolution_label), color = Dim, fontSize = 12.sp, maxLines = 1,
+                            modifier = Modifier.padding(end = 6.dp))
+                        val stdMp = ((caps.jpegSize.width.toLong() * caps.jpegSize.height + 500_000) / 1_000_000).toInt()
+                        Choice(listOf(stringResource(R.string.full_resolution_standard, stdMp), stringResource(R.string.full_resolution_full, fullMp)),
+                            if (res == PhotoResolution.FULL) 1 else 0, "resolution", compact = true) { i ->
+                            c.setPhotoResolution(if (i == 1) PhotoResolution.FULL else PhotoResolution.STANDARD, "screen")
+                        }
+                    }
+                    // The note while Full is chosen only (layout matrix 2026-12-31: always shown, it pushed Bracketing
+                    // under the card's footer at 320 dp in English and Czech, AND-CARD-SHOOT-MORE-FULL-NOSCOPE).
+                    if (res == PhotoResolution.FULL) Note(stringResource(R.string.full_resolution_note))
+                } else {
+                    Toggle(stringResource(R.string.full_resolution_switch, fullMp), res == PhotoResolution.FULL, "full-resolution") {
+                        c.setPhotoResolution(if (res == PhotoResolution.FULL) PhotoResolution.STANDARD else PhotoResolution.FULL, "screen")
+                    }
+                    if (res == PhotoResolution.FULL) Note(stringResource(R.string.full_resolution_scope_note))
+                }
+            }
         }
         // Side buttons as one choice row: Off / Photo / Photo + hold lock. Off: the volume keys change the volume again
         // (for a clamp that presses them; Design/Mounting-Mode.md). J6: with "Photo + hold lock" a short press of volume

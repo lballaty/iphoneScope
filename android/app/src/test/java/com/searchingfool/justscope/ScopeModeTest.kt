@@ -495,8 +495,8 @@ class ScopeModeTest {
         for ((file, words) in listOf("src/main/res/values/strings.xml" to "focus stays at infinity",
                                       "src/main/res/values-cs/strings.xml" to "zůstává na nekonečnu")) {
             val xml = java.io.File(file).readText()
-            assertTrue("$file scope_tap_exposure", Regex("name="scope_tap_exposure">[^<]*$words").containsMatchIn(xml))
-            assertTrue("$file scope_tap_manual_exposure", Regex("name="scope_tap_manual_exposure">[^<]*$words").containsMatchIn(xml))
+            assertTrue("$file scope_tap_exposure", Regex("(?i)name=\"scope_tap_exposure\">[^<]*$words").containsMatchIn(xml))
+            assertTrue("$file scope_tap_manual_exposure", Regex("(?i)name=\"scope_tap_manual_exposure\">[^<]*$words").containsMatchIn(xml))
         }
     }
 }

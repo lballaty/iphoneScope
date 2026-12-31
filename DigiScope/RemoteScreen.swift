@@ -78,6 +78,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the camera phone's run building up: label and Stop and keep over the picture
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the remote's Suggestions switch (hides the chip here) and the chip's answers sent to the camera phone
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout; ⋯ → Screen and power → Picture aids
 //
 
@@ -108,6 +110,8 @@ struct RemoteScreen: View {
         link.remoteState?.shownScopeMode == .noScope ? $driftArrowNoScope : $driftArrow
     }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
+    /// Smart suggestions (E29) on this remote: off hides the camera phone's chip here (the rules run on the camera phone).
+    @AppStorage(SmartSuggestions.enabledKey) private var suggestionsOn = true
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
     /// connected. While connected the camera phone's setting rules, shared by both phones.
     @AppStorage("nightMode") private var localNightMode = false
@@ -665,7 +669,9 @@ struct RemoteScreen: View {
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext,
                       // Photos' aspect ratio, or in Video mode the 16:9 video's part (Design/Video-Settings.md).
-                      aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil)
+                      aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil,
+                      suggestion: link.connectedPeer != nil && suggestionsOn ? state.suggestion : nil,
+                      onSuggestion: { chip, answer in link.send(.suggestion(kind: chip.kind.rawValue, answer: answer.rawValue)) })
             // No scope's level line (E23 Q4), from the camera phone's tilt; this device's own switch; not over the loupe.
             .overlay {
                 if levelLine && !loupe {
@@ -1014,6 +1020,14 @@ struct RemoteScreen: View {
                                    }
                                }
                                if connected { aids.append(TipsSetting.menuRow(isOn: $tipsOn)) }
+                               // Smart suggestions (E29): this remote's switch only hides the camera phone's chip here;
+                               // with the other picture aids.
+                               if connected {
+                                   aids.append(SuggestionsSetting.menuRow(isOn: Binding(get: { suggestionsOn }, set: { on in
+                                       suggestionsOn = on
+                                       CaptureDiagnostics.mark("smart suggestions switched \(on ? "on" : "off") (remote; hides or shows the camera phone's chip here)")
+                                   })))
+                               }
                                if !aids.isEmpty { screen.append(.submenu(MenuGroups.pictureAids, image: "square.on.square.dashed", aids)) }
                                // Older phones as the remote (E6): fewer live pictures, less work on both phones.
                                screen.append(.toggle(String(localized: "Light remote (older phones)",

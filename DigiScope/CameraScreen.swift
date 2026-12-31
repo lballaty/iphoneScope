@@ -69,6 +69,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): the result building up over the live view, with its label and Stop and keep
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the smart-suggestion chip on the photo and ⋯ → Screen and power → Suggestions
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): Photo/Video switch placed by PhotoVideoSwitchLayout (drift arrow lifted only when it is inside the photo); ⋯ → Screen and power → Picture aids; the focus aid no wider than the room beside the loupe box
 //
 
@@ -98,6 +100,14 @@ struct CameraScreen: View {
     /// The drift arrow's switch for the mode in use.
     private var driftArrowOn: Binding<Bool> { camera.scopeMode == .scope ? $driftArrow : $driftArrowNoScope }
     @AppStorage(Tips.enabledKey) private var tipsOn = true
+    /// Smart suggestions (E29), this phone's switch: the rules run here, on the camera phone.
+    @AppStorage(SmartSuggestions.enabledKey) private var suggestionsOn = true
+    private var suggestionsBinding: Binding<Bool> {
+        Binding(get: { suggestionsOn }, set: { on in
+            suggestionsOn = on
+            CameraModel.suggestionsSwitched(on, phone: "camera phone")
+        })
+    }
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var savedLoupe = false
     @Environment(\.scenePhase) private var scenePhase
@@ -802,6 +812,19 @@ struct CameraScreen: View {
                 TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),
                            histogramHeight: exposureWarnings && camera.exposure != nil ? histogramHeight : 0,
                            phone: "camera phone")
+                // Smart suggestions (SmartSuggestionsView.swift, plan E29): bottom centre of the photo; nothing changes
+                // until its action is tapped. Not drawn while this phone's screen is off (the remote shows it then).
+                // Above the drift arrow and an inside Photo/Video switch (all three sat at the bottom middle).
+                let chipDriftShown = driftArrowOn.wrappedValue && !camera.screenDark && camera.driftArrow != nil
+                let chipLift = PhotoVideoSwitchLayout.chipLift(
+                    driftShown: chipDriftShown,
+                    driftLift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : PhotoVideoSwitchLayout.driftLift(switchPlace),
+                    switchResult: switchPlace)
+                SuggestionOverlay(chip: camera.screenDark ? nil : camera.suggestion,
+                                  pictureRect: LoupeView.pictureRect(in: previewSize),
+                                  bottomInset: (fullScreen ? 96 : 8) + chipLift, phone: "camera phone") { chip, answer in
+                    camera.handle(.suggestion(kind: chip.kind.rawValue, answer: answer.rawValue))
+                }
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {
@@ -1167,6 +1190,8 @@ struct CameraScreen: View {
                                aids.append(FlipMode.menuRow(selected: Binding(get: { camera.flipMode.index },
                                                                               set: { camera.setFlipMode(FlipMode.at($0)) })))
                                aids.append(TipsSetting.menuRow(isOn: $tipsOn))
+                               // Smart suggestions (E29): the chip on the photo, so with the other picture aids.
+                               aids.append(SuggestionsSetting.menuRow(isOn: suggestionsBinding))
                                screen.append(.submenu(MenuGroups.pictureAids, image: "square.on.square.dashed", aids))
                                // Scope only, first on the top level (operator 2026-12-30: "calibration should be quickly
                                // available from main menu"). Nine rows in Scope (thirteen ran past the bottom of a 320 x

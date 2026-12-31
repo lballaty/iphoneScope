@@ -11,7 +11,7 @@ so this is it.
 
 ## Zebras
 
-- **Level** (⋯ → Screen and power → Zebra level on iPhone/iPad/Mac; ⋯ → Zebra level on Android): 100 % ("Pure white
+- **Level** (⋯ → Screen and power → Picture aids → Zebra level on iPhone/iPad/Mac; ⋯ → Zebra level on Android): 100 % ("Pure white
   only"), 98 %, 95 %, 90 %. Each phone keeps its own (`zebraLevel`); a remote marks the picture it receives at its own
   level. Default 98 %.
 - **Measure:** the brightest colour channel of each analysed pixel (the blown test's own measure, iPhone), 0…255:
@@ -46,5 +46,5 @@ so this is it.
 
 1. **98 % as the default** (= the old marking), not 100 %: no change for existing users.
 2. **Stripes only between the level and blown**, solid as before for blown.
-3. **iPhone's row is in Screen and power** (the ⋯ top level fits a 320 × 693 pt phone in Czech only at its current
+3. **iPhone's row is in Screen and power → Picture aids** (since the build 13 layout fixes, 2026-12-31: Screen and power had grown to eleven rows) (the ⋯ top level fits a 320 × 693 pt phone in Czech only at its current
    length); Android put it on its top level, which its menu test allows.

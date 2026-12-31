@@ -93,6 +93,11 @@ struct ShutterRulesTests {
         }
         check("8 quick Single presses, none saved yet: all taken", refused == 0)
         check("a photo with RAW weighs 2", ShutterRules.load(.photos, items: 1, raw: true) == 2)
+        // CameraModel keeps the bound as a literal (the Mac connector's mirror is checked against it): the same number.
+        let model = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../DigiScope/CameraModel.swift")
+        let modelText = (try? String(contentsOf: model, encoding: .utf8)) ?? ""
+        check("CameraModel.maxPendingSaves is ShutterRules.maxLoad", modelText.contains("static let maxPendingSaves = \(ShutterRules.maxLoad)\n"),
+              "not found in \(model.path)")
         check("live frames weigh nothing, RAW or not", ShutterRules.load(.preCaptureFrames, items: 9, raw: true) == 0)
         check("6 RAW photos waiting hold the shutter (the old bound for RAW)",
               ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: false, single: true,
