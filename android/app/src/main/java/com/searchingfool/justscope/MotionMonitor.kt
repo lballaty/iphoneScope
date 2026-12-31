@@ -4,6 +4,8 @@
 //              reports 0, so the picture's own movement decides alone; that is logged once.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): `reading` (gyroscope present and running) for smart suggestions
 
 package com.searchingfool.justscope
 
@@ -34,6 +36,9 @@ class MotionMonitor(context: Context) : SensorEventListener {
     @Volatile private var hz = PowerSaverPolicy.MOTION_HZ
     @Volatile private var decay = PowerSaverPolicy.motionDecay(hz)
     @Volatile private var running = false
+
+    /** The gyroscope exists and is being read (smart suggestions record no hand-held sample otherwise, E29). */
+    val reading: Boolean get() = gyro != null && running
 
     fun start() {
         if (gyro == null) {

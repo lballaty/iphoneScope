@@ -17,6 +17,8 @@
 //              They change saved settings: the device test backs them up before and restores them after.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): the latest brightness grid kept for smart suggestions
 //
 
 import AVFoundation
@@ -44,6 +46,8 @@ extension CameraModel {
               let light = Self.sampleLight(pb) else { return }
         let mean = light.mean
         lastLumaCheck = t
+        // Smart suggestions read the latest reading (no extra pixel reads; SmartSuggestionsCamera.swift).
+        suggestionLight.withLock { $0 = light }
         if Tips.lightChanged(from: lastTipLight, to: light) {
             lastTipLight = light
             DispatchQueue.main.async { self.tipLight = light }

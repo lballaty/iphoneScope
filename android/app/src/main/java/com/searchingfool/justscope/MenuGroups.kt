@@ -6,8 +6,8 @@
 //                ⋯   Grid · Exposure warnings · Night theme (red) · Appearance… · Screen and power › ·
 //                    Names and albums… · Language › (Android 13 and later) · About and diagnostics ›
 //                Screen and power   Screen off · Field power saver · Power saver setting › (Off / Automatic /
-//                                   Always on, build 11) · Drift arrow · Tips · Flip picture › (E13) · Bright view ›
-//                                   (hidden while the power saver is on, as before)
+//                                   Always on, build 11) · Drift arrow · Tips and suggestions › (Tips · Suggestions,
+//                                   E29) · Flip picture › (E13) · Bright view › (hidden while the power saver is on)
 //                About and diagnostics   About justScope · Manual · Send diagnostics · Send feedback · View the log ·
 //                                        Remote from a computer (and, while problem logs are kept, "Problem logs
 //                                        kept (N) – send or delete" after Send diagnostics)
@@ -24,6 +24,10 @@
 //               feat/loglonger): menu-kept row on About and diagnostics while problem logs are kept
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): "Zebra level ›" (menu-zebra) after Exposure warnings: 100 / 98 / 95 / 90 %
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): "Tips and suggestions ›" (menu-hints) in place of the Tips row,
+//               with Tips and the new Suggestions switch: Screen and power was at its ten-row budget with the level rows,
+//               so a Suggestions row beside Tips would have run below the fold at 320 dp in Czech
 
 package com.searchingfool.justscope
 
@@ -34,6 +38,7 @@ enum class MenuPage(val tag: String, val parent: MenuPage?, val logName: String)
     POWER_AUTO("menu-power-auto", SCREEN_POWER, "power_auto"),
     BRIGHT("menu-bright", SCREEN_POWER, "bright"),
     FLIP("menu-flip", SCREEN_POWER, "flip"),
+    HINTS("menu-hints", SCREEN_POWER, "hints"),
     ZEBRA("menu-zebra", MAIN, "zebra"),
     LANGUAGE("menu-language", MAIN, "language"),
     ABOUT_DIAGNOSTICS("menu-about-diagnostics", MAIN, "about_diagnostics"),
@@ -91,10 +96,12 @@ object MenuGroups {
         // E23: the level line's switch (both modes since 2026-12-30, [showsLevel]) follows the drift arrow's (that mode's own switch), then the level's
         // front/back tilt readout (operator 2026-12-30), only while the level is on ([levelOn]).
         MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag, "menu-drift",
-            "menu-level".takeIf { showsLevel }, "menu-level-pitch".takeIf { showsLevel && levelOn }, "menu-tips", MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
+            "menu-level".takeIf { showsLevel }, "menu-level-pitch".takeIf { showsLevel && levelOn }, MenuPage.HINTS.tag, MenuPage.FLIP.tag, MenuPage.BRIGHT.tag.takeIf { !saverOn })
         MenuPage.POWER_AUTO -> FieldPowerMode.entries.map(::powerModeTag)
         MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
         MenuPage.FLIP -> FlipMode.entries.map(::flipTag)
+        // The "!" tips (E16) and the smart-suggestion chips (E29) side by side.
+        MenuPage.HINTS -> listOf("menu-tips", "menu-suggestions")
         MenuPage.ZEBRA -> ZebraLevel.CHOICES.map(::zebraTag)
         MenuPage.LANGUAGE -> listOf(languageTag(null)) + languages.map { languageTag(it) }
         // "Problem logs kept (N) – send or delete" right after Send diagnostics, only while snapshots are kept (KeptLogs.kt).

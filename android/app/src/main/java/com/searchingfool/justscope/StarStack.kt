@@ -26,6 +26,8 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): RunningMean.preview / RunningMax.preview / LongStack.preview, the
 //               live composite's picture sampled out of the accumulators (Design/Live-Long-Exposure.md)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): RunningMean.linearSample and LongStack.meanImage for the long stack's 16-bit TIFF
 
 package com.searchingfool.justscope
 
@@ -274,6 +276,9 @@ class RunningMean(val w: Int, val h: Int) {
             LinearLight.toLevel(mean[i + 2])
     }
 
+    /** Linear-light mean of sample [i] (pixel i / 3, channel i % 3, R G B), clamped 0..1, for the 16-bit TIFF (build 13). */
+    fun linearSample(i: Int): Double = mean[i].toDouble().coerceIn(0.0, 1.0)
+
     /**
      * The live composite's preview (J18): the mean so far sampled (nearest, every k-th pixel) into [pw] x [ph] ARGB,
      * without copying the whole buffer. ≈ pw x ph samples (0.7 M at 960 x 720).
@@ -366,6 +371,8 @@ class LongStack(
     var chain = Affine.IDENTITY; private set
 
     private var mean: RunningMean? = null
+    /** The running mean itself (linear light), for the 16-bit TIFF (build 13); null before the first frame. */
+    val meanImage: RunningMean? get() = mean
     private var first: LumaImage? = null
     private var previousStars: List<Star> = emptyList()
 

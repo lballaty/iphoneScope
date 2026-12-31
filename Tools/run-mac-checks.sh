@@ -64,6 +64,7 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14): FocusBracketCheck; MergeExposuresCheck builds BracketMerge.swift (halo gate, Merge bracket section)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb): MacroCheck (Macro where possible and the autofocus range limit, J16/J17)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): LiveCompositeCheck (watch a long exposure build up) and StretchCheck (stretch for star stacks)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289): SmartSuggestionsCheck (E29 smart suggestions: each rule, the rate limits, the chip texts at 320 pt in EN/CS)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -111,6 +112,7 @@ CHECKS=(
   "WhiteBalance/WhiteBalanceGainCheck|$D/WhiteBalanceGainLimits.swift|"
   "WhiteBalance/WhiteBalancePresetCheck|$D/WhiteBalancePreset.swift $D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
+  "SmartSuggestions/SmartSuggestionsCheck|$D/SmartSuggestions.swift|$ROOT"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "Pairing/PairingCryptoCheck|$D/PairingCrypto.swift|"
   "Pairing/PairingHandshakeCheck|$D/PairingHandshake.swift $D/PairingCrypto.swift|"
