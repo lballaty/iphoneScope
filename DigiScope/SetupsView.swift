@@ -27,6 +27,9 @@
 //               feat/scopelevelcal): Calibrate aim… explained in plain words, pointing to ⋯ → Calibrate scope level
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J4): each configuration's mount in its actions ("Mount: Scope", the mode's two mounts as rows)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 settings sheet fixes): sheet instance, action rows drawn/gone and a 0.5 s read-back of ⋯ logged;
+//               the redraw key includes the open actions
 //
 
 import SwiftUI
@@ -228,7 +231,8 @@ struct SetupsSheet: View, Equatable {
     var body: some View {
         // Self-check: every drawing, with what it shows (SheetRedrawMeter).
         let _ = redraws.note("\(String(describing: state))|\(nightMode)|\(String(describing: timer))|\(editing?.hashValue ?? 0)|\(renaming ?? "")|"
-                             + "\(askingNewConfiguration)|\(confirmOverwrite ?? "")|\(confirmDeleteConfiguration ?? "")|\(confirmDeleteFraming ?? "")")
+                             + "\(askingNewConfiguration)|\(confirmOverwrite ?? "")|\(confirmDeleteConfiguration ?? "")|\(confirmDeleteFraming ?? "")|"
+                             + "\(actionsFor ?? "")|\(mountFor ?? "")")
         NavigationStack {
             Group {
                 if let state {
@@ -571,6 +575,15 @@ struct SetupsSheet: View, Equatable {
                 let open = actionsFor != config.name
                 actionsFor = open ? config.name : nil
                 CaptureDiagnostics.mark("settings sheet: configuration actions \(open ? "shown" : "hidden") for \(config.name) (sheet \(instance))")
+                // Read back after the next drawings: the state the sheet holds then (build 13 run 19:59: "shown",
+                // yet the icon stayed ⋯ and no rows were drawn).
+                let wanted = open ? config.name : nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    let held = actionsFor
+                    CaptureDiagnostics.mark("settings sheet: configuration actions 0.5 s later: \(held ?? "none") (sheet \(instance))"
+                                            + (held == wanted ? "" : " – NOT HELD (wanted \(wanted ?? "none"))"),
+                                            level: held == wanted ? .info : .error)
+                }
             } label: {
                 Image(systemName: actionsFor == config.name ? "chevron.up.circle" : "ellipsis.circle")
                     .imageScale(.large).padding(.leading, 4)

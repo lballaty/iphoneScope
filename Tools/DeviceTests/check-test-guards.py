@@ -132,14 +132,29 @@ check("ui: setups uses the list's last configuration when none is in use (not a 
 #     swipe test reads that drawn text.
 photo_view = open(os.path.join(root, "DigiScope", "Review", "ReviewPhotoView.swift"), encoding="utf-8").read()
 i10 = photo_view.find("private func photoNumberStrip(")
-strip = photo_view[i10:i10 + 1200] if i10 >= 0 else ""
-check("review: on a compact width the photo number is a strip above the photo, its width logged",
+strip = photo_view[i10:i10 + 2400] if i10 >= 0 else ""
+check("review: on a compact width the photo number is a strip above the photo, the text's own width logged",
       'accessibilityIdentifier("review.position")' in strip and "photo number shown:" in strip
+      and "text \\(textWidth) pt in a strip \\(stripWidth) pt" in strip and "NOT SHOWN IN FULL" in strip
       and "if sizeClass == .compact, let asset { photoNumberStrip(asset) }" in photo_view
       and "ToolbarItem(placement: .principal) { EmptyView() }" in photo_view)
 check("reviewselect: the swipe test reads the drawn photo number (review.position, width > 0)",
       'matching(identifier: "review.position")' in review and "e.frame.width >= 1" in review
       and "app.staticTexts.matching(NSPredicate(format: \"label BEGINSWITH %@\", \"\\(n) of \"))" not in review)
+check("reviewselect: the photo number strip is checked in Czech on the device (testPhotoNumberStripCzech)",
+      "func testPhotoNumberStripCzech()" in review and 'openReview(language: "cs", locale: "cs_CZ")' in review)
+
+# 11. The camera phone's Settings sheet is a QuietSheet like the remote's (a plain .sheet on the camera screen rebuilt it
+#     with every readout, 4-6 times a second: SETTINGS_SHEET_REDRAWS FAIL, and a ⋯ tap logged "shown" while the
+#     screenshot showed no action rows), its redraw key includes the open actions, and the ⋯ state is read back.
+camera_screen = open(os.path.join(root, "DigiScope", "CameraScreen.swift"), encoding="utf-8").read()
+setups_view = open(os.path.join(root, "DigiScope", "SetupsView.swift"), encoding="utf-8").read()
+check("camera: the Settings sheet is presented through QuietSheet (no plain .sheet(isPresented: $showSetups))",
+      ".background(QuietSheet(isPresented: $showSetups," in camera_screen and ".sheet(isPresented: $showSetups)" not in camera_screen)
+check("settings sheet: the redraw key includes the open ⋯ actions and mount choices",
+      '"\\(actionsFor ?? "")|\\(mountFor ?? "")"' in setups_view)
+check("settings sheet: ⋯ logs the rows drawn and reads its state back 0.5 s later",
+      "settings sheet: action rows drawn for" in setups_view and "configuration actions 0.5 s later:" in setups_view)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

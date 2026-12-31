@@ -27,6 +27,8 @@
 //               video settings test)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 upload-gate fixes): the "N selected" count is read past 999 ("1,108 selected"), raw label logged
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 settings sheet fixes): testPhotoNumberStripCzech (the photo number strip in Czech, screenshot kept)
 //
 
 #if !targetEnvironment(simulator)
@@ -51,10 +53,10 @@ final class ReviewSelectDeviceTests: XCTestCase {
     private func cell(_ i: Int) -> XCUIElement { app.buttons["review.cell.\(i)"] }
 
     /// Review as the app's root (-diagReviewModule YES), the justScope source chosen.
-    private func openReview() throws {
+    private func openReview(language: String = "en", locale: String = "en_US") throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "An iPad is always the remote")
         app.launchArguments = ["-diagCapture", "YES", "-diagReviewModule", "YES", "-isRemoteMode", "NO",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons["Allow Full Access"]
@@ -185,6 +187,26 @@ final class ReviewSelectDeviceTests: XCTestCase {
         app.images["review.image.fitted"].swipeRight()
         XCTAssertTrue(shown(first + 1), "swipe right: previous photo")
         print("REVIEWSELECT swipe: \(first + 1) → \(first + 2) → \(first + 1) by swiping")
+    }
+
+    /// The photo number strip in Czech at the phone's width ("1 z 1 145"): shown, its text narrower than the screen and
+    /// whole (build 13: the number moved from the bar's title, which was dropped at 320 pt, into a strip above the photo).
+    /// The app logs the text's own width ("photo number shown: …, text N pt in a strip M pt (cs)").
+    func testPhotoNumberStripCzech() throws {
+        try openReview(language: "cs", locale: "cs_CZ")
+        var i = 0
+        while i < 40, cell(i).exists, !cell(i).label.hasPrefix("Fotka"), !cell(i).label.hasPrefix("Photo") { i += 1 }
+        let first = cell(i).exists ? i : 0
+        cell(first).tap()
+        let position = app.descendants(matching: .any).matching(identifier: "review.position").firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 15), "photo number strip shown in Czech")
+        let screen = app.windows.firstMatch.frame
+        let label = position.label
+        print("REVIEWSELECT czech: photo number “\(label)” at \(position.frame) on a \(Int(screen.width)) pt screen (item \(first + 1))")
+        XCTAssertTrue(label.hasPrefix("\(first + 1) z "), "Czech photo number “N z M”: “\(label)”")
+        XCTAssertGreaterThanOrEqual(position.frame.width, 1, "drawn")
+        XCTAssertLessThanOrEqual(position.frame.maxX, screen.maxX + 0.5, "inside the screen")
+        Sweeps.keepScreenshot("review photo number in Czech")
     }
 
     func testDeleteSeveralTakesOnlyTheTwoJustTaken() throws {
