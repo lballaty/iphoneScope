@@ -74,8 +74,8 @@ final class LayoutMatrixUITests: XCTestCase {
     private var role = "camera"
     private var counts = ["PASS": 0, "FAIL": 0, "WARN": 0, "SKIP": 0]
     private var entries = 0
-    /// The front/back tilt chip on the screen being inspected (allowedOverlaps' "levelPitch.text").
-    private var levelPitchFrame: CGRect?
+    /// Frames of the containers allowedOverlaps names as "inside:<id>" on the screen being inspected.
+    private var insideFrames: [String: CGRect] = [:]
 
     /// Overlaps that are intended, each with its reason: (identifier or label of one element, of the other, reason).
     /// "*" matches anything. The live picture ("picture.visible") is not a control or a text, so the badges, histogram,
@@ -93,7 +93,14 @@ final class LayoutMatrixUITests: XCTestCase {
         // 2026-12-30: the chip keeps it readable). A turned line's frame is its bounding box, so any nearby place
         // overlaps it at some roll (build 13 run, phone on its side: levelIndicator 11x138 × levelPitch).
         ("levelIndicator", "levelPitch", "the tilt reading's chip over the turning level line, by design"),
-        ("levelIndicator", "levelPitch.text", "the tilt reading's own text (inside the levelPitch chip)"),
+        ("levelIndicator", "inside:levelPitch", "the tilt reading's own text (inside the levelPitch chip)"),
+        // The level line turns with the phone; held on its side it runs down the photo's middle, where a smart suggestion
+        // (E29, bottom centre, dismissable, user-actionable) may lie over its lower end (build 13 device run, phone on its side).
+        ("levelIndicator", "suggestion.*", "a smart-suggestion chip over the turned level line's end, by design"),
+        // "Photos are saved on: … – right for …?" sits over the top of the panel by design (TransferReminder, once per
+        // session and destination, closed with OK); the walk inspects it once and closes it (build 13 device run).
+        ("inside:transferReminder", "panelTabs", "the transfer reminder over the panel's tab bar, by design, closed with OK"),
+        ("transferReminder", "panelTabs", "the transfer reminder over the panel's tab bar, by design, closed with OK"),
     ]
 
     /// Texts the tests look up by what they say, in Czech (DigiScope/Localizable.xcstrings).
@@ -512,8 +519,10 @@ final class LayoutMatrixUITests: XCTestCase {
             skip("\(p)-STATE-NOSCOPE", "the Scope / No scope switch is not on screen (a camera phone without modes?)")
             return
         }
+        closeTransferReminder(p)
         inspect("\(p)-STATE-SCOPE-SWITCH", "top bar with the Scope / No scope switch (\(segmentedNo.exists ? "two parts" : "one button"))")
         modeSwitch.tap(); pause(2.5)
+        closeTransferReminder(p)
         let row = app.segmentRow("panelTabs")
         func tab(_ i: Int) -> Bool {
             let b = row.buttons.element(boundBy: i)
@@ -556,6 +565,7 @@ final class LayoutMatrixUITests: XCTestCase {
         let segmentedScope = app.buttons["scopeMode.scope"].firstMatch
         let back = segmentedScope.exists ? segmentedScope : app.buttons["scopeMode"].firstMatch
         if back.exists && back.isHittable { back.tap(); pause(2.5) }
+        closeTransferReminder(p)
         let scopeAgain = tab(3) && app.buttons["fitToEyepiece"].firstMatch.waitForExistence(timeout: 4)
         report("\(p)-STATE-NOSCOPE", "back", scopeAgain ? "PASS" : "FAIL",
                scopeAgain ? "back in Scope (Fit to eyepiece shown again)" : "not back in Scope: Fit to eyepiece not shown")
@@ -563,6 +573,23 @@ final class LayoutMatrixUITests: XCTestCase {
     }
 
     // MARK: Navigation helpers
+
+    private var transferReminderInspected = false
+
+    /// "Photos are saved on: … – right for …?" (TransferReminder) after a configuration loads with a remote connected: it
+    /// lies over the panel's tab bar until OK, so the tab taps after it missed (build 13 device run: "the switch did not
+    /// reach No scope", "not back in Scope"). Inspected once per walk (its own entry), then closed with OK.
+    private func closeTransferReminder(_ p: String) {
+        let reminder = app.descendants(matching: .any)["transferReminder"].firstMatch
+        guard reminder.waitForExistence(timeout: 1.5) else { return }
+        if !transferReminderInspected {
+            transferReminderInspected = true
+            inspect("\(p)-STATE-TRANSFER-REMINDER", "Photos are saved on reminder over the panel")
+        }
+        let ok = reminder.buttons["OK"].exists ? reminder.buttons["OK"].firstMatch : app.buttons["OK"].firstMatch
+        if ok.exists { tapClearOfStrip(ok, "transfer reminder OK"); pause(0.8) }
+        print("LAYOUTMATRIX transfer reminder closed with OK (\(reminder.exists ? "STILL SHOWN" : "gone"))")
+    }
 
     private func pause(_ s: Double) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
 
@@ -736,9 +763,11 @@ final class LayoutMatrixUITests: XCTestCase {
 
     private func matches(_ n: Node, _ pattern: String) -> Bool {
         if pattern == "*" { return true }
-        // The tilt reading's text is listed beside its chip (no identifier; "3° up", "3° nahoru", "Level"): inside it.
-        if pattern == "levelPitch.text" {
-            return n.id.isEmpty && (levelPitchFrame.map { $0.insetBy(dx: -1, dy: -1).contains(n.frame) } ?? false)
+        // An element listed beside its container (texts without an identifier, e.g. the tilt reading's "3° up", the
+        // reminder's text and buttons): wholly inside the element with that identifier on this screen.
+        if pattern.hasPrefix("inside:") {
+            let id = String(pattern.dropFirst("inside:".count))
+            return n.id != id && (insideFrames[id].map { $0.insetBy(dx: -1, dy: -1).contains(n.frame) } ?? false)
         }
         if pattern.count > 1, pattern.hasSuffix("*") {
             let p = String(pattern.dropLast())
@@ -802,7 +831,8 @@ final class LayoutMatrixUITests: XCTestCase {
         let shownOverlays = shown.filter { overlays.contains($0) }
 
         // overlap
-        levelPitchFrame = n.first { $0.id == "levelPitch" }?.frame
+        insideFrames = Dictionary(n.filter { ["levelPitch", "transferReminder"].contains($0.id) }.map { ($0.id, $0.frame) },
+                                  uniquingKeysWith: { a, _ in a })
         var overlaps: [String] = []
         // The More… card (more.page) slides out over the bottom of the picture (operator 2026-12-29): the picture's
         // overlays and the status strip it covers are drawn under it, not beside it. The panel under it is hidden from
