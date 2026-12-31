@@ -64,6 +64,7 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14): FocusBracketCheck; MergeExposuresCheck builds BracketMerge.swift (halo gate, Merge bracket section)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a81a86168092629cb): MacroCheck (Macro where possible and the autofocus range limit, J16/J17)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): LiveCompositeCheck (watch a long exposure build up) and StretchCheck (stretch for star stacks)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): FrameRateExposureCheck (frame-rate change safe with a custom exposure; the 2026-12-31 crash)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -133,6 +134,7 @@ CHECKS=(
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
+  "VideoSettings/FrameRateExposureCheck|$D/FrameRateExposure.swift|$D"
   "ReviewMeasurements/VideoFrameCheck|$D/Review/VideoFrameRecord.swift $D/VideoSettings.swift $D/Review/ReviewFilter.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "Metering/MeteringCheck|$D/Metering.swift $D/Bracketing.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/LiveLuma.swift $D/Review/BlownBlink.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$D"

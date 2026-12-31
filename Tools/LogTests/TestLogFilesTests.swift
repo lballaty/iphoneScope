@@ -10,6 +10,8 @@
 // Created: 2026-12-12
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): the capture-copy cap and hand-back keep the third always-on log part (app-log.2.jsonl)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the run's pair-group file survives the cap and the hand-back
 //
 
 import Foundation
@@ -89,7 +91,15 @@ struct TestLogFilesTests {
         for name in ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "app-log.2.jsonl", "last-sent.zip", "MetricKit/diag.json"] {
             try! twoMB.write(to: caps.appendingPathComponent(name))
         }
+        // The run's pair group, copied in at install so it is the oldest file (build 13 regression 2026-12-31: the cap
+        // removed it first, the UI tests' launches then had no group and the remote refused the camera on every step).
+        let group = caps.appendingPathComponent(TestLogFiles.pairGroupFileName)
+        try! Data("fcbfcc0123456789\n".utf8).write(to: group)
+        try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 999_000)], ofItemAtPath: group.path)
+        check("pair group: the file is named as PairingStore reads it", TestLogFiles.pairGroupFileName == "test-pair-group.txt")
+        check("pair group: not a capture copy", !TestLogFiles.isCaptureCopy(TestLogFiles.pairGroupFileName))
         let capped = TestLogFiles.capCaptureCopies(in: caps)
+        check("pair group: kept by the 50 MB cap although oldest", FileManager.default.fileExists(atPath: group.path))
         let left = TestLogFiles.captureCopies(in: caps)
         check("captures: capped at 50 MB", left.reduce(0) { $0 + $1.size } <= TestLogFiles.captureCap, "\(left.count) left")
         check("captures: the 5 oldest removed", left.count == 25 && left.first?.url.lastPathComponent == "1005-camera.heic",
@@ -103,6 +113,7 @@ struct TestLogFilesTests {
         check("hand-back: all capture copies removed", TestLogFiles.captureCopies(in: caps).isEmpty)
         check("hand-back: log line", cleared == "test captures cleared: 25 files (50.0 MB)", cleared)
         check("hand-back: logs kept", FileManager.default.fileExists(atPath: caps.appendingPathComponent("log.jsonl").path))
+        check("hand-back: the pair-group file is left to the scripts (they empty it)", FileManager.default.fileExists(atPath: group.path))
 
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

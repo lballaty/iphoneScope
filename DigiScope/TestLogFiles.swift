@@ -18,6 +18,8 @@
 // Created: 2026-12-12
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): every always-on log part (app-log.2.jsonl too) is kept, never taken for a capture copy
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 regression fixes): the run's pair-group file is kept too (pairGroupFileName)
 //
 
 import Foundation
@@ -82,12 +84,16 @@ enum TestLogFiles {
     /// Total size of the capture copies kept in the folder (lead 2026-12-12 00:19: they must not pile up on the
     /// operator's phone).
     static let captureCap = 50_000_000
+    /// The run's pair-group token the device scripts copy in (PairingStore.testGroupToken reads it); never a capture copy.
+    static let pairGroupFileName = "test-pair-group.txt"
 
     /// Files in the diagnostics folder that are not capture copies: the logs, the Send diagnostics test copy, and
     /// the MetricKit folder.
     static func isCaptureCopy(_ name: String) -> Bool {
         // Every always-on log part (app-log.jsonl, .1, .2; LogRotation.swift): app-log.2.jsonl came with feat/loglonger.
-        let keep: Set<String> = [fileName, previousName, "last-sent.zip", "MetricKit"]
+        // The run's pair group (test-pair-group.txt, lib.sh install_app): build 13 regression 2026-12-31, the 50 MB cap took
+        // it for the oldest capture copy, so every later UI-test launch had no group and the remote refused the camera.
+        let keep: Set<String> = [fileName, previousName, "last-sent.zip", "MetricKit", pairGroupFileName]
         let alwaysOnLog = name.hasPrefix("app-log") && name.hasSuffix(".jsonl")
         return !keep.contains(name) && !alwaysOnLog && !name.hasPrefix(".")
     }
