@@ -9,7 +9,8 @@
 //                the test strip's local.capturesEnded), checks the justScope total grew by two, selects the two newest
 //                by long-press and tap, deletes them through the app's confirmation and the system's, and checks the
 //                total is back. It deletes nothing unless both new photos arrived in this phone's albums.
-//              - testSwipeBetweenPhotos: swipe left/right on the fitted photo moves to the next/previous photo.
+//              - testSwipeBetweenPhotos: swipe left/right on the fitted photo moves to the next/previous photo, starting on
+//                the first two neighbouring photos in the grid (a video opens the frame viewer, which has no swipe).
 //              Run by Tools/DeviceTests/reviewselect.sh on the camera phone (an iPad is always the remote: skipped).
 //              The simulator tests (ReviewModuleTests) cover the same controls at 320 pt with synthetic photos.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
@@ -21,6 +22,9 @@
 //               delete the two photos the test just took); the photo-taking and deleting shared by both delete tests
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 regression fixes): the two photos are taken in Single with the timer off, whatever mode was left
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 fixes 2): testSwipeBetweenPhotos starts on two neighbouring photos, not cell 0 (a video since the
+//               video settings test)
 //
 
 #if !targetEnvironment(simulator)
@@ -101,22 +105,44 @@ final class ReviewSelectDeviceTests: XCTestCase {
 
     /// Swipe left on the fitted photo shows the next one, swipe right the previous one; a swipe past the first photo stays
     /// put (operator 2026-12-26: "doesn't allow scrolling through photos in full size screen by swiping left or right").
+    /// Starts on the first of two neighbouring photos in the grid: a video opens in the frame viewer, which has no fitted
+    /// photo and no swipe by design (ReviewPhotoView, E11). The suite's video settings test leaves clips as the newest
+    /// items, so cell 0 was a video and "photo shown fitted" failed every run (build 13, iPhone 12 2026-12-31 04:11: app
+    /// log "video open BBF64C9F: 720x1280 … 1 of 699"). The cells' VoiceOver labels say "Photo N" or "Video N".
     func testSwipeBetweenPhotos() throws {
         try openReview()
-        cell(0).tap()
+        var kinds: [String] = []
+        var i = 0
+        while i < 40, cell(i).exists {
+            kinds.append(cell(i).label.hasPrefix("Video") ? "video" : cell(i).label.hasPrefix("Photo") ? "photo" : "other: \(cell(i).label)")
+            i += 1
+        }
+        let start = kinds.indices.dropLast().first { kinds[$0] == "photo" && kinds[$0 + 1] == "photo" }
+        print("REVIEWSELECT swipe: grid cells \(kinds.count) on screen, videos at \(kinds.indices.filter { kinds[$0] == "video" }), "
+              + "first two neighbouring photos at \(start.map { "\($0 + 1) and \($0 + 2)" } ?? "none")")
+        let other = kinds.filter { $0.hasPrefix("other") }
+        XCTAssertTrue(other.isEmpty, "every cell's label starts with Photo or Video: \(other.prefix(3))")
+        let first = try XCTUnwrap(start, "two neighbouring justScope photos on screen in the grid (\(kinds))")
+        cell(first).tap()
         let photo = app.images["review.image.fitted"]
-        XCTAssertTrue(photo.waitForExistence(timeout: 15), "photo shown fitted")
+        XCTAssertTrue(photo.waitForExistence(timeout: 15), "photo shown fitted (item \(first + 1), a photo)")
         func shown(_ n: Int) -> Bool {
             app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(n) of ")).firstMatch.waitForExistence(timeout: 10)
         }
-        XCTAssertTrue(shown(1), "first photo")
-        photo.swipeRight()
-        XCTAssertTrue(shown(1), "no photo before the first: still 1 of N")
-        try XCTSkipUnless(app.buttons["review.next"].isEnabled, "only one justScope photo on this phone")
+        XCTAssertTrue(shown(first + 1), "photo \(first + 1) open")
+        if first == 0 {
+            photo.swipeRight()
+            XCTAssertTrue(shown(1), "no photo before the first: still 1 of N")
+        } else {
+            print("REVIEWSELECT swipe: starts at item \(first + 1) (item 1 is a video or has no photo after it), so 'no photo before the first' is not checked this run")
+        }
+        XCTAssertTrue(app.buttons["review.next"].isEnabled, "Next enabled on photo \(first + 1)")
         photo.swipeLeft()
-        XCTAssertTrue(shown(2), "swipe left: next photo")
+        XCTAssertTrue(shown(first + 2), "swipe left: next photo")
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 10), "next item shown fitted (a photo)")
         app.images["review.image.fitted"].swipeRight()
-        XCTAssertTrue(shown(1), "swipe right: previous photo")
+        XCTAssertTrue(shown(first + 1), "swipe right: previous photo")
+        print("REVIEWSELECT swipe: \(first + 1) → \(first + 2) → \(first + 1) by swiping")
     }
 
     func testDeleteSeveralTakesOnlyTheTwoJustTaken() throws {
