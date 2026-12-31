@@ -191,6 +191,12 @@ enum RemoteCommand: Codable, Equatable {
     /// The Photo / Video switch: true = Video mode, false = the photo mode used last. Sent only to a camera phone whose
     /// state has videoSettings.
     case setPhotoVideo(Bool)
+    /// RAW kind (J15, Design/RAW-And-High-Resolution.md) by its raw value ("bayer", "proRAW"). Sent only to a camera phone
+    /// whose state has rawKind (an older one cannot read it); refused while mounting like the other Shoot options.
+    case setRawKind(String)
+    /// Photo resolution of the camera phone's current Scope mode ("standard", "full"). Sent only to a camera phone whose
+    /// state has photoResolution.
+    case setPhotoResolution(String)
     /// Manual exposure with ISO chosen by the camera from the metered brightness (shutter priority, J14). Sent only to a
     /// camera phone whose state has slowShutter (an older one cannot read it).
     case setISOAuto(Bool)
@@ -441,6 +447,14 @@ struct RemoteState: Codable, Equatable {
     /// The 16:9 video's part of the upright live picture in Video mode ([x, y, width, height], 0...1), dimmed outside
     /// like the photos' aspect mask. Nil outside Video mode and from an older build.
     var videoCrop: [Double]? = nil
+    /// J15: the RAW kinds the camera phone has and the one chosen (RawKind raw value), and its Full resolution size
+    /// (nil when its camera has none) with the current mode's choice (PhotoResolution raw value). Nil from an older
+    /// build: the remote offers neither choice.
+    var bayerRawSupported: Bool? = nil
+    var proRAWSupported: Bool? = nil
+    var rawKind: String? = nil
+    var fullResolutionPixels: PixelSize? = nil
+    var photoResolution: String? = nil
     /// Slow shutter and ISO Auto on the camera phone (J3/J14, Design/Slow-Shutter.md, Design/Shutter-Priority.md). Nil from
     /// an older build: the remote hides ISO Auto and its ceiling, and shows no live-view note.
     var slowShutter: SlowShutterState? = nil

@@ -181,6 +181,8 @@ enum MountingRules {
         "setMetering", "setBracket",
         // Video settings and the Photo / Video switch (Design/Video-Settings.md): capture settings, after Done.
         "setVideoSettings", "setPhotoVideo",
+        // RAW kind and photo resolution (J15, Design/RAW-And-High-Resolution.md): capture settings, set after Done.
+        "setRawKind", "setPhotoResolution",
         // ISO Auto and its ceiling (J14, Design/Shutter-Priority.md): exposure settings, set after Done like manual exposure.
         "setISOAuto", "setISOCeiling",
     ])
