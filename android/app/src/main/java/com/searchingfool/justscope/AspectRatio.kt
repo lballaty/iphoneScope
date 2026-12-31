@@ -16,6 +16,11 @@
 //              Pure Kotlin, unit-tested in AspectRatioTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/aspectratio)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): Auto ("auto", Czech "Automaticky"), Scope's default (absent in Scope = Auto, a
+//               stored value kept; No scope keeps 4:3): the Eyepiece square while the eyepiece circle is visible, the whole
+//               picture once the picture fills the frame (AutoAspect, PhoneHold.kt); the crop's hold is the phone's hold
+//               at the press for every photo, live-picture frames included (they are saved horizon-level now)
 
 package com.searchingfool.justscope
 
@@ -26,6 +31,8 @@ import kotlin.math.min
 // ---- the choice ---------------------------------------------------------------------------------------------------
 
 enum class AspectRatio(val raw: String) {
+    /** Scope only, Scope's default: the Eyepiece square while the eyepiece circle shows, else the whole picture (AutoAspect). */
+    AUTO("auto"),
     FOUR_THREE("4:3"),
     THREE_TWO("3:2"),
     SIXTEEN_NINE("16:9"),
@@ -36,21 +43,30 @@ enum class AspectRatio(val raw: String) {
     /** Short side over long side (1 for the squares). The ratio follows the photo: 16:9 held upright is 9:16. */
     val shortOverLong: Double
         get() = when (this) {
-            FOUR_THREE -> 3.0 / 4
+            AUTO, FOUR_THREE -> 3.0 / 4
             THREE_TWO -> 2.0 / 3
             SIXTEEN_NINE -> 9.0 / 16
             SQUARE, EYEPIECE_SQUARE -> 1.0
         }
 
     /** English, for the log and the setup record in photos (not translated: other programs read them). */
-    val recordName: String get() = if (this == EYEPIECE_SQUARE) "Eyepiece square" else raw
+    val recordName: String get() = when (this) { EYEPIECE_SQUARE -> "Eyepiece square"; AUTO -> "Auto"; else -> raw }
 
-    /** Saved in configurations only when not the default, so older saves compare equal. */
-    val storedValue: String? get() = if (this == STANDARD) null else raw
+    /**
+     * Saved in configurations only when not the mode's default ([defaultFor]: Auto in Scope, 4:3 in No scope), so older
+     * saves compare equal; an explicit 4:3 in Scope is stored.
+     */
+    fun storedValue(scopeMode: String?): String? = if (this == defaultFor(scopeMode)) null else raw
 
     companion object {
-        /** The default in both modes: the whole sensor, as before. */
+        /** The whole sensor: No scope's default, and what an unknown value reads as. */
         val STANDARD = FOUR_THREE
+
+        /** A mode's default (raw ScopeMode value): Auto in Scope (also when absent: Scope is the app's default), 4:3 in No scope. */
+        fun defaultFor(scopeMode: String?): AspectRatio = if (scopeMode == "noScope") FOUR_THREE else AUTO
+
+        /** A stored value, or the mode's default when there is none (absent in Scope = Auto); unknown = 4:3. */
+        fun stored(raw: Any?, scopeMode: String?): AspectRatio = if (raw == null) defaultFor(scopeMode) else from(raw)
 
         /** The settings key (camera settings, configurations) and the remote's state field. */
         const val KEY = "aspectRatio"
@@ -58,15 +74,19 @@ enum class AspectRatio(val raw: String) {
         /** A stored or sent value; null or unknown (a newer phone's) reads as 4:3. */
         fun from(raw: Any?): AspectRatio = entries.firstOrNull { it.raw == raw } ?: STANDARD
 
-        /** The choices offered in a mode (raw ScopeMode value "scope" / "noScope"): Eyepiece square only in Scope. */
+        /** The choices offered in a mode (raw ScopeMode value "scope" / "noScope"): Auto and Eyepiece square only in Scope. */
         fun offered(scopeMode: String?): List<AspectRatio> =
-            if (scopeMode == "noScope") entries.filter { it != EYEPIECE_SQUARE } else entries.toList()
+            if (scopeMode == "noScope") entries.filter { it != EYEPIECE_SQUARE && it != AUTO } else entries.toList()
 
         /**
          * The value a mode can use: Eyepiece square in No scope becomes 1:1 (the nearest; a configuration saved in Scope
-         * and loaded in No scope, or an older remote's command).
+         * and loaded in No scope, or an older remote's command), Auto becomes 4:3 (No scope's default: no eyepiece).
          */
-        fun usable(ratio: AspectRatio, scopeMode: String?): AspectRatio = if (ratio in offered(scopeMode)) ratio else SQUARE
+        fun usable(ratio: AspectRatio, scopeMode: String?): AspectRatio = when {
+            ratio in offered(scopeMode) -> ratio
+            ratio == AUTO -> FOUR_THREE
+            else -> SQUARE
+        }
     }
 }
 
@@ -88,10 +108,11 @@ data class AspectCrop(
     val clamped: Boolean = false,
     /**
      * The phone's hold when the photo was taken, as the camera's horizon-level capture angle (90 upright, 270 upside
-     * down, 0 and 180 sideways): only an off-centre square needs it. Android saves every photo upright portrait (the
-     * screen is portrait only and the JPEG orientation is the sensor's), so it is always 90 there.
+     * down, 0 and 180 sideways; PhoneHold.kt): only an off-centre square needs it.
      */
     val captureAngle: Double = 90.0,
+    /** Chosen by Auto (Scope's default): the log says so; the setup record names the shape saved. */
+    val auto: Boolean = false,
 ) {
     /** The whole picture (nothing to crop). */
     val isWhole: Boolean get() = width >= 0.9999 && height >= 0.9999
@@ -141,10 +162,13 @@ data class AspectCrop(
     val sent: List<Double> get() = listOf(x, y, width, height).map { swiftRound(it * 10_000).toDouble() / 10_000 }
 
     /**
-     * This crop for frames from the live picture (pre-capture, high-speed burst): they are saved upright whatever the
-     * hold, so the crop is taken as for an upright photo.
+     * This crop for frames from the live picture (pre-capture, high-speed burst, the remote's seen frame): since build
+     * 13 they are saved at the phone's hold like every other photo (PhoneHold.kt), so the crop is the same.
      */
-    val forLiveFrames: AspectCrop get() = copy(captureAngle = 90.0)
+    val forLiveFrames: AspectCrop get() = this
+
+    /** This crop at the phone's hold [hold] (PhoneHold angle). */
+    fun atHold(hold: Int): AspectCrop = copy(captureAngle = hold.toDouble())
 
     companion object {
         /** Highest quality used when a cropped photo is encoded again (Android saves JPEG: quality 95). */
@@ -257,7 +281,7 @@ object AspectRatioLog {
             "centre" -> "no eyepiece circle seen, frame centre"
             else -> "centred"
         }
-        return "aspect ratio: photo cropped ${crop.ratio.recordName}, ${photoWidth}x$photoHeight -> ${rect.width}x${rect.height} " +
+        return "aspect ratio: photo cropped ${if (crop.auto) "Auto as " else ""}${crop.ratio.recordName}, ${photoWidth}x$photoHeight -> ${rect.width}x${rect.height} " +
             "at ${rect.x},${rect.y} ($how, hold ${crop.captureAngle.toInt()}°) [ASPECT_CROP]"
     }
 

@@ -29,6 +29,8 @@
 //               worktree-agent-a13a9803975018289, E29): LaunchFlags.fakeSuggestion / fakeSuggestionAnswer (the device
 //               test's diagFakeSuggestion / diagSuggestionAnswer extras, debug builds only); (android-rawgaps):
 //               LaunchFlags.fakeFullResolution
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): LaunchFlags.fakeHold (debug extra diagFakeHold)
 
 package com.searchingfool.justscope
 
@@ -137,6 +139,11 @@ object LaunchFlags {
     @Volatile var fakeFullResolution = false
     /** Build 13 leftovers: the camera screen's banner stays this many seconds instead of 2.5 (layout matrix only). */
     @Volatile var messageSeconds: Int? = null
+    /**
+     * Build 13 phone hold: photos taken as if the phone were held this way (0, 90, 180, 270; PhoneHold), in both modes,
+     * so the device test can take "sideways" photos without a person turning the phone. As iOS -diagFakeHold.
+     */
+    @Volatile var fakeHold: Int? = null
 }
 
 /** The zoom a mode allows. */

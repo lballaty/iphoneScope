@@ -61,7 +61,9 @@
                  tablets, unfolded foldables). The camera picture and its controls assume portrait, so this keeps the
                  previous behaviour there (portrait, letterboxed) for now. Temporary: it no longer applies when the
                  app targets API 37; by then the camera screen must follow the display's rotation. Phones are not
-                 affected. -->
+                 affected. Build 13 (D5, android/PARITY.md section 0q): the camera, preview, level and photo
+                 orientation already follow the display's rotation (PhoneHold.kt, MainActivity.reportDisplayRotation);
+                 what remains for API 37 is a landscape layout of the camera screen. -->
             <property
                 android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
                 android:value="true" />

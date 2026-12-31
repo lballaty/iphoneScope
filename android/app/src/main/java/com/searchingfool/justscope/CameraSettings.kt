@@ -34,6 +34,9 @@
 //               worktree-agent-a81a86168092629cb): macro (key "macro", missing = off) and focusRange (key "focusRange",
 //               missing or unknown = full), No scope camera settings saved per mode and in configurations (J16/J17,
 //               MacroRules.kt); the Focus tab's More… card reports a range other than Full
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): aspectRatio absent = the mode's default (Scope Auto, No scope 4:3), a stored
+//               value kept; the default settings (Scope) have Auto
 
 package com.searchingfool.justscope
 
@@ -131,8 +134,12 @@ data class CameraSettings(
     val edgeProtection: Int = 0,
     /** Bright view: the live picture brightened by 0..4 stops (screen only, never photos); kept between launches. */
     val brightView: Int = 0,
-    /** Photos' aspect ratio (AspectRatio.kt): photos are cropped when saved; video and timelapse keep the whole picture. */
-    val aspectRatio: AspectRatio = AspectRatio.STANDARD,
+    /**
+     * Photos' aspect ratio (AspectRatio.kt): photos are cropped when saved; video and timelapse keep the whole picture.
+     * Auto by default (the default mode is Scope; build 13 Android hold); No scope's default is 4:3 (photoDefault,
+     * fromMap with a No scope mode and no stored value).
+     */
+    val aspectRatio: AspectRatio = AspectRatio.AUTO,
     /** Metering choice (Metering.kt): a camera setting of each mode and in configurations; Whole picture by default. */
     val metering: MeteringMode = MeteringMode.WHOLE,
     /** Exposure bracketing, a Single drive option (Bracketing.kt): photos per press (0 = off, 3, 5) and step in 1/3 EV. */
@@ -178,7 +185,7 @@ data class CameraSettings(
                 if (stackFrames != d.stackFrames) add("stack frames $stackFrames")
                 if (darkKept) add("dark frames kept")
                 if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
-                if (aspectRatio != d.aspectRatio) add("aspect ratio ${aspectRatio.recordName}")
+                if (aspectRatio != AspectRatio.defaultFor(cameraMode.key)) add("aspect ratio ${aspectRatio.recordName}")
                 if (bracket.isOn || bracket.isFocusOn) add("bracketing ${bracket.summary}")
             }
             "Focus" -> if (focusRange != FocusRange.FULL) add("focus range ${focusRange.raw}")
@@ -352,7 +359,8 @@ data class CameraSettings(
                     .let { if (it in LongStack.FRAME_CHOICES) it else d.stackFrames },
                 edgeProtection = get("edgeProtection", d.edgeProtection) { (it as Number).toInt() }.coerceIn(0, 10),
                 brightView = get("brightView", d.brightView) { (it as Number).toInt() }.coerceIn(0, BRIGHT_MAX),
-                aspectRatio = AspectRatio.from(m[AspectRatio.KEY]),
+                // Absent: the mode's default (Scope Auto, No scope 4:3: build 13 Android hold); a stored value is kept.
+                aspectRatio = AspectRatio.stored(m[AspectRatio.KEY], CameraMode.of(m[CameraMode.SETTINGS_KEY]).key),
                 metering = MeteringMode.from(m[MeteringMode.KEY]),
                 bracketShots = get(BracketSettings.SHOTS_KEY, d.bracketShots) { (it as Number).toInt() }
                     .let { BracketSettings(it, 3).clamped().shots },

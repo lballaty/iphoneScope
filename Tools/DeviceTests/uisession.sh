@@ -36,6 +36,8 @@ AUTOMATION_WAIT_MINUTES=${AUTOMATION_WAIT_MINUTES:-15}
 AUTOMATION_START_SECONDS=${AUTOMATION_START_SECONDS:-20}
 AUTOMATION_REMIND_SECONDS=${AUTOMATION_REMIND_SECONDS:-120}
 AUTOMATION_RETRY_WAIT=${AUTOMATION_RETRY_WAIT:-5}
+# A try still waiting this long past the deadline is stopped (xcodebuild normally gives up by itself).
+AUTOMATION_KILL_GRACE_SECONDS=${AUTOMATION_KILL_GRACE_SECONDS:-90}
 # What xcodebuild prints while iOS waits for the passcode or has given up waiting. The device's own log says its daemon
 # "requires authentication to enable automation mode"; xcodebuild says "Timed out while enabling automation mode" after
 # about 60 s and sometimes "Unlock <device> to Continue" while the sheet is up.
@@ -217,7 +219,16 @@ automation_warmup() {
           device_attention "$msg (still waiting, $(( (SECONDS - t0) / 60 )) of $AUTOMATION_WAIT_MINUTES min)"; last_alert=$SECONDS
         fi
       fi
-      # Past the deadline the try is not killed: xcodebuild gives up by itself about 60 s after it began waiting.
+      # xcodebuild usually gives up by itself about 60 s after it began waiting, but on 2026-12-31 a try on the locked
+      # iPhone 13 waited 70 min (the deadline was only checked between tries). So past the deadline plus a grace
+      # period the try is stopped, logged, and the deadline check below ends the wait.
+      if (( SECONDS - t0 >= deadline + AUTOMATION_KILL_GRACE_SECONDS )); then
+        print -r -- "$(date -u +%Y-%m-%dT%H:%M:%SZ) $role try $try: still waiting $(( SECONDS - t0 )) s, past the $AUTOMATION_WAIT_MINUTES min deadline: stopping this try" >> "$log"
+        # The try is a background subshell; stop its children (xcodebuild) first, or they outlive it.
+        pkill -TERM -P $pid 2>/dev/null; kill $pid 2>/dev/null; sleep 2
+        pkill -KILL -P $pid 2>/dev/null; kill -9 $pid 2>/dev/null
+        break
+      fi
     done
     wait $pid; rc=$?
     if [[ $rc == 0 ]] && grep -q "UISIM AutomationReady PASS" "$out"; then

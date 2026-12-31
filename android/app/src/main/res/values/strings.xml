@@ -443,6 +443,8 @@
     <!-- Photos' aspect ratio (AspectRatio.kt, feat/aspectratio 2026-12-30): Shoot tab's More… card. -->
     <string name="aspect_ratio">Aspect ratio</string>
     <string name="aspect_eyepiece">Eyepiece square</string>
+    <!-- Build 13 (phone hold spec): Scope's default; the Eyepiece square while the eyepiece circle shows, else the whole picture. -->
+    <string name="aspect_auto">Auto</string>
     <string name="aspect_note">Photos only: video and timelapse keep the whole picture.</string>
     <!-- Build 13 (Metering.kt, Bracketing.kt, ZebraLevel.kt; Design/Metering.md, Bracketing.md, Zebras-And-Blinkies.md). -->
     <string name="metering">Metering</string>
