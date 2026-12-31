@@ -4,6 +4,9 @@
 //              then ISO), the log line, record fields and caption.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): merge / focusShots summary and clamping, JSON as the
+//               iPhone's Codable, the remote command's optional fields, configurations (stored only when on)
 
 package com.searchingfool.justscope
 
@@ -65,5 +68,60 @@ class BracketingTest {
         // bracketEV as the iPhone's record writes it (SetupRecord.number, 2 decimals).
         assertEquals(listOf("-0.67", "1", "0", "0.33", "-4"), listOf(-2.0 / 3, 1.0, 0.0, 1.0 / 3, -4.0).map(Bracketing::recordEV))
         assertTrue(Bracketing.newId().matches(Regex("B[0-9A-F]{8}")))
+    }
+
+    // ---- E3/E14: merge and focusShots (worktree-agent-a816bb968860087ff) ----
+
+    @Test fun mergeSummaryAndClamp() {
+        assertEquals("3 photos, 1 EV steps (0, -1, +1), merge on", BracketSettings(3, 3, true).summary)
+        assertEquals("off (merge kept on)", BracketSettings(0, 3, true).summary)
+        assertTrue(BracketSettings(3, 3, true).mergesExposures)
+        assertFalse(BracketSettings(0, 3, true).mergesExposures)
+        // merge false is "not set" (nil), as the iPhone's clamped.
+        assertEquals(BracketSettings(3, 3), BracketSettings(3, 3, false).clamped())
+    }
+
+    @Test fun jsonAsTheIphones() {
+        // Absent optional fields: off; only set fields are written (the iPhone's Codable).
+        assertEquals(setOf("shots", "stepThirds"), BracketSettings(3, 3).toJson().keySet())
+        val full = BracketSettings(0, 2, true, 9)
+        val o = full.toJson()
+        assertEquals(setOf("shots", "stepThirds", "merge", "focusShots"), o.keySet())
+        assertEquals(full, BracketSettings.fromJson(org.json.JSONObject(o.toString())))
+        assertEquals(BracketSettings(5, 6), BracketSettings.fromJson(org.json.JSONObject("""{"shots":5,"stepThirds":6}""")))
+        // An iPhone's JSON with both set reads clamped: the focus bracket wins.
+        assertEquals(BracketSettings(0, 3, null, 3), BracketSettings.fromJson(org.json.JSONObject("""{"shots":5,"stepThirds":3,"merge":false,"focusShots":3}""")))
+        assertEquals(BracketSettings(), BracketSettings.fromJson(org.json.JSONObject("""{"merge":null,"focusShots":null}""")))
+    }
+
+    @Test fun remoteCommand() {
+        // An older remote: no merge sent (the phone keeps its own), no focus.
+        assertEquals(RemoteCommand.SetBracket(BracketSettings(3, 3), mergeSent = false),
+            RemoteCommand.parse("""{"cmd":"bracket","shots":3,"stepThirds":3}"""))
+        assertEquals(RemoteCommand.SetBracket(BracketSettings(0, 3, true, 5), mergeSent = true),
+            RemoteCommand.parse("""{"cmd":"bracket","shots":0,"stepThirds":3,"merge":true,"focusShots":5}"""))
+        assertEquals(RemoteCommand.SetBracket(BracketSettings(5, 3, false, null), mergeSent = true),
+            RemoteCommand.parse("""{"cmd":"bracket","shots":5,"stepThirds":3,"merge":false,"focusShots":0}"""))
+        val refused = try { RemoteCommand.parse("""{"cmd":"bracket","shots":0,"stepThirds":3,"focusShots":4}"""); null }
+            catch (e: CommandError) { e.code }
+        assertEquals("BAD_VALUE", refused)
+    }
+
+    @Test fun configurationsAndModes() {
+        val base = CameraSettings()
+        // Saved off: neither key stored (older saves compare equal); a configuration without them loads them off.
+        val c = SetupsModel.configOf(base)
+        assertFalse(c.containsKey(BracketSettings.MERGE_KEY)); assertFalse(c.containsKey(BracketSettings.FOCUS_KEY))
+        assertEquals(emptyList<String>(), SetupsModel.changes(base, c))
+        val on = base.copy(focusBracketShots = 5, bracketMerge = true)
+        assertEquals(listOf(BracketSettings.MERGE_KEY, BracketSettings.FOCUS_KEY).sorted(), SetupsModel.changes(on, c))
+        val loaded = SetupsModel.apply(c, on)
+        assertEquals(BracketSettings(), loaded.bracket)
+        val cOn = SetupsModel.configOf(on)
+        assertEquals(5, cOn[BracketSettings.FOCUS_KEY]); assertEquals(true, cOn[BracketSettings.MERGE_KEY])
+        assertEquals(emptyList<String>(), SetupsModel.changes(on, cOn))
+        // A configuration with an exposure bracket loads it even while a focus bracket is on now.
+        val exposure = SetupsModel.configOf(base.copy(bracketShots = 3))
+        assertEquals(BracketSettings(3, 3), SetupsModel.apply(exposure, on).bracket)
     }
 }

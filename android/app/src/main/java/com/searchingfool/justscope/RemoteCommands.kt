@@ -23,6 +23,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/videosettings): {"cmd":"videoSettings","value":{...}} (the whole VideoSettings value, checked strictly)
 //               and {"cmd":"photoVideo","value":"video"|"photo"} (J10, Design/Video-Settings.md)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): bracket takes the optional "merge" (bool) and
+//               "focusShots" (0, 3, 5, 9); a remote that sends no "merge" keeps the phone's own Merge setting
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): {"cmd":"setMacro","value":true} and {"cmd":"setFocusRange","value":"far"}
 //               (J16/J17, the iPhone's RemoteCommand.setMacro / setFocusRange)
@@ -169,7 +172,8 @@ sealed class RemoteCommand {
     /** The metering choice (Metering.kt): "whole", "centre", "spot", "highlights" (the iPhone's setMetering raw values). */
     data class SetMetering(val mode: MeteringMode) : RemoteCommand()
     /** Single's exposure bracketing (Bracketing.kt): shots 0 / 3 / 5, stepThirds 1 / 2 / 3 / 6 (the iPhone's setBracket). */
-    data class SetBracket(val bracket: BracketSettings) : RemoteCommand()
+    /** [mergeSent]: the remote sent "merge" (older remotes do not: the phone's own Merge setting is kept then). */
+    data class SetBracket(val bracket: BracketSettings, val mergeSent: Boolean = false) : RemoteCommand()
 
     /**
      * Video settings (J10, VideoSettings.kt): {"cmd":"videoSettings","value":{"resolution":"1080p","fps":30,"sound":false,
@@ -251,7 +255,11 @@ sealed class RemoteCommand {
                 "metering" -> SetMetering(MeteringMode.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "not one of the metering choices"))
                 "bracket" -> SetBracket(BracketSettings(int(o, "shots").also { if (it !in BracketSettings.SHOT_CHOICES) bad("shots", "0, 3 or 5") },
-                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") }))
+                    int(o, "stepThirds").also { if (it !in BracketSettings.STEP_CHOICES) bad("stepThirds", "1, 2, 3 or 6") },
+                    if (o.has("merge") && !o.isNull("merge")) bool(o, "merge") else null,
+                    if (o.has("focusShots") && !o.isNull("focusShots")) int(o, "focusShots").also {
+                        if (it != 0 && it !in BracketSettings.FOCUS_CHOICES) bad("focusShots", "0, 3, 5 or 9") }.takeIf { it > 0 } else null),
+                    mergeSent = o.has("merge") && !o.isNull("merge"))
                 "setMacro" -> SetMacro(bool(o, "value"))
                 "setFocusRange" -> SetFocusRange(FocusRange.entries.firstOrNull { it.raw == o.opt("value") }
                     ?: bad("value", "\"full\", \"near\" or \"far\" needed"))

@@ -441,4 +441,20 @@
     <string name="bracket_saved">Bracket saved (%1$d photos)</string>
     <string name="zebra_level">Zebra level</string>
     <string name="zebra_percent">%1$d %%</string>
-    <string name="blink_blown">Blink blown areas</string></resources>
+    <string name="blink_blown">Blink blown areas</string>
+    <!-- Build 13 E3/E14 (BracketMerge.kt, FocusBracket.kt; Design/Merge-Exposures.md, Focus-Bracketing.md). -->
+    <string name="bracket_merge">Merge</string>
+    <string name="bracket_note_merge">Each press takes the photos darker and brighter around the exposure, saved separately, plus one merged photo (experimental).</string>
+    <string name="bracket_note_focus">Each press takes the photos from near to far around the focus now, saved separately.</string>
+    <plurals name="focus_photos_count">
+        <item quantity="one">Focus, %1$d photo</item>
+        <item quantity="other">Focus, %1$d photos</item>
+    </plurals>
+    <string name="focus_bracket_unsupported">This camera cannot focus-bracket – one photo taken</string>
+    <string name="focus_bracket_saved">Focus bracket saved (%1$d photos)</string>
+    <string name="merge_bracket_saved">Merged photo saved</string>
+    <string name="merge_not_made">Merged photo not made: %1$s</string>
+    <string name="merge_why_moved">the view moved</string>
+    <string name="merge_why_motion">too much moved in the scene</string>
+    <string name="merge_why_memory">not enough memory</string>
+    <string name="merge_why_other">the photos could not be lined up</string></resources>

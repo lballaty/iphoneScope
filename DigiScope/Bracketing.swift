@@ -16,27 +16,58 @@
 //              (Bracketing.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14): BracketSettings.merge (Merge bracket) and focusShots (focus
+//               bracket, FocusBracket.swift), one Bracket menu value for both kinds
 //
 
 import Foundation
 
-/// The bracket setting: photos per press (0 = off, 3, 5) and the step in thirds of an EV (1, 2, 3, 6).
+/// The bracket setting: photos per press (0 = off, 3, 5) and the step in thirds of an EV (1, 2, 3, 6); since build 13
+/// E3/E14 also Merge bracket (one merged photo after an exposure bracket, Design/Merge-Exposures.md) and the focus
+/// bracket (3, 5 or 9 photos from near to far, Design/Focus-Bracketing.md). The two new fields are optional, so the
+/// JSON of older builds still decodes (absent = off) and older builds ignore them; a focus bracket has `shots` 0, so an
+/// older camera phone reads it as "off", never as an exposure bracket.
 struct BracketSettings: Codable, Equatable {
     var shots: Int = 0
     var stepThirds: Int = 3
+    /// Merge bracket: after an exposure bracket, one merged photo too (the bracket's photos are kept). A preference kept
+    /// while the bracket is off; nil = off.
+    var merge: Bool? = nil
+    /// Focus bracket: photos per press (3, 5, 9); nil = off. Never together with the exposure bracket.
+    var focusShots: Int? = nil
 
     static let off = BracketSettings()
     static let shotChoices = [0, 3, 5]
     static let stepChoices = [1, 2, 3, 6]
+    static let focusChoices = [3, 5, 9]
 
     var isOn: Bool { shots >= 3 }
     var stepEV: Double { Double(stepThirds) / 3 }
+    /// The merged photo is made (exposure bracket on and Merge bracket on).
+    var mergesExposures: Bool { isOn && merge == true }
+    var isFocusOn: Bool { (focusShots ?? 0) >= 3 }
 
-    /// Only the offered values (an older or newer build's value reads as the nearest offered, off when unknown).
+    /// Only the offered values (an older or newer build's value reads as the nearest offered, off when unknown). A focus
+    /// bracket turns the exposure bracket off.
     var clamped: BracketSettings {
-        BracketSettings(shots: Self.shotChoices.contains(shots) ? shots : (shots >= 5 ? 5 : shots >= 3 ? 3 : 0),
-                        stepThirds: Self.stepChoices.contains(stepThirds) ? stepThirds
-                            : Self.stepChoices.min { abs($0 - stepThirds) < abs($1 - stepThirds) } ?? 3)
+        let focus = focusShots.flatMap { n in n >= 3 ? (Self.focusChoices.contains(n) ? n : Self.focusChoices.min { abs($0 - n) < abs($1 - n) }) : nil }
+        return BracketSettings(shots: focus != nil ? 0 : Self.shotChoices.contains(shots) ? shots : (shots >= 5 ? 5 : shots >= 3 ? 3 : 0),
+                               stepThirds: Self.stepChoices.contains(stepThirds) ? stepThirds
+                                   : Self.stepChoices.min { abs($0 - stepThirds) < abs($1 - stepThirds) } ?? 3,
+                               merge: merge == true ? true : nil,
+                               focusShots: focus)
+    }
+
+    /// The one Bracket menu's choice (exposure 0/3/5, or focus 3/5/9) as one value: 0 off, 3 and 5 exposure, -3, -5, -9
+    /// focus. The menu on both phones uses it so the card keeps one row.
+    var menuValue: Int { isFocusOn ? -(focusShots ?? 0) : (isOn ? shots : 0) }
+    static let menuChoices = [0, 3, 5, -3, -5, -9]
+    /// The setting after a choice in the Bracket menu: the step and Merge kept, the other kind of bracket off.
+    func choosing(menu value: Int) -> BracketSettings {
+        var b = self
+        if value < 0 { b.shots = 0; b.focusShots = -value } else { b.shots = value; b.focusShots = nil }
+        return b.clamped
     }
 
     /// The offsets from the metered exposure, in the order taken (EV): 0, −s, +s (, −2s, +2s).
@@ -57,8 +88,10 @@ struct BracketSettings: Codable, Equatable {
 
     /// For the log: "3 photos, 1 EV steps (0, -1, +1)" or "off".
     var summary: String {
-        guard isOn else { return "off" }
+        if isFocusOn { return "focus \(focusShots ?? 0) photos" }
+        guard isOn else { return merge == true ? "off (merge kept on)" : "off" }
         return "\(shots) photos, \(Self.stepText(stepThirds)) steps (" + offsets.map { Bracketing.evText($0) }.joined(separator: ", ") + ")"
+            + (merge == true ? ", merge on" : "")
     }
 }
 

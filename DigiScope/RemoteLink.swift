@@ -261,6 +261,8 @@ struct SlowShutterState: Codable, Equatable {
 extension RemoteState {
     /// The camera phone's mode; Scope from an older build (no scopeMode in its state).
     var shownScopeMode: ScopeMode { ScopeMode.from(scopeMode) }
+    /// Merge bracket and the focus bracket are offered by this camera phone (E3/E14).
+    var focusBracketOffered: Bool { bracketExtras == true }
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
@@ -470,6 +472,9 @@ struct RemoteState: Codable, Equatable {
     var meteringCorrection: Double? = nil
     /// Exposure bracketing in Single; nil from an older build (no bracket rows on the remote).
     var bracket: BracketSettings? = nil
+    /// The camera phone has Merge bracket and the focus bracket (E3/E14; BracketSettings.merge, focusShots); nil from an
+    /// older build, whose remote rows stay exposure-only.
+    var bracketExtras: Bool? = nil
     /// Video settings (Design/Video-Settings.md) and the camera phone's choices for them; the sound level while recording
     /// with sound (dBFS, 2 dB steps). Nil from an older build: no Photo / Video switch and no Video settings row there.
     var videoSettings: VideoSettings? = nil

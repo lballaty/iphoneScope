@@ -100,6 +100,10 @@
 //               worktree-agent-a6f9e1a7a0e84436a, J3/J14): slow shutter with a smooth live view (the device runs the
 //               live plan, the press takes a bracketed manual still, Long exposure beyond the camera's longest; shutters
 //               offered to 30 s, deviceMaxDuration) and ISO Auto (state, saved settings, commands); SlowShutter.swift
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14): Merge bracket (the bracket's saved photos merged into one
+//               more, BracketMerge.swift, saved after them) and the focus bracket (runFocusBracket: lens stepped near to
+//               far, one photo when the camera cannot hold a lens position; focus put back)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb, J16/J17): Macro and the autofocus range (state, saved settings, commands,
 //               the lens lock holds for Macro, ends on a switch to Scope); MacroCamera.swift
@@ -630,6 +634,12 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var bracket: BracketSettings = .off
     /// Main: the photos of the last bracket saved, with the exposure each carries (the device test reads them).
     var lastBracket: [Bracketing.Delivered] = []
+    /// Main: the last Merge bracket's outcome (E3; the device test reads it); nil while one runs.
+    var lastMergedBracket: BracketMerge.Outcome?
+    /// Main: the last focus bracket's photos, asked and reached lens positions (E14; the device test reads them).
+    var lastFocusBracket: [FocusBracket.Taken] = []
+    /// Main: why the last focus bracket took one photo instead (unsupported or refused), nil when it ran.
+    var lastFocusBracketFallback: String?
     /// Main: the last spot reading (Spot metering), for the device test.
     var lastSpotReading: Metering.Reading?
     /// Frame queue: the zebra level the exposure warnings mark at (ZebraLevel, this phone's own setting).
@@ -1411,6 +1421,9 @@ final class CameraModel: NSObject, ObservableObject {
             s.bracketShots = bracket.shots
             s.bracketStepThirds = bracket.stepThirds
         }
+        // Merge bracket and the focus bracket (E3/E14): only when on, so older saves compare equal.
+        s.bracketMerge = bracket.merge == true ? true : nil
+        s.focusBracketShots = bracket.isFocusOn ? bracket.focusShots : nil
         // ISO Auto (J14): stored only when not the default, so older saves compare equal. Ceiling 0 = Max.
         s.isoAuto = isoAuto ? true : nil
         s.isoCeiling = isoCeiling == SlowShutterRules.defaultCeiling ? nil : (isoCeiling ?? 0)
@@ -1469,6 +1482,7 @@ final class CameraModel: NSObject, ObservableObject {
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
             bracketTestAfterRestore()
+            focusBracketTestAfterRestore()
             videoSettingsTestAfterRestore()
             shutterDelayTestAfterRestore()
             geoCheckAfterStart()
@@ -4814,6 +4828,9 @@ final class CameraModel: NSObject, ObservableObject {
             case .single where bracket.isOn:
                 // Exposure bracketing (Design/Bracketing.md): each photo of the bracket saved on its own.
                 try await runBracket(bracket, adjustments: adjustments, setup: setup, crop: crop)
+            case .single where bracket.isFocusOn:
+                // Focus bracketing (E14, Design/Focus-Bracketing.md): near to far around the focus now, each saved on its own.
+                try await runFocusBracket(bracket.focusShots ?? 3, adjustments: adjustments, setup: setup, crop: crop)
             case .single:
                 let rawWanted = rawEnabled
                 // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
@@ -5263,10 +5280,11 @@ final class CameraModel: NSObject, ObservableObject {
         if isRepeating { await task.value }
     }
 
-    /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
-    @MainActor
+    /// Applies the picture adjustments, sends a review to the remote, saves to Photos. Returns the first photo's bytes as
+    /// saved (adjusted, cropped and stamped) when the save worked: Merge bracket (E3) merges those.
+    @MainActor @discardableResult
     private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, setup: SetupRecord?,
-                               success: LocalizedStringResource, timelapse: Bool = true, crop: AspectCrop? = nil) async {
+                               success: LocalizedStringResource, timelapse: Bool = true, crop: AspectCrop? = nil) async -> Data? {
         let settings = adjustments
         // A Repeat timelapse or star trail takes the whole picture: with adjustments and a crop it is encoded once more.
         let wantsWhole = timelapse && isRepeating && (trailRun != nil || repeatRunSettings.timelapse)
@@ -5283,7 +5301,7 @@ final class CameraModel: NSObject, ObservableObject {
                              keptCount: base.mode.numbersKept ? shots.count : nil)
             }
         } ?? []
-        let (outcome, native, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
+        let (outcome, native, setupProblem, savedBytes) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?, Data?) in
             var output = shots
             // Adjusted and cropped in one encoding when both apply (AspectRatioCapture.swift); the timelapse keeps the
             // whole picture (photos only are cropped to the aspect ratio).
@@ -5316,17 +5334,19 @@ final class CameraModel: NSObject, ObservableObject {
                                                                saved: saveOutcome == nil ? savedAt : nil), capture: capture)
                 }
             }
-            return (saveOutcome, native, problems.first)
+            return (saveOutcome, native, problems.first, output.first?.processed)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
             warningMonitor.saveFailed("Photo not saved – \(Self.shownReason(outcome))")
+            return nil
         } else {
             if let native, timelapse {
                 // Burst: the sharpest of the kept photos; Single: the photo. Not pre-capture frames.
                 collectTimelapseFrame(native)
             }
             if let problem = setupProblem { show("\(success) – setup not recorded: \(problem)") } else { show(success) }
+            return savedBytes
         }
     }
 
@@ -5934,6 +5954,8 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         let count = plan.shots.count
+        // Merge bracket (E3, Design/Merge-Exposures.md): the bytes of each photo as saved, merged after the saves.
+        let saved = BracketSavedPhotos()
         await queueSave("bracket", photos: parts.count) {
             var delivered: [Bracketing.Delivered] = []
             defer {
@@ -5964,9 +5986,233 @@ final class CameraModel: NSObject, ObservableObject {
                 record?.bracketIndex = shot.index
                 record?.bracketCount = count
                 record?.bracketEV = (shot.offsetEV * 100).rounded() / 100
-                await self.finishAndSave([photo], adjustments: adjustments, setup: record,
-                                         success: "Saved bracket \(shot.index) of \(count)", crop: crop)
+                let bytes = await self.finishAndSave([photo], adjustments: adjustments, setup: record,
+                                                     success: "Saved bracket \(shot.index) of \(count)", crop: crop)
+                if b.mergesExposures, let bytes {
+                    saved.inputs.append(BracketMerge.Input(data: bytes, index: shot.index, ev: shot.offsetEV,
+                                                           name: SetupRecord.readFields(from: bytes).fields["photoName"]))
+                    if saved.geo == nil { saved.geo = photo.geo }
+                }
             }
+        }
+        if b.mergesExposures {
+            await queueSave("merged bracket", photos: 1) {
+                await self.saveMergedBracket(saved, id: id, setup: setup)
+            }
+        }
+    }
+
+    // MARK: - Focus bracketing (E14, Design/Focus-Bracketing.md; rules in FocusBracket.swift)
+
+    /// The camera that can hold a lens position (session queue), nil when it cannot. No scope's virtual camera on the
+    /// iPhone 12 refuses a custom lens position; locking its streaming wide lens instead was tried and dropped: on the
+    /// iPhone 12 (device run 2026-12-31 00:37 UTC) iOS answered after 81 s and the lens had not moved, so No scope there
+    /// falls back to one photo at once.
+    private func focusBracketDevice() -> (device: AVCaptureDevice, name: String)? {
+        guard let d = device, d.isLockingFocusWithCustomLensPositionSupported else { return nil }
+        return (d, d.isVirtualDevice ? "virtual camera" : "main lens")
+    }
+
+    /// Longest wait for a lens move (the main lens takes about 0.25 s, iPhone 12 2026-12-31): past it the lens counts as
+    /// not reached, so a camera that never answers cannot hang the bracket.
+    static let lensLockTimeout = 2.5
+
+    /// Session queue -> async: locks `dev`'s lens at `position` (a quarter-stop below a stop, as setLensPosition does) and
+    /// returns where the lens is when iOS says it has arrived (or after lensLockTimeout), with the time taken; nil if the
+    /// camera could not be locked.
+    private func lockLensForBracket(_ dev: AVCaptureDevice, at position: Double) async -> (reached: Double, ms: Int)? {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async {
+                let started = Date()
+                let answered = OSAllocatedUnfairLock(initialState: false)
+                func finish(_ value: (reached: Double, ms: Int)?) {
+                    let first = answered.withLock { done -> Bool in defer { done = true }; return !done }
+                    if first { continuation.resume(returning: value) }
+                }
+                let positions = Float(FocusBracket.lensPositions)
+                let k = (Float(position) * positions).rounded()
+                let sent = k > 0 ? (k - 0.25) / positions : 0
+                guard dev.isLockingFocusWithCustomLensPositionSupported else {
+                    CaptureDiagnostics.mark("focus bracket: this camera can't lock a lens position [FOCUS_BRACKET]", level: .warning)
+                    finish(nil)
+                    return
+                }
+                do {
+                    try dev.lockForConfiguration()
+                } catch {
+                    CaptureDiagnostics.mark("focus bracket: camera could not be locked for focus: \(error.localizedDescription) [FOCUS_BRACKET]", level: .error)
+                    finish(nil)
+                    return
+                }
+                self.noteLensRequest()
+                dev.setFocusModeLocked(lensPosition: sent) { _ in
+                    finish((Double(dev.lensPosition), Int(Date().timeIntervalSince(started) * 1000)))
+                }
+                dev.unlockForConfiguration()
+                self.sessionQueue.asyncAfter(deadline: .now() + Self.lensLockTimeout) {
+                    finish((Double(dev.lensPosition), Int(Date().timeIntervalSince(started) * 1000)))
+                }
+            }
+        }
+    }
+
+    /// Single with the focus bracket on: `shots` photos with the lens stepped from near to far around where it is now
+    /// (Scope small steps, No scope wider), each saved on its own with the bracket's id and its lens position. A camera
+    /// that cannot hold a lens position, or refuses the first one, takes one ordinary photo, said on screen and logged.
+    /// Afterwards the focus is put back as it was. No RAW (as the exposure bracket).
+    @MainActor
+    private func runFocusBracket(_ shots: Int, adjustments: PictureSettings, setup: SetupRecord?, crop: AspectCrop?) async throws {
+        let id = FocusBracket.newId()
+        let scope = scopeMode == .scope
+        let step = FocusBracket.step(scope: scope)
+        lastFocusBracket = []
+        lastFocusBracketFallback = nil
+        if rawEnabled { CaptureDiagnostics.mark("focus bracket \(id): RAW not taken in a bracket (processed photos only) [FOCUS_BRACKET]") }
+        // Where the lens and focus are now, and which camera holds a lens position.
+        let found: (dev: AVCaptureDevice, name: String, lens: Double, mode: AVCaptureDevice.FocusMode)? = await withCheckedContinuation { c in
+            sessionQueue.async {
+                guard let pick = self.focusBracketDevice() else { c.resume(returning: nil); return }
+                c.resume(returning: (pick.device, pick.name, Double(pick.device.lensPosition), pick.device.focusMode))
+            }
+        }
+        func fallback(_ why: String) async throws {
+            lastFocusBracketFallback = why
+            CaptureDiagnostics.mark("focus bracket \(id): \(why); one photo taken instead [FOCUS_BRACKET]", level: .warning)
+            show("This camera cannot focus-bracket – one photo taken")
+            let photo = try await takePhoto(raw: false, fast: false)
+            await queueSave("single") {
+                await self.finishAndSave([photo], adjustments: adjustments, setup: setup, success: "Saved to Photos", crop: crop)
+            }
+        }
+        guard let found else {
+            let virtual = device?.isVirtualDevice ?? false
+            try await fallback("unsupported: this camera can't lock a lens position (\(virtual ? "virtual camera" : "one lens"), \(scope ? "Scope" : "No scope"))")
+            return
+        }
+        let positions = FocusBracket.plan(shots: shots, current: found.lens, step: step)
+        CaptureDiagnostics.mark(FocusBracket.planLine(id: id, current: found.lens, step: step, positions: positions, camera: found.name, scope: scope))
+        let started = Date()
+        var taken: [(FocusBracket.Taken, CapturedPhoto)] = []
+        defer { burstProgress = nil }
+        do {
+            for (i, position) in positions.enumerated() {
+                burstProgress = i + 1
+                guard let lock = await lockLensForBracket(found.dev, at: position) else { break }
+                let t = FocusBracket.Taken(index: i + 1, asked: position, reached: lock.reached)
+                CaptureDiagnostics.mark(FocusBracket.shotLine(id: id, t, of: positions.count, settleMs: lock.ms),
+                                        level: t.reachedOK ? .info : .warning)
+                if i == 0 && !t.reachedOK {
+                    // Refused (No scope's lens lock, 2026-12-30 macro worker: "focus set to lens refused"): one photo.
+                    await restoreFocusAfterBracket(found.dev, mode: found.mode, lens: found.lens, id: id)
+                    try await fallback(String(format: "refused: asked lens %.3f, the lens stayed at %.3f (%@)", position, lock.reached, found.name))
+                    return
+                }
+                let photo = try await takePhoto(raw: false, fast: false)
+                taken.append((t, photo))
+            }
+        } catch {
+            await restoreFocusAfterBracket(found.dev, mode: found.mode, lens: found.lens, id: id)
+            throw error
+        }
+        await restoreFocusAfterBracket(found.dev, mode: found.mode, lens: found.lens, id: id)
+        lastFocusBracket = taken.map(\.0)
+        let verdict = FocusBracket.check(taken.map(\.0))
+        CaptureDiagnostics.mark(String(format: "focus bracket %@ taken: %d of %d photos in %.2f s; lens positions %@ [FOCUS_BRACKET]", id, taken.count,
+                                       positions.count, Date().timeIntervalSince(started), verdict == nil ? "as asked" : "NOT as asked: \(verdict!)"),
+                                level: verdict == nil ? .info : .warning)
+        guard !taken.isEmpty else {
+            warningMonitor.saveFailed("Photo not saved – the camera returned no bracket photos")
+            return
+        }
+        let count = positions.count
+        await queueSave("focus bracket", photos: taken.count) {
+            for (t, photo) in taken {
+                var record = setup
+                record?.mode = .focusBracket
+                record?.bracketId = id
+                record?.bracketIndex = t.index
+                record?.bracketCount = count
+                record?.focusBracketLens = t.asked
+                record?.focusBracketStep = (step * 10000).rounded() / 10000
+                record?.lensPosition = t.reached.map { ($0 * 10000).rounded() / 10000 }
+                record?.focusMode = "Locked"
+                await self.finishAndSave([photo], adjustments: adjustments, setup: record,
+                                         success: "Saved focus bracket \(t.index) of \(count)", crop: crop)
+            }
+        }
+    }
+
+    /// Puts the focus back as it was before the focus bracket (auto modes as they were, a locked lens where it was),
+    /// logged with where the lens is then.
+    private func restoreFocusAfterBracket(_ dev: AVCaptureDevice, mode: AVCaptureDevice.FocusMode, lens: Double, id: String) async {
+        if mode == .locked {
+            let back = await lockLensForBracket(dev, at: lens)
+            CaptureDiagnostics.mark(String(format: "focus bracket %@: focus put back, locked at %.3f (lens now %@) [FOCUS_BRACKET]", id, lens,
+                                           back.map { String(format: "%.3f", $0.reached) } ?? "unknown"))
+            return
+        }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            sessionQueue.async {
+                do {
+                    try dev.lockForConfiguration()
+                    if dev.isFocusModeSupported(mode) { dev.focusMode = mode }
+                    dev.unlockForConfiguration()
+                    CaptureDiagnostics.mark(String(format: "focus bracket %@: focus put back to %@ (lens %.3f) [FOCUS_BRACKET]", id,
+                                                   Self.focusModeName(mode), dev.lensPosition))
+                } catch {
+                    CaptureDiagnostics.mark("focus bracket \(id): focus could not be put back: \(error.localizedDescription) [FOCUS_BRACKET]", level: .error)
+                }
+                c.resume()
+            }
+        }
+    }
+
+    /// Merge bracket (E3): the bracket's saved photos merged into one more photo (BracketMerge.swift), saved after
+    /// them; the bracket's photos are kept whatever happens. Off the main thread; logged with time and memory.
+    @MainActor
+    private func saveMergedBracket(_ saved: BracketSavedPhotos, id: String, setup: SetupRecord?) async {
+        let inputs = saved.inputs
+        guard inputs.count >= ExposureMerge.countRange.lowerBound else {
+            CaptureDiagnostics.mark("merged bracket \(id): not made, \(inputs.count) photo(s) saved (2 or more needed) [MERGE_BRACKET]", level: .warning)
+            show("Merged photo not made – too few bracket photos saved")
+            return
+        }
+        var record = setup
+        record?.photoName = PhotoNaming.next(mode: SetupRecord.Mode.mergedBracket.rawValue)
+        let base = record
+        let geo = saved.geo
+        lastMergedBracket = nil
+        let outcome = await Task.detached(priority: .utility) { () -> BracketMerge.Outcome in
+            let context = CIContext(options: [.cacheIntermediates: false])
+            return BracketMerge.merge(inputs, id: id, setup: base, context: context,
+                                      available: { Double(os_proc_available_memory()) / 1_048_576 },
+                                      log: { CaptureDiagnostics.mark("merged bracket \(id): \($0) [MERGE_BRACKET]") })
+        }.value
+        let line = BracketMerge.doneLine(id: id, photos: inputs.count, outcome)
+        CaptureDiagnostics.mark(line + " [MERGE_BRACKET]", level: outcome.data == nil ? .warning : .info)
+        lastMergedBracket = outcome
+        guard let data = outcome.data else {
+            if let r = outcome.refusal {
+                show("Merged photo not made: \(MergeExposuresRun.message(r))")
+            } else {
+                show("Merged photo not made")
+            }
+            return
+        }
+        var photo = CapturedPhoto(processed: data)
+        photo.geo = geo
+        photo.photoName = record?.photoName
+        if let failed = await PhotoLibrary.save([photo]) {
+            warningMonitor.saveFailed("Photo not saved – \(Self.shownReason(failed))")
+            CaptureDiagnostics.mark("merged bracket \(id): save FAILED: \(failed) [MERGE_BRACKET]", level: .error)
+        } else {
+            // The source list without the photos' names (they can hold the typed session name; never in the log).
+            let fields = ExposureMerge.readProvenance(data)
+            let record = SetupRecord.readFields(from: data).fields
+            CaptureDiagnostics.mark("merged bracket \(id): saved, \(fields["mergeSourceCount"] ?? "?") sources ("
+                                    + inputs.map { "#\($0.index) \(Bracketing.evText($0.ev)) EV" }.joined(separator: ", ")
+                                    + "), record mode \(record["mode"] ?? "none"), bracketId \(record["bracketId"] ?? "none") [MERGE_BRACKET]")
+            show("Saved merged photo")
         }
     }
 
@@ -6179,6 +6425,7 @@ final class CameraModel: NSObject, ObservableObject {
             metering: metering.rawValue,
             meteringCorrection: (Double(meterBias) * 10).rounded() / 10,
             bracket: bracket,
+            bracketExtras: true,
             videoSettings: videoSettings,
             videoOffered: videoOffered,
             audioLevel: isRecording && videoSettings.sound ? audioLevel : nil,
@@ -7592,4 +7839,11 @@ extension CameraModel {
             }
         }
     }
+}
+
+/// Merge bracket (E3): the bracket's photos as saved, filled by the bracket's save and read by the merged photo's save
+/// that is queued after it (main actor only).
+final class BracketSavedPhotos {
+    var inputs: [BracketMerge.Input] = []
+    var geo: CaptureGeo?
 }

@@ -7,6 +7,7 @@
 **Last Updated:** 2026-12-30
 **Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, E18): section 1b, the session log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 13 J1): ⋯ → Select photos (section 1)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, merge exposures, 2026-12-26; merged into build 13 2026-12-30): Merge in the iPhone/iPad/Mac select bar (experimental)
 
 Operator, 2026-12-25: "for the photo review when i look at the justscope tab which is photos taken with just scope I should be able to choose those I want to delete - also I should be able to search and filter based on the metadata perhaps using a slideout to configure that".
 
@@ -20,6 +21,7 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 - **⋯ → Select photos** (build 13, J1; operator 2026-12-30: "multi select in edit menu and multi delete is high priority"): the first row of the grid's ⋯ menu on both phones (iPhone, iPad, Mac and Android) enters the same select mode with **nothing ticked**; taps then tick. It is greyed out when the grid is empty. Decision (lead's worker, for the operator's review): it goes in the existing ⋯ menu, not as a new button on the grid, keeping the 2026-12-25 rule "nothing new on the grid's main screen"; it is first so it is the easiest row to find. The grid's one-time tip names both ways: "Tip: hold a photo, or use ⋯ → Select photos, to choose several." Logged: iPhone "select mode on (⋯ → Select photos), source …, N shown" and `hold.reviewSelect`; Android `review.select_mode` on=true how=menu shown=N. In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
 - **Compare** moves into selection (tick 2–4, tap Compare); the separate Compare button in the iPhone's top bar is removed (also frees width at 320 pt).
 - Bottom bar: "**N selected**" with **Delete**, **Flag**, **Reject**, **Share**, **Compare** (enabled for 2–4).
+- iPhone/iPad/Mac, experimental (2026-12-26, `feat/mergeexposures`): a sixth button **Merge** (enabled for 2–5; VoiceOver "Merge exposures (experimental)") opens Merge exposures (`Design/Development-Plan.md`, "Merge Exposures"); ⋯ → **Merge exposures (experimental)…** starts select mode with a hint line. Not on Android yet.
 - **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.
 - Leaving select mode or opening a photo keeps the selection only while in the grid. Selection survives scrolling and filter changes (hidden items stay selected; the bar says "N selected, M hidden by the filter").
 - Logged: select mode on/off, counts per action, deletions requested/confirmed/refused (counts only, no names).

@@ -834,6 +834,17 @@
         }
       }
     },
+    "%lld photos lined up, %lld %% of the frame kept." : {
+      "comment" : "Merge exposures: summary under the pictures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zarovnané fotky: %1$lld, zachováno %2$lld %% záběru."
+          }
+        }
+      }
+    },
     "%lld photos taken" : {
       "localizations" : {
         "cs" : {
@@ -885,7 +896,7 @@
       }
     },
     "%lld s" : {
-      "comment" : "A duration in seconds\nTimer seconds",
+      "comment" : "A duration in seconds\nTimer seconds\nVideo pre-roll: seconds kept from before the press",
       "shouldTranslate" : false
     },
     "%lld saving" : {
@@ -1219,6 +1230,17 @@
         }
       }
     },
+    "(log ref %@)" : {
+      "comment" : "Merge exposures: failure reference",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(ref. protokolu %@)"
+          }
+        }
+      }
+    },
     "+" : {
       "shouldTranslate" : false
     },
@@ -1498,6 +1520,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível colocar uma fotografia na fila para o comando; foi guardada no iPhone da câmara"
+          }
+        }
+      }
+    },
+    "A photo couldn't be read." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotku se nepodařilo načíst."
           }
         }
       }
@@ -3458,7 +3491,7 @@
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expoziční řada"
+            "value" : "Řada"
           }
         }
       }
@@ -3470,6 +3503,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Krok expoziční řady"
+          }
+        }
+      }
+    },
+    "Bracket: each press takes %lld photos, the metered one first, then darker and brighter by %@ steps, each saved on its own, plus one merged photo (experimental). No RAW." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expoziční řada: fotek na jedno stisknutí %lld, nejdřív změřená, pak tmavší a světlejší po krocích %@, každá uložená zvlášť, a k tomu jedna sloučená fotka (experimentální). Bez RAW."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Bracket: each press takes %1$lld photos, the metered one first, then darker and brighter by %2$@ steps, each saved on its own, plus one merged photo (experimental). No RAW."
           }
         }
       }
@@ -3670,6 +3719,35 @@
         }
       }
     },
+    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %1$lld) a ponechá nejostřejší (počet: %2$lld). Ukládání běží na pozadí. Série nepodporuje RAW."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Serie nimmt %1$lld Fotos in voller Auflösung auf und behält die %2$lld schärfsten. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. No RAW in burst."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O contínuo tira %1$lld fotografias em resolução total e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
     "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)." : {
       "localizations" : {
         "cs" : {
@@ -3682,6 +3760,29 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. With RAW on, each kept photo has its RAW (up to 10 photos, at 1×)."
+          }
+        }
+      }
+    },
+    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série pořídí fotky v plném rozlišení (počet: %lld) a ponechá všechny. Ukládání běží na pozadí. Série nepodporuje RAW."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Serie nimmt %lld Fotos in voller Auflösung auf und behält alle. Das Sichern läuft hinter dem Auslöser. Kein RAW in Serien."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O contínuo tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
           }
         }
       }
@@ -4440,6 +4541,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ověřování spárování s %@…"
+          }
+        }
+      }
+    },
+    "Choose 2 to 5 photos of the same scene, then tap Merge." : {
+      "comment" : "Review select mode: hint after ⋯ → Merge exposures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte 2 až 5 fotek stejné scény a klepněte na Sloučit."
+          }
+        }
+      }
+    },
+    "Choose 2 to 5 photos to merge." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte 2 až 5 fotek ke sloučení."
+          }
+        }
+      }
+    },
+    "Choose photos…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vybrat fotky…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos auswählen…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolher fotografias…"
           }
         }
       }
@@ -7346,6 +7492,17 @@
         }
       }
     },
+    "Experimental: check the result before relying on it." : {
+      "comment" : "Merge exposures: note under the title",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentální: než se na výsledek spolehnete, zkontrolujte ho."
+          }
+        }
+      }
+    },
     "Expo" : {
       "comment" : "Control panel tab: exposure (short, five tabs share the width)",
       "localizations" : {
@@ -8627,6 +8784,26 @@
         }
       }
     },
+    "Focus bracket: each press takes %lld photos from near to far around the focus now, in small steps (Scope). Each is saved on its own. No RAW." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostřicí řada: fotek na jedno stisknutí %lld, s ostřením od blízka do dálky kolem současného ostření, po malých krocích (Dalekohled). Každá se uloží zvlášť. Bez RAW."
+          }
+        }
+      }
+    },
+    "Focus bracket: each press takes %lld photos from near to far around the focus now, in wider steps (No scope). Each is saved on its own. No RAW." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostřicí řada: fotek na jedno stisknutí %lld, s ostřením od blízka do dálky kolem současného ostření, po větších krocích (Bez dalekohledu). Každá se uloží zvlášť. Bez RAW."
+          }
+        }
+      }
+    },
     "Focus could not be restored. Tap Done to retry." : {
       "localizations" : {
         "cs" : {
@@ -8791,6 +8968,59 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Foco ∞"
+          }
+        }
+      }
+    },
+    "Focus, %lld photos" : {
+      "comment" : "Bracket menu: a focus bracket of this many photos, near to far (plural)",
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotky"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotek"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ostření, %lld fotek"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Focus, %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Focus, %lld photos"
+                }
+              }
+            }
           }
         }
       }
@@ -10591,6 +10821,17 @@
         }
       }
     },
+    "Lining up and merging…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zarovnává se a slučuje…"
+          }
+        }
+      }
+    },
     "Listening: assistants on this Mac can reach justScope." : {
       "comment" : "Assistants screen state.",
       "localizations" : {
@@ -12261,6 +12502,102 @@
         }
       }
     },
+    "Merge" : {
+      "comment" : "Shoot → More…: Merge bracket switch, beside the bracket's Step",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit"
+          }
+        }
+      }
+    },
+    "Merge bracket" : {
+      "comment" : "VoiceOver name of the Merge switch beside the bracket's Step",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit řadu"
+          }
+        }
+      }
+    },
+    "Merge exposures" : {
+      "comment" : "Merge exposures: screen title",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučení expozic"
+          }
+        }
+      }
+    },
+    "Merge exposures (experimental)" : {
+      "comment" : "Review select bar: VoiceOver name of the Merge button",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit expozice (experimentální)"
+          }
+        }
+      }
+    },
+    "Merge exposures (experimental)…" : {
+      "comment" : "Review ⋯ menu: starts select mode for Merge exposures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit expozice (experimentální)…"
+          }
+        }
+      }
+    },
+    "Merged" : {
+      "comment" : "Merge exposures: label on the merged picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučeno"
+          }
+        }
+      }
+    },
+    "Merged photo not made" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučená fotka nevznikla"
+          }
+        }
+      }
+    },
+    "Merged photo not made – too few bracket photos saved" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučená fotka nevznikla – uložilo se málo fotek řady"
+          }
+        }
+      }
+    },
+    "Merged photo not made: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučená fotka nevznikla: %@"
+          }
+        }
+      }
+    },
     "Meteors" : {
       "comment" : "Ready-made configuration name: 1 s photos one after another for an hour, to catch meteors (shooting stars)",
       "localizations" : {
@@ -13138,6 +13475,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A mover para a esquerda"
+          }
+        }
+      }
+    },
+    "Moving parts taken from the reference photo (up to %lld %%)." : {
+      "comment" : "Merge exposures: summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyblivé části převzaty z původní fotky (až %lld %%)."
           }
         }
       }
@@ -14816,7 +15164,7 @@
       }
     },
     "Off" : {
-      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo stabilisation: off",
+      "comment" : "Bright view: off\nExposure bracketing: off\nFlip picture choice: the picture as the camera sees it\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off\nSide buttons: they do not take photos\nVideo pre-roll: off\nVideo stabilisation: off",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -14977,6 +15325,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jedna poloha po spuštění fotoaparátu, pak se poloha vypne. Nejlepší na stativu."
+          }
+        }
+      }
+    },
+    "Only HEIC or JPEG photos can be merged." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit lze jen fotky HEIC nebo JPEG."
+          }
+        }
+      }
+    },
+    "Only photos can be merged, not videos." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit lze jen fotky, ne videa."
           }
         }
       }
@@ -17200,6 +17570,30 @@
         }
       }
     },
+    "RAW is unavailable in %@ mode. Choose Single in Shoot. A DNG is saved only at 1× zoom." : {
+      "comment" : "The argument is a shooting mode (Burst, Stack, Video, Lucky)",
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW není v režimu %@ k dispozici. Zvolte Jeden na kartě Focení. DNG se ukládá jen při zoomu 1×."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "RAW ist im Modus %@ nicht verfügbar. Wähle Einzeln unter Aufnahme. Ein DNG wird nur bei 1× Zoom gesichert."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O RAW não está disponível no modo %@. Escolha Simples em Captura. Um DNG só é guardado com zoom 1×."
+          }
+        }
+      }
+    },
     "RAW is unavailable in %@ mode. Choose Single, Burst or Stack in Shoot." : {
       "comment" : "The argument is a shooting mode (Video, Lucky)",
       "localizations" : {
@@ -17378,6 +17772,17 @@
         }
       }
     },
+    "Reading the photos…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Načítají se fotky…"
+          }
+        }
+      }
+    },
     "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {
       "localizations" : {
         "cs" : {
@@ -17429,6 +17834,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os temas prontos não podem ser alterados. Duplique um para o alterar."
+          }
+        }
+      }
+    },
+    "Reason: %@" : {
+      "comment" : "Merge exposures: machine-readable reason under a refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Důvod: %@"
           }
         }
       }
@@ -17635,6 +18051,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A gravar…"
+          }
+        }
+      }
+    },
+    "Reference" : {
+      "comment" : "Merge exposures: label on the original photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Původní"
           }
         }
       }
@@ -18853,6 +19280,17 @@
         }
       }
     },
+    "Save merged photo" : {
+      "comment" : "Merge exposures: save button",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit sloučenou fotku"
+          }
+        }
+      }
+    },
     "Save over it" : {
       "localizations" : {
         "cs" : {
@@ -19258,6 +19696,17 @@
         }
       }
     },
+    "Saved as a new photo. The originals are unchanged." : {
+      "comment" : "Merge exposures: after saving",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo jako nová fotka. Původní fotky zůstaly beze změny."
+          }
+        }
+      }
+    },
     "Saved as a photo" : {
       "comment" : "Review video viewer: the frame was saved as a new photo",
       "localizations" : {
@@ -19282,6 +19731,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saved bracket %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Saved focus bracket %lld of %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložena ostřicí řada: %1$lld z %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved focus bracket %1$lld of %2$lld"
           }
         }
       }
@@ -19328,6 +19793,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Exposição longa de %1$@ s guardada (%2$lld fotogramas) – parada: %3$@"
+          }
+        }
+      }
+    },
+    "Saved merged photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučená fotka uložena"
           }
         }
       }
@@ -19666,6 +20141,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo guardado (%@) com %lld s antes de premir"
+          }
+        }
+      }
+    },
+    "Saving at full resolution…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukládá se v plném rozlišení…"
           }
         }
       }
@@ -21829,6 +22315,35 @@
         }
       }
     },
+    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládání spojí %1$lld nejostřejších z %2$lld fotek do jedné s mnohem menším šumem. Jen nehybné objekty. Bez RAW."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stapel kombiniert die %1$lld schärfsten von %2$lld Fotos zu einem mit viel weniger Rauschen. Nur ruhige Motive. Kein RAW."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. No RAW."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A pilha combina as %1$lld mais nítidas de %2$lld fotografias numa só, com muito menos grão. Só motivos parados. Sem RAW."
+          }
+        }
+      }
+    },
     "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. With RAW on, also saved as a 16-bit TIFF." : {
       "localizations" : {
         "cs" : {
@@ -23534,6 +24049,17 @@
         }
       }
     },
+    "The framing changed too much between the photos (turned, zoomed or moved)." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záběr se mezi fotkami změnil příliš (otočení, přiblížení nebo posun)."
+          }
+        }
+      }
+    },
     "The justScope albums are empty." : {
       "localizations" : {
         "cs" : {
@@ -23552,6 +24078,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os álbuns justScope estão vazios."
+          }
+        }
+      }
+    },
+    "The merged photo couldn't be made." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučenou fotku se nepodařilo vytvořit."
+          }
+        }
+      }
+    },
+    "The merged photo couldn't be saved." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučenou fotku se nepodařilo uložit."
           }
         }
       }
@@ -23698,6 +24246,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível preparar as fotografias para partilhar."
+          }
+        }
+      }
+    },
+    "The photos don't line up: they overlap too little or show different scenes." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky nejdou zarovnat: překrývají se příliš málo nebo zachycují různé scény."
+          }
+        }
+      }
+    },
+    "The photos have about the same exposure, so the merge changes little." : {
+      "comment" : "Merge exposures: summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají zhruba stejnou expozici, sloučení proto změní málo."
+          }
+        }
+      }
+    },
+    "The photos have different shapes. Choose photos taken with the same camera and framing." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají různý tvar. Vyberte fotky pořízené stejným fotoaparátem a se stejným záběrem."
+          }
+        }
+      }
+    },
+    "The photos share only %lld %% of the frame; at least 60 %% is needed." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají společných jen %lld %% záběru; potřeba je alespoň 60 %%."
           }
         }
       }
@@ -23909,6 +24501,17 @@
         }
       }
     },
+    "There is too little detail in the photos to line them up." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají příliš málo detailů, aby je šlo zarovnat."
+          }
+        }
+      }
+    },
     "They move to Recently Deleted in Photos, where they stay for 30 days." : {
       "localizations" : {
         "cs" : {
@@ -24018,6 +24621,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tento fotoaparát neumí expoziční řadu – pořízena jedna fotka"
+          }
+        }
+      }
+    },
+    "This camera cannot focus-bracket – one photo taken" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento fotoaparát neumí ostřicí řadu – pořízena jedna fotka"
           }
         }
       }
@@ -24444,6 +25057,29 @@
         }
       }
     },
+    "Tip: hold a photo to choose several." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tip: podržením fotky můžete vybrat více fotek."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Ein Foto halten, um mehrere auszuwählen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha uma fotografia premida para escolher várias."
+          }
+        }
+      }
+    },
     "Tip: hold a photo, or use ⋯ → Select photos, to choose several." : {
       "localizations" : {
         "cs" : {
@@ -24748,6 +25384,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Hoje"
+          }
+        }
+      }
+    },
+    "Too much of the scene moved between the photos (%lld %%)." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mezi fotkami se pohnula příliš velká část scény (%lld %%)."
           }
         }
       }
@@ -27576,6 +28223,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "foco auto"
+          }
+        }
+      }
+    },
+    "focus bracketing on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ostřicí řada zapnuta"
           }
         }
       }

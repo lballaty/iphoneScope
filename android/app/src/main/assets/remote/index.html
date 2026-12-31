@@ -86,6 +86,10 @@
                 more than one, MB a minute and what fits, what a recording uses after a fallback; command videoSettings
                 with the whole value; state videoSettings / videoOffered), the sound level bar beside REC (state
                 audioLevel); an older phone sends none of them and the page keeps its old Stabilize video switch
+  Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a816bb968860087ff, E3/E14 Android): when the phone's state has bracketExtras true, More… →
+                Bracketing also offers Focus 3 / 5 / 9 photos and the Step row a Merge switch (command bracket with merge
+                and focusShots); an older phone sends no bracketExtras and the rows stay as they were
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
                 worktree-agent-a81a86168092629cb): Focus → Macro and the autofocus range Full / Near / Far (J16/J17;
                 commands setMacro / setFocusRange, state macro), shown only in No scope and only when the phone's state
@@ -504,7 +508,7 @@
           <div class="row"><button id="oStab" data-t="stabilize"></button><button id="oFast" data-t="fastShutter"></button><button id="oHigh" data-t="highSpeed"></button></div>
           <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
           <div class="row" id="bracketRow"><label data-t="bracketing"></label><span class="seg" id="bracketSeg"></span></div>
-          <div class="row" id="bracketStepRow"><label data-t="bracketStep"></label><span class="seg" id="bracketStepSeg"></span></div>
+          <div class="row" id="bracketStepRow"><label data-t="bracketStep"></label><span class="seg" id="bracketStepSeg"></span><button id="bracketMerge" data-t="bracketMerge"></button></div>
           <div class="row"><button id="oBest" data-t="sharpestBefore"></button></div>
           <div class="row"><label data-t="preRoll"></label><span class="seg" id="preRollSeg"></span></div>
           <div class="row" id="aspectRow"><label data-t="aspectRatio"></label><span class="seg" id="aspectSeg"></span></div>
@@ -653,7 +657,8 @@ const T = {
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture", preRoll: "Pre-roll", sharpestBefore: "Sharpest from before the press",
     aspectRatio: "Aspect ratio", aspectEyepiece: "Eyepiece square", aspectNote: "Photos only: video and timelapse keep the whole picture.",
     metering: "Metering", meter_whole: "Whole picture", meter_centre: "Centre-weighted", meter_spot: "Spot", meter_highlights: "Protect highlights",
-    bracketing: "Bracketing", bracketStep: "Step",
+    bracketing: "Bracketing", bracketStep: "Step", bracketMerge: "Merge",
+    focusPhotos: n => `Focus, ${n} photos`,
     screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
@@ -742,7 +747,8 @@ const T = {
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam", preRoll: "Předzáznam videa", sharpestBefore: "Nejostřejší z doby před stisknutím",
     aspectRatio: "Poměr stran", aspectEyepiece: "Čtverec okuláru", aspectNote: "Jen fotky: video a časosběr zůstávají celé.",
     metering: "Měření", meter_whole: "Celý obraz", meter_centre: "Zdůrazněný střed", meter_spot: "Bodové", meter_highlights: "Chránit světla",
-    bracketing: "Expoziční řada", bracketStep: "Krok",
+    bracketing: "Řada", bracketStep: "Krok", bracketMerge: "Sloučit",
+    focusPhotos: n => `Ostření, ${n} ${n >= 2 && n <= 4 ? "fotky" : "fotek"}`,
     screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
     powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
@@ -1128,6 +1134,13 @@ let aspectKey = "";
 // Build 13: the metering choice and Single's bracketing (the phone's Metering.kt / Bracketing.kt raw values).
 const METERS = ["whole", "centre", "spot", "highlights"];
 const BRACKET_SHOTS = [0, 3, 5], BRACKET_STEPS = [1, 2, 3, 6];
+// E3/E14 (state bracketExtras true): one menu value, 0 off, 3 / 5 exposure, -3 / -5 / -9 focus (as the phones' menus);
+// the wire format stays shots / stepThirds / merge / focusShots.
+const BRACKET_MENU = [0, 3, 5, -3, -5, -9];
+function bracketMenuValue(b) { return b.focusShots >= 3 ? -b.focusShots : (b.shots >= 3 ? b.shots : 0); }
+function bracketCmd(b, menu, merge) {
+  return { cmd: "bracket", shots: menu > 0 ? menu : 0, stepThirds: b.stepThirds, merge: !!merge, focusShots: menu < 0 ? -menu : 0 };
+}
 let meterKey = "", bracketKey = "";
 function stepText(n) { return n === 1 ? "⅓ EV" : n === 2 ? "⅔ EV" : (n / 3) + " EV"; }
 // ---- Video settings (J10, Design/Video-Settings.md): the phone's videoSettings, videoOffered and audioLevel. A phone
@@ -1362,6 +1375,7 @@ $("pvSwitch").querySelectorAll("button").forEach(b => b.addEventListener("click"
 toggle("vSound", s => videoSend({ sound: !(s.videoSettings && s.videoSettings.sound) }));
 $("vMicSel").addEventListener("change", e => videoSend({ microphone: e.target.value === "built-in" ? null : e.target.value }));
 toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
+toggle("bracketMerge", s => { if (s.bracket) cmd(bracketCmd(s.bracket, bracketMenuValue(s.bracket), s.bracket.merge !== true)); });
 toggle("oHigh", s => cmd({ cmd: "shootOptions", highSpeedBurst: !s.shoot.highSpeedBurst }));
 toggle("oBest", s => cmd({ cmd: "shootOptions", preCaptureBest: !s.shoot.preCaptureBest }));
 
@@ -1854,16 +1868,28 @@ function renderRound2(s) {
   // aspectRatio and the row stays hidden.
   // Single's bracketing (a phone without it sends no "bracket"): the step row only while on.
   const br = s.bracket;
+  // E3/E14: Focus choices and the Merge switch only from a camera phone that has them (state bracketExtras true).
+  const extras = !!(br && s.bracketExtras === true);
   $("bracketRow").style.display = br ? "" : "none";
   $("bracketStepRow").style.display = br && br.shots >= 3 ? "" : "none";
+  $("bracketMerge").style.display = extras ? "" : "none";
   if (br) {
-    if (bracketKey !== lang) {
-      bracketKey = lang;
+    const key = lang + (extras ? "+extras" : "");
+    if (bracketKey !== key) {
+      bracketKey = key;
       // The other half from the latest state (these buttons are built once per language).
-      seg("bracketSeg", BRACKET_SHOTS, n => n === 0 ? t().off : t().photos(n), n => cmd({ cmd: "bracket", shots: n, stepThirds: ((state && state.bracket) || br).stepThirds }));
-      seg("bracketStepSeg", BRACKET_STEPS, stepText, n => cmd({ cmd: "bracket", shots: ((state && state.bracket) || br).shots, stepThirds: n }));
+      const now = () => (state && state.bracket) || br;
+      if (extras) {
+        seg("bracketSeg", BRACKET_MENU, n => n === 0 ? t().off : n > 0 ? t().photos(n) : t().focusPhotos(-n),
+          n => cmd(bracketCmd(now(), n, now().merge)));
+        seg("bracketStepSeg", BRACKET_STEPS, stepText, n => cmd(Object.assign(bracketCmd(now(), bracketMenuValue(now()), now().merge), { stepThirds: n })));
+      } else {
+        seg("bracketSeg", BRACKET_SHOTS, n => n === 0 ? t().off : t().photos(n), n => cmd({ cmd: "bracket", shots: n, stepThirds: now().stepThirds }));
+        seg("bracketStepSeg", BRACKET_STEPS, stepText, n => cmd({ cmd: "bracket", shots: now().shots, stepThirds: n }));
+      }
     }
-    mark("bracketSeg", br.shots); mark("bracketStepSeg", br.stepThirds);
+    mark("bracketSeg", extras ? bracketMenuValue(br) : br.shots); mark("bracketStepSeg", br.stepThirds);
+    on("bracketMerge", br.merge === true);
   }
   const hasAspect = typeof s.aspectRatio === "string";
   $("aspectRow").style.display = hasAspect ? "" : "none"; $("aspectNote").style.display = hasAspect ? "" : "none";

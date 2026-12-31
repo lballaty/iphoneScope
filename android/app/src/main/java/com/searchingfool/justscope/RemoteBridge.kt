@@ -34,6 +34,9 @@
 //               worktree-agent-a6f9e1a7a0e84436a): slow shutter J3 / ISO Auto J14 in the state (exposure.nsMaxPhoto,
 //               deviceMaxNs, isoAuto, isoCeiling, autoIso, and slowShutter: live view, exposingSeconds, longExposureFrames);
 //               exposureTime accepts up to the longest offered (30 s) in photo modes
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3/E14 Android): state bracket carries merge / focusShots when set, and
+//               bracketExtras true; the bracket command's merge is kept from the phone when a remote does not send it
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a81a86168092629cb): commands setMacro / setFocusRange; state macro {on, plan, focusRange,
 //               focusRangeSupported} (J16/J17, the iPhone's MacroState)
@@ -145,7 +148,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.SetCameraMode -> mapOf("value" to cmd.mode.key)
         is RemoteCommand.SetAspectRatio -> mapOf("value" to cmd.ratio.raw)
         is RemoteCommand.SetMetering -> mapOf("value" to cmd.mode.raw)
-        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds)
+        is RemoteCommand.SetBracket -> mapOf("shots" to cmd.bracket.shots, "stepThirds" to cmd.bracket.stepThirds,
+            "merge" to (if (cmd.mergeSent) cmd.bracket.merge == true else "not sent"), "focusShots" to (cmd.bracket.focusShots ?: 0))
         is RemoteCommand.SetMacro -> mapOf("value" to cmd.on)
         is RemoteCommand.SetFocusRange -> mapOf("value" to cmd.range.raw)
         else -> emptyMap()
@@ -185,7 +189,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.SetAspectRatio -> c.setAspectRatio(cmd.ratio, source)
             // Metering choice and Single's bracketing (build 13): logged by the controller.
             is RemoteCommand.SetMetering -> c.setMetering(cmd.mode, source)
-            is RemoteCommand.SetBracket -> c.setBracket(cmd.bracket, source)
+            // An older remote sends no "merge": the phone's own Merge setting stays.
+            is RemoteCommand.SetBracket -> c.setBracket(if (cmd.mergeSent) cmd.bracket
+                else cmd.bracket.copy(merge = c.state.value.settings.bracket.merge), source)
             // Macro and the autofocus range (J16/J17): No scope only; the phone logs the refusal and says why.
             is RemoteCommand.SetMacro -> if (!c.setMacro(cmd.on, source)) throw CommandError(
                 if (ui.settings.cameraMode == CameraMode.SCOPE) "NOT_AVAILABLE" else "BUSY",
@@ -492,7 +498,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("aspectCrop", ui.aspectMask?.let { JSONArray(it.sent) } ?: JSONObject.NULL)
         // Metering choice and Single's bracketing (build 13; the iPhone's RemoteState names "metering" and "bracket").
         o.put(MeteringMode.KEY, s.metering.raw)
-        o.put("bracket", JSONObject().put("shots", s.bracket.shots).put("stepThirds", s.bracket.stepThirds))
+        // E3/E14: "merge" / "focusShots" only when set (the iPhone's optional fields); bracketExtras true = this camera
+        // phone has Merge bracket and the focus bracket, so a remote offers them (an older camera phone omits it).
+        o.put("bracket", s.bracket.toJson())
+        o.put("bracketExtras", true)
         // Macro and the autofocus range (J16/J17; the iPhone's RemoteState.macro, MacroState): on (No scope's setting in
         // No scope), the plan, the chosen range and whether this camera takes one. The page shows them in No scope only.
         o.put("macro", JSONObject().apply {
