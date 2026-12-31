@@ -1685,6 +1685,108 @@ final class CameraModel: NSObject, ObservableObject {
     /// CPU time used and when, at the last load line (main).
     private var lastLoad: (wall: Date, cpu: Double)?
 
+    // MARK: - Main thread load (MainThreadLoad.swift, Design/Main-Thread-Load.md)
+
+    /// The camera's readouts waiting for the next paced main-thread update, and the pacer (any queue, under the lock).
+    private let readouts = OSAllocatedUnfairLock(initialState: (pending: PendingReadouts(), pacer: ReadoutPacer()))
+    /// Published changes of this model since the last [MAIN_THREAD] line (each asks SwiftUI to rebuild the camera
+    /// screen); counted by a sink on objectWillChange.
+    private let modelChanges = OSAllocatedUnfairLock(initialState: 0)
+    private var modelChangeCounter: AnyCancellable?
+    /// The main thread, for its CPU time (taken when the model is made, on the main thread).
+    private let mainThreadPort: thread_act_t? = Thread.isMainThread ? mach_thread_self() : nil
+    /// Main-queue probe results since the last line (main), the time of the last probe posted (frameQueue), the last
+    /// stall line (main) and the CPU readings at the last line (main).
+    private var mainDelay = MainQueueDelay()
+    private var lastMainProbe = 0.0
+    private var lastStallLine = -Double.infinity
+    private var lastMainLine: (at: Double, main: Double?, process: Double)?
+
+    /// Any queue (the KVO callbacks): records a changed camera readout and schedules the paced main-thread update.
+    private func offerReadout(_ change: (inout PendingReadouts) -> Void) {
+        let now = CACurrentMediaTime()
+        let wait = readouts.withLock { state -> Double? in
+            change(&state.pending)
+            return state.pacer.offer(now: now)
+        }
+        guard let wait else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.applyReadouts() }
+    }
+
+    /// Main: applies the latest readouts, each only when it differs from what is shown (a set of a published value
+    /// rebuilds the screen even when the value is the same).
+    private func applyReadouts() {
+        let now = CACurrentMediaTime()
+        let p = readouts.withLock { state -> PendingReadouts in
+            state.pacer.flushed(now: now)
+            defer { state.pending = PendingReadouts() }
+            return state.pending
+        }
+        if let v = p.lens {
+            if lensPosition != v { lensPosition = v }
+            // Autofocus or mounting mode's focus ∞ moved the lens: the Camera Control focus slider follows
+            // (throttled to a few updates a second inside the bridge).
+            cameraControls.lensMovedByItself(v)
+        }
+        if !isManualExposure {
+            if let v = p.duration, exposureDuration != v { exposureDuration = v }
+            if let v = p.iso, iso != v { iso = v }
+        }
+        if let g = p.gains { whiteBalanceGains = g }
+        if whiteBalance != .manual {
+            if let v = p.temperature, temperature != v { temperature = v }
+            if let v = p.tint, tint != v { tint = v }
+        }
+    }
+
+    /// Main, once: counts the model's published changes for the [MAIN_THREAD] line.
+    private func startMainThreadCount() {
+        guard modelChangeCounter == nil else { return }
+        modelChangeCounter = objectWillChange.sink { [weak self] _ in self?.modelChanges.withLock { $0 += 1 } }
+    }
+
+    /// frameQueue, with each frame: once a second posts a probe that records how long the main queue made it wait.
+    private func probeMainQueueIfDue() {
+        let posted = CACurrentMediaTime()
+        guard posted - lastMainProbe >= 1 else { return }
+        lastMainProbe = posted
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let now = CACurrentMediaTime()
+            let waited = now - posted
+            guard self.mainDelay.record(waited), now - self.lastStallLine >= 10 else { return }
+            self.lastStallLine = now
+            CaptureDiagnostics.mark(MainThreadLoadLog.stallLine(waited), level: .warning)
+        }
+    }
+
+    /// Main (motion handler): the always-on [MAIN_THREAD] line every 30 s, every 10 s with diagnostics on.
+    private func logMainThreadIfDue() {
+        let now = CACurrentMediaTime()
+        let interval = CaptureDiagnostics.isEnabled ? MainThreadLoadLog.testInterval : MainThreadLoadLog.interval
+        if let last = lastMainLine, now - last.at < interval { return }
+        let main = mainThreadPort.flatMap { ThreadCPU.seconds($0) }
+        let process = ThreadCPU.processSeconds()
+        defer { lastMainLine = (now, main, process) }
+        guard let last = lastMainLine else {
+            // First call: start counting from here (the counts so far cover the launch, not a window).
+            startMainThreadCount()
+            _ = modelChanges.withLock { n -> Int in defer { n = 0 }; return n }
+            _ = readouts.withLock { $0.pacer.takeCounts() }
+            _ = mainDelay.take()
+            return
+        }
+        let counts = readouts.withLock { $0.pacer.takeCounts() }
+        let window = MainThreadLoadLog.Window(
+            seconds: now - last.at,
+            mainCPU: main.flatMap { m in last.main.map { m - $0 } },
+            processCPU: process - last.process,
+            modelChanges: modelChanges.withLock { n -> Int in defer { n = 0 }; return n },
+            readoutsReceived: counts.received, readoutFlushes: counts.flushes,
+            delay: mainDelay.take())
+        CaptureDiagnostics.mark(MainThreadLoadLog.line(window), level: MainThreadLoadLog.isWarning(window) ? .warning : .info)
+    }
+
     /// Every 10 s (diagnostics on): the app's CPU use since the last line, with what was switched
     /// on, the thermal state and battery. The operator asked why the phone warms with only this
     /// app running (2026-12-10); this makes the contributors measurable.
@@ -1758,6 +1860,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func handleMotion(rotation: Double, acceleration: Double) {
         let now = Date()
         logLoadIfDue(now)
+        logMainThreadIfDue()
         checkExposureAgainstMeter(now)
         recentRotation.append((now, rotation))
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
@@ -2170,15 +2273,13 @@ final class CameraModel: NSObject, ObservableObject {
             DispatchQueue.main.async { [weak self] in if let self { body(self) } }
         }
         observations = [
+            // Lens, ISO, shutter and white balance change up to every frame in auto: each goes through the readout
+            // pacer (at most 5 main-thread updates a second, latest value kept), not one main hop and one camera
+            // screen rebuild per change (build 13 CPU report, MainThreadLoad.swift).
             device.observe(\.lensPosition, options: [.new]) { [weak self] dev, _ in
                 let v = dev.lensPosition
                 self?.lensMoved(dev)
-                onMain {
-                    $0.lensPosition = v
-                    // Autofocus or mounting mode's focus ∞ moved the lens: the Camera Control focus slider follows
-                    // (throttled to a few updates a second inside the bridge).
-                    $0.cameraControls.lensMovedByItself(v)
-                }
+                self?.offerReadout { $0.lens = v }
             },
             device.observe(\.focusMode, options: [.new]) { [weak self] dev, _ in
                 self?.focusModeChanged(dev)
@@ -2228,18 +2329,17 @@ final class CameraModel: NSObject, ObservableObject {
             device.observe(\.exposureDuration, options: [.new]) { [weak self] dev, _ in
                 let v = dev.exposureDuration.seconds
                 self?.deviceExposureChanged(v)
-                onMain { if !$0.isManualExposure { $0.exposureDuration = v } }
+                self?.offerReadout { $0.duration = v }
             },
-            device.observe(\.iso, options: [.new]) { dev, _ in
+            device.observe(\.iso, options: [.new]) { [weak self] dev, _ in
                 let v = dev.iso
-                onMain { if !$0.isManualExposure { $0.iso = v } }
+                self?.offerReadout { $0.iso = v }
             },
-            device.observe(\.deviceWhiteBalanceGains, options: [.new]) { dev, _ in
+            device.observe(\.deviceWhiteBalanceGains, options: [.new]) { [weak self] dev, _ in
                 let g = dev.deviceWhiteBalanceGains
                 let tt = CameraModel.safeTemperatureAndTint(dev, g, at: "live colour")
-                onMain {
-                    $0.whiteBalanceGains = [g.redGain, g.greenGain, g.blueGain]
-                    guard $0.whiteBalance != .manual else { return }
+                self?.offerReadout {
+                    $0.gains = [g.redGain, g.greenGain, g.blueGain]
                     $0.temperature = tt.temperature
                     $0.tint = tt.tint
                 }
@@ -7024,6 +7124,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
+        probeMainQueueIfDue()
         checkPicture(sampleBuffer)
         // Lucky mode (build 5) takes its frames straight from the live stream.
         if lucky.isActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {

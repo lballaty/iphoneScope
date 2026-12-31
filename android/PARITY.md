@@ -5,6 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
 **Last Updated:** 2026-12-31
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report): section 0r, camera readouts paced (Android already did), main-thread line (not yet on Android)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ad8fccae5c0ab6d19, build 13 phone hold): section 0q, phone hold, Aspect ratio Auto, D5 landscape-native screens; the aspect ratio row's hold point; change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and focus bracket, section 0j-2, change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c): section 0o, watch a long exposure build up (J18) and Stretch (E8), change log
@@ -340,6 +341,13 @@ Rules: iPhone `DigiScope/PhoneHold.swift`, Android `PhoneHold.kt` (pure Kotlin, 
 | D6 flat cutoff (iPhone) | Android already had it (`LevelMath`, the reference) | **Same** |
 
 **D5, landscape-native tablets and foldables.** The manifest's `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` still keeps portrait (letterboxed) on large screens; it stops applying when the app targets API 37, and no portrait lock survives that on screens 600 dp and wider (Android 16 ignores the orientation request there by design). **Decision**: make the maths follow the display instead of relying on the lock. `CameraCaps.sensorOrientation` is now the frames' upright orientation on this screen (the sensor's own less the display's rotation, `PhoneHold.uprightOrientation`; `rawSensorOrientation` keeps the sensor's), so every live-picture mapping (taps, focus areas, ring, drift, peaking, motion trigger, remote frames) and every output orientation use it; `MainActivity` reports the display's rotation at resume and on every configuration change (`setDisplayRotation`, logged `hold.display` with the window size and at each camera open, a WARNING when the camera's picture would be landscape on the portrait layout); the level's roll adds the display's rotation (`PhoneHold.screenRoll`); the TextureView preview is turned and un-stretched when the display is rotated from the device's natural orientation (`PhoneHold.previewFix`, `hold.preview`); a rotation change restarts the level and hold readings. **Checked on a throwaway Pixel Tablet emulator** (API 36.1): letterboxed portrait window, display rotation 0: preview upright, photos and videos right at every fake hold (12/12); display turned to portrait (user rotation 1): the preview turned −90° and filled the box, the level re-published when the system turned the display back (a vertical-line defect found and fixed there). **Not checkable on the emulator**: a sensor mounted at 0° (the emulator's camera reports 90 whatever the AVD says); covered by `PhoneHoldTest` only. **Not done**: a landscape layout of the camera screen; in a landscape window (API 37 on a tablet) the portrait layout is shown as it is.
+
+## 0r. Camera readouts paced, main-thread line (build 13 CPU report, `Design/Main-Thread-Load.md`)
+
+| iPhone | Android | Status |
+|---|---|---|
+| ISO, shutter, white balance and lens position from the camera reach the screen at most 5 times a second, each set only when it changed (`DigiScope/MainThreadLoad.swift` ReadoutPacer; before: every change, up to every frame) | Already so: `CameraController.readoutCallback` reads them every 200 ms and updates the state only when the readout differs | **Same** |
+| Always-on `[MAIN_THREAD]` line every 30 s (10 s in test mode): main thread's CPU share, screen updates asked, readouts received and applied, main-queue delay; `[MAIN_STALL]` warning when work waited over 1 s | Not built: Android's log has no main-thread CPU or delay line yet | **Not yet** (follow-up) |
 
 ## 1. Settings and ready-made configurations
 

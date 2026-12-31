@@ -66,6 +66,7 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, J18/E8): LiveCompositeCheck (watch a long exposure build up) and StretchCheck (stretch for star stacks)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): FrameRateExposureCheck (frame-rate change safe with a custom exposure; the 2026-12-31 crash); PutBackKeys (check-putback-keys.py)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289): SmartSuggestionsCheck (E29 smart suggestions: each rule, the rate limits, the chip texts at 320 pt in EN/CS)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report): MainThreadLoadCheck (camera readouts paced, main-thread line) and ResourceReports (test-resource-reports.py: CPU use reports labelled apart from crashes)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -134,6 +135,7 @@ CHECKS=(
   "BatteryPolicy/BatteryPolicyCheck|$D/BatteryPolicy.swift|"
   "PreRoll/PreRollCheck|$D/PreRoll.swift $D/VideoRecorder.swift $D/VideoSettings.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
+  "MainThreadLoad/MainThreadLoadCheck|$D/MainThreadLoad.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
   "VideoSettings/VideoSettingsCheck|$D/VideoSettings.swift|"
   "VideoSettings/FrameRateExposureCheck|$D/FrameRateExposure.swift|$D"
@@ -215,6 +217,12 @@ fi
 if wanted ShutterLogCheck; then
   if python3 -I Tools/DeviceTests/test-check-shutter-logs.py "$ROOT" > "$OUT/ShutterLogCheck.log" 2>&1; then report ShutterLogCheck 1
   else report ShutterLogCheck 0 "$(tail -1 "$OUT/ShutterLogCheck.log") ($OUT/ShutterLogCheck.log)"; fi
+fi
+# ResourceReports: iOS CPU use reports are told apart from crashes and summarized with where the CPU went (build 13
+# regression 2, 2026-12-31: a cpu_resource report read as "1 new crash report"; test-resource-reports.py).
+if wanted ResourceReports; then
+  if python3 -I Tools/DeviceTests/test-resource-reports.py "$ROOT" > "$OUT/ResourceReports.log" 2>&1; then report ResourceReports 1
+  else report ResourceReports 0 "$(grep -m1 FAIL "$OUT/ResourceReports.log") ($OUT/ResourceReports.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).

@@ -19,6 +19,8 @@
 #               one retry when UI automation does not start (xcui_test); a run that never started says so
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
 #               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 cpu report): resource reports (cpu_resource …) are not counted as the deliberate crash
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -36,7 +38,8 @@ token=$(grep -o 'CRASHLOG token t[0-9]*' "$OUT/ui-crashlog.txt" | tail -1 | awk 
 # iOS writes the crash report shortly after the process ends: wait for it (up to 60 s).
 for i in {1..12}; do
   crashes "$C" > "$OUT/crashlog-crashes-after.txt"
-  comm -13 <(sort "$OUT/crashlog-crashes-before.txt") <(sort "$OUT/crashlog-crashes-after.txt") > "$OUT/crashlog-crashes-new.txt"
+  # Crashes only: a CPU use report (DigiScope.cpu_resource-…) is not the deliberate crash; run-all.sh reports it apart.
+  comm -13 <(sort "$OUT/crashlog-crashes-before.txt") <(sort "$OUT/crashlog-crashes-after.txt") | grep -v '_resource-' > "$OUT/crashlog-crashes-new.txt"
   [[ -s $OUT/crashlog-crashes-new.txt ]] && break
   sleep 5
 done

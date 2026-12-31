@@ -57,6 +57,9 @@
 #               worktree-agent-a5c95f3297497ca6c, J18): part "livelong" (livelong.sh; not in the default list)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a13a9803975018289, E29): part "suggestions" (suggestions.sh; not in the default list)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 cpu report): result "resource-reports" (iOS CPU, wake-up and disk-write reports, with where the CPU
+#               went and the heaviest app frames) apart from "crash-reports", which now counts crashes only
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -343,10 +346,26 @@ if [[ $diffs == "settings differences: 0" ]]; then result found-state PASS "both
 
 # The crash-log part's deliberate crash (crashlog.sh lists it in expected-crashes-camera.txt) is not a new crash.
 touch "$OUT/expected-crashes-camera.txt"
-newc=$(comm -13 <(sort "$OUT/crashes-camera-before.txt") <(sort "$OUT/crashes-camera-after.txt") | grep -vxF -f "$OUT/expected-crashes-camera.txt" | wc -l | tr -d ' ')
+comm -13 <(sort "$OUT/crashes-camera-before.txt") <(sort "$OUT/crashes-camera-after.txt") | grep -vxF -f "$OUT/expected-crashes-camera.txt" > "$OUT/new-reports-camera.txt"
+comm -13 <(sort "$OUT/crashes-remote-before.txt") <(sort "$OUT/crashes-remote-after.txt") > "$OUT/new-reports-remote.txt"
+# Crashes and resource reports apart (build 13 regression 2, 2026-12-31: a CPU use report read as "1 new crash report").
+newc=$(grep -v '_resource-' "$OUT/new-reports-camera.txt" | grep -c .)
+newr=$(grep -v '_resource-' "$OUT/new-reports-remote.txt" | grep -c .)
 expc=$(grep -c . "$OUT/expected-crashes-camera.txt")
-newr=$(comm -13 <(sort "$OUT/crashes-remote-before.txt") <(sort "$OUT/crashes-remote-after.txt") | wc -l | tr -d ' ')
-if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new$( (( expc > 0 )) && echo " (besides the crash-log test's deliberate one)")"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote"; fi
+if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new$( (( expc > 0 )) && echo " (besides the crash-log test's deliberate one)")"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote: $(grep -hv '_resource-' "$OUT/new-reports-camera.txt" "$OUT/new-reports-remote.txt" | tr '\n' ' ')"; fi
+# A resource report stays a FAIL (Design/Main-Thread-Load.md: 54 % over three minutes was screen-update waste, not the
+# expected cost of the test), labelled for what it is, with where the CPU went and the heaviest app frames.
+: > "$OUT/resource-reports.txt"
+for side in camera remote; do
+  dev=$C; [[ $side == remote ]] && dev=$R
+  while IFS= read -r name; do
+    is_resource_report "$name" || continue
+    echo "$side: $(resource_report_line "$dev" "$name" "$OUT/$side-$name")" >> "$OUT/resource-reports.txt"
+  done < "$OUT/new-reports-$side.txt"
+done
+nres=$(grep -c . "$OUT/resource-reports.txt")
+if [[ $nres -eq 0 ]]; then result resource-reports PASS "no CPU, wake-up or disk-write report from iOS"
+else result resource-reports FAIL "$nres resource report(s), not crashes: $(head -c 900 "$OUT/resource-reports.txt" | tr '\n' ' ') (all: $OUT/resource-reports.txt)"; fi
 
 if [[ -n $HANDBACK_APP && -d $HANDBACK_APP ]]; then
   install_app "$C" "$HANDBACK_APP" camera closed
