@@ -101,9 +101,20 @@
 //               (rangeTick: AF off at the edge for 2 s, manual hold after 3 clamps in 20 s; not offered when UNCALIBRATED);
 //               [MACRO] and [FOCUS_RANGE] lines, Macro's self-check 1.5 s after it starts
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): Burst RAW (per-frame DNGs paired by sensor timestamp, kept photos' DNGs published),
+//               long-stack / Long exposure 16-bit TIFF, Full resolution (maximum-resolution stream and capture), Scope
+//               Single HIGH_QUALITY and Burst FAST (PhotoQuality), RAW reader slots by BurstRawRule
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a5c95f3297497ca6c, J18): watch a long exposure build up (LiveComposite.kt): long stack /
 //               Long exposure (the running mean), the 12-frame Stack (preview-size mean; Stop and keep cancels the rest of
 //               its burst), star-trail series (preview-size lighten fed as each photo is saved); stopAndKeep()
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): smart suggestions (SmartSuggestions.kt): the engine stepped on the
+//               main thread twice a second, posted from the analysis callback's existing twice-a-second checks; inputs
+//               from values kept here (shimmer always null: no shimmer measure on Android); the chip as `suggestion`;
+//               answers carried out through updateSettings / powerSaver with source "suggestion"; the Suggestions switch
+//               (prefs "suggestions", on by default; back on restores turned-off kinds); suggest.* log lines; the debug
+//               launch extras diagFakeSuggestion / diagSuggestionAnswer; remote / clicker / trigger presses remembered
 
 package com.searchingfool.justscope
 
@@ -179,10 +190,16 @@ data class CameraCaps(
     val raw: Boolean = false,
     val rawSize: Size? = null,
     /** J15: the sensor's maximum-resolution mode (ULTRA_HIGH_RESOLUTION_SENSOR, Android 12): its largest JPEG and RAW
-     *  sizes from SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION; null on phones without it. Detected and logged;
-     *  capture in that mode is not built yet (Design/RAW-And-High-Resolution.md), so no Full choice is offered. */
+     *  sizes from SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION (the JPEG 4:3 where offered); null on phones without it. */
     val maxResJpeg: Size? = null,
     val maxResRaw: Size? = null,
+    /** Build 13: the Full size offered for Single photos (FullResolutionRule.offered), or null (no Full choice shown). */
+    val fullPhoto: Size? = null,
+    /** SENSOR_INFO_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION: a Full request's focus and metering regions are in its coordinates. */
+    val maxResActiveWidth: Int = 0,
+    val maxResActiveHeight: Int = 0,
+    /** Full offered only by the debug launch switch diagFakeFullResolution (layout checks on an emulator): logged as fake. */
+    val fullFake: Boolean = false,
     /** Zero shutter lag can be asked for on a still request (CONTROL_ENABLE_ZSL among the capture request keys). */
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
@@ -456,6 +473,20 @@ class CameraController(private val context: Context) {
     /** The white balance last logged (wb.preset), so slider moves and rebuilt requests do not repeat it (J7). */
     @Volatile private var lastWbLogKey = ""
     private var rawReader: ImageReader? = null
+    /** Build 13 Full resolution: the maximum-resolution JPEG reader, in the session only while Full could be used. */
+    private var fullReader: ImageReader? = null
+    /** The session now carries the maximum-resolution stream (decided when it was configured). */
+    @Volatile private var fullInSession = false
+    /** The session now carries the RAW stream (a session with the Full stream may go without it). */
+    @Volatile private var rawInSession = false
+    /** Cameras that refused the maximum-resolution stream in a session (not asked again until the app restarts). */
+    private val fullRefused = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Full resolution choice per Scope mode (the iPhone's photoResolution.<mode> keys): this phone's setting. */
+    private val photoPrefs = context.getSharedPreferences("photoResolution", Context.MODE_PRIVATE)
+    private fun loadPhotoResolution(mode: CameraMode) = PhotoResolution.of(photoPrefs.getString(PhotoResolution.settingsKey(mode), null))
+    private val _photoResolution = MutableStateFlow(loadPhotoResolution(_state.value.settings.cameraMode))
+    /** Standard or Full for the Scope mode in use (Shoot → More…, Single only, on cameras with a maximum-resolution mode). */
+    val photoResolution: StateFlow<PhotoResolution> = _photoResolution
     /** This camera's real limits (requests never exceed them, even when a profile shows more). */
     @Volatile private var hwCaps: CameraCaps? = null
     private val video = VideoRecorder(context)
@@ -605,7 +636,12 @@ class CameraController(private val context: Context) {
         analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps, analysisSession) }, analysisHandler)
         analysisReader = analysis
         if (caps.raw && caps.rawSize != null) {
-            rawReader = ImageReader.newInstance(caps.rawSize.width, caps.rawSize.height, ImageFormat.RAW_SENSOR, 2).also {
+            // Burst RAW (build 13): room for several frames in flight while their DNGs are written (BurstRawRule, ~200 MB
+            // at most; an ImageReader allocates its images only as the camera fills them, so a Single uses one).
+            val slots = BurstRawRule.readerImages(caps.rawSize.width, caps.rawSize.height)
+            DiagnosticsLog.info("raw.reader", mapOf("size" to caps.rawSize.toString(), "maxImages" to slots,
+                "line" to "raw reader [RAW_PLAN]: ${caps.rawSize} RAW_SENSOR, $slots images (budget ${LargeFileGuard.megabytes(BurstRawRule.READER_BUDGET_BYTES)})"))
+            rawReader = ImageReader.newInstance(caps.rawSize.width, caps.rawSize.height, ImageFormat.RAW_SENSOR, slots).also {
                 it.setOnImageAvailableListener({ r -> onRaw(r) }, handler)
             }
         }
@@ -634,27 +670,46 @@ class CameraController(private val context: Context) {
         val videoSurface = asked ?: preRoll?.surface
         val preview = previewSurface ?: return
         val analysis = analysisReader ?: return
-        fun build(withRaw: Boolean): SessionConfiguration {
+        // Build 13 Full resolution: the maximum-resolution JPEG stream only while Full could be used (Single, chosen, offered).
+        val wantFull = videoSurface == null && android.os.Build.VERSION.SDK_INT >= FullResolutionRule.MIN_SDK &&
+            caps.cameraId !in fullRefused && FullResolutionRule.wantsStream(caps.fullPhoto != null, _photoResolution.value,
+                _state.value.settings.shootMode, recording)
+        if (wantFull && fullReader == null) caps.fullPhoto?.let { f ->
+            fullReader = ImageReader.newInstance(f.width, f.height, ImageFormat.JPEG, 1).also {
+                it.setOnImageAvailableListener({ r -> onJpeg(r) }, handler)
+            }
+        }
+        fun build(withRaw: Boolean, withFull: Boolean): SessionConfiguration {
             val outs = mutableListOf(OutputConfiguration(preview), OutputConfiguration(analysis.surface))
             if (videoSurface != null) outs += OutputConfiguration(videoSurface)
             else {
                 jpegReader?.let { outs += OutputConfiguration(it.surface) }
                 if (withRaw) rawReader?.let { outs += OutputConfiguration(it.surface) }
+                if (withFull && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) fullReader?.let {
+                    outs += OutputConfiguration(it.surface).apply {
+                        addSensorPixelModeUsed(android.hardware.camera2.CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                    }
+                }
             }
             return SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, executor!!,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
                         readyAtMs = SystemClock.elapsedRealtime()
+                        fullInSession = withFull
+                        rawInSession = withRaw && rawReader != null && videoSurface == null
+                        // The old session (which may have held it) is closed by this one: the unused Full reader can go.
+                        if (!withFull) { fullReader?.close(); fullReader = null }
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
-                            "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
+                            "raw" to (rawReader != null && videoSurface == null && withRaw), "video" to (videoSurface != null),
+                            "full" to if (withFull) caps.fullPhoto.toString() else "no"))
                         // J15: what the camera offers for RAW and high resolution, in the iPhone's words.
                         val sizes = listOfNotNull(PixelSize(caps.jpegSize.width, caps.jpegSize.height),
-                            caps.maxResJpeg?.let { PixelSize(it.width, it.height) })
+                            caps.fullPhoto?.let { PixelSize(it.width, it.height) })
                         DiagnosticsLog.info("photo.resolution", mapOf("maxResJpeg" to caps.maxResJpeg?.toString(), "maxResRaw" to caps.maxResRaw?.toString(),
-                            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, PhotoResolution.STANDARD, sizes, "at open") +
-                                " (maximum-resolution capture not built on Android yet: Full not offered)",
+                            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, _photoResolution.value, sizes, "at open") +
+                                " fullStream=${if (withFull) "in session" else "no"}" + (if (caps.fullFake) " (Full shown by diagFakeFullResolution)" else ""),
                             "rawLine" to "raw formats [RAW_PLAN] at open: Bayer ${caps.rawSize ?: "none"}, ProRAW none (Android), camera ${caps.cameraId}"))
                         updateRepeating()
                         onReady?.invoke()
@@ -665,14 +720,35 @@ class CameraController(private val context: Context) {
                     }
                 })
         }
+        fun supported(c: SessionConfiguration) = runCatching { camera.isSessionConfigurationSupported(c) }.getOrDefault(false)
         try {
-            var config = build(withRaw = photoRaw)
+            var withFull = wantFull && fullReader != null
+            var rawWithFull = photoRaw
+            var config = build(withRaw = photoRaw, withFull = withFull)
+            // Full: with RAW if the camera takes all five streams, else without RAW, else no maximum-resolution stream
+            // (that camera is not asked again; Full photos are then taken at Standard, logged at the press).
+            if (withFull && !supported(config)) {
+                if (photoRaw && rawReader != null) {
+                    rawWithFull = false
+                    config = build(withRaw = false, withFull = true)
+                }
+                if (!supported(config)) {
+                    fullRefused += caps.cameraId
+                    DiagnosticsLog.warn("photo.resolution_refused", mapOf("code" to "PHOTO_RESOLUTION", "camera" to caps.cameraId,
+                        "line" to "photo resolution [PHOTO_RESOLUTION] full ${caps.fullPhoto} refused by camera ${caps.cameraId}: " +
+                            "the session does not take a maximum-resolution JPEG beside the live streams; Full photos are taken at Standard"))
+                    withFull = false; rawWithFull = photoRaw
+                    config = build(withRaw = photoRaw, withFull = false)
+                } else if (!rawWithFull) DiagnosticsLog.info("photo.resolution_stream", mapOf("code" to "PHOTO_RESOLUTION",
+                    "line" to "photo resolution [PHOTO_RESOLUTION] full ${caps.fullPhoto} in session without the RAW stream (the camera takes one of them)"))
+            }
+            if (withFull) return camera.createCaptureSession(config)
             // RAW only where the camera confirms this combination of streams works; otherwise photos go without it.
-            if (photoRaw && videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
+            if (photoRaw && videoSurface == null && rawReader != null && !supported(config)) {
                 DiagnosticsLog.warn("raw.combination_unsupported", mapOf("raw" to caps.rawSize.toString(), "analysis" to caps.analysisSize.toString()))
                 rawReader?.close(); rawReader = null
                 _state.update { it.copy(caps = it.caps?.copy(raw = false)) }
-                config = build(withRaw = false)
+                config = build(withRaw = false, withFull = false)
             }
             camera.createCaptureSession(config)
         } catch (e: Exception) {
@@ -1147,8 +1223,113 @@ class CameraController(private val context: Context) {
     /** The name the photo taken with a RAW gets (the RAW's own), used once by the photo's save. */
     @Volatile private var pairedPhotoName: String? = null
 
+    // Burst RAW (build 13, BurstRawRule): each frame's RAW image and capture result are paired by the sensor timestamp
+    // on the camera thread, written as a DNG to the cache on the RAW writer thread (the image released at once after),
+    // and the kept photos' DNGs are moved into the gallery by the burst's save (finishBurstRaw).
+    private class BurstRawSet(val expected: Int, val dir: java.io.File, val chars: CameraCharacteristics, val orientation: Int,
+                              val geo: GeoPosition?, val flip: FlipMode) {
+        val images = HashMap<Long, android.media.Image>()
+        val results = HashMap<Long, TotalCaptureResult>()
+        /** Timestamps whose DNG write was started, in the order the RAWs arrived. */
+        val order = ArrayList<Long>()
+        val files = java.util.concurrent.ConcurrentHashMap<Long, java.io.File>()
+        val done = java.util.concurrent.CountDownLatch(expected)
+        val lost = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        @Volatile var abandoned = false
+        /** All its photos arrived and the save has it (finishBurstRaw ends it). */
+        @Volatile var handedOff = false
+    }
+    @Volatile private var burstRaw: BurstRawSet? = null
+    /** The previous burst's set while its save runs (a RAW of its last frame may arrive after the next press). */
+    @Volatile private var prevBurstRaw: BurstRawSet? = null
+    private val rawWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-raw") }
+
+    /** Camera thread: a burst frame's RAW image or capture result arrived; writes the DNG once both are in. */
+    private fun pairBurstRaw(set: BurstRawSet, ts: Long) {
+        if (set.abandoned) { set.images.remove(ts)?.close(); set.results.remove(ts); return }
+        val img = set.images[ts] ?: return
+        val res = set.results[ts] ?: return
+        set.images.remove(ts); set.results.remove(ts)
+        set.order += ts
+        rawWriter.execute {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                if (set.abandoned) return@execute
+                val f = java.io.File(set.dir, "burst_$ts.dng")
+                val bytes = RawSaver.saveToFile(set.chars, res, img, set.orientation, f, set.geo, set.flip)
+                set.files[ts] = f
+                DiagnosticsLog.info("raw.burst_frame", mapOf("ts" to ts, "bytes" to bytes, "size" to "${img.width}x${img.height}",
+                    "writeMs" to SystemClock.elapsedRealtime() - t0, "written" to set.files.size, "of" to set.expected))
+            } catch (e: Throwable) {
+                set.failed.incrementAndGet()
+                DiagnosticsLog.warn("raw.burst_frame_failed", mapOf("code" to "RAW_BURST_FRAME", "ts" to ts,
+                    "exception" to e.javaClass.simpleName, "message" to e.message))
+            } finally {
+                img.close()
+                set.done.countDown()
+            }
+        }
+    }
+
+    /** Ends a burst's RAW handling without keeping anything (a failed capture, the camera closed): every temp DNG removed. */
+    private fun abandonBurstRaw(set: BurstRawSet, why: String) {
+        set.abandoned = true
+        // The maps belong to the camera thread (a call from the save thread hands the clean-up to it).
+        val cleanUp = {
+            if (burstRaw === set) burstRaw = null
+            if (prevBurstRaw === set) prevBurstRaw = null
+            set.images.values.forEach { runCatching { it.close() } }; set.images.clear(); set.results.clear()
+        }
+        val h = handler
+        if (h == null || h.looper.isCurrentThread) cleanUp() else h.post(cleanUp)
+        rawWriter.execute { set.files.values.forEach { it.delete() }; set.files.clear() }
+        DiagnosticsLog.warn("raw.burst_abandoned", mapOf("code" to "RAW_BURST", "why" to why))
+    }
+
+    /**
+     * Save thread, after the burst's photos are saved: waits (up to 15 s) for the DNG writes, moves each kept photo's DNG
+     * into the gallery under the photo's name ([PHOTO_SAVED] line each), removes the rest. Returns how many got a RAW.
+     */
+    private fun finishBurstRaw(set: BurstRawSet, frames: List<CapturedFrame>, kept: List<ShotProcessing.KeptPhoto>): Int {
+        val waited = set.done.await(15, java.util.concurrent.TimeUnit.SECONDS)
+        handler?.post { if (burstRaw === set) burstRaw = null; if (prevBurstRaw === set) prevBurstRaw = null }
+        val written = set.order.filter { set.files.containsKey(it) }
+        val pairs = BurstRawRule.pair(frames.map { it.sensorNs }, written)
+        var withRaw = 0
+        for (k in kept) {
+            val ts = pairs[k.frame]?.let { written[it] } ?: continue
+            val f = set.files.remove(ts) ?: continue
+            try {
+                val bytes = f.length()
+                val uri = RawSaver.publish(context, f, k.baseName)
+                withRaw++
+                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "bytes" to bytes, "burstFrame" to k.frame,
+                    "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "${k.baseName}.dng"), null,
+                        SavedPhotoLine.Part("DNG", null, bytes), RawKind.BAYER, "burst frame ${k.frame + 1} of ${frames.size}")))
+            } catch (e: Throwable) {
+                f.delete()
+                DiagnosticsLog.error("raw.burst_publish_failed", mapOf("code" to "RAW_NOT_SAVED", "frame" to k.frame,
+                    "exception" to e.javaClass.simpleName, "message" to e.message, "note" to "the burst photo is saved; only its RAW is missing"))
+            }
+        }
+        val removed = set.files.size
+        set.files.values.forEach { it.delete() }; set.files.clear()
+        val name = kept.firstOrNull()?.baseName?.let { PhotoNaming.logName(context, it) } ?: "-"
+        DiagnosticsLog.info("raw.burst_saved", mapOf("code" to "RAW_BURST", "waitedAll" to waited, "lost" to set.lost.get(),
+            "failed" to set.failed.get(), "line" to BurstRawRule.savedLine(name, kept.size, withRaw, kept.size - withRaw, removed)))
+        return withRaw
+    }
+
     private fun onRaw(r: ImageReader) {
         val img = r.acquireNextImage() ?: return
+        val ts = img.timestamp
+        (prevBurstRaw?.takeIf { it.results.containsKey(ts) } ?: burstRaw)?.let { set ->
+            if (set.abandoned) { img.close(); return }
+            set.images[img.timestamp] = img
+            pairBurstRaw(set, img.timestamp)
+            return
+        }
         pendingRawImage?.close()
         pendingRawImage = img
         maybeSaveRaw()
@@ -1194,6 +1375,8 @@ class CameraController(private val context: Context) {
             pauseLockedFocus?.let { DiagnosticsLog.info("focus.pause_lock_kept", mapOf("diopters" to it, "line" to PauseFocusLock.keptLine(it))) }
         }
         pauseLockCheckDue = pauseLockedFocus != null
+        // A suggestion chip goes with the camera (E29), logged as excluded.
+        mainHandler.post { endSuggestionChip("camera closed") }
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
         disarmPreRoll("camera closed", reconfigure = false)
@@ -1213,6 +1396,8 @@ class CameraController(private val context: Context) {
         try { session?.close() } catch (_: Exception) {}
         rawReader?.close(); rawReader = null
         pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
+        burstRaw?.let { abandonBurstRaw(it, "camera closed") }
+        fullReader?.close(); fullReader = null; fullInSession = false; rawInSession = false
         try { device?.close() } catch (_: Exception) {}
         jpegReader?.close()
         motion.stop()
@@ -1284,7 +1469,21 @@ class CameraController(private val context: Context) {
         // Without lens data, assume a typical phone main camera (~26 mm equivalent: focal = 0.8 x photo width).
         val focalPx = if (focalMm > 0f && sensorMm != null && sensorMm.width > 0f) focalMm / sensorMm.width * jpeg.width
             else jpeg.width * 0.8f
+        // Build 13 Full resolution: the maximum-resolution JPEG (4:3 where offered) and the Full size by the shared rule.
+        val maxMap = maxResMap(c, capsList)
+        val maxJpeg = maxMap?.getOutputSizes(ImageFormat.JPEG)?.toList()?.takeIf { it.isNotEmpty() }?.let { pickFourByThree(it, Int.MAX_VALUE) }
+        val maxActive = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && maxMap != null)
+            c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION) else null
+        val ultra = maxMap != null
+        var full = FullResolutionRule.offered(android.os.Build.VERSION.SDK_INT, ultra, PixelSize(jpeg.width, jpeg.height),
+            maxJpeg?.let { PixelSize(it.width, it.height) })?.let { Size(it.width, it.height) }
+        val fake = full == null && BuildConfig.DEBUG && LaunchFlags.fakeFullResolution
+        if (fake) full = Size(8160, 6120)
         return CameraCaps(
+            fullPhoto = full,
+            fullFake = fake,
+            maxResActiveWidth = maxActive?.width() ?: 0,
+            maxResActiveHeight = maxActive?.height() ?: 0,
             fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { it.lower to it.upper } ?: emptyList(),
             analysisSize = analysis,
             focalPx = focalPx,
@@ -1292,8 +1491,8 @@ class CameraController(private val context: Context) {
                 c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 &&
                 !map.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty(),
             rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
-            maxResJpeg = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width * it.height },
-            maxResRaw = maxResMap(c, capsList)?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
+            maxResJpeg = maxJpeg,
+            maxResRaw = maxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toSet() ?: emptySet(),
@@ -1546,6 +1745,13 @@ class CameraController(private val context: Context) {
             next.cameraMode != before.cameraMode) refreshAspectMask()
         // The video stabilisation's default follows the Scope mode (Off in Scope, Standard in No scope).
         if (next.cameraMode != before.cameraMode || next.shootMode != before.shootMode) videoControls.refreshOffered(next.cameraMode.key)
+        // Full resolution (build 13): each Scope mode keeps its own choice; the session carries the maximum-resolution
+        // stream only in Single with Full chosen.
+        if (next.cameraMode != before.cameraMode) {
+            _photoResolution.value = loadPhotoResolution(next.cameraMode)
+            logPhotoResolution("after a mode change")
+        }
+        if (next.cameraMode != before.cameraMode || next.shootMode != before.shootMode) refreshFullStream("shooting or Scope mode")
         // Scope focus moved off infinity (slider, −/+, Auto, a remote): one line, by the user or by the rule's profile.
         if (next.cameraMode == CameraMode.SCOPE && before.cameraMode == CameraMode.SCOPE && !mountingFlag &&
             scopeAtInfinity(before) && !scopeAtInfinity(next)) {
@@ -1935,6 +2141,10 @@ class CameraController(private val context: Context) {
         val st = _state.value
         // Mounting mode: every press is blocked and logged with where it came from (a clamp on the volume keys too).
         if (mountingBlocks(MountingPath.ofShutterSource(source), CaptureSource.of(source))) return
+        // Smart suggestions (E29): a press from a remote, a clicker or the motion trigger means the phone is not held.
+        if (CaptureSource.of(source) in setOf(CaptureSource.REMOTE, CaptureSource.CLICKER, CaptureSource.MOTION_TRIGGER)) {
+            lastNotHeldPressMs = SystemClock.elapsedRealtime()
+        }
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop video"))
@@ -2830,6 +3040,194 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
     }
 
+    // ---- Smart suggestions (plan E29, SmartSuggestions.kt, Design/Smart-Suggestions.md) ----------------------------
+    // The engine runs on the main thread twice a second, posted from the analysis callback that already runs (the same
+    // twice-a-second check as the metering step): no new timer, sensor or frame read. It reads only values kept here.
+
+    private val suggestPrefs = context.getSharedPreferences("suggestions", Context.MODE_PRIVATE)
+    private val _suggestionsOn = MutableStateFlow(suggestPrefs.getBoolean(SmartSuggestions.ENABLED_KEY, true))
+    /** ⋯ → Screen and power → Tips and suggestions → Suggestions (this phone's switch, on by default and saved). */
+    val suggestionsOn: StateFlow<Boolean> = _suggestionsOn
+    private val _suggestionsOff = MutableStateFlow(SmartSuggestions.off(suggestPrefs.getString(SmartSuggestions.OFF_KEY, "") ?: ""))
+    /** The kinds turned off one by one from the chip's card ("Don't suggest this again"). */
+    val suggestionsOff: StateFlow<Set<Suggestion>> = _suggestionsOff
+    private val _suggestion = MutableStateFlow<ShownSuggestion?>(null)
+    /** The suggestion chip on screen (SuggestionChip.kt), or null. */
+    val suggestion: StateFlow<ShownSuggestion?> = _suggestion
+    /** Main thread only. */
+    private val suggestEngine = SuggestionEngine()
+    private var lastSuggestMs = 0L
+    /** The last shutter press from a remote, a clicker or the motion trigger (elapsedRealtime): the phone is not held. */
+    @Volatile private var lastNotHeldPressMs = 0L
+    private var suggestForcedLogged = false
+
+    /** The master switch; switched back on, every turned-off kind comes back (Design decision 5). */
+    fun setSuggestions(on: Boolean, source: String) {
+        val was = _suggestionsOn.value
+        _suggestionsOn.value = on
+        val edit = suggestPrefs.edit().putBoolean(SmartSuggestions.ENABLED_KEY, on)
+        val restored = on && !was && _suggestionsOff.value.isNotEmpty()
+        if (restored) { _suggestionsOff.value = emptySet(); edit.putString(SmartSuggestions.OFF_KEY, "") }
+        edit.apply()
+        DiagnosticsLog.info("suggestions.switched", mapOf("on" to on, "source" to source, "restoredTurnedOff" to restored,
+            "line" to "smart suggestions switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    private fun nowS() = SystemClock.elapsedRealtime() / 1000.0
+
+    /** Analysis thread, every frame: posts one engine step to the main thread twice a second. */
+    private fun suggestTickDue(now: Long) {
+        if (now - lastSuggestMs < (SmartSuggestions.TICK * 1000).toLong()) return
+        lastSuggestMs = now
+        mainHandler.post { suggestStep() }
+    }
+
+    /** The engine's inputs from what the controller keeps now (Android has no shimmer measure: always null). */
+    private fun suggestionInputs(): SuggestionInputs {
+        val ui = _state.value
+        val s = ui.settings
+        val caps = ui.caps
+        val manual = s.exposureMode == ExposureMode.MANUAL
+        val exposureS = (if (manual) s.exposureNs else ui.readout.exposureNs ?: 16_666_667L) / 1e9
+        val iso = when {
+            manual && s.isoAuto -> (ui.isoAuto?.photoIso ?: s.iso).toDouble()
+            manual -> s.iso.toDouble()
+            else -> (ui.readout.iso ?: 100).toDouble()
+        }
+        val saver = powerSaver.state.value
+        val battery = warnings.batteryPercent.takeIf { it >= 0 && !warnings.charging }
+        val gyro = motion.reading
+        return SuggestionInputs(
+            mode = s.shootMode, stackFrames = s.stackFrames, luckyOffered = true,
+            autoExposure = !manual, isoAuto = manual && s.isoAuto, exposure = exposureS,
+            deviceMaxExposure = (caps?.exposureMaxNs ?: 1_000_000_000L) / 1e9, iso = iso, maxISO = (caps?.isoMax ?: 3200).toDouble(),
+            mean = ui.frameStats?.let { Tips.meanBrightness(it.histogram) }, clipped = ui.frameStats?.blownFraction?.toDouble(),
+            meteringHighlights = s.metering == MeteringMode.HIGHLIGHTS, bracketOn = s.bracket.isOn,
+            zoom = s.zoom.toDouble(), scope = s.cameraMode == CameraMode.SCOPE, ringFound = ui.eyepieceRing != null,
+            // Still: the gyroscope under the battery package's still limit, looser in No scope (as the shake dot).
+            sensorStill = motion.rotationSpeed < StillScene.ROTATION_STILL * ScopeModeRules.shakeScale(s.cameraMode),
+            sensorKnown = gyro, veryShaky = ui.shake == Shake.SHAKING,
+            pictureSpeed = imageShiftPxPerS?.toDouble(), shimmer = null,
+            remotePressRecent = lastNotHeldPressMs > 0 &&
+                SystemClock.elapsedRealtime() - lastNotHeldPressMs < (SmartSuggestions.REMOTE_PRESS_RECENT * 1000).toLong(),
+            batteryUnplugged = battery, lowPowerMode = saver.systemSaver, hot = warnings.isHot, powerSaverOn = saver.on,
+            mounting = ui.mounting,
+            busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning ||
+                ui.countdown != null || ui.waitingSteady || ui.progress != null || ui.exposing != null,
+            unseen = screenDarkNow(),
+        )
+    }
+
+    /** Main thread: one evaluation of the rules, its events logged and the chip shown or ended. */
+    private fun suggestStep() {
+        try {
+            val ui = _state.value
+            if (!ui.ready) return
+            val now = nowS()
+            if (readyAtMs > 0) suggestEngine.startedAt = readyAtMs / 1000.0
+            var inputs = suggestionInputs()
+            // Debug builds: the device test's fixed measurements for one kind (diagFakeSuggestion, iOS -diagFakeSuggestion).
+            LaunchFlags.fakeSuggestion?.let { Suggestion.of(it) }?.let { kind ->
+                inputs = SmartSuggestions.fakeInputs(kind, inputs)
+                if (!suggestForcedLogged) {
+                    suggestForcedLogged = true
+                    DiagnosticsLog.info("suggest.forced", mapOf("kind" to kind.key,
+                        "line" to "SUGGEST_FORCED kind=${kind.key} (diagFakeSuggestion)"))
+                }
+            }
+            var off = _suggestionsOff.value
+            // ISO Auto needs manual exposure on this camera; without it the low-light hand-held chip could not act.
+            if (ui.caps?.manualExposure == false) off = off + Suggestion.LOW_LIGHT_HANDHELD
+            val events = suggestEngine.step(now, inputs, _suggestionsOn.value, off)
+            for (e in events) suggestEvent(e)
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("suggest.step_failed", mapOf("code" to "SUGGEST_STEP_FAILED", "exception" to e.javaClass.simpleName,
+                "message" to e.message))
+        }
+    }
+
+    private fun suggestEvent(e: SuggestionEvent) {
+        when (e) {
+            is SuggestionEvent.Shown -> {
+                val c = e.chip
+                DiagnosticsLog.info("suggest.shown", mapOf("kind" to c.kind.key, "action" to c.action.key, "detail" to c.detail,
+                    "line" to "SUGGEST_SHOWN kind=${c.kind.key} action=${c.action.key} (camera phone); ${c.detail}"))
+                _suggestion.value = c
+                // Debug builds: the device test answers by itself (diagSuggestionAnswer accept / dismiss / neverAgain).
+                LaunchFlags.fakeSuggestionAnswer?.let { SuggestionAnswer.of(it) }?.let { a ->
+                    mainHandler.postDelayed({ answerSuggestion(a, c.kind, "diagSuggestionAnswer") }, 1_000)
+                }
+            }
+            is SuggestionEvent.Ended -> {
+                logSuggestAnswer(e)
+                if (_suggestion.value?.at == e.chip.at) _suggestion.value = null
+            }
+            is SuggestionEvent.Suppressed -> DiagnosticsLog.info("suggest.suppressed", mapOf("kind" to (e.kind?.key ?: "any"),
+                "reason" to e.reason, "detail" to e.detail,
+                "line" to "SUGGEST_SUPPRESSED kind=${e.kind?.key ?: "any"} reason=${e.reason}; ${e.detail}"))
+        }
+    }
+
+    private fun logSuggestAnswer(e: SuggestionEvent.Ended) {
+        DiagnosticsLog.info("suggest.answer", mapOf("kind" to e.chip.kind.key, "answer" to e.answer.key,
+            "after_s" to String.format(java.util.Locale.US, "%.1f", e.after),
+            "line" to String.format(java.util.Locale.US, "SUGGEST_ANSWER kind=%s answer=%s after %.1f s (camera phone)",
+                e.chip.kind.key, e.answer.key, e.after)))
+    }
+
+    /**
+     * The chip's buttons (main thread): accept carries out the action through the ordinary functions (logged by them,
+     * source "suggestion"), dismiss keeps the kind quiet for the session in this mode, neverAgain turns it off for good.
+     */
+    fun answerSuggestion(answer: SuggestionAnswer, kind: Suggestion, source: String = "chip") {
+        val ended = suggestEngine.answer(answer, kind, nowS()) ?: run {
+            DiagnosticsLog.info("suggest.answer_late", mapOf("kind" to kind.key, "answer" to answer.key, "source" to source))
+            return
+        }
+        logSuggestAnswer(ended)
+        _suggestion.value = null
+        when (answer) {
+            SuggestionAnswer.ACCEPT -> applySuggestion(ended.chip)
+            SuggestionAnswer.NEVER_AGAIN -> {
+                _suggestionsOff.value = _suggestionsOff.value + kind
+                suggestPrefs.edit().putString(SmartSuggestions.OFF_KEY, SmartSuggestions.stored(_suggestionsOff.value)).apply()
+                DiagnosticsLog.info("suggestion.turned_off", mapOf("kind" to kind.key, "off" to SmartSuggestions.stored(_suggestionsOff.value),
+                    "line" to "suggestion turned off: ${kind.key}; off now: ${SmartSuggestions.stored(_suggestionsOff.value)}"))
+            }
+            else -> {}
+        }
+    }
+
+    /** Main thread: the chip on screen ends without an answer (the camera closed). */
+    private fun endSuggestionChip(why: String) {
+        val chip = _suggestion.value ?: return
+        suggestEngine.answer(SuggestionAnswer.EXCLUDED, chip.kind, nowS())?.let { logSuggestAnswer(it) }
+        DiagnosticsLog.info("suggest.chip_ended", mapOf("kind" to chip.kind.key, "why" to why))
+        _suggestion.value = null
+    }
+
+    private fun applySuggestion(chip: ShownSuggestion) {
+        val src = "suggestion"
+        DiagnosticsLog.info("suggest.apply", mapOf("kind" to chip.kind.key, "action" to chip.action.key, "source" to src))
+        aspectSource = src   // "asked by" in the metering, bracket and settings lines
+        try {
+            when (chip.action) {
+                SuggestionAction.POWER_SAVER -> powerSaver.setOn(true, src)
+                SuggestionAction.BURST -> updateSettings { it.copy(shootMode = ShootMode.BURST) }
+                SuggestionAction.STACK -> updateSettings { it.copy(shootMode = ShootMode.STACK) }
+                SuggestionAction.LONG_STACK -> updateSettings { it.copy(shootMode = ShootMode.STACK, stackFrames = SmartSuggestions.LONG_STACK_FRAMES) }
+                SuggestionAction.LUCKY -> updateSettings { it.copy(shootMode = ShootMode.LUCKY) }
+                // Manual shutter at the suggested speed with ISO Auto (its ceiling as the person set it).
+                SuggestionAction.ISO_AUTO -> {
+                    val ns = ((chip.shutter ?: SmartSuggestions.DEFAULT_HANDHELD) * 1e9).toLong()
+                    updateSettings { it.copy(exposureMode = ExposureMode.MANUAL, isoAuto = true, exposureNs = ns) }
+                }
+                SuggestionAction.PROTECT_HIGHLIGHTS -> updateSettings { it.copy(metering = MeteringMode.HIGHLIGHTS) }
+                SuggestionAction.BRACKET -> updateSettings { it.copy(bracketShots = 3, bracketStepThirds = 3) }
+            }
+        } finally { aspectSource = null }
+    }
+
     private val flipPrefs = context.getSharedPreferences("flip", Context.MODE_PRIVATE)
     private val _flip = MutableStateFlow(FlipMode.of(flipPrefs.getString("mode", null)).also { FlipMode.current = it })
     /** ⋯ → Screen and power → Flip picture (plan E13, FlipMode.kt; this phone's choice, saved). */
@@ -3038,6 +3436,12 @@ class CameraController(private val context: Context) {
     @Volatile private var stackTiffAtPress = false
     /** The RAW was skipped in No scope (the screen says so in the iPhone's words). */
     @Volatile private var rawSkippedNoScope = false
+    /** Build 13: this Single is taken at Full resolution; Full refused for storage; its RAW not taken because of Full. */
+    @Volatile private var fullAtPress = false
+    @Volatile private var fullStorageLow = false
+    @Volatile private var rawSkippedFull = false
+    /** Build 13: why this Burst (RAW on) goes without RAW, said when it is saved; null when it has RAW or RAW is off. */
+    @Volatile private var burstRawNotice: BurstRawRule.Notice? = null
 
     // Shutter delay (shot.timing, ShutterTiming.kt): the press, and the still shot in flight with its timestamps.
     // [immediate]: timer off and no Repeat, so the photo should follow the press at once.
@@ -3102,8 +3506,26 @@ class CameraController(private val context: Context) {
     private var photoQualityCount = 0L
 
     /** One line per camera shot (PHOTO_QUALITY, the iPhone's code): what was asked of the camera and what the app does after. */
+    /**
+     * Full resolution: the focus and metering regions baseRequest set (in the active array's coordinates) moved into the
+     * maximum-resolution active array's (a request in that pixel mode reads them there). Without that array's size the
+     * regions are removed (the camera then uses its whole frame; focus has already settled on the live picture).
+     */
+    private fun scaleRegionsToMaxRes(b: CaptureRequest.Builder, caps: CameraCaps) {
+        val sx = if (caps.activeWidth > 0) caps.maxResActiveWidth.toDouble() / caps.activeWidth else 0.0
+        val sy = if (caps.activeHeight > 0) caps.maxResActiveHeight.toDouble() / caps.activeHeight else 0.0
+        for (key in listOf(CaptureRequest.CONTROL_AF_REGIONS, CaptureRequest.CONTROL_AE_REGIONS)) {
+            val regions = b.get(key) ?: continue
+            if (sx <= 0.0 || sy <= 0.0) { b.set(key, null); continue }
+            b.set(key, regions.map { r ->
+                MeteringRectangle((r.x * sx).toInt(), (r.y * sy).toInt(), (r.width * sx).toInt().coerceAtLeast(1),
+                    (r.height * sy).toInt().coerceAtLeast(1), r.meteringWeight)
+            }.toTypedArray())
+        }
+    }
+
     private fun logPhotoQuality(st: CameraSettings, caps: CameraCaps, kind: String, plan: PhotoQuality.Plan, raw: Boolean,
-                                slowestNs: Long?, zsl: String) {
+                                slowestNs: Long?, zsl: String, fullSize: Size? = null) {
         val live = plan.why == "live frames"
         fun mode(offered: Boolean) = when (plan.processing) {
             "FAST" -> "FAST"
@@ -3116,7 +3538,7 @@ class CameraController(private val context: Context) {
             slowestNs != null -> "auto, slowest 1/${Math.round(1e9 / slowestNs.coerceAtLeast(1))} (ISO raised)"
             else -> "auto EV ${st.evIndex}" + if (_state.value.aeLocked) " locked" else ""
         }
-        val size = if (live) caps.analysisSize else caps.jpegSize
+        val size = if (live) caps.analysisSize else fullSize ?: caps.jpegSize
         val line = PhotoQuality.line(++photoQualityCount, st.cameraMode, kind, plan, if (live) "live frames" else "STILL_CAPTURE",
             mode(caps.nrHighQuality), mode(caps.edgeHighQuality), zsl, size.width, size.height,
             shotScope.lens.key, st.zoom, caps.zoomKind.name.lowercase(java.util.Locale.US), exposure, raw,
@@ -3186,6 +3608,13 @@ class CameraController(private val context: Context) {
                 "line" to SlowShutterRules.pressLine(st.exposureNs / 1e9, photoIso(st), plan, liveNow) +
                     if (plan is SlowShutterRules.Still.Stack && mode != ShootMode.SINGLE) " (${mode.name.lowercase(java.util.Locale.US)}: each frame at the camera's longest)" else ""))
         }
+        // Full resolution chosen but this Single is a Long exposure or a bracket: taken at Standard, logged (build 13).
+        val longExposure = mode == ShootMode.SINGLE && plan is SlowShutterRules.Still.Stack
+        if (mode == ShootMode.SINGLE && (longExposure || st.bracket.isOn) && caps.fullPhoto != null && _photoResolution.value == PhotoResolution.FULL) {
+            val why = FullResolutionRule.decide(true, PhotoResolution.FULL, RawShot.SINGLE, false, st.bracket.isOn, longExposure, fullInSession, true)
+            DiagnosticsLog.info("photo.resolution_shot", mapOf("code" to "PHOTO_RESOLUTION", "line" to FullResolutionRule.captureLine(why,
+                null, PixelSize(caps.jpegSize.width, caps.jpegSize.height), st.zoom.toDouble())))
+        }
         if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(stillFrame(plan, caps)); return }
         if (mode == ShootMode.SINGLE && plan is SlowShutterRules.Still.Stack) { startLongExposure(plan, st.exposureNs / 1e9, caps); return }
         // Exposure bracketing (Bracketing.kt): a Single drive option; its photos are taken and saved by takeBracket. After
@@ -3215,39 +3644,77 @@ class CameraController(private val context: Context) {
         // RAW too (J15, RawAndResolution.kt, the iPhone's rules): Single and Repeat at 1x, and zoomed in Scope (the zoom
         // stays on the main lens there and Camera2's RAW_SENSOR is always the whole sensor, so the same capture carries
         // it); never off 1x in No scope: below 1x No scope is on the ultra wide, whose RAW the DNG would label with the
-        // main lens's calibration (RawSaver writes the logical camera's characteristics). Burst RAW is not built on
-        // Android yet (design note); Stack saves a 16-bit TIFF.
-        val raw = rawReader
+        // main lens's calibration (RawSaver writes the logical camera's characteristics). Burst (build 13): every frame of
+        // a burst of up to 10 carries its RAW (BurstRawRule); Stack saves a 16-bit TIFF.
+        val raw = rawReader?.takeIf { rawInSession }
         val rawShot = when (mode) {
             ShootMode.SINGLE -> if (repeatRun != null) RawShot.REPEAT_SINGLE else RawShot.SINGLE
             ShootMode.BURST -> RawShot.BURST
             ShootMode.STACK -> RawShot.STACK
             else -> RawShot.VIDEO
         }
-        var rawPlan = RawPlanRule.plan(rawShot, st.raw, RawKind.BAYER, raw != null, false, !RawRule.allowed(st.zoom),
+        val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+        // Full resolution (build 13, FullResolutionRule): Single at 1x in the maximum-resolution mode, without RAW.
+        val full = caps.fullPhoto
+        val zoomed = !RawRule.allowed(st.zoom)
+        val fullWhy = if (mode == ShootMode.SINGLE && full != null) FullResolutionRule.decide(true, _photoResolution.value, rawShot, zoomed,
+            bracket = false, longExposure = false, inSession = fullInSession && fullReader != null,
+            storageOk = LargeFileGuard.allows(free, LargeFileGuard.estimate(null, 0, fullPhotoPixels = full.width * full.height))) else null
+        val useFull = fullWhy == FullResolutionRule.Why.FULL
+        if (fullWhy != null) {
+            val line = FullResolutionRule.captureLine(fullWhy, full?.let { PixelSize(it.width, it.height) },
+                PixelSize(caps.jpegSize.width, caps.jpegSize.height), st.zoom.toDouble())
+            if (fullWhy == FullResolutionRule.Why.LOW_STORAGE || fullWhy == FullResolutionRule.Why.NOT_IN_SESSION)
+                DiagnosticsLog.warn("photo.resolution_shot", mapOf("code" to "PHOTO_RESOLUTION", "free" to free, "line" to line))
+            else DiagnosticsLog.info("photo.resolution_shot", mapOf("code" to "PHOTO_RESOLUTION", "line" to line))
+        }
+        fullAtPress = useFull
+        fullStorageLow = fullWhy == FullResolutionRule.Why.LOW_STORAGE
+        var rawPlan = RawPlanRule.plan(rawShot, st.raw, RawKind.BAYER, raw != null, false, zoomed,
             st.cameraMode == CameraMode.NO_SCOPE, if (mode == ShootMode.BURST) count else 0)
+        // High-speed burst frames come from the live stream: no RAW there (as the iPhone's "No RAW in burst" for live frames).
+        if (mode == ShootMode.BURST && st.highSpeedBurst && rawPlan.takesRaw) rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.MODE)
         if (rawPlan.takesRaw || rawPlan.stackTiff) {
             val px = caps.rawSize?.let { it.width * it.height } ?: (caps.activeWidth * caps.activeHeight)
-            val needed = if (rawPlan.stackTiff) LargeFileGuard.estimate(null, 0, tiffPixels = px) else LargeFileGuard.estimate(RawKind.BAYER, px)
-            val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+            val needed = when {
+                rawPlan.stackTiff -> LargeFileGuard.estimate(null, 0, tiffPixels = px)
+                mode == ShootMode.BURST -> BurstRawRule.storageNeeded(count, px)
+                else -> LargeFileGuard.estimate(RawKind.BAYER, px)
+            }
             if (!LargeFileGuard.allows(free, needed)) {
                 DiagnosticsLog.warn("raw.refused", mapOf("code" to "RAW_STORAGE_LOW", "needed" to needed, "free" to free,
                     "line" to "raw plan [RAW_PLAN] refused: ${LargeFileGuard.megabytes(needed)} needed, ${free?.let { LargeFileGuard.megabytes(it) } ?: "?"} free (1 GB must stay free)"))
                 rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.LOW_STORAGE)
             }
         }
-        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(rawShot, rawPlan, st.zoom.toDouble())))
+        // A Full photo's capture holds only the maximum-resolution stream: its RAW is not taken (said on screen).
+        if (useFull && rawPlan.takesRaw) {
+            rawPlan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.MODE)
+            DiagnosticsLog.info("raw.skipped", mapOf("why" to "Full resolution (a maximum-resolution capture carries no RAW)"))
+        }
+        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(rawShot, rawPlan, st.zoom.toDouble()) +
+            if (useFull && st.raw) " (Full resolution)" else ""))
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
         val withRaw = mode == ShootMode.SINGLE && raw != null && rawPlan.takesRaw
+        val burstWithRaw = mode == ShootMode.BURST && raw != null && rawPlan.inCapture != null
         rawWholeSensorZoomed = withRaw && rawPlan.sensorFrameAfter
         stackTiffAtPress = rawPlan.stackTiff
-        rawSkippedForZoom = wantRaw && !withRaw && rawPlan.skipped != RawPlanRule.Skip.LOW_STORAGE
+        rawSkippedFull = wantRaw && useFull
+        rawSkippedForZoom = wantRaw && !withRaw && !useFull && rawPlan.skipped != RawPlanRule.Skip.LOW_STORAGE
         rawSkippedNoScope = rawSkippedForZoom && st.cameraMode == CameraMode.NO_SCOPE
         rawSkippedStorage = wantRaw && rawPlan.skipped == RawPlanRule.Skip.LOW_STORAGE
         if (rawSkippedForZoom) DiagnosticsLog.info("raw.skipped", mapOf("zoom" to st.zoom, "mode" to st.cameraMode.key,
             "why" to if (rawSkippedNoScope) "No scope off the main lens (RAW only at 1x)" else "zoomed (RAW only at 1x)"))
-        if (mode == ShootMode.BURST && st.raw && raw != null) {
-            DiagnosticsLog.info("raw.burst_not_built", mapOf("line" to "Burst taken without RAW: Burst RAW is not built on Android yet (Design/RAW-And-High-Resolution.md)"))
+        // Burst with RAW on but taken without it: the reason on screen when the burst is saved (the iPhone's words).
+        burstRawNotice = if (mode == ShootMode.BURST && st.raw && raw != null && !burstWithRaw) BurstRawRule.notice(rawPlan.skipped) else null
+        // A burst whose photos are already being saved keeps its RAW set (its last RAWs may still arrive); one never
+        // handed to the save (an interrupted burst) is dropped.
+        burstRaw?.let { if (it.handedOff) prevBurstRaw = it else abandonBurstRaw(it, "a new shot") }
+        burstRaw = null
+        if (burstWithRaw) {
+            val dir = java.io.File(context.cacheDir, "burstraw").apply { mkdirs() }
+            burstRaw = BurstRawSet(count, dir, manager.getCameraCharacteristics(caps.cameraId), caps.sensorOrientation,
+                shotGeo?.position, shotFlip)
         }
         // The RAW and its photo share one name (as on the iPhone).
         if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
@@ -3275,16 +3742,25 @@ class CameraController(private val context: Context) {
         // What this shot asks the camera for (PhotoQuality): a No scope Single without fast shutter gets the camera's full
         // still processing and never a frame it already took (operator 2026-12-30: No scope much worse than the phone's camera).
         val quality = PhotoQuality.plan(st.cameraMode, mode, st.fastShutter)
-        val zsl = ZslDecision.decide(caps.zsl, mode, withRaw, st.exposureMode == ExposureMode.MANUAL && caps.manualExposure, slowest != null)
+        val zsl = ZslDecision.decide(caps.zsl, mode, withRaw || burstWithRaw, st.exposureMode == ExposureMode.MANUAL && caps.manualExposure, slowest != null)
             .let { if (it.on && !quality.zslAllowed) ZslDecision.Decision(false, "No scope full quality") else it }
+            .let { if (it.on && useFull) ZslDecision.Decision(false, "full resolution") else it }
         val clock = ShotClock(press?.source ?: "auto", mode, if (press?.immediate == true) "press" else "shot start",
             if (press?.immediate == true) press.ns else nowNs, zsl.on, zsl.reason, st.exposureMode.name, caps.timestampSource)
         shotClock = clock
+        val fullTarget = if (useFull) fullReader else null
+        val rawSet = burstRaw.takeIf { burstWithRaw }
         try {
             val requests = (0 until count).map {
                 val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return
-                b.addTarget(reader.surface)
-                if (withRaw) b.addTarget(raw!!.surface)
+                if (fullTarget != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    // Full resolution: only the maximum-resolution stream, in that pixel mode; focus and metering regions
+                    // moved into the maximum-resolution array's coordinates (Camera2 SENSOR_PIXEL_MODE docs).
+                    b.addTarget(fullTarget.surface)
+                    b.set(CaptureRequest.SENSOR_PIXEL_MODE, android.hardware.camera2.CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                    scaleRegionsToMaxRes(b, caps)
+                } else b.addTarget(reader.surface)
+                if (withRaw || burstWithRaw) b.addTarget(raw!!.surface)
                 b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
                 b.set(CaptureRequest.JPEG_QUALITY, quality.jpegQuality.toByte())
                 if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, zsl.on)
@@ -3343,6 +3819,9 @@ class CameraController(private val context: Context) {
                         if (caps.zsl) clock.zslResult = result.get(CaptureResult.CONTROL_ENABLE_ZSL)
                     }
                     if (withRaw) { pendingRawResult = result; maybeSaveRaw() }
+                    if (rawSet != null && !rawSet.abandoned) result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { ts ->
+                        rawSet.results[ts] = result; pairBurstRaw(rawSet, ts)
+                    }
                     if (slowFrame != null) {
                         val k = slowDelivered.incrementAndGet()
                         val line = SlowShutterRules.deliveredLine(slowFrame.first / 1e9, slowFrame.second.toDouble(), expNs.takeIf { it > 0 }?.let { it / 1e9 },
@@ -3364,6 +3843,15 @@ class CameraController(private val context: Context) {
                     }
                 }
 
+                override fun onCaptureBufferLost(session: CameraCaptureSession, request: CaptureRequest, target: Surface, frameNumber: Long) {
+                    // A burst frame's RAW the camera could not deliver (reader full or a camera error): that photo goes without.
+                    if (rawSet != null && target === raw?.surface) {
+                        rawSet.lost.incrementAndGet(); rawSet.done.countDown()
+                        DiagnosticsLog.warn("raw.burst_lost", mapOf("code" to "RAW_BURST_LOST", "frameNumber" to frameNumber,
+                            "line" to "raw burst [RAW_PLAN]: RAW of frame $frameNumber not delivered (${rawSet.lost.get()} lost)"))
+                    }
+                }
+
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
                     // J18: the rest of a Stack burst cancelled by Stop and keep fails as asked; not an error.
                     if (mode == ShootMode.STACK && SystemClock.elapsedRealtime() - stackAbortedAtMs < 3_000L) {
@@ -3373,6 +3861,7 @@ class CameraController(private val context: Context) {
                     collector = null
                     stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
                     if (shotClock === clock) shotClock = null
+                    rawSet?.let { abandonBurstRaw(it, "capture failed (camera reason ${failure.reason})") }
                     _state.update { it.copy(capturing = false, progress = null, exposing = null) }
                     if (slowFrame != null) DiagnosticsLog.warn("slow_shutter.delivered", mapOf("code" to "SLOW_SHUTTER",
                         "line" to "[SLOW_SHUTTER] still failed (camera reason ${failure.reason}) for asked ${SlowShutterRules.secondsText(slowFrame.first / 1e9)} s ISO ${slowFrame.second}"))
@@ -3381,12 +3870,15 @@ class CameraController(private val context: Context) {
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
             clock.askedNs = SystemClock.elapsedRealtimeNanos()
-            DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
-            logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw, slowest?.first,
-                if (zsl.on) "yes" else "no (${zsl.reason})")
+            DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason,
+                "raw" to (withRaw || burstWithRaw), "full" to useFull))
+            logPhotoQuality(st, caps, mode.name.lowercase(java.util.Locale.US), quality, withRaw || burstWithRaw, slowest?.first,
+                if (zsl.on) "yes" else "no (${zsl.reason})", if (useFull) full else null)
         } catch (e: Exception) {
             collector = null
             shotClock = null
+            rawSet?.let { abandonBurstRaw(it, "capture not started: ${e.message}") }
+            fullAtPress = false
             stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
             _state.update { it.copy(capturing = false, progress = null, exposing = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
@@ -3913,11 +4405,12 @@ class CameraController(private val context: Context) {
     }
 
     /** A Burst or Stack frame arrived; when all are in, hand them to the save thread. */
-    private fun collect(bytes: ByteArray) {
+    private fun collect(bytes: ByteArray, sensorTs: Long = 0L) {
         val list = collector ?: return
         val rot = synchronized(startRotations) { startRotations.pollFirst() ?: motion.rotationSpeed }
-        // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure).
-        list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos())
+        // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure); the sensor
+        // timestamp pairs a burst photo with its RAW (build 13).
+        list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos(), sensorTs)
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
         if (collectMode == ShootMode.STACK) stackLive?.let { lv -> val n = list.size; liveExec.execute { stackPreviewFrame(lv, bytes, n) } }
         if (list.size < collectTarget) { maybeFinishStackEarly(); return }
@@ -3926,6 +4419,8 @@ class CameraController(private val context: Context) {
 
     private fun completeCollect(list: MutableList<CapturedFrame>) {
         collector = null
+        val rawSet = burstRaw?.takeIf { collectMode == ShootMode.BURST && !it.abandoned }?.also { it.handedOff = true }
+        val rawNotice = if (collectMode == ShootMode.BURST) burstRawNotice.also { burstRawNotice = null } else null
         stackLive?.let { lv ->
             stackLive = null
             endLiveScreen(lv)
@@ -3957,7 +4452,10 @@ class CameraController(private val context: Context) {
                 val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
                         if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat(), flip, crop, whole,
                         tiff = stackTiff) else null
-                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
+                val kept = if (stacked != null) emptyList() else ShotProcessing.saveBurstKept(context, list, burst, swZoom, adjust, dark, flip, crop, whole)
+                val saved = if (stacked != null) listOf(stacked.uri) else kept.map { it.uri }
+                // Burst RAW (build 13): each kept photo's DNG under its name; the unkept frames' DNGs removed.
+                val burstRawCount = rawSet?.let { finishBurstRaw(it, list, kept) }
                 // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
                 val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
                 if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
@@ -3969,10 +4467,15 @@ class CameraController(private val context: Context) {
                 _state.update { it.copy(message = when {
                         few -> qty(R.plurals.stack_saved_few, stacked!!.used)
                         mode == ShootMode.STACK -> str(R.string.stack_saved)
+                        rawNotice == BurstRawRule.Notice.TOO_LONG -> str(R.string.burst_raw_too_long)
+                        rawNotice == BurstRawRule.Notice.ZOOMED -> str(R.string.burst_raw_needs_1x)
+                        rawNotice == BurstRawRule.Notice.STORAGE -> str(R.string.burst_raw_storage_low)
+                        burstRawCount != null && burstRawCount > 0 -> str(R.string.burst_saved_raw)
                         else -> str(R.string.burst_saved)
                     },
                     photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
             } catch (e: Throwable) {
+                rawSet?.let { abandonBurstRaw(it, "burst not saved") }
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1, progress = null) }
                 fail(if (mode == ShootMode.STACK) "STACK_NOT_SAVED" else "BURST_NOT_SAVED",
                     str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -3982,6 +4485,7 @@ class CameraController(private val context: Context) {
 
     private fun onJpeg(r: ImageReader) {
         val image = r.acquireNextImage() ?: return
+        val sensorTs = image.timestamp
         val bytes = try {
             val buf = image.planes[0].buffer
             ByteArray(buf.remaining()).also { buf.get(it) }
@@ -3990,7 +4494,7 @@ class CameraController(private val context: Context) {
         }
         if (darkCollect != null) { darkFrame(bytes); return }
         longRun?.let { if (it.awaiting) { longFrame(it, bytes); return } }
-        if (collector != null) { collect(bytes); return }
+        if (collector != null) { collect(bytes, sensorTs); return }
         // J18: a photo of a Stack burst that Stop and keep cancelled (it was already on its way): not a photo of its own.
         if (discardStackJpegs > 0 && SystemClock.elapsedRealtime() < discardUntilMs) {
             discardStackJpegs--
@@ -4011,6 +4515,9 @@ class CameraController(private val context: Context) {
         val noRawNoScope = rawSkippedNoScope
         val noRawStorage = rawSkippedStorage
         val wholeSensor = rawWholeSensorZoomed
+        val isFull = fullAtPress.also { fullAtPress = false }
+        val fullLowStorage = fullStorageLow.also { fullStorageLow = false }
+        val noRawFull = rawSkippedFull.also { rawSkippedFull = false }
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -4028,14 +4535,25 @@ class CameraController(private val context: Context) {
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark, crop, whole)
+                // Full resolution: adjusted, cropped or zoomed by the app only when its pixels fit the memory rule
+                // (FullResolutionRule.processInApp); otherwise saved as the camera made it, logged.
+                val fullPx = if (isFull) android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    .also { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+                    .let { it.outWidth.toLong() * it.outHeight } else 0L
+                val asMade = isFull && !FullResolutionRule.processInApp(fullPx, Runtime.getRuntime().maxMemory())
+                if (asMade && (swZoom > 1.01f || !adjust.isNeutral || (crop != null && !crop.isWhole)))
+                    DiagnosticsLog.warn("photo.resolution_as_made", mapOf("code" to "PHOTO_RESOLUTION", "pixels" to fullPx,
+                        "heap" to Runtime.getRuntime().maxMemory(), "line" to "photo resolution [PHOTO_RESOLUTION] Full photo of " +
+                            "${fullPx / 1_000_000} MP saved as the camera made it: picture adjustments, aspect ratio and app zoom " +
+                            "need ${LargeFileGuard.megabytes(fullPx * 12)} of memory, the app has ${LargeFileGuard.megabytes(Runtime.getRuntime().maxMemory())}"))
+                val out = if (asMade) bytes else PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark, crop, whole)
                 val uri = PhotoSaver.saveJpeg(context, out, name, flip)
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 run?.add(uri, flip)
                 recordSetup(uri, ShootMode.SINGLE, g, scope = sc)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
-                    "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
-                    "processMs" to SystemClock.elapsedRealtime() - t0,
+                    "softwareZoom" to swZoom, "adjusted" to (!adjust.isNeutral && !asMade), "adjustments" to adjust.toString(),
+                    "processMs" to SystemClock.elapsedRealtime() - t0, "resolution" to if (isFull) "full" else "standard",
                     // J15: format, pixel size (header only) and bytes; its RAW, when taken, is logged by raw.saved.
                     "line" to SavedPhotoLine.text(PhotoNaming.logName(context, name), SavedPhotoLine.Part("JPEG",
                         android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -4045,6 +4563,8 @@ class CameraController(private val context: Context) {
                 _state.update { it.copy(message = str(when {
                         focusFellBack -> R.string.focus_bracket_unsupported
                         moved -> R.string.moved_during_shot
+                        fullLowStorage -> R.string.full_storage_low
+                        noRawFull -> R.string.raw_skipped_full
                         noRawNoScope -> R.string.raw_no_scope
                         noRaw -> R.string.raw_needs_1x
                         noRawStorage -> R.string.raw_storage_low
@@ -4131,6 +4651,8 @@ class CameraController(private val context: Context) {
                     DiagnosticsLog.warn("metering.failed", mapOf("code" to "METERING_FAILED", "exception" to e.javaClass.simpleName, "message" to e.message))
                 }
             }
+            // Smart suggestions (E29): one rules step on the main thread twice a second (a time check here, nothing per frame).
+            suggestTickDue(now)
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             // With the remote's "frame seen" switch on and a browser watching, the ring keeps exactly the frames sent
@@ -4840,8 +5362,29 @@ class CameraController(private val context: Context) {
         /** Created on the stack thread (it loads the dark master there). */
         var stack: LongStack? = null
         var hotLogged = false
+        /** Build 13: the result is also saved as a 16-bit TIFF (RAW on, storage allowing), decided at the press. */
+        var tiff = false
         /** J18: the result so far on the screen and the remote (null inside a star-trail series, which shows its own). */
         var live: LiveCompositeSession? = null
+    }
+
+    /**
+     * Build 13: whether a long stack or Long exposure also saves its result as a 16-bit TIFF (the iPhone's rule: RAW on;
+     * refused when under 1 GB would stay free). Logged with the [RAW_PLAN] line.
+     */
+    private fun longStackTiff(st: CameraSettings, caps: CameraCaps): Boolean {
+        var plan = RawPlanRule.plan(RawShot.LONG_STACK, st.raw, RawKind.BAYER, caps.raw, false, false, false)
+        if (plan.stackTiff) {
+            val needed = LargeFileGuard.estimate(null, 0, tiffPixels = caps.jpegSize.width * caps.jpegSize.height)
+            val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()
+            if (!LargeFileGuard.allows(free, needed)) {
+                DiagnosticsLog.warn("raw.refused", mapOf("code" to "RAW_STORAGE_LOW", "needed" to needed, "free" to free,
+                    "line" to "raw plan [RAW_PLAN] refused: ${LargeFileGuard.megabytes(needed)} needed, ${free?.let { LargeFileGuard.megabytes(it) } ?: "?"} free (1 GB must stay free)"))
+                plan = RawPlanRule.Plan(skipped = RawPlanRule.Skip.LOW_STORAGE)
+            }
+        }
+        DiagnosticsLog.info("raw.plan", mapOf("line" to RawPlanRule.planLine(RawShot.LONG_STACK, plan, st.zoom.toDouble())))
+        return plan.stackTiff
     }
     @Volatile private var longRun: LongRun? = null
 
@@ -4908,6 +5451,7 @@ class CameraController(private val context: Context) {
         val exposureNs = slowFrame?.first ?: if (manual) liveNs(liveExposure(s, caps), caps) else st.readout.exposureNs
         val iso = slowFrame?.second ?: if (manual) photoIso(s).roundToInt() else st.readout.iso
         val run = LongRun(s.stackFrames, SystemClock.elapsedRealtime(), exposureNs, iso, s.zoom, frameOverride = slowFrame != null)
+        run.tiff = longStackTiff(s, caps)
         DiagnosticsLog.info("longstack.start", mapOf("frames" to run.total, "exposureNs" to exposureNs, "iso" to iso,
             "exposure" to if (s.exposureMode == ExposureMode.MANUAL) (if (slowFrame != null) "manual, each frame a slow still" else "manual") else "auto (held)",
             "dark" to (st.darkInfo?.summary ?: "none kept"), "thermal" to thermalStatus(), "battery" to warnings.batteryPercent,
@@ -4930,7 +5474,8 @@ class CameraController(private val context: Context) {
             "line" to String.format(java.util.Locale.US, "[SLOW_SHUTTER] Long exposure %s s: %d × %s s at ISO %d, averaged (total %s s)",
                 SlowShutterRules.secondsText(photoS), plan.frames, SlowShutterRules.secondsText(frame.first / 1e9), frame.second,
                 SlowShutterRules.secondsText(plan.frames * frame.first / 1e9))))
-        if (st.settings.raw) DiagnosticsLog.info("raw.skipped", mapOf("why" to "Long exposure (frames are combined; no RAW)"))
+        // Frames are combined, so no RAW; with RAW on the result is also a 16-bit TIFF (build 13, as the iPhone).
+        run.tiff = longStackTiff(st.settings, caps)
         beginLongRun(run, st)
     }
 
@@ -5140,7 +5685,27 @@ class CameraController(private val context: Context) {
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark, crop, whole)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg", flip)
+                val base = PhotoNaming.next(context, ShootMode.STACK)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, "$base.jpg", flip)
+                // Build 13: with RAW on, the 16-bit TIFF from the running mean (linear light, before the 8-bit photo and
+                // its adjustments), as Stack's (StackTiff). A failure never touches the photo already saved.
+                val meanImg = stack.meanImage
+                if (run.tiff && meanImg != null) {
+                    val tt = SystemClock.elapsedRealtime()
+                    try {
+                        val orientation = android.media.ExifInterface(java.io.ByteArrayInputStream(first))
+                            .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+                        val (tiffUri, size) = StackTiff.save(context, meanImg, base, flip.composeExif(orientation))
+                        DiagnosticsLog.info("stack.tiff_saved", mapOf("uri" to tiffUri.toString(), "ms" to SystemClock.elapsedRealtime() - tt,
+                            "kind" to if (run.longExposureS != null) "long exposure" else "long stack", "frames" to combined,
+                            "line" to SavedPhotoLine.text(PhotoNaming.logName(context, "${base}_16bit.tif"),
+                                SavedPhotoLine.Part("TIFF", PixelSize(meanImg.w, meanImg.h), size), null, null)))
+                    } catch (e: Throwable) {
+                        DiagnosticsLog.error("stack.tiff_failed", mapOf("code" to "STACK_TIFF_NOT_SAVED", "error" to (e.message ?: e.javaClass.simpleName),
+                            "kind" to if (run.longExposureS != null) "long exposure" else "long stack",
+                            "note" to "the stack photo is saved; only its 16-bit TIFF is missing"))
+                    }
+                }
                 val longS = run.longExposureS
                 val frameText = run.exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
                 val record = (if (longS != null)
@@ -6213,6 +6778,45 @@ class CameraController(private val context: Context) {
         _volumeHold.value = on
         mountingPrefs.edit().putBoolean(VolumeHold.PREF_KEY, on).apply()
         DiagnosticsLog.info("volume_hold.setting", mapOf("on" to on, "source" to source))
+    }
+
+    /** Build 13: Standard or Full for the Scope mode in use (Shoot → More…), kept per mode; logged, the session follows. */
+    fun setPhotoResolution(choice: PhotoResolution, source: String) {
+        val mode = _state.value.settings.cameraMode
+        if (_photoResolution.value == choice) return
+        _photoResolution.value = choice
+        photoPrefs.edit().putString(PhotoResolution.settingsKey(mode), choice.key).apply()
+        logPhotoResolution("on a change by $source")
+        refreshFullStream("resolution choice")
+    }
+
+    private fun logPhotoResolution(event: String) {
+        val caps = _state.value.caps ?: return
+        val sizes = listOfNotNull(PixelSize(caps.jpegSize.width, caps.jpegSize.height), caps.fullPhoto?.let { PixelSize(it.width, it.height) })
+        DiagnosticsLog.info("photo.resolution", mapOf("code" to "PHOTO_RESOLUTION",
+            "line" to ResolutionRule.line(_state.value.settings.cameraMode.key, _photoResolution.value, sizes, event)))
+    }
+
+    /**
+     * Build 13: puts the maximum-resolution stream into the session or takes it out when Full could start or stop being
+     * used (choice, shooting mode, Scope mode). Not while a shot, a run or a recording uses the session: the press then
+     * decides from what the session has (Standard when the stream is not in it, logged).
+     */
+    private fun refreshFullStream(why: String) {
+        val h = handler ?: return
+        h.post {
+            val camera = device ?: return@post
+            val caps = _state.value.caps ?: return@post
+            val want = android.os.Build.VERSION.SDK_INT >= FullResolutionRule.MIN_SDK && caps.cameraId !in fullRefused &&
+                FullResolutionRule.wantsStream(caps.fullPhoto != null, _photoResolution.value, _state.value.settings.shootMode, recording)
+            if (want == fullInSession) return@post
+            val busy = recording || preRoll != null || lucky != null || longRun != null || collector != null || bracketRun != null ||
+                darkCollect != null || _state.value.capturing || repeatRun != null
+            DiagnosticsLog.info("photo.resolution_stream", mapOf("code" to "PHOTO_RESOLUTION", "want" to want, "busy" to busy,
+                "line" to "photo resolution [PHOTO_RESOLUTION] maximum-resolution stream ${if (want) "added" else "removed"} ($why)" +
+                    if (busy) ": not now, the camera is busy (the next session follows)" else ""))
+            if (!busy) configureSession(camera, caps, null)
+        }
     }
 
     fun setSideButtons(on: Boolean, source: String) {

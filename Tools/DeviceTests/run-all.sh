@@ -55,6 +55,8 @@
 #               worktree-agent-a81a86168092629cb, J16/J17): part "macro" (macro.sh; not in the default list)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a5c95f3297497ca6c, J18): part "livelong" (livelong.sh; not in the default list)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a13a9803975018289, E29): part "suggestions" (suggestions.sh; not in the default list)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -191,6 +193,8 @@ for t in ${=ONLY}; do
     focusbracket) zsh "$HERE/focusbracket.sh" || result focusbracket FAIL "check exited before completion ($?)" ;;
     # Macro and the autofocus range (camera phone only; J16/J17). Not in the default list yet.
     macro) zsh "$HERE/macro.sh" || result macro FAIL "check exited before completion ($?)" ;;
+    # Smart suggestions (camera phone only; E29): each kind forced, its chip and action, dismiss and never again.
+    suggestions) zsh "$HERE/suggestions.sh" || result suggestions FAIL "check exited before completion ($?)" ;;
     trails) zsh "$HERE/trails.sh" ;;
     # The drift arrow (camera phone only; fake drift, switch off, phone still).
     driftarrow) zsh "$HERE/driftarrow.sh" || result driftarrow FAIL "check exited before completion ($?)" ;;

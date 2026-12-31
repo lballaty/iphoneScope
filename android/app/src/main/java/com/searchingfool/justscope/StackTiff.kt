@@ -7,6 +7,8 @@
 //              (Tiff16's baseline writer): ~6 bytes a pixel. A failure never touches the stack photo (already saved).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
 // Created: 2026-12-30
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): also the long stack's and Long exposure's running mean (RunningMean.linearSample)
 
 package com.searchingfool.justscope
 
@@ -28,7 +30,15 @@ object StackTiff {
     }
 
     /** Writes [acc]'s average as "<baseName>_16bit.tif"; returns the gallery entry and its size in bytes. */
-    fun save(context: Context, acc: StackAccumulator, baseName: String, exifOrientation: Int): Pair<Uri, Long> {
+    fun save(context: Context, acc: StackAccumulator, baseName: String, exifOrientation: Int): Pair<Uri, Long> =
+        save(context, acc.w, acc.h, baseName, exifOrientation) { acc.linearSample(it) }
+
+    /** Writes the long stack's running mean (long stack and Long exposure, build 13) as "<baseName>_16bit.tif". */
+    fun save(context: Context, mean: RunningMean, baseName: String, exifOrientation: Int): Pair<Uri, Long> =
+        save(context, mean.w, mean.h, baseName, exifOrientation) { mean.linearSample(it) }
+
+    /** [linear]: sample i (R G B per pixel, rows top first) in linear light 0..1. */
+    fun save(context: Context, w: Int, h: Int, baseName: String, exifOrientation: Int, linear: (Int) -> Double): Pair<Uri, Long> {
         val name = "${baseName}_16bit.tif"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -42,11 +52,11 @@ object StackTiff {
         try {
             // The buffered stream is the one closed (and so flushed) by use.
             resolver.openOutputStream(uri)?.buffered(1 shl 16)?.use { out ->
-                Tiff16.write(out, acc.w, acc.h, orientation = exifOrientation) { encode16(acc.linearSample(it)) }
+                Tiff16.write(out, w, h, orientation = exifOrientation) { encode16(linear(it)) }
             } ?: throw IOException("could not open the TIFF for writing")
             values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            return uri to (acc.w.toLong() * acc.h * 6 + 256)
+            return uri to (w.toLong() * h * 6 + 256)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

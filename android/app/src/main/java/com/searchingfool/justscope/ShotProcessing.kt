@@ -18,6 +18,9 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): photos' aspect ratio taken at the press, applied to the saved photos only (Burst's
 //               kept photos, Stack's combined photo)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-rawgaps): each frame's sensor timestamp, and saveBurstKept (which frame each kept photo was and its
+//               name) so a burst's RAW follows its kept photos
 
 package com.searchingfool.justscope
 
@@ -33,14 +36,22 @@ import kotlin.math.roundToInt
  * One captured frame: the camera's JPEG, how fast the phone was turning when it was taken, and when it was taken
  * ([atNs], elapsed-realtime nanoseconds; 0 = unknown), for Stack's drift line (review M3, 2026-12-27).
  */
-class CapturedFrame(val jpeg: ByteArray, val rotation: Float, val atNs: Long = 0L)
+class CapturedFrame(val jpeg: ByteArray, val rotation: Float, val atNs: Long = 0L, val sensorNs: Long = 0L)
 
 object ShotProcessing {
     private const val BAND = 128
 
+    /** A saved burst photo: its gallery entry, which frame it was, and its name (its RAW, if any, takes the same). */
+    data class KeptPhoto(val uri: Uri, val frame: Int, val baseName: String)
+
     fun saveBurst(context: Context, frames: List<CapturedFrame>, settings: BurstSettings, swZoom: Float,
                   adjust: Adjustments, dark: Float, flip: FlipMode, crop: AspectCrop? = null,
-                  nativeTo: java.io.File? = null): List<Uri> {
+                  nativeTo: java.io.File? = null): List<Uri> =
+        saveBurstKept(context, frames, settings, swZoom, adjust, dark, flip, crop, nativeTo).map { it.uri }
+
+    fun saveBurstKept(context: Context, frames: List<CapturedFrame>, settings: BurstSettings, swZoom: Float,
+                      adjust: Adjustments, dark: Float, flip: FlipMode, crop: AspectCrop? = null,
+                      nativeTo: java.io.File? = null): List<KeptPhoto> {
         val t0 = SystemClock.elapsedRealtime()
         val scored = frames.mapIndexed { i, f ->
             val (g, w, h) = PhotoSaver.decodeGrey(f.jpeg, 8)
@@ -54,7 +65,8 @@ object ShotProcessing {
         // timelapse from the sharpest (the one the series' timelapse uses).
         val uris = keep.mapIndexed { n, i ->
             val out = PhotoSaver.process(context.cacheDir, frames[i].jpeg, swZoom, adjust, dark, crop, if (n == 0) nativeTo else null)
-            PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.BURST) + ".jpg", flip)
+            val base = PhotoNaming.next(context, ShootMode.BURST)
+            KeptPhoto(PhotoSaver.saveJpeg(context, out, "$base.jpg", flip), i, base)
         }
         DiagnosticsLog.info("burst.saved", mapOf("saved" to uris.size, "ms" to SystemClock.elapsedRealtime() - t0))
         return uris

@@ -11,6 +11,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               J6): volume up waits for a 500 ms hold (VolumeHold.kt): the hold toggles the focus and exposure lock,
 //               a shorter press takes the photo at the key up; volume down unchanged
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a13a9803975018289, E29): debug extras diagFakeSuggestion / diagSuggestionAnswer (smart
+//               suggestions' device test, the iPhone's -diagFakeSuggestion / -diagSuggestionAnswer); (android-rawgaps):
+//               debug launch switch diagFakeFullResolution (layout checks of the Full choice)
 
 package com.searchingfool.justscope
 
@@ -62,7 +66,14 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             LaunchFlags.testLaunch = intent?.getBooleanExtra("diagTestLaunch", false) == true
             LaunchFlags.presetsAfterMounting = intent?.getBooleanExtra("diagPresetsAfterMounting", false) == true
-            if (LaunchFlags.testLaunch) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting))
+            // Smart suggestions' device test (E29): one kind's fixed measurements, and optionally the answer.
+            LaunchFlags.fakeSuggestion = intent?.getStringExtra("diagFakeSuggestion")
+            LaunchFlags.fakeSuggestionAnswer = intent?.getStringExtra("diagSuggestionAnswer")
+            // Build 13: the Full resolution choice on a camera without one (layout matrix; iOS -diagFake48MP).
+            LaunchFlags.fakeFullResolution = intent?.getBooleanExtra("diagFakeFullResolution", false) == true
+            if (LaunchFlags.testLaunch) DiagnosticsLog.info("launch.test", mapOf("presetsAfterMounting" to LaunchFlags.presetsAfterMounting,
+                "fakeSuggestion" to LaunchFlags.fakeSuggestion, "suggestionAnswer" to LaunchFlags.fakeSuggestionAnswer,
+                "fakeFullResolution" to LaunchFlags.fakeFullResolution))
         }
         controller = CameraController(applicationContext)
         // Intercept before focused views using the public Window callback. Delegate every other

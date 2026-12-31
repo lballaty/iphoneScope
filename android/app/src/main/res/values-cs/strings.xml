@@ -187,6 +187,19 @@
     <string name="raw_needs_1x">Fotka uložena – bez RAW: RAW potřebuje zoom 1×</string>
     <string name="raw_storage_low">Fotka uložena – bez RAW: málo úložiště</string>
     <string name="raw_whole_sensor_saved">Fotka uložena + RAW celého snímače (1×)</string>
+    <!-- Build 13: Série s RAW a plné rozlišení (slova z iPhonu, Design/RAW-And-High-Resolution.md) -->
+    <string name="burst_saved_raw">Série uložena + RAW</string>
+    <string name="burst_raw_too_long">Série bez RAW: RAW jen v sérii nejvýš 10 fotek</string>
+    <string name="burst_raw_needs_1x">Série bez RAW: RAW v sérii potřebuje zoom 1×</string>
+    <string name="burst_raw_storage_low">Série bez RAW: málo úložiště</string>
+    <string name="full_resolution_label">Rozlišení</string>
+    <string name="full_resolution_standard">Standardní (%1$d MP)</string>
+    <string name="full_resolution_full">Plné (%1$d MP)</string>
+    <string name="full_resolution_note">Jednotlivé fotky. Plné rozlišení dává větší soubory a ukládá se pomaleji.</string>
+    <string name="full_resolution_switch">Plné rozlišení (%1$d MP)</string>
+    <string name="full_resolution_scope_note">Přes dalekohled to přidá velikost, ne detail: okulár omezuje, co snímač zachytí.</string>
+    <string name="full_storage_low">Málo úložiště – fotka pořízena ve standardním rozlišení</string>
+    <string name="raw_skipped_full">Fotka uložena v plném rozlišení – bez RAW</string>
 
     <string name="repeat">Opakovat</string>
     <string name="every">Interval</string>
