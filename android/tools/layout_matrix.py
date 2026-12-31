@@ -62,6 +62,10 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               b13 leftovers): dump, screenshot, dump again (taken again while the texts changed; a pixel verdict on a
 #               changing text is a WARN), AND-STATE-TRIGGER-SAVED (badge and banner, diagMessageSeconds)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 Android hold): AND-NOSCOPE-HOLD-SIDEWAYS / -UPSIDE-DOWN (No scope with diagFakeHold 0 / 270:
+#               the top bar's icons and the thumbnail turned, layout unchanged) and AND-CARD-SHOOT-MORE expects the Auto
+#               aspect ratio choice (aspect-ratio-0) in Scope
 
 import argparse
 import datetime
@@ -125,7 +129,14 @@ entry("AND-WB-PRESET-MENU", "Colour tab, white-balance Light menu open",
 entry("AND-WB-PRESET-TUNGSTEN", "Colour tab, white balance Tungsten chosen from the Light menu",
       [("tap", "tab-Colour"), ("tap", "colour-view-0"), ("tap", "wb-preset"), ("tap", "wb-preset-tungsten"), ("expect", "wb-preset")],
       cleanup=[("tap_if", "wb-preset"), ("tap_if", "wb-preset-auto"), ("sleep", 0.5)])
-entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more")])
+entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open (Scope: Aspect ratio Auto first, build 13)",
+      [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "shoot-more"), ("expect", "aspect-ratio-0")])
+# Build 13 phone hold: No scope with the phone held sideways / upside down (diagFakeHold, debug builds): the top bar's
+# icons, AF/AE/WB and the last-photo thumbnail turn to stay readable; the layout must not change (nothing overlaps).
+entry("AND-NOSCOPE-HOLD-SIDEWAYS", "No scope held sideways (diagFakeHold 0): icons turned, layout unchanged",
+      [("relaunch", "--ei diagFakeHold 0"), ("noscope",), ("tap", "tab-Shoot")])
+entry("AND-NOSCOPE-HOLD-UPSIDE-DOWN", "No scope held upside down (diagFakeHold 270): icons turned, layout unchanged",
+      [("relaunch", "--ei diagFakeHold 270"), ("noscope",), ("tap", "tab-Shoot")])
 entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("mark_picture",), ("tap", "repeat")])
 # Build 13 Full resolution (Single only, on cameras with a maximum-resolution mode): the emulator has none, so the app is
 # started with diagFakeFullResolution (debug builds), which shows the choice as a 50 MP sensor would. No scope: the

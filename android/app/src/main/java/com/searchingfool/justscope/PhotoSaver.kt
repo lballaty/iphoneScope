@@ -9,6 +9,9 @@
 //               feat/aspectratio): photos' aspect ratio, cropped on the upright picture when saved (JPEG 95, camera EXIF
 //               copied with the new pixel size, the setup record written after); the crop made per photo for its setup
 //               record (cropOf); a whole-picture copy for a Repeat timelapse; a crop that fails saves the photo whole
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): every saved photo's way up logged from the bytes written ([PHOTO_ORIENTATION],
+//               the iPhone's line)
 
 package com.searchingfool.justscope
 
@@ -283,6 +286,23 @@ object PhotoSaver {
      * mode taken when the shutter was pressed and carried with the shot (review E13 2026-12-27), never read at save time.
      * Every photo goes through here, so Single, Burst, Stack, Lucky and the remote's copies all follow it.
      */
+    /**
+     * Build 13 phone hold (Design/Phone-Hold.md): the saved photo's way up, read from the bytes written, the iPhone's line
+     * "photo orientation [PHOTO_ORIENTATION] name=… stored=4032x3024 exif=6 upright=3024x4032 portrait". Reads the header
+     * only (bounds decode and the EXIF tag in memory). Never fails a save.
+     */
+    private fun logOrientation(bytes: ByteArray, name: String) {
+        try {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            val line = PhotoOrientationLine.text(name, o.outWidth, o.outHeight, ExifOrientation.read(bytes) ?: 1)
+            DiagnosticsLog.info("photo.orientation", mapOf("code" to "PHOTO_ORIENTATION", "line" to line))
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("photo.orientation", mapOf("code" to "PHOTO_ORIENTATION", "exception" to e.javaClass.simpleName,
+                "line" to "photo orientation [PHOTO_ORIENTATION] name=$name unreadable"))
+        }
+    }
+
     fun saveJpeg(context: Context, bytes: ByteArray, name: String, flip: FlipMode): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -302,6 +322,7 @@ object PhotoSaver {
             resolver.update(uri, values, null, null)
             // Photos' aspect ratio: the crop made for these bytes now belongs to this photo (its setup record).
             synchronized(doneByBytes) { doneByBytes.remove(bytes) }?.let { d -> synchronized(doneByUri) { doneByUri[uri.toString()] = d } }
+            logOrientation(flipped ?: bytes, name)
             return uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

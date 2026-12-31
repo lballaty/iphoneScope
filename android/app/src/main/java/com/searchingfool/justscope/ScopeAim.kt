@@ -14,6 +14,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/scopelevelcal): calibrateLevelFromGravity, the level method from the accelerometer alone with its
 //               spread (the ⋯ menu's quick "Calibrate scope level" works with location off)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 Android hold): AimCalibration.rollDeg, the phone's roll on the screen when "Calibrate scope
+//               level" ran (null: phone flat, the landmark method, or an older calibration); Scope's photo hold is it
+//               rounded to a quarter turn (PhoneHold.scope); calibrationRoll works it out from the readings
 
 package com.searchingfool.justscope
 
@@ -38,17 +42,24 @@ data class AimCalibration(
     val offsetDeg: Double,
     /** False when the bearing had to be taken as magnetic (no position for the declination). */
     val trueNorth: Boolean = true,
+    /**
+     * The phone's roll on the screen when "Calibrate scope level" ran (degrees, clockwise positive, LevelMath), whose
+     * nearest quarter turn is Scope's photo hold (PhoneHold.scope). Null: the phone lay nearly flat, the landmark
+     * method, or a calibration from before build 13 (Scope then saves portrait).
+     */
+    val rollDeg: Double? = null,
 ) {
     fun toJson(): String = JSONObject().put("x", x).put("y", y).put("z", z).put("timeMs", timeMs).put("method", method)
         .put("bearingDeg", bearingDeg ?: JSONObject.NULL).put("elevationDeg", elevationDeg).put("offsetDeg", offsetDeg)
-        .put("trueNorth", trueNorth).toString()
+        .put("trueNorth", trueNorth).put("rollDeg", rollDeg ?: JSONObject.NULL).toString()
 
     companion object {
         fun fromJson(s: String?): AimCalibration? = try {
             s?.let { JSONObject(it) }?.let { o ->
                 AimCalibration(o.getDouble("x"), o.getDouble("y"), o.getDouble("z"), o.getLong("timeMs"), o.getString("method"),
                     if (o.isNull("bearingDeg")) null else o.getDouble("bearingDeg"), o.getDouble("elevationDeg"),
-                    o.getDouble("offsetDeg"), o.optBoolean("trueNorth", true))
+                    o.getDouble("offsetDeg"), o.optBoolean("trueNorth", true),
+                    if (!o.has("rollDeg") || o.isNull("rollDeg")) null else o.getDouble("rollDeg"))
             }
         } catch (_: Exception) { null }
     }
@@ -137,5 +148,18 @@ object ScopeAim {
         val mean = DoubleArray(3) { sum[it] / n }
         val spread = each.maxOf { angleBetween(it, mean) }
         return (if (spread <= MAX_SPREAD_DEG) mean else null) to spread
+    }
+
+    /**
+     * The phone's roll on the screen while calibrating (build 13 phone hold): the mean of the accelerometer readings
+     * [gravity] (device axes) as LevelMath.rollDegrees, plus the display's rotation [displayRotationDeg] (a
+     * landscape-native tablet shown in portrait). Null without readings or with the phone nearly flat (no roll).
+     */
+    fun calibrationRoll(gravity: List<DoubleArray>, displayRotationDeg: Int): Double? {
+        if (gravity.isEmpty()) return null
+        val m = DoubleArray(3)
+        gravity.forEach { a -> if (a.size >= 3) for (i in 0..2) m[i] += a[i] }
+        val roll = LevelMath.rollDegrees(m[0].toFloat(), m[1].toFloat(), m[2].toFloat()) ?: return null
+        return PhoneHold.screenRoll(roll, displayRotationDeg)
     }
 }

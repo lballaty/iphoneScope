@@ -29,6 +29,9 @@
 #               headings in Settings)
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/scopeui): the fixture theme carries roles.good (ThemeGood), the switch's green outline
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 Android hold): WEB-NOSCOPE-HOLD-SIDEWAYS / -UPSIDE-DOWN (state hold 0 / 270: the picture turned
+#               upright, the box in the turned shape) and WEB-SCOPE-AUTO (Aspect ratio Auto first in Scope)
 
 import argparse
 import asyncio
@@ -90,7 +93,9 @@ def base_state(lang):
         "options": {"peaking": False, "exposureWarnings": False, "nightMode": False, "tapMode": "FOCUS_EXPOSURE", "screenOff": False,
                     "brightView": 0, "powerSaver": False, "powerThreshold": 50, "powerMode": "automatic", "screenDark": False},
         "choices": {"slowest": [0, 4_000_000, 2_000_000, 1_000_000], "stackFrames": [12, 50, 100, 200, 300],
-                    "preCapture": [0.0, 0.5, 1.0, 1.5, 2.0], "fps": [10, 15, 30], "burstShots": [5, 30], "brightMax": 4,
+                    # preRoll (J11): the phone sends it since 2026-12-30; without it the page's render threw and every
+                    # entry showed the pairing screen (found 2026-12-31).
+                    "preCapture": [0.0, 0.5, 1.0, 1.5, 2.0], "preRoll": [0, 5, 10, 20, 30], "fps": [10, 15, 30], "burstShots": [5, 30], "brightMax": 4,
                     "powerThresholds": [0, 10, 15, 20, 25, 30, 40, 50], "powerLevel": 50, "kelvin": [2500, 10000], "tint": 50},
         "setups": {"framings": L["framings"], "configs": L["configs"], "framingInUse": None, "configInUse": None,
                    "quick": L["configs"], "pinned": [], "changed": False, "scopeMode": "scope",
@@ -235,6 +240,14 @@ ENTRIES = [
     dict(id="WEB-NOSCOPE-ZOOM-LOCKED", what="No scope: lens buttons greyed during a run", reach="state noScope, running, lensLocked",
          storage=tab("zoom"), state={"scopeMode": "noScope", "minZoom": 0.5, "zoomMax": 30.0, "lensZooms": [0.5, 1.0, 5.0],
                                      "running": True, "lensLocked": True, "mode": "STACK", "progress": "4/12"}),
+    # Build 13 phone hold: the camera phone held sideways / upside down in No scope (state hold): the picture and its
+    # overlay turn upright and the box takes the turned shape; nothing else moves.
+    dict(id="WEB-NOSCOPE-HOLD-SIDEWAYS", what="No scope, camera phone held sideways (hold 0): picture turned upright, box 4:3",
+         reach="state noScope, hold 0", storage=tab("shoot"), state={"scopeMode": "noScope", "hold": 0}),
+    dict(id="WEB-NOSCOPE-HOLD-UPSIDE-DOWN", what="No scope, camera phone upside down (hold 270): picture turned round",
+         reach="state noScope, hold 270", storage=tab("shoot"), state={"scopeMode": "noScope", "hold": 270}),
+    dict(id="WEB-SCOPE-AUTO", what="Scope: More… with Aspect ratio Auto (Scope's default) first", reach="tab More…, aspectRatio auto",
+         storage=tab("more"), state={"aspectRatio": "auto"}),
     dict(id="WEB-NOSCOPE-ONE-LENS", what="No scope on a one-lens phone: the note, no lens buttons", reach="state noScope, lensZooms null",
          storage=tab("zoom"), state={"scopeMode": "noScope", "zoomMax": 8.0}),
     dict(id="WEB-NOSCOPE-PRESETS", what="No scope: the shutter's preset list (title names the mode)", reach="state noScope, right-click the shutter",
@@ -720,6 +733,55 @@ async def self_test():
     quiet = [f for f in good["findings"] if f["level"] == "FAIL"]
     ok &= not quiet
     print(("PASS" if not quiet else "FAIL") + " self-test: a clean page has no FAIL" + (f" ({quiet})" if quiet else ""))
+    ok &= await hold_tap_check()
+    return ok
+
+
+async def hold_tap_check():
+    """
+    Build 13 phone hold: with the camera phone held each way (state hold, No scope) the page's box takes the turned
+    shape and a click lands on the camera's own picture point: a click at 25 % across and 10 % down of the box as
+    shown must send tap x, y = (0.25, 0.10) at 90, (0.10, 0.75) at 0, (0.90, 0.25) at 180, (0.75, 0.90) at 270.
+    """
+    want = {90: (0.25, 0.10, 0.75), 0: (0.10, 0.75, 4 / 3), 180: (0.90, 0.25, 4 / 3), 270: (0.75, 0.90, 0.75)}
+    page_html = open(PAGE, encoding="utf-8").read()
+    ok = True
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(channel="chrome", headless=True)
+        for hold, (wx, wy, shape) in want.items():
+            ctx = await browser.new_context(viewport={"width": 1366, "height": 768})
+            st = base_state("en"); st["scopeMode"] = "noScope"; st["hold"] = hold
+            cmds, sent = [], []
+            state_now = st
+
+            async def handle(route):
+                u = urlparse(route.request.url)
+                if u.path in ("/", "/index.html"):
+                    return await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=page_html)
+                if u.path == "/api/state":
+                    return await route.fulfill(status=200, content_type="application/json", body=json.dumps(state_now))
+                if u.path == "/api/cmd":
+                    cmds.append(route.request.post_data or "")
+                    return await route.fulfill(status=200, content_type="application/json", body=json.dumps(state_now))
+                if u.path == "/api/frame" and not sent:
+                    sent.append(1)
+                    return await route.fulfill(status=200, content_type="image/jpeg", body=FRAME, headers={"X-Frame-Seq": "1", "X-Region": "0,0,1,1"})
+                await asyncio.sleep(0.5)
+                return await route.fulfill(status=204, body="")
+            await ctx.route(BASE + "/**", handle)
+            page = await ctx.new_page()
+            await page.goto(BASE + "/", wait_until="domcontentloaded")
+            await page.wait_for_timeout(1500)
+            r = await page.evaluate("(() => { const r = document.getElementById('picbox').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+            await page.mouse.click(r[0] + 0.25 * r[2], r[1] + 0.10 * r[3])
+            await page.wait_for_timeout(900)
+            taps = [json.loads(c) for c in cmds if c and '"tap"' in c]
+            got = (taps[0]["x"], taps[0]["y"]) if taps else None
+            hit = got is not None and abs(got[0] - wx) < 0.01 and abs(got[1] - wy) < 0.01 and abs(r[2] / r[3] - shape) < 0.02
+            ok &= hit
+            print(("PASS" if hit else "FAIL") + f" self-test: hold {hold}: box {r[2] / r[3]:.3f} (want {shape:.3f}), tap {got} (want {wx}, {wy})")
+            await ctx.close()
+        await browser.close()
     return ok
 
 
