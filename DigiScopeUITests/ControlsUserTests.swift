@@ -447,6 +447,12 @@ enum Sweeps {
             let list = u.app.collectionViews.firstMatch
             for _ in 0..<10 { list.swipeUp(); u.pause(0.3) }
             let mores = u.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "config.more.")).allElementsBoundByIndex
+            print("UISIM \(u.role.rawValue) setups: after scrolling to the end, \(mores.count) config.more.* buttons, "
+                  + "\(u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More for configuration")).count) “More for configuration …”")
+            if mores.isEmpty {
+                // What the sheet's list does expose, so a missing identifier or a different label is visible in the log.
+                print("UISIM \(u.role.rawValue) setups: list contents: \(list.debugDescription.prefix(4000))")
+            }
             if let last = mores.last(where: { $0.exists }) {
                 config = String(last.identifier.dropFirst("config.more.".count))
                 let prefix = "More for configuration "
