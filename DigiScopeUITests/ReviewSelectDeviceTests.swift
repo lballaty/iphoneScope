@@ -152,14 +152,23 @@ final class ReviewSelectDeviceTests: XCTestCase {
         // The photo number drawn in the bar's middle (review.position), not the navigation bar's identifier: the plain
         // title was not drawn at 320 pt with a four-digit total (17:05 run: identifier "2 of 1,135", no text), so a
         // look-up of any "N of " text could not tell a drawn number from a dropped one.
-        let position = app.staticTexts["review.position"].firstMatch
+        // A toolbar item's identifier can land on a wrapper rather than the text (17:43 run: the app drew it 83 pt wide,
+        // app.staticTexts["review.position"] found nothing), so: the identifier on any element, or a text in the
+        // navigation bar starting "N of " — either drawn (width over 0).
+        let position = app.descendants(matching: .any).matching(identifier: "review.position").firstMatch
         func shown(_ n: Int) -> Bool {
+            let inBar = app.navigationBars.descendants(matching: .staticText)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", "\(n) of ")).firstMatch
             let end = Date().addingTimeInterval(10)
             while Date() < end {
-                if position.exists, position.label.hasPrefix("\(n) of "), position.frame.width >= 1 { return true }
+                for e in [position, inBar] where e.exists && e.label.hasPrefix("\(n) of ") && e.frame.width >= 1 {
+                    print("REVIEWSELECT swipe: photo number “\(e.label)” drawn \(Int(e.frame.width)) pt wide (\(e === position ? "review.position" : "navigation bar text"))")
+                    return true
+                }
                 Thread.sleep(forTimeInterval: 0.25)
             }
-            print("REVIEWSELECT swipe: photo number for \(n) not shown: \(position.exists ? "“\(position.label)” \(position.frame)" : "no review.position text")")
+            print("REVIEWSELECT swipe: photo number for \(n) not shown: review.position \(position.exists ? "“\(position.label)” \(position.frame)" : "absent"); "
+                  + "navigation bar: \(app.navigationBars.firstMatch.debugDescription.prefix(1500))")
             return false
         }
         XCTAssertTrue(shown(first + 1), "photo \(first + 1) open")

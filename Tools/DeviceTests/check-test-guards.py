@@ -136,7 +136,8 @@ check("review: the photo number is a shrinking principal item with its width log
       'accessibilityIdentifier("review.position")' in principal and "minimumScaleFactor" in principal
       and "photo number shown:" in principal)
 check("reviewselect: the swipe test reads the drawn photo number (review.position, width > 0)",
-      'app.staticTexts["review.position"]' in review and "position.frame.width >= 1" in review)
+      'matching(identifier: "review.position")' in review and "e.frame.width >= 1" in review
+      and "app.staticTexts.matching(NSPredicate(format: \"label BEGINSWITH %@\", \"\\(n) of \"))" not in review)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

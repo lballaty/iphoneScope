@@ -119,7 +119,8 @@ struct ReviewPhotoView: View {
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .accessibilityIdentifier("review.position")
                         .onGeometryChange(for: Int.self, of: { Int($0.size.width.rounded()) }) { width in
-                            ReviewLog.mark("photo number shown: “\(title)” in \(width) pt\(width < 1 ? " – NOT SHOWN" : "")",
+                            // Numbers, not the quoted title: quoted text is logged as the user's own and hidden.
+                            ReviewLog.mark("photo number shown: \(index + 1) of \(library.assets.count) in \(width) pt\(width < 1 ? " – NOT SHOWN" : "")",
                                            level: width < 1 ? .warning : nil)
                         }
                 }
