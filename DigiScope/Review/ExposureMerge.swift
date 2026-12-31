@@ -23,6 +23,9 @@
 //              Tools/MergeExposures/MergeExposuresCheck.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, merge exposures)
 // Created: 2026-12-26
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a816bb968860087ff, E3): encode takes the merged photo's own setup record (Merge bracket,
+//               BracketMerge.swift) and extra provenance fields (time, memory); Provenance can name the sources itself
 //
 
 import CoreImage
@@ -433,12 +436,15 @@ enum ExposureMerge {
         let alignments: [String]
         let crop: String
         let moving: String
+        /// More merge fields (name without the "merge" prefix's lower case, e.g. ("mergeMillis", "2140")): Merge bracket
+        /// adds its time and memory.
+        var extra: [(String, String)] = []
 
         var caption: String { "Merged from \(sourceNames.count) exposures with justScope (experimental). Reference: \(referenceName)." }
 
-        init(plan: Plan) {
-            sourceNames = plan.names
-            referenceName = plan.names[plan.referenceIndex]
+        init(plan: Plan, sourceNames names: [String]? = nil) {
+            sourceNames = names ?? plan.names
+            referenceName = sourceNames.indices.contains(plan.referenceIndex) ? sourceNames[plan.referenceIndex] : plan.names[plan.referenceIndex]
             alignments = plan.alignments.map { $0.logText(size: plan.size) }
             crop = String(format: "%.0f,%.0f %.0fx%.0f of %.0fx%.0f", plan.crop.minX, plan.size.height - plan.crop.maxY,
                           plan.crop.width, plan.crop.height, plan.size.width, plan.size.height)
@@ -446,15 +452,18 @@ enum ExposureMerge {
         }
     }
 
-    /// The merged photo as HEIC or JPEG with the reference's metadata (upright, new size) and the provenance.
-    static func encode(_ image: CGImage, referenceData: Data, heic: Bool, provenance: Provenance) -> Data? {
+    /// The merged photo as HEIC or JPEG with the reference's metadata (upright, new size) and the provenance. `setup`
+    /// (Merge bracket, E3): the merged photo's own setup record replaces the reference's (every digiscope field of the
+    /// reference removed first, so its bracket place and EV do not stay) and its caption is the photo's caption.
+    static func encode(_ image: CGImage, referenceData: Data, heic: Bool, provenance: Provenance, setup: SetupRecord? = nil) -> Data? {
         let metadata = CGImageSourceCreateWithData(referenceData as CFData, nil)
             .flatMap { CGImageSourceCopyMetadataAtIndex($0, 0, nil) }
             .flatMap { CGImageMetadataCreateMutableCopy($0) } ?? CGImageMetadataCreateMutable()
         // The reference's HDR gain map is not carried over (the merged photo is SDR); its description goes too.
         var gainMapTags: [String] = []
         CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, nil) { path, tag in
-            if (CGImageMetadataTagCopyPrefix(tag) as String?) == "HDRGainMap" { gainMapTags.append(path as String) }
+            let prefix = CGImageMetadataTagCopyPrefix(tag) as String?
+            if prefix == "HDRGainMap" || (setup != nil && prefix == SetupRecord.prefix) { gainMapTags.append(path as String) }
             return true
         }
         for path in gainMapTags { CGImageMetadataRemoveTagWithPath(metadata, nil, path as CFString) }
@@ -465,11 +474,17 @@ enum ExposureMerge {
         set(kCGImagePropertyExifDictionary, kCGImagePropertyExifPixelXDimension, image.width as CFNumber)
         set(kCGImagePropertyExifDictionary, kCGImagePropertyExifPixelYDimension, image.height as CFNumber)
         set(kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFSoftware, "justScope Merge exposures (experimental)" as CFString)
-        set(kCGImagePropertyIPTCDictionary, kCGImagePropertyIPTCCaptionAbstract, provenance.caption as CFString)
-        set(kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFImageDescription, provenance.caption as CFString)
+        let caption = setup?.caption ?? provenance.caption
+        // A reference that already has a caption (every justScope photo: its setup record's) must lose it first:
+        // setting the caption again over it made ImageIO fail the whole encode (Mac check 2026-12-31: nil from a
+        // stamped reference, a crash in a plain harness), so a merge of justScope photos could not be saved.
+        CGImageMetadataRemoveTagWithPath(metadata, nil, "dc:description" as CFString)
+        set(kCGImagePropertyIPTCDictionary, kCGImagePropertyIPTCCaptionAbstract, caption as CFString)
+        set(kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFImageDescription, caption as CFString)
         var error: Unmanaged<CFError>?
         if CGImageMetadataRegisterNamespaceForPrefix(metadata, SetupRecord.namespace as CFString, SetupRecord.prefix as CFString, &error) {
-            let fields: [(String, String)] = [
+            var fields: [(String, String)] = setup?.fields ?? []
+            fields += [
                 ("mergeMethod", method),
                 ("mergeSourceCount", "\(provenance.sourceNames.count)"),
                 ("mergeSources", provenance.sourceNames.joined(separator: ", ")),
@@ -477,7 +492,7 @@ enum ExposureMerge {
                 ("mergeAlignment", provenance.alignments.joined(separator: "; ")),
                 ("mergeCrop", provenance.crop),
                 ("mergeMoving", provenance.moving),
-            ]
+            ] + provenance.extra
             for (name, value) in fields {
                 CGImageMetadataSetValueWithPath(metadata, nil, "\(SetupRecord.prefix):\(name)" as CFString, value as CFString)
             }

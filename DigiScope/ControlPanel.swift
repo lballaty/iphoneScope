@@ -462,6 +462,7 @@ struct ControlPanel: View {
             if state.darkFrame != nil { changed.append("dark frames kept") }
             if let target = state.luckyTarget, target != .moon { changed.append("Lucky target \(target.shownName)") }
             if state.bracket?.isOn == true { changed.append("exposure bracketing on") }
+            if state.bracket?.isFocusOn == true { changed.append("focus bracketing on") }
         case .focus:
             switch state.tapAction {
             case .focusOnly: changed.append("tap sets focus only")
@@ -1479,12 +1480,14 @@ struct ControlPanel: View {
             HStack {
                 Text("Bracket").lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
-                StableMenu(key: "bracket shots \(b.shots) \(probeScope)") {
+                // One menu for both kinds (E14): Off, 3 or 5 exposures, or a focus bracket of 3, 5 or 9 photos, so the
+                // crowded More… card gains no row. A camera phone from before E14 sends no focusShots: exposure only.
+                StableMenu(key: "bracket shots \(b.menuValue) \(probeScope)") {
                     Picker("Bracket", selection: ControlProbe.binding("Bracket", scope: probeScope, Binding(
-                        get: { b.shots },
-                        set: { send(.setBracket(BracketSettings(shots: $0, stepThirds: b.stepThirds))) }))) {
-                        ForEach(BracketSettings.shotChoices, id: \.self) { n in
-                            Text(BracketSettings.shownShots(n)).tag(n)
+                        get: { b.menuValue },
+                        set: { send(.setBracket(b.choosing(menu: $0))) }))) {
+                        ForEach(state.focusBracketOffered ? BracketSettings.menuChoices : BracketSettings.shotChoices, id: \.self) { v in
+                            Text(v < 0 ? BracketSettings.shownFocusShots(-v) : BracketSettings.shownShots(v)).tag(v)
                         }
                     }
                     .pickerStyle(.menu)
@@ -1501,7 +1504,7 @@ struct ControlPanel: View {
                     StableMenu(key: "bracket step \(b.stepThirds) \(probeScope)") {
                         Picker("Bracket step", selection: ControlProbe.binding("Bracket step", scope: probeScope, Binding(
                             get: { b.stepThirds },
-                            set: { send(.setBracket(BracketSettings(shots: b.shots, stepThirds: $0))) }))) {
+                            set: { var n = b; n.stepThirds = $0; send(.setBracket(n.clamped)) }))) {
                             ForEach(BracketSettings.stepChoices, id: \.self) { t in
                                 Text(verbatim: BracketSettings.stepText(t)).tag(t)
                             }
@@ -1512,6 +1515,20 @@ struct ControlPanel: View {
                         .accessibilityIdentifier("bracketStepPicker")
                     }
                     .stable()
+                    // Merge bracket (E3) on the Step row, so the card gains no row: one merged photo after each bracket.
+                    if state.focusBracketOffered {
+                        Spacer(minLength: 8)
+                        Text("Merge", comment: "Shoot → More…: Merge bracket switch, beside the bracket's Step")
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Toggle(isOn: ControlProbe.binding("Merge bracket", scope: probeScope, Binding(
+                            get: { b.merge == true },
+                            set: { var n = b; n.merge = $0 ? true : nil; send(.setBracket(n.clamped)) }))) {
+                            Text("Merge bracket", comment: "VoiceOver name of the Merge switch beside the bracket's Step")
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("bracketMergeToggle")
+                    }
                 }
             }
         }
@@ -1721,7 +1738,16 @@ struct ControlPanel: View {
             return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; keep the subject centred."
         case .single:
             if let b = state.bracket, b.isOn {
+                if b.mergesExposures {
+                    return "Bracket: each press takes \(b.shots) photos, the metered one first, then darker and brighter by \(BracketSettings.stepText(b.stepThirds)) steps, each saved on its own, plus one merged photo (experimental). No RAW."
+                }
                 return "Bracket: each press takes \(b.shots) photos, the metered one first, then darker and brighter by \(BracketSettings.stepText(b.stepThirds)) steps. Each is saved on its own. No RAW."
+            }
+            if let b = state.bracket, b.isFocusOn {
+                if state.shownScopeMode == .noScope {
+                    return "Focus bracket: each press takes \(b.focusShots ?? 3) photos from near to far around the focus now, in wider steps (No scope). Each is saved on its own. No RAW."
+                }
+                return "Focus bracket: each press takes \(b.focusShots ?? 3) photos from near to far around the focus now, in small steps (Scope). Each is saved on its own. No RAW."
             }
         }
         if state.fastShooting?.fastShutter == true, !state.rawEnabled {

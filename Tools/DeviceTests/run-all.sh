@@ -49,6 +49,8 @@
 #               worktree-agent-a6f9e1a7a0e84436a, J3/J14): part "slowshutter" (slowshutter.sh; not in the default list)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               merge exposures): optional part mergeexposures (--only mergeexposures; not in the default run)
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a816bb968860087ff, E3/E14): optional part focusbracket (focusbracket.sh; not in the default run)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -179,6 +181,8 @@ for t in ${=ONLY}; do
     longstack) zsh "$HERE/longstack.sh" ;;
     # Slow shutter with a smooth live view and ISO Auto (camera phone only; J3/J14). Not in the default list yet.
     slowshutter) zsh "$HERE/slowshutter.sh" || result slowshutter FAIL "check exited before completion ($?)" ;;
+    # Focus bracket and Merge bracket (E14/E3): not in the default run (7 to 10 test photos).
+    focusbracket) zsh "$HERE/focusbracket.sh" || result focusbracket FAIL "check exited before completion ($?)" ;;
     trails) zsh "$HERE/trails.sh" ;;
     # The drift arrow (camera phone only; fake drift, switch off, phone still).
     driftarrow) zsh "$HERE/driftarrow.sh" || result driftarrow FAIL "check exited before completion ($?)" ;;
@@ -206,7 +210,7 @@ for t in ${=ONLY}; do
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
     # Merge exposures (experimental): not in the default run while the feature is experimental (it adds 4 test photos).
     mergeexposures) zsh "$HERE/mergeexposures.sh" || result mergeexposures FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures slowshutter focusbracket transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
   # No part may leave the camera phone in mounting mode (lib.sh; build 10 regression 2026-12-26): FAIL naming the part,
   # then it is ended so the next part runs on the camera screen.

@@ -349,6 +349,47 @@ func clippedFraction(_ px: [UInt8]) -> Float {
 let clipRef = clippedFraction(refPx), clipMer = clippedFraction(merged.rgba)
 gate(clipMer < clipRef * 0.25, String(format: "whole frame clipped: reference %.1f %% -> merged %.1f %%", clipRef * 100, clipMer * 100))
 
+// Halos (E3, 2026-12-31): exposure fusion's known fault is a glow or dark rim beside a strong edge, where a blurred
+// weight reaches across it. Measured as the mean brightness in a band just beside an edge against a band further
+// away on the same side, compared with the same two bands in the reference photo (whose own tones are the truth
+// there): the merged picture may be brighter or darker overall, but not differently so next to the edge.
+// Two edges: outside the bright disc (a dark rim would show) and inside the deep shadow patch (a bright rim).
+func bandMean(_ px: [UInt8], _ inBand: (Double, Double) -> Bool) -> Float {
+    var sum: Float = 0, n: Float = 0
+    for y in stride(from: 0, to: ch, by: 2) {
+        for x in stride(from: 0, to: cw, by: 2) {
+            let sx = Double(x) + 0.5 + cropLeft, sy = Double(y) + 0.5 + cropTop
+            if inBand(sx, sy) { sum += luma(px, y * cw + x); n += 1 }
+        }
+    }
+    return n > 0 ? sum / n : 0
+}
+func discBand(_ a: Double, _ b: Double) -> (Double, Double) -> Bool {
+    { x, y in let d = hypot(x - disc.x, y - disc.y) - disc.r; return d >= a && d < b && region(x, y) == .other }
+}
+func shadowBand(_ a: Double, _ b: Double) -> (Double, Double) -> Bool {
+    { x, y in
+        guard region(x, y) == .shadow else { return false }
+        let d = min(x - shadow.x0, shadow.x1 - x, y - shadow.y0, shadow.y1 - y)
+        return d >= a && d < b
+    }
+}
+/// Levels by which the near band differs from the far band beyond what the reference shows (scaled to the merged
+/// picture's brightness of the far band).
+func halo(near: (Double, Double) -> Bool, far: (Double, Double) -> Bool) -> (levels: Float, text: String) {
+    let rn = bandMean(refPx, near), rf = bandMean(refPx, far), mn = bandMean(merged.rgba, near), mf = bandMean(merged.rgba, far)
+    let expected = mf * (rn / max(rf, 1))
+    return (mn - expected, String(format: "near %.1f far %.1f (reference %.1f / %.1f)", mn, mf, rn, rf))
+}
+let haloDisc = halo(near: discBand(6, 22), far: discBand(60, 120))
+let haloShadow = halo(near: shadowBand(6, 22), far: shadowBand(60, 140))
+// 8 levels of 255 (about 3 %): the size of a rim a person starts to see on a smooth area beside a bright window.
+let haloLimit: Float = 8
+print("  halo outside the bright disc: \(haloDisc.text); inside the shadow patch: \(haloShadow.text)")
+gate(abs(haloDisc.levels) < haloLimit && abs(haloShadow.levels) < haloLimit,
+     String(format: "no halo beside strong edges: %+.1f levels outside the bright disc, %+.1f inside the shadow patch (limit ±%.0f)",
+            haloDisc.levels, haloShadow.levels, haloLimit))
+
 // Preview size.
 let preview = ExposureMerge.render(plan, longSide: ExposureMerge.previewLongSide, context: context, log: log)
 gate(max(preview.width, preview.height) <= Int(ExposureMerge.previewLongSide) && preview.width > 0,
@@ -503,6 +544,63 @@ do {
         gate(lines.contains { $0.contains("turned a quarter") } && worst < 0.5,
              String(format: "a photo turned a quarter is turned back and lines up: worst error %.2f px", worst))
     }
+}
+
+// MARK: 10. Merge bracket (E3, BracketMerge.swift): the camera's bracket photos merged after they are saved
+
+do {
+    // The memory guard: full size with room, then 3000 px, then 2000 px, then refused.
+    let sides = [BracketMerge.longSide(width: 4032, height: 3024, availableMB: nil),
+                 BracketMerge.longSide(width: 4032, height: 3024, availableMB: 2000),
+                 BracketMerge.longSide(width: 4032, height: 3024, availableMB: 1000),
+                 BracketMerge.longSide(width: 4032, height: 3024, availableMB: 400),
+                 BracketMerge.longSide(width: 4032, height: 3024, availableMB: 200)]
+    gate(sides[0] == nil && sides[1] == nil && sides[2] == 3000 && sides[3] == 2000 && sides[4] == .infinity,
+         String(format: "memory guard for 12 MP (estimate %.0f MB): unknown -> full, 2000 MB -> full, 1000 -> 3000 px, 400 -> 2000 px, 200 -> refused",
+                BracketMerge.estimateMB(width: 4032, height: 3024)))
+    // The bracket as the camera saves it: metered photo first (0, -2, +2 EV), each with its setup record.
+    var base = SetupRecord()
+    base.appVersion = "1.1.0"; base.appBuild = "13"; base.exposureSeconds = 1.0 / 500; base.iso = 50; base.photoName = "TEST_0001"
+    let order = [(1, 0.0), (0, -2.0), (2, 2.0)]   // (index into files, EV) in the order taken
+    var inputs: [BracketMerge.Input] = []
+    for (k, (f, ev)) in order.enumerated() {
+        var r = base
+        r.mode = .bracket; r.bracketId = "B0E3CHECK"; r.bracketIndex = k + 1; r.bracketCount = 3; r.bracketEV = ev
+        r.photoName = "TEST_000\(k + 1)"
+        let stamped = r.stamped(files[f]).data ?? files[f]
+        inputs.append(BracketMerge.Input(data: stamped, index: k + 1, ev: ev, name: r.photoName))
+    }
+    var lines: [String] = []
+    let o = BracketMerge.merge(inputs.reversed(), id: "B0E3CHECK", setup: base, context: context, available: { 4000 },
+                               log: { lines.append($0) })
+    print("  " + BracketMerge.doneLine(id: "B0E3CHECK", photos: 3, o))
+    if let data = o.data {
+        let (caption, fields, _) = SetupRecord.readFields(from: data)
+        gate(fields["mode"] == "MergedBracket" && fields["bracketId"] == "B0E3CHECK" && fields["bracketCount"] == "3"
+             && fields["bracketIndex"] == nil && fields["bracketEV"] == nil,
+             "merged bracket record: mode \(fields["mode"] ?? "-"), id \(fields["bracketId"] ?? "-"), count \(fields["bracketCount"] ?? "-"), no place or EV of its own")
+        let src = fields["mergeSources"] ?? ""
+        gate(src == "B0E3CHECK #1 0 EV TEST_0001, B0E3CHECK #2 -2 EV TEST_0002, B0E3CHECK #3 +2 EV TEST_0003"
+             && fields["mergeReference"] == "B0E3CHECK #1 0 EV TEST_0001",
+             "merged bracket lists its source photos: \(src); reference \(fields["mergeReference"] ?? "-")")
+        gate(Int(fields["mergeMillis"] ?? "") ?? -1 >= 0 && fields["mergePeakMB"] != nil && o.totalMs > 0,
+             "time and memory in the photo and the log: mergeMillis \(fields["mergeMillis"] ?? "-"), mergePeakMB \(fields["mergePeakMB"] ?? "-"), plan \(o.planMs) ms, blend \(o.renderMs) ms")
+        gate(caption?.hasPrefix("justScope · Merged bracket of 3 (B0E3CHECK)") ?? false, "merged bracket caption: \(caption ?? "none")")
+        gate(lines.contains { $0.hasPrefix("start: 3 photos") }, "merge log starts with the photos, size, estimate and memory free")
+    } else {
+        gate(false, "merged bracket made: \(o.failure ?? o.refusal?.code ?? "?")")
+    }
+    // Short of memory: merged smaller (a 1200 px side offered for these 1600 px photos), and refused below that.
+    let small = BracketMerge.merge(inputs, id: "B0E3SMALL", setup: base, context: context, available: { 140 }, sides: [1200], log: { _ in })
+    gate(small.data != nil && small.longSide == 1200 && max(small.width, small.height) <= 1200,
+         "short of memory: merged at \(small.longSide.map { "\(Int($0))" } ?? "full") px (\(small.width)x\(small.height))")
+    let none = BracketMerge.merge(inputs, id: "B0E3NONE", setup: base, context: context, available: { 50 }, sides: [1200], log: { _ in })
+    gate(none.data == nil && none.failure == "too little memory", "far too little memory: refused (\(none.failure ?? "made"))")
+    // A bracket whose photos do not line up is refused, nothing saved.
+    let unrelated = [inputs[0], BracketMerge.Input(data: encoded(photo(ev: 0, pose: Pose(), seed: 7), W, H, ev: 0, heic: true, metadata: true),
+                                                   index: 2, ev: -1, name: nil)]
+    let refused = BracketMerge.merge(unrelated, id: "B0E3REFUSE", setup: base, context: context, available: { nil }, log: { _ in })
+    gate(refused.data == nil && refused.refusal != nil, "a bracket that does not line up is refused: " + BracketMerge.doneLine(id: "B0E3REFUSE", photos: 2, refused))
 }
 
 // MARK: 7. Phone size (12 MP): time and memory
