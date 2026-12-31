@@ -16,6 +16,10 @@
 //               presethold): the shutter hold's hint
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 13 J1): the Review grid hold's hint text
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 leftovers): HoldHintStore.reset (debug extra diagResetHoldHints, layout matrix only); HintPlace,
+//               the camera screen's hint above the drift arrow badge (it covered the badge on the first screen after
+//               the app's data was cleared, layout matrix AND-TAB-SHOOT 320 dp EN)
 
 package com.searchingfool.justscope
 
@@ -128,6 +132,29 @@ object HoldHintStore {
         DiagnosticsLog.info("hold.hint_shown", mapOf("hold" to h.logName, "where" to where, "shown_total" to all.seen.size))
         return true
     }
+
+    /** Forgets every shown hint (debug extra diagResetHoldHints: the layout matrix shows a hint on purpose). */
+    @Synchronized fun reset(c: Context, why: String) {
+        prefs(c).edit().remove(KEY).apply()
+        hints = null
+        DiagnosticsLog.info("hold.hints_reset", mapOf("why" to why))
+    }
+}
+
+/**
+ * Where the camera screen's one-time hint sits above the picture's bottom (build 13 leftovers): 40 dp, or above the drift
+ * arrow badge when that shows there (the hint covered the badge, layout matrix AND-TAB-SHOOT 320 dp EN). Checked by
+ * HintPlaceTest.
+ */
+object HintPlace {
+    const val BOTTOM_DP = 40f
+    /** The drift badge's height (12 sp text, an icon of 16 dp, 4 dp padding above and below) with room to spare. */
+    const val DRIFT_BADGE_DP = 28f
+    const val GAP_DP = 6f
+
+    /** The hint's bottom padding when the drift badge is [driftShown] with its own bottom padding [driftLiftDp]. */
+    fun bottom(driftShown: Boolean, driftLiftDp: Float): Float =
+        if (!driftShown) BOTTOM_DP else maxOf(BOTTOM_DP, driftLiftDp + DRIFT_BADGE_DP + GAP_DP)
 }
 
 /** The hint's text for each hold. */

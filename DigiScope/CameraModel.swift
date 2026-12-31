@@ -2607,6 +2607,12 @@ final class CameraModel: NSObject, ObservableObject {
         // Said on screen as the manual-focus tap below is: build 13's overlay sweep tapped in Scope at infinity and nothing
         // told the user what the tap did (overlays-remote: "overlay 'message' never reported").
         if scopeTapSetsExposureOnly() {
+            // What the tap did, worded as every other tap branch ("exposure set there"): Tools/DeviceTests/settings.sh
+            // counts exposure taps by it, and found 0 in regression 2 (2026-12-31) because this branch only showed its
+            // message (settings-tap-settled FAIL "0 exposure taps").
+            CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f (Scope at infinity): %@, focus stays at infinity (asked by %@)",
+                                           point.x, point.y, isManualExposure ? "exposure is manual, nothing set" : "exposure set there",
+                                           commandSource))
             if !isManualExposure {
                 exposeAt(point)
                 show("Exposure set here – focus stays at infinity")

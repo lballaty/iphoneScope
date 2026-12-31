@@ -203,6 +203,12 @@ if wanted PutBackKeys; then
   if python3 -I Tools/DeviceTests/check-putback-keys.py "$ROOT" > "$OUT/PutBackKeys.log" 2>&1; then report PutBackKeys 1
   else report PutBackKeys 0 "$(grep -m1 FAIL "$OUT/PutBackKeys.log") ($OUT/PutBackKeys.log)"; fi
 fi
+# TestGuards: the device tests judge the app fairly (build 13 regression 2, 2026-12-31: layout matrix "inside:" containers,
+# lens checks only with the focus locked, readback wait 10 s, Off shown before the same-instant presses; check-test-guards.py).
+if wanted TestGuards; then
+  if python3 -I Tools/DeviceTests/check-test-guards.py "$ROOT" > "$OUT/TestGuards.log" 2>&1; then report TestGuards 1
+  else report TestGuards 0 "$(grep -m1 FAIL "$OUT/TestGuards.log") ($OUT/TestGuards.log)"; fi
+fi
 # LayoutCheckSettle: the device layout oracle compares only settled layouts and still fails a real picture change
 # (build 10 run 12: the panel and More… state reach the log ~30 ms after the picture; test-check-layout-logs.py).
 if wanted LayoutCheckSettle; then

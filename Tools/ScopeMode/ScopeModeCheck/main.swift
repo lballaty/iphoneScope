@@ -31,6 +31,8 @@
 //               worktree-agent-a7ae900e54c0ea5b5): the fast-shutter scan covers both ways a Single is asked for (at the press, in runCapture)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): a tap in Scope at infinity shows a message (source scan)
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a3417d015d3a76998, regression 2): ... and logs "exposure set there" (source scan)
 //
 
 import Foundation
@@ -651,9 +653,25 @@ do {
 // message after its picture tap; the manual-focus tap had always said "Manual focus kept").
 do {
     if let at = model.range(of: "if scopeTapSetsExposureOnly() {") {
-        let block = String(model[at.lowerBound...].prefix(400))
+        // Up to the branch's own return (the next tap branch starts with "if tapAction == .exposureOnly").
+        let rest = String(model[at.lowerBound...])
+        let block = rest.range(of: "if tapAction == .exposureOnly").map { String(rest[..<$0.lowerBound]) } ?? String(rest.prefix(1500))
         check("scope tap at infinity: message when exposure is set", block.contains("show(\"Exposure set here – focus stays at infinity\")"))
         check("scope tap at infinity: message when exposure is manual", block.contains("show(\"Focus stays at infinity – exposure is manual\")"))
+        // And logs what it did in the words every tap branch uses (regression 2, 2026-12-31: settings.sh counted
+        // "0 exposure taps" because this branch logged only its message). The log line comes before exposeAt.
+        let logged = block.range(of: "\"exposure set there\""), exposed = block.range(of: "exposeAt(point)")
+        check("scope tap at infinity: logs \"exposure set there\" before setting it",
+              logged != nil && exposed != nil && logged!.lowerBound < exposed!.lowerBound
+              && block.contains("\"exposure is manual, nothing set\""))
+        // Every exposeAt(point) in tapToFocus has an "exposure set there" log line in its branch.
+        if let t = model.range(of: "func tapToFocus(atDevicePoint point: CGPoint) {"),
+           let end = model[t.upperBound...].range(of: "\n    func ") {
+            let body = String(model[t.upperBound..<end.lowerBound])
+            let exposes = body.components(separatedBy: "exposeAt(point)").count - 1
+            let says = body.components(separatedBy: "exposure set there").count - 1
+            check("tapToFocus: every exposeAt has an \"exposure set there\" line (\(exposes) exposeAt, \(says) lines)", exposes >= 1 && says >= exposes - 1)
+        } else { check("tapToFocus found", false) }
     } else { check("scope tap at infinity: block found", false) }
 }
 

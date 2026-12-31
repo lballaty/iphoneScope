@@ -6,6 +6,8 @@
 #              lead's /tmp/digiscope-settings-test.sh (2026-12-10).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f; moved by worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-10
+# Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a3417d015d3a76998, regression 2): settings-tap-settled says when no exposure tap was logged
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
@@ -68,6 +70,10 @@ print(taps, bad)')
 read taps bad <<< "$transient"
 if [[ ${taps:-0} -ge 1 && ${bad:-1} -eq 0 ]]; then
   result settings-tap-settled PASS "$taps exposure taps; every first save after one has the exposure locked"
+elif [[ ${taps:-0} -eq 0 ]]; then
+  # No "exposure set there" line since the test started: the taps did not happen or a tap branch does not log it
+  # (regression 2, 2026-12-31: the Scope-at-infinity branch logged only its message; ScopeModeCheck now scans for it).
+  result settings-tap-settled FAIL "0 exposure taps logged (no 'exposure set there' line since $START; $(echo "$L" | grep -c 'SCOPE_FOCUS_TAP') Scope-at-infinity taps) (log $OUT/settings-camera.jsonl)"
 else
   result settings-tap-settled FAIL "${taps:-0} exposure taps, ${bad:-?} saved the unlocked moment before the lock (log $OUT/settings-camera.jsonl)"
 fi

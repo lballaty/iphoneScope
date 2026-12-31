@@ -61,6 +61,9 @@
 //               b13 layout fixes): MENU-AIDS (Screen and power → Picture aids); the level line and its tilt chip may
 //               overlap (by design); STATE-MOUNTING "closed" with the preset list open; Merge's back button and Review's
 //               close tapped clear of the strip, and a missing close no longer ends the test before its SUMMARY
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a3417d015d3a76998, regression 2): the transfer reminder's allowance covers the tab buttons
+//               inside panelTabs (it named the row, which the overlap check never compares: IOS-CAM-STATE-TRANSFER-REMINDER FAIL)
 //
 import XCTest
 
@@ -76,6 +79,8 @@ final class LayoutMatrixUITests: XCTestCase {
     private var entries = 0
     /// Frames of the containers allowedOverlaps names as "inside:<id>" on the screen being inspected.
     private var insideFrames: [String: CGRect] = [:]
+    /// The containers allowedOverlaps names as "inside:<id>" (every one must be listed here, or its entry matches nothing).
+    static let insideContainers = ["levelPitch", "transferReminder", "panelTabs"]
 
     /// Overlaps that are intended, each with its reason: (identifier or label of one element, of the other, reason).
     /// "*" matches anything. The live picture ("picture.visible") is not a control or a text, so the badges, histogram,
@@ -99,6 +104,11 @@ final class LayoutMatrixUITests: XCTestCase {
         ("levelIndicator", "suggestion.*", "a smart-suggestion chip over the turned level line's end, by design"),
         // "Photos are saved on: … – right for …?" sits over the top of the panel by design (TransferReminder, once per
         // session and destination, closed with OK); the walk inspects it once and closes it (build 13 device run).
+        // The tab bar is compared by its buttons (Focus, Expo, Colour, Zoom, Shoot), never by the row itself, so the row's
+        // identifier alone matched nothing (regression 2, 2026-12-31: 7 overlaps in EN and CS): "inside:panelTabs" matches
+        // each tab button wholly inside the row.
+        ("inside:transferReminder", "inside:panelTabs", "the transfer reminder over the panel's tab buttons, by design, closed with OK"),
+        ("transferReminder", "inside:panelTabs", "the transfer reminder over the panel's tab buttons, by design, closed with OK"),
         ("inside:transferReminder", "panelTabs", "the transfer reminder over the panel's tab bar, by design, closed with OK"),
         ("transferReminder", "panelTabs", "the transfer reminder over the panel's tab bar, by design, closed with OK"),
     ]
@@ -831,7 +841,7 @@ final class LayoutMatrixUITests: XCTestCase {
         let shownOverlays = shown.filter { overlays.contains($0) }
 
         // overlap
-        insideFrames = Dictionary(n.filter { ["levelPitch", "transferReminder"].contains($0.id) }.map { ($0.id, $0.frame) },
+        insideFrames = Dictionary(n.filter { Self.insideContainers.contains($0.id) }.map { ($0.id, $0.frame) },
                                   uniquingKeysWith: { a, _ in a })
         var overlaps: [String] = []
         // The More… card (more.page) slides out over the bottom of the picture (operator 2026-12-29): the picture's
