@@ -143,11 +143,12 @@ struct RemotePreview: View {
                 if image != nil {
                     // Above the drift arrow and an inside Photo/Video switch (all three sat at the bottom middle).
                     SuggestionOverlay(chip: suggestion, pictureRect: rect,
-                                      bottomInset: bottomInset + PhotoVideoSwitchLayout.chipLift(driftShown: driftArrow != nil,
+                                      bottomInset: bottomInset + PhotoVideoSwitchLayout.chipLift(driftShown: false,
                                                                                                 driftLift: driftLift, switchResult: switchPlace),
                                       phone: "remote", answer: onSuggestion)
                 }
-                DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
+                // Not while a smart-suggestion chip shows, as on the camera phone.
+                DriftArrowOverlay(reading: image != nil && suggestion == nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset, lift: driftLift, phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(

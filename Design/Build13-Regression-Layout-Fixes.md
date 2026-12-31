@@ -22,7 +22,7 @@ Each change of place is logged, e.g. `photo/video switch [PHOTO_VIDEO_PLACE] (ca
 
 **Android:** its switch is small (about 100 x 26 dp) and it already lifts the drift arrow over it on a narrow picture (`PV_BESIDE_DRIFT_DP`); not changed.
 
-**Smart suggestions (E29, merged while this was being fixed):** its chip is drawn at the bottom middle too, where the drift arrow is. The chip now sits above the drift arrow when that shows, else above an inside switch (`PhotoVideoSwitchLayout.chipLift`, iPhone camera screen and remote picture). On Android the chip's lift takes the drift arrow into account the same way (it was 46 dp while a lifted drift arrow sat at 40 to 64 dp).
+**Smart suggestions (E29, merged while this was being fixed):** its chip is drawn at the bottom middle too, where the drift arrow is. First the chip was lifted above the drift arrow; on the 249 pt photo it then reached the tilt reading in the middle (device run 2). Now the drift arrow steps aside while a chip shows (the chip is brief and asks for an answer; the arrow comes back when it closes, logged as "drift arrow off screen" / "on screen"), and the chip sits above an inside switch (`PhotoVideoSwitchLayout.chipLift`, iPhone camera screen and remote picture). On Android the chip's lift takes the drift arrow into account the same way (it was 46 dp while a lifted drift arrow sat at 40 to 64 dp).
 
 ## 2. The ⋯ menu's Screen and power ran past the screen
 
@@ -38,6 +38,8 @@ Each change of place is logged, e.g. `photo/video switch [PHOTO_VIDEO_PLACE] (ca
 - **Focus aid over the loupe's position box in Czech** (IOS-CAM-STATE-LOUPE, "Ostrost 1124 · nejlepší 1124" 210 pt wide): the badge is no wider than the room right of the box and shows the numbers only ("1124 · 1124") when the words do not fit.
 - **STATE-MOUNTING "closed"**: after mounting mode the preset list opens by design (E23 Q9) and covers the ⋯ button. "Closed" is now judged with the list open; the list's own entry checks the screen comes back.
 - **REVIEW-MERGE "back"**: the test strip covered the whole back button of Merge exposures, so the tap went to the strip. The button is now tapped with the strip moved away (as Cancel of Send feedback already was).
+- **Full screen: the one-time drag tip's × over the "!" tips badge** (IOS-CAM-STATE-FULLSCREEN): the drag tip leaves the tips' column (56 pt) free on the right.
+- **The Photos are saved on reminder** lies over the panel's tab bar by design until OK; the No scope walk's tab taps then missed ("the switch did not reach No scope"). The walk inspects it once (STATE-TRANSFER-REMINDER) and closes it with OK; its overlap with the tab bar is allowed.
 - **"no summary (xcodebuild exit 1)"**: after that back failure the walk tapped `review.close`, which was not there; a tap on a missing element ends the whole XCTest method, so the SUMMARY line was never printed and the run read as "no summary". The close is tapped only when it exists (else a FAIL line), so the summary always prints.
 
 ## 4. holds-themes: 0 of 4

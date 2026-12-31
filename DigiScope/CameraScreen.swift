@@ -769,7 +769,10 @@ struct CameraScreen: View {
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons, and
                 // above the switch when that is inside the photo (build 13 device run: they overlapped); never magnified
                 // by the loupe.
-                DriftArrowOverlay(reading: driftArrowOn.wrappedValue && !camera.screenDark ? camera.driftArrow : nil,
+                // Not while a smart-suggestion chip shows (build 13 device run: on a 249 pt photo the chip lifted over
+                // the arrow reached the tilt reading in the middle): the chip is brief and asks for an answer; the arrow
+                // comes back when it closes ("drift arrow off screen" / "on screen" lines).
+                DriftArrowOverlay(reading: driftArrowOn.wrappedValue && !camera.screenDark && camera.suggestion == nil ? camera.driftArrow : nil,
                                   pictureRect: LoupeView.pictureRect(in: previewSize), containerSize: previewSize,
                                   bottomInset: fullScreen ? 96 : 8,
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth)
@@ -814,8 +817,8 @@ struct CameraScreen: View {
                            phone: "camera phone")
                 // Smart suggestions (SmartSuggestionsView.swift, plan E29): bottom centre of the photo; nothing changes
                 // until its action is tapped. Not drawn while this phone's screen is off (the remote shows it then).
-                // Above the drift arrow and an inside Photo/Video switch (all three sat at the bottom middle).
-                let chipDriftShown = driftArrowOn.wrappedValue && !camera.screenDark && camera.driftArrow != nil
+                // Above an inside Photo/Video switch (the drift arrow steps aside while a chip shows).
+                let chipDriftShown = false   // the drift arrow steps aside while a chip shows (above)
                 let chipLift = PhotoVideoSwitchLayout.chipLift(
                     driftShown: chipDriftShown,
                     driftLift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : PhotoVideoSwitchLayout.driftLift(switchPlace),
