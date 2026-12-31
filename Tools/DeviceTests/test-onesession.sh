@@ -133,6 +133,17 @@ check "FAIL after the wait, naming it" 'grep -q "automation-ready-camera FAIL .*
 check "the timed-out output is kept for the part's checks" 'grep -q "enabling automation mode" $TMP/out/t4/x.txt'
 check "the next session on that device is not started" '[[ $out =~ "second rc=1 calls-before=([0-9]+) calls-after=([0-9]+)" && ${match[1]} == ${match[2]} ]] && grep -q "enabling automation mode" $TMP/out/t4/y.txt'
 
+# 4b. A try that never ends by itself (2026-12-31: the locked iPhone 13 waited 70 of 15 min): stopped past the deadline.
+cat > "$TMP/tools/t4b.sh" <<'EOF'
+source "${0:A:h}/lib.sh"
+automation_warmup "$C" camera; echo "warmup rc=$?"
+EOF
+reset_stub
+t4b=$SECONDS
+out=$(clean_env OUT="$TMP/out/t4b" STUB_MODE=prompt STUB_PROMPT_RUNS=99 STUB_PROMPT_SECONDS=60 AUTOMATION_START_SECONDS=1 AUTOMATION_RETRY_WAIT=0 \
+  AUTOMATION_WAIT_MINUTES=0.05 AUTOMATION_KILL_GRACE_SECONDS=1 DEVICE_LABEL_OVERRIDE="iPhone 13" DEVICE_KIND_OVERRIDE=iPhone DEVICE_ATTENTION_FILE="$TMP/out/attention.txt" zsh "$TMP/tools/t4b.sh" 2>&1)
+check "a try hanging past the deadline is stopped and the wait FAILs ($(( SECONDS - t4b )) s)" '[[ $out == *"warmup rc=1"* ]] && (( SECONDS - t4b < 30 )) && grep -q "stopping this try" $TMP/out/t4b/automation-camera.log && grep -q "automation-ready-camera FAIL .*automation not on after 0.05 min" $TMP/out/t4b/results.txt'
+
 # 5. A session that timed out enabling automation waits, then is tried once more (into <bundle>-retry).
 cat > "$TMP/tools/t5.sh" <<'EOF'
 source "${0:A:h}/lib.sh"
