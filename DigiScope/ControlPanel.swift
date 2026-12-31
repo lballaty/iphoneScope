@@ -1628,7 +1628,7 @@ struct ControlPanel: View {
         }
     }
 
-    /// "Aspect ratio [16:9 ▾]" with "Photos only: …" below (Design/Aspect-Ratio.md): 4:3, 3:2, 16:9, 1:1, and in Scope
+    /// "Aspect ratio [16:9 ▾]" with "Photos only: …" below while a crop is chosen (Design/Aspect-Ratio.md): 4:3, 3:2, 16:9, 1:1, and in Scope
     /// Eyepiece square. Photos are cropped when saved; the live pictures dim what is left out.
     private func aspectRatioRow(_ current: AspectRatio) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -1653,10 +1653,14 @@ struct ControlPanel: View {
                 }
                 .stable()
             }
-            Text("Photos only: video and timelapse keep the whole picture.")
-                .font(.caption)
-                .foregroundStyle(.themeDim)
-                .fixedSize(horizontal: false, vertical: true)
+            // While a crop is chosen only (build 13 layout fixes: the Android card ran past 320 dp with it always shown;
+            // the same rule on both).
+            if current != .standard {
+                Text("Photos only: video and timelapse keep the whole picture.")
+                    .font(.caption)
+                    .foregroundStyle(.themeDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

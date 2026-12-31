@@ -2166,18 +2166,22 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(preRollS = PreRollRules.offered[i]) }
             }
         }
-        // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label sits above the choice and the
-        // choice scrolls sideways if it does not fit (Czech at 320 dp); the note says it is for photos only.
-        Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        // Photos' aspect ratio (AspectRatio.kt): Eyepiece square in Scope only. The label beside the choice, the row
+        // scrolling sideways when it does not fit (Czech at 320 dp), as the rows above; the note ("photos only") while a
+        // crop is chosen. Label above and note always pushed the choice under the card's footer at 320 dp with No scope's
+        // Full resolution row (layout matrix AND-CARD-SHOOT-MORE-FULL-NOSCOPE, EN and CS, build 13).
         val ratios = AspectRatio.offered(s.cameraMode.key)
         val eyepieceWord = stringResource(R.string.aspect_eyepiece)
-        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+        val shownRatio = AspectRatio.usable(s.aspectRatio, s.cameraMode.key)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.aspect_ratio), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
             Choice(ratios.map { if (it == AspectRatio.EYEPIECE_SQUARE) eyepieceWord else it.raw },
-                ratios.indexOf(AspectRatio.usable(s.aspectRatio, s.cameraMode.key)).coerceAtLeast(0), "aspect-ratio", compact = true) { i ->
+                ratios.indexOf(shownRatio).coerceAtLeast(0), "aspect-ratio", compact = true) { i ->
                 c.setAspectRatio(ratios[i], "screen")
             }
         }
-        Note(stringResource(R.string.aspect_note))
+        if (shownRatio != AspectRatio.STANDARD) Note(stringResource(R.string.aspect_note))
     }
 }
 

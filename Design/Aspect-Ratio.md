@@ -13,7 +13,7 @@ Operator, 2026-12-30: "we need to be able to change the aspect ratio too". The d
 
 ## 1. What the person sees
 
-- **Shoot → More… → Aspect ratio** (Czech **Poměr stran**): 4:3 (the whole sensor, the default), 3:2, 16:9, 1:1, and in Scope also **Eyepiece square** (**Čtverec okuláru**). Under it: "Photos only: video and timelapse keep the whole picture." The remote's Shoot tab has the same control (it is the same panel).
+- **Shoot → More… → Aspect ratio** (Czech **Poměr stran**): 4:3 (the whole sensor, the default), 3:2, 16:9, 1:1, and in Scope also **Eyepiece square** (**Čtverec okuláru**). Under it, while a crop is chosen (not at 4:3): "Photos only: video and timelapse keep the whole picture." (always shown until the build 13 layout fixes, 2026-12-31: on Android it pushed the choice under the card's footer at 320 dp with No scope's Full resolution row). The remote's Shoot tab has the same control (it is the same panel).
 - The ratio follows the photo: held upright, 16:9 gives a tall 9:16 photo; held sideways, a wide 16:9 one. Both keep the same part of the sensor.
 - **Eyepiece square**: a square around the round picture the eyepiece makes (the ring the app already finds for Fit to eyepiece), as wide as the circle, moved and made smaller if it would leave the frame. With no ring seen it is the largest square at the centre. The log says which was used.
 - **Live picture**: the part a photo leaves out is shaded with the theme's background colour and the kept part is outlined; the picture keeps its size. The remotes (iPhone, iPad, Mac) shade the same part. No mask in Video, nor while the loupe magnifies.
