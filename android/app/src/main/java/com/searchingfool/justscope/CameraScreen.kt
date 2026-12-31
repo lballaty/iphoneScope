@@ -774,7 +774,9 @@ private fun ModeSwitch(mode: CameraMode, oneLine: Boolean = false, onSwitch: (Ca
         Column(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, th.good, RoundedCornerShape(8.dp))
             .clickable { onSwitch(mode.other) }.semantics(mergeDescendants = true) { contentDescription = a11y; selected = true }
             // The tag names the mode shown (device tests read the state from it; TalkBack reads the description).
-            .padding(horizontal = 4.dp, vertical = 1.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
+            // 6 dp across and 3 dp down inside the 2 dp outline: the short name (Czech "Dalek.") clear of the outline
+            // (layout matrix 2026-12-31, 411 dp: with 4 / 1 dp it touched the outline and measured as cut short).
+            .padding(horizontal = 6.dp, vertical = 3.dp).testTag(if (mode == CameraMode.SCOPE) "mode-switch-scope" else "mode-switch-noscope"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(icon(mode), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
             Text(short, color = th.text, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
@@ -1123,9 +1125,13 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // so they cover the tab row, panel and shutter row as well as the bottom of the picture.
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
             val histogram = ui.frameStats?.takeIf { s.exposureWarnings && !moreCard && !repeatCard }
-            var histogramHeight by remember { mutableStateOf(0) }
+            var histogramWidth by remember { mutableStateOf(0) }
             if (histogram != null) Histogram(histogram, Modifier.align(Alignment.TopEnd).padding(6.dp)
-                .onSizeChanged { histogramHeight = it.height })
+                .onSizeChanged { histogramWidth = it.width })
+            // The scope focus strip's height (below): the loupe's mini-map and label sit above it while it shows (layout
+            // matrix 2026-12-31: with the assistant on, "Loupe 4×" was under the strip on every form factor).
+            var stripPx by remember { mutableStateOf(0) }
+            val stripLift = if (ui.scopeFocusOn) with(androidx.compose.ui.platform.LocalDensity.current) { stripPx.toDp() } else 0.dp
             if (s.loupe) {
                 // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
                 // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
@@ -1133,16 +1139,16 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 // Flipped like the picture: its thumbnail and area are in the frames' own (unflipped) coordinates, so
                 // the whole mini-map takes the same flip and the area moves the way the shown picture does (review E13
                 // 2026-12-27: with Mirror on, dragging the loupe left moved the box right).
-                LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp)
+                LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(bottom = stripLift).padding(6.dp)
                     .graphicsLayer { scaleX = flip.scaleX; scaleY = flip.scaleY })
                 Text(stringResource(R.string.loupe_badge), color = th.onOn, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = stripLift).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp).testTag("loupe-label"))
             }
             // Scope focus helper strip (bar, best mark, hint) over the bottom of the picture; else the loupe's focus
             // number (tap starts the best again).
             if (ui.scopeFocusOn) ScopeFocusStrip(ui, onDone = if (s.fullScreen || CameraSettings.TABS[s.tab] != "Focus") ({ c.stopScopeFocus("strip Done") }) else null,
-                modifier = Modifier.align(Alignment.BottomCenter))
+                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { stripPx = it.height })
             else if (s.loupe) ui.focusReading?.let { r ->
                 Text(focusNumberText(r.score, r.best, r.starSize), color = th.text, fontSize = 12.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp)
@@ -1163,7 +1169,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 flip = flip, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
-            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
+            // Not over the Repeat card either (it was drawn across the card's Stop rows, layout matrix 2026-12-31).
+            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting && !repeatCard) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
             // "Calibrate scope level" (⋯, Scope): one line of instruction, 3 – 2 – 1 and Cancel, in the upper part of the
             // photo, clear of the level line in the middle.
             ScopeLevelCountdown(c, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
@@ -1180,9 +1187,12 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 // The level tip reads only "tilted past its limit" (changes rarely), not every 0.5° step.
                 noScope = s.cameraMode == CameraMode.NO_SCOPE,
                 levelTilt = if (c.levelTilted.collectAsStateWithLifecycle().value) Tips.LEVEL_TIP_DEG + 1 else null)
-            val badgeInset = if (histogram == null) 4.dp else with(density) { histogramHeight.toDp() + 10.dp }
-            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = badgeInset, end = 4.dp))
+            // With the histogram shown the "!" sits to its left, not below it: below, on a 320 dp phone the badge came
+            // down onto the level line in the middle of the picture (layout matrix 2026-12-31, AND-STATE-WARNINGS).
+            val badgeEnd = if (histogram == null) 4.dp else with(density) { histogramWidth.toDp() + 10.dp }
+            // Not over the Repeat card (drawn in this box, below it): the "!" covered its Done (layout matrix 2026-12-31).
+            if (!repeatCard) TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = badgeEnd))
             // The smart-suggestion chip (SuggestionChip.kt, plan E29): bottom centre of the picture, above the Photo /
             // Video switch and the Repeat line; not over an open More… or Repeat card or the scope focus strip.
             val suggestionChip by c.suggestion.collectAsStateWithLifecycle()
@@ -1204,7 +1214,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // A camera profile in use (emulator testing) is always visible, so screenshots can't be mistaken for a phone.
             ui.profileName?.let {
                 Text(stringResource(R.string.profile_in_use, it), color = th.background, fontSize = 10.sp, maxLines = 1,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
+                    // Above the Photo / Video switch when it shows (at 320 dp the label covered it, layout matrix 2026-12-31).
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (pvShown) 50.dp else 2.dp)
                         .background(th.warning, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
             }
             val banner = ui.error ?: ui.message ?: if (caps != null && !ui.ready) stringResource(R.string.starting_camera) else null
@@ -1402,7 +1413,10 @@ private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: 
                 FocusHint.WORSE -> R.string.hint_worse
                 FocusHint.PAST_BEST -> R.string.hint_past_best
                 FocusHint.AT_BEST -> R.string.hint_at_best
-            }), color = th.text, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            // Two lines where the picture is narrow (320 dp: Czech "Nejostřejší – zde zastavte" was cut short on one;
+            // layout matrix 2026-12-31), never cut.
+            }), color = th.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).testTag("scope-focus-hint"))
         onDone?.let { SmallButton(stringResource(R.string.done), "scope-focus-strip-done", it) }
     }
