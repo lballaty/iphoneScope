@@ -14,6 +14,8 @@
 #               ConnectorSelfTests (the local connector's read tools against the real PhotoKit code)
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): also runs
 #               ConnectorScreenTests (assistants screen, approval card); their screenshots go to $OUT/shots
+# Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a5c95f3297497ca6c, E8): REVIEW_UI_ONLY runs only the named tests (e.g. the Stretch layout tests)
 
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
@@ -37,6 +39,14 @@ for f in SetupRecord PhotoNamePattern CaptureGeo ImageMotionMeter PhotoTools Pic
 xcrun swiftc -O -o "$OUT/make-review-photos" "$HERE/MakeTestPhotos/main.swift" $deps || exit 2
 "$OUT/make-review-photos" "$OUT/photos" || exit 2
 
+# REVIEW_UI_ONLY="DigiScopeUITests/ReviewModuleTests/testZZStretchFitsInCzech …" runs only those tests (each must print
+# its REVIEWUI PASS line); otherwise the four classes, at least 10 passes.
+if [[ -n ${REVIEW_UI_ONLY:-} ]]; then
+  ONLY=""; for t in ${=REVIEW_UI_ONLY}; do ONLY+=" -only-testing:$t"; done; MIN_PASS=${#${=REVIEW_UI_ONLY}}
+else
+  ONLY="-only-testing:DigiScopeUITests/ReviewModuleTests -only-testing:DigiScopeUITests/ReviewWiringTests -only-testing:DigiScopeUITests/ConnectorSelfTests -only-testing:DigiScopeUITests/ConnectorScreenTests"
+  MIN_PASS=10
+fi
 rc=0
 for type in "iPhone 16e" "iPad (A16)"; do
   name="b6review ${type//[()]/}"
@@ -51,11 +61,10 @@ for type in "iPhone 16e" "iPad (A16)"; do
   TEST_RUNNER_CONNECTOR_SHOTS="$OUT/shots" xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
     -destination "platform=iOS Simulator,id=$id" -derivedDataPath "${UIDD:-$OUT/DerivedData}" \
     -resultBundlePath "$OUT/${name// /-}.xcresult" -parallel-testing-enabled NO \
-    -only-testing:DigiScopeUITests/ReviewModuleTests -only-testing:DigiScopeUITests/ReviewWiringTests \
-    -only-testing:DigiScopeUITests/ConnectorSelfTests -only-testing:DigiScopeUITests/ConnectorScreenTests test > "$log" 2>&1
+    ${=ONLY} test > "$log" 2>&1
   r=$?
   grep -E "REVIEWUI|CONNECTORSELFTEST|CONNECTORSHOT|error:|Test Case .*(passed|failed)|\*\* TEST" "$log" | sed 's/^/  /' | sort -u
-  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge 10 ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
+  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge $MIN_PASS ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
   # Keep the app's always-on log for correlation before the simulator is deleted.
   data=$(xcrun simctl get_app_container "$id" "$BUNDLE" data 2>/dev/null)
   [[ -d "$data/Documents/Diagnostics" ]] && cp -R "$data/Documents/Diagnostics" "$OUT/${name// /-}-Diagnostics" &&

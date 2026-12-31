@@ -27,6 +27,9 @@
                for that photo only. The browser's own menu is suppressed on those elements only.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
   Created: 2026-12-24
+  Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a5c95f3297497ca6c, J18): while a run's result builds up (state.liveComposite) the picture is
+                that result; a label "Long exposure · frames: 8 · 0:08" and Stop and keep (command stopAndKeep) over it
   Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, J7):
                 Colour → "Light" white-balance preset menu (wbPreset command; state wb.preset / wb.presets)
   Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-hold): press-and-hold equivalents
@@ -138,6 +141,9 @@
   .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(var(--panelrgb),.9); }
   #drift { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); padding:3px 10px; border-radius:12px; background:var(--panel); color:var(--text); font-size:13px; font-weight:600; white-space:nowrap; pointer-events:none; }
   #driftArrowIcon { display:inline-block; }
+  #composite { position:absolute; left:50%; top:8px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #compositeText { padding:3px 10px; border-radius:6px; background:var(--panel); color:var(--text); font-size:13px; font-weight:700; white-space:nowrap; }
+  #compositeStop { padding:6px 14px; border-radius:16px; border:0; background:var(--red); color:var(--onred); font-weight:700; }
   #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px var(--bg); pointer-events:none; }
   #loupetag { position:absolute; right:8px; bottom:8px; color:var(--onyellow); background:var(--yellow); border-radius:4px; padding:0 5px; font-size:12px; font-weight:700; display:none; pointer-events:none; }
   /* The loupe gets a clear frame and "Loupe 4×" in words, so it cannot be taken for the whole picture (2026-12-25). */
@@ -304,6 +310,7 @@
           <div id="nopic" data-t="waitingPicture"></div>
           <div class="badges" id="badges"></div>
           <div id="countdown"></div>
+          <div id="composite" class="hidden"><span id="compositeText"></span><button id="compositeStop" data-t="stopKeep"></button></div>
           <div id="drift" class="hidden"><span id="driftArrowIcon">➜</span> <span id="driftText"></span></div>
           <div id="overview"><div></div></div>
           <div id="loupetag" data-t="loupe"></div>
@@ -610,6 +617,8 @@ const T = {
     powerSaver: "Field power saver", powerAuto: "Power saver setting", powerAutomatic: lvl => `Automatic (${lvl} % or less)`, powerAlways: "Always on",
     idleSlow: "Save battery: slower live picture when idle",
     idleSlowNote: "On: fewer live pictures a second while nobody uses this page and the picture is still. Peaking, the loupe and the focus assistant always get the full rate, and so does focusing the scope by hand (the picture changing). Off: always the full rate.",
+    composite: { longExposure: "Long exposure", stack: "Stack", longStack: "Long stack", starTrails: "Star trails" },
+    compositeCount: (kind, n) => kind === "starTrails" ? `photos: ${n}` : `frames: ${n}`, stopKeep: "Stop and keep",
     streamPaused: "Taking photos – live picture paused", systemSaver: "On because the phone's Battery saver is on",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Automatic (the default): switches on by itself while the phone is unplugged and its battery is at that level or less, or the phone's Battery saver is on.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
@@ -691,6 +700,8 @@ const T = {
     powerSaver: "Úspora energie v terénu", powerAuto: "Nastavení úspory energie", powerAutomatic: lvl => `Automaticky (${lvl} % a méně)`, powerAlways: "Vždy zapnuto",
     idleSlow: "Šetřit baterii: pomalejší živý obraz při nečinnosti",
     idleSlowNote: "Zapnuto: méně snímků živého obrazu za sekundu, když tuto stránku nikdo nepoužívá a obraz se nemění. Peaking, lupa a asistent ostření mají vždy plnou rychlost, stejně jako ruční ostření dalekohledu (obraz se mění). Vypnuto: vždy plná rychlost.",
+    composite: { longExposure: "Dlouhá expozice", stack: "Skládání", longStack: "Dlouhé skládání", starTrails: "Stopy hvězd" },
+    compositeCount: (kind, n) => kind === "starTrails" ? `fotek: ${n}` : `snímků: ${n}`, stopKeep: "Zastavit a ponechat",
     streamPaused: "Fotí se – živý obraz je pozastaven", systemSaver: "Zapnuto, protože je v telefonu zapnutý Spořič baterie",
     powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky (výchozí): zapne se sama, když telefon není na nabíječce a baterie je na této úrovni nebo níž, nebo když je v telefonu zapnutý Spořič baterie.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
@@ -1143,6 +1154,7 @@ function shutter() {
   cmd(c);
 }
 $("shutter").addEventListener("click", shutter);
+$("compositeStop").addEventListener("click", () => cmd({ cmd: "stopAndKeep" }));
 $("unlockBtn").addEventListener("click", () => cmd({ cmd: "unlock" }));
 // Mounting mode: on from here too; Done is a plain tap on the remote (the remote is not being clamped).
 $("mountBtn").addEventListener("click", () => cmd({ cmd: "setMounting", value: true }));
@@ -1703,6 +1715,14 @@ function renderRound2(s) {
     $("brightRow").style.display = op.powerSaver ? "none" : "";
     // Battery package: say why the saver came on by itself (the phone's Battery saver).
     $("oPower").title = op.systemSaver && op.powerSaver ? t().systemSaver : "";
+  }
+  // J18: a run's result building up is the picture; its label (kind · frames · elapsed) and Stop and keep over it.
+  const lc = s.liveComposite;
+  $("composite").classList.toggle("hidden", !lc);
+  if (lc) {
+    const secs = Math.max(0, Math.floor(lc.elapsedSeconds || 0)), h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), sec = secs % 60;
+    const time = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+    $("compositeText").textContent = [(t().composite || {})[lc.kind] || lc.kind, t().compositeCount(lc.kind, lc.frames), time].join(" · ");
   }
   // Battery package: a Lucky or long-stack run pauses the live picture; say so over it.
   streamPaused = !!s.streamPaused;

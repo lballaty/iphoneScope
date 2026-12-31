@@ -66,6 +66,10 @@
 //               each delivery (CaptureResult exposure and ISO, kept / CLAMPED). ISO Auto J14 (Design/Shutter-Priority.md):
 //               Android 16's CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY where offered (ISO read back, the app
 //               loop above the ceiling), else the app loop on checkPicture's twice-a-second mean luma; [AUTO_ISO] lines
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): watch a long exposure build up (LiveComposite.kt): long stack /
+//               Long exposure (the running mean), the 12-frame Stack (preview-size mean; Stop and keep cancels the rest of
+//               its burst), star-trail series (preview-size lighten fed as each photo is saved); stopAndKeep()
 
 package com.searchingfool.justscope
 
@@ -249,6 +253,8 @@ data class CameraUiState(
     val exposing: Exposing? = null,
     /** ISO Auto's current choice in manual exposure (J14); null while ISO Auto is off. */
     val isoAuto: IsoAutoReadout? = null,
+    /** J18: the result built so far of a Long exposure, Stack or star-trail run (LiveComposite.kt); null otherwise. */
+    val liveComposite: LiveCompositeUi? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -1424,10 +1430,16 @@ class CameraController(private val context: Context) {
         @Volatile var crop: AspectCrop? = null
         @Volatile var cropTaken = false
         val copies = java.util.concurrent.atomic.AtomicInteger(0)
+        /** J18: star trails building up on the screen (null without trails); fed by [onPhoto] as each photo is saved. */
+        @Volatile var live: LiveCompositeSession? = null
+        @Volatile var onPhoto: ((android.net.Uri) -> Unit)? = null
+        /** liveExec only: the trail so far at preview size (Android makes the full trail at the end from [uris]). */
+        var trailPreview: RunningMax? = null
 
         /** A saved photo of the series ([flip]: its Flip picture, given to the whole-picture copy too). */
         fun add(uri: android.net.Uri, flip: FlipMode) {
             uris.add(uri)
+            onPhoto?.invoke(uri)
             val whole = PhotoSaver.cropOf(uri)?.native?.takeIf { it.isFile }
             if (whole != null && flip != FlipMode.OFF) try {
                 val e = androidx.exifinterface.media.ExifInterface(whole.absolutePath)
@@ -1449,6 +1461,12 @@ class CameraController(private val context: Context) {
         val run = RepeatRunState(plan, SystemClock.elapsedRealtime())
         repeatRun = run
         DiagnosticsLog.info("repeat.start", mapOf("plan" to plan.toString()))
+        // J18: star trails build up on the screen (lighten), one photo at a time as each is saved.
+        if (plan.trails) {
+            val lv = startLive(LiveCompositeRules.Kind.STAR_TRAILS, run.startMs)
+            run.live = lv
+            run.onPhoto = { uri -> liveExec.execute { trailPreviewPhoto(run, lv, uri) } }
+        }
         fun tick() {
             if (repeatRun !== run || handler !== h) return
             val ui = _state.value
@@ -1470,9 +1488,44 @@ class CameraController(private val context: Context) {
         tick()
     }
 
+    /** liveExec: one saved series photo decoded at preview size (upright) and lightened into the preview trail. */
+    private fun trailPreviewPhoto(run: RepeatRunState, session: LiveCompositeSession, uri: android.net.Uri) {
+        try {
+            val open = { context.contentResolver.openInputStream(uri) }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0) return
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= LiveCompositeRules.PREVIEW_LONG_SIDE) sample *= 2
+            val raw = open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return
+            val bmp = ReviewLoader.upright(raw, ReviewLoader.readOrientation(open))
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            val (pw, ph) = LiveCompositeRules.previewSize(bmp.width, bmp.height)
+            val small = LiveCompositeRules.sample(px, bmp.width, bmp.height, pw, ph)
+            bmp.recycle()
+            val trail = run.trailPreview ?: RunningMax(pw, ph).also { run.trailPreview = it }
+            if (trail.w != pw || trail.h != ph) {
+                DiagnosticsLog.warn("live_composite.frame_skipped", mapOf("kind" to session.kind.key, "why" to "size differs from the first (phone turned?)"))
+                return
+            }
+            trail.add(small)
+            session.combined(trail.count) { Triple(trail.preview(pw, ph), pw, ph) }
+        } catch (e: Throwable) {
+            if (e is Error && e !is OutOfMemoryError) throw e
+            DiagnosticsLog.warn("live_composite.frame_failed", mapOf("code" to "LIVE_COMPOSITE_FRAME_FAILED", "kind" to session.kind.key,
+                "exception" to e.javaClass.simpleName))
+        }
+    }
+
     private fun stopRepeat(reason: RepeatStop) {
         val run = repeatRun ?: return
         repeatRun = null
+        run.live?.let { lv ->
+            endLiveScreen(lv)
+            // After the series' last saves (save thread) and their previews (liveExec): the end line and the self-check.
+            saver.execute { liveExec.execute { lv.end() } }
+        }
         _state.update { it.copy(repeatStatus = null, message = str(R.string.repeat_ended, str(when (reason) {
             RepeatStop.SHOTS -> R.string.repeat_reason_shots
             RepeatStop.TIME -> R.string.repeat_reason_time
@@ -2459,6 +2512,10 @@ class CameraController(private val context: Context) {
             }
             synchronized(startRotations) { startRotations.clear() }
             if (count > 1) { collector = ArrayList(); collectTarget = count; collectMode = mode }
+            // J18: a 12-frame Stack shows the mean of the frames taken so far (not lined up; the saved photo is).
+            stackStopAsked = false
+            stackLive = if (mode == ShootMode.STACK && live == null) startLive(LiveCompositeRules.Kind.STACK) else null
+            if (stackLive != null) liveExec.execute { stackPreview = null }
             // Slow shutter J3: the countdown while the slow still(s) expose; each delivery logged against what was asked.
             val slowDelivered = java.util.concurrent.atomic.AtomicInteger(0)
             if (slowFrame != null) _state.update { it.copy(exposing = Exposing(SystemClock.elapsedRealtime() + count * slowFrame.first / 1_000_000L)) }
@@ -2497,7 +2554,13 @@ class CameraController(private val context: Context) {
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                    // J18: the rest of a Stack burst cancelled by Stop and keep fails as asked; not an error.
+                    if (mode == ShootMode.STACK && SystemClock.elapsedRealtime() - stackAbortedAtMs < 3_000L) {
+                        DiagnosticsLog.info("stack.cancelled_frame", mapOf("reason" to failure.reason))
+                        return
+                    }
                     collector = null
+                    stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
                     if (shotClock === clock) shotClock = null
                     _state.update { it.copy(capturing = false, progress = null, exposing = null) }
                     if (slowFrame != null) DiagnosticsLog.warn("slow_shutter.delivered", mapOf("code" to "SLOW_SHUTTER",
@@ -2512,6 +2575,7 @@ class CameraController(private val context: Context) {
         } catch (e: Exception) {
             collector = null
             shotClock = null
+            stackLive?.let { lv -> stackLive = null; endLiveScreen(lv); liveExec.execute { lv.end() } }
             _state.update { it.copy(capturing = false, progress = null, exposing = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
         }
@@ -2626,6 +2690,63 @@ class CameraController(private val context: Context) {
         }
     }
 
+    // J18: the 12-frame Stack's live composite (a preview-size running mean on liveExec) and its Stop and keep.
+    @Volatile private var stackLive: LiveCompositeSession? = null
+    @Volatile private var stackStopAsked = false
+    /** liveExec only. */
+    private var stackPreview: RunningMean? = null
+    /** Photos of a Stack burst cancelled by Stop and keep that may still arrive: dropped until then (camera thread). */
+    private var discardStackJpegs = 0
+    private var discardUntilMs = 0L
+    @Volatile private var stackAbortedAtMs = 0L
+
+    /** liveExec: one Stack frame decoded at preview size into the preview mean, then the preview if due. */
+    private fun stackPreviewFrame(session: LiveCompositeSession, bytes: ByteArray, n: Int) {
+        try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= LiveCompositeRules.PREVIEW_LONG_SIDE) sample *= 2
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            val (pw, ph) = LiveCompositeRules.previewSize(bmp.width, bmp.height)
+            val small = LiveCompositeRules.sample(px, bmp.width, bmp.height, pw, ph)
+            bmp.recycle()
+            if (n == 1 || stackPreview == null) session.orientation = ReviewLoader.readOrientation { java.io.ByteArrayInputStream(bytes) }
+            val mean = stackPreview?.takeIf { it.w == pw && it.h == ph } ?: RunningMean(pw, ph).also { stackPreview = it }
+            mean.add(small)
+            session.combined(mean.count) { Triple(mean.preview(pw, ph), pw, ph) }
+        } catch (e: Throwable) {
+            if (e is Error && e !is OutOfMemoryError) throw e
+            DiagnosticsLog.warn("live_composite.frame_failed", mapOf("code" to "LIVE_COMPOSITE_FRAME_FAILED", "kind" to session.kind.key,
+                "frame" to n, "exception" to e.javaClass.simpleName))
+        }
+    }
+
+    /**
+     * Camera thread: Stop and keep during a 12-frame Stack. With at least 2 frames in, the rest of the burst is
+     * cancelled (abortCaptures; photos already on their way are dropped) and the frames in are combined as usual;
+     * with fewer, it happens when the second arrives. The shutter itself never stops a 12-frame Stack (it is busy).
+     */
+    private fun maybeFinishStackEarly() {
+        val list = collector ?: return
+        if (!stackStopAsked || collectMode != ShootMode.STACK || list.size < 2 || list.size >= collectTarget) return
+        val left = collectTarget - list.size
+        stackAbortedAtMs = SystemClock.elapsedRealtime()
+        discardStackJpegs = left
+        discardUntilMs = stackAbortedAtMs + 2_000L
+        try { session?.abortCaptures() } catch (e: Exception) {
+            DiagnosticsLog.warn("stack.abort_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+        }
+        DiagnosticsLog.info("stack.stopped_early", mapOf("kept" to list.size, "of" to collectTarget, "cancelled" to left,
+            "line" to "stack stopped with Stop and keep: ${list.size} of $collectTarget frames combined, $left cancelled"))
+        _state.update { it.copy(exposing = null) }
+        collectTarget = list.size
+        completeCollect(list)
+    }
+
     /** A Burst or Stack frame arrived; when all are in, hand them to the save thread. */
     private fun collect(bytes: ByteArray) {
         val list = collector ?: return
@@ -2633,8 +2754,20 @@ class CameraController(private val context: Context) {
         // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure).
         list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos())
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
-        if (list.size < collectTarget) return
+        if (collectMode == ShootMode.STACK) stackLive?.let { lv -> val n = list.size; liveExec.execute { stackPreviewFrame(lv, bytes, n) } }
+        if (list.size < collectTarget) { maybeFinishStackEarly(); return }
+        completeCollect(list)
+    }
+
+    private fun completeCollect(list: MutableList<CapturedFrame>) {
         collector = null
+        stackLive?.let { lv ->
+            stackLive = null
+            endLiveScreen(lv)
+            // After the frames still being previewed: the end line and the cadence self-check (no mean check: the saved
+            // Stack picks the sharpest frames and lines them up, the preview is the plain mean of all).
+            liveExec.execute { lv.end() }
+        }
         val clock = shotClock.also { shotClock = null }
         val mode = collectMode
         val ui = _state.value
@@ -2691,6 +2824,13 @@ class CameraController(private val context: Context) {
         if (darkCollect != null) { darkFrame(bytes); return }
         longRun?.let { if (it.awaiting) { longFrame(it, bytes); return } }
         if (collector != null) { collect(bytes); return }
+        // J18: a photo of a Stack burst that Stop and keep cancelled (it was already on its way): not a photo of its own.
+        if (discardStackJpegs > 0 && SystemClock.elapsedRealtime() < discardUntilMs) {
+            discardStackJpegs--
+            synchronized(startRotations) { startRotations.pollFirst() }
+            DiagnosticsLog.info("stack.cancelled_frame_dropped", mapOf("left" to discardStackJpegs))
+            return
+        }
         synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
@@ -3437,8 +3577,59 @@ class CameraController(private val context: Context) {
         /** Created on the stack thread (it loads the dark master there). */
         var stack: LongStack? = null
         var hotLogged = false
+        /** J18: the result so far on the screen and the remote (null inside a star-trail series, which shows its own). */
+        var live: LiveCompositeSession? = null
     }
     @Volatile private var longRun: LongRun? = null
+
+    // ---- J18: watch a long exposure build up (LiveComposite.kt, Design/Live-Long-Exposure.md) ----------------
+
+    /** The run whose result so far is on the screen and the remote; null when none. */
+    @Volatile private var live: LiveCompositeSession? = null
+    /** The 12-frame Stack's and the star trails' preview work (decoding at preview size), off the camera thread. */
+    private val liveExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-livecomposite") }
+
+    private fun startLive(kind: LiveCompositeRules.Kind, startMs: Long = SystemClock.elapsedRealtime()): LiveCompositeSession {
+        live?.let { endLiveScreen(it) }
+        val session = LiveCompositeSession(kind, startMs,
+            publish = { u -> _state.update { it.copy(liveComposite = u) } },
+            remoteWatching = { remote.frames.watching },
+            remoteJpeg = { remote.frames.publishComposite(it) })
+        live = session
+        remote.frames.compositeActive = true
+        session.start()
+        return session
+    }
+
+    /** The live view comes back on both screens (any thread); the session's end line is written by its owner. */
+    private fun endLiveScreen(session: LiveCompositeSession) {
+        session.close()
+        if (live === session) {
+            live = null
+            remote.frames.compositeActive = false
+        }
+    }
+
+    /**
+     * Stop and keep (the button over the result, or the remote's): ends the run now and saves what has built up, as
+     * when the run ends by itself. A long stack / Long exposure stops before its next frame; a 12-frame Stack keeps the
+     * frames already in (at least 2, the rest of its burst is cancelled); a star-trail series stops and its trail is made.
+     */
+    fun stopAndKeep(from: String) {
+        val session = live ?: run {
+            DiagnosticsLog.info("live_composite.stop_and_keep_ignored", mapOf("from" to from, "why" to "no run building up"))
+            return
+        }
+        session.stopAsked(from)
+        val h = handler ?: return
+        h.post {
+            when (session.kind) {
+                LiveCompositeRules.Kind.STAR_TRAILS -> stopRepeat(RepeatStop.USER)
+                LiveCompositeRules.Kind.STACK -> { stackStopAsked = true; maybeFinishStackEarly() }
+                else -> longRun?.let { it.stopAsked = true }
+            }
+        }
+    }
 
     /**
      * One press in Stack with more than 12 frames (iPhone: LongStackCapture.runLongStack): photos taken one after
@@ -3484,6 +3675,8 @@ class CameraController(private val context: Context) {
         warnings.checkStorage()
         holdCameraSettings()
         longRun = run
+        // J18: watch it build up (a star-trail series keeps showing its trail instead).
+        if (live == null) run.live = startLive(if (run.longExposureS != null) LiveCompositeRules.Kind.LONG_EXPOSURE else LiveCompositeRules.Kind.LONG_STACK, run.startMs)
         remote.frames.runActive = true   // battery package: the browser stream pauses during the long stack
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.total}") }
         val exposureNs = run.exposureNs
@@ -3609,6 +3802,10 @@ class CameraController(private val context: Context) {
                     val w = bmp.width; val h = bmp.height
                     bmp.recycle()
                     val l = stack.add(px, w, h, n)
+                    run.live?.let { lv ->
+                        if (n == 1) lv.orientation = ReviewLoader.readOrientation { java.io.ByteArrayInputStream(jpeg) }
+                        lv.combined(stack.combined) { stack.preview() }
+                    }
                     if (n == 1 && stack.darkUsed != null) DiagnosticsLog.info("longstack.dark", mapOf("used" to stack.darkUsed,
                         "master" to (_state.value.darkInfo?.summary ?: "none")))
                     l
@@ -3629,6 +3826,8 @@ class CameraController(private val context: Context) {
     private fun finishLongStack(run: LongRun, reason: String, shown: String?) {
         if (longRun !== run) return
         longRun = null
+        // J18: the live view comes back now; the end line and self-checks follow once the last frames are combined.
+        run.live?.let { endLiveScreen(it) }
         remote.frames.runActive = false; lastRunEndMs = SystemClock.elapsedRealtime()
         releaseCameraSettings()
         _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1, exposing = null) }
@@ -3657,6 +3856,9 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("longstack.self_check_count", mapOf("result" to if (counted) "PASS" else "FAIL",
                     "combined" to combined, "skipped" to skipped, "taken" to run.taken))
                 val result = stack?.result()
+                run.live?.let { lv ->
+                    lv.end(stack?.preview()?.let { LiveCompositeRules.meanLuma(it.first) }, result?.second)
+                }
                 val first = run.firstJpeg
                 if (result == null || first == null) {
                     _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1,

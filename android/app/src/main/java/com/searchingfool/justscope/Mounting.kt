@@ -17,6 +17,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): the remote's aspectRatio command is refused while mounting, as the Shoot options are
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): StopAndKeep allowed while mounting (it only ends a run, J18)
 
 package com.searchingfool.justscope
 
@@ -194,7 +196,7 @@ object MountingRules {
      * that changes the camera's zoom, focus, exposure, white balance, mode or capture settings is refused.
      */
     fun decide(cmd: RemoteCommand): MountingDecision = when (cmd) {
-        is RemoteCommand.SetMounting, RemoteCommand.CancelTimer, is RemoteCommand.Loupe, is RemoteCommand.SetTheme,
+        is RemoteCommand.SetMounting, RemoteCommand.CancelTimer, RemoteCommand.StopAndKeep, is RemoteCommand.Loupe, is RemoteCommand.SetTheme,
         is RemoteCommand.LastPhoto -> MountingDecision.ALLOW
         is RemoteCommand.Shutter -> MountingDecision.CAPTURE
         is RemoteCommand.RepeatRun -> if (cmd.start) MountingDecision.CAPTURE else MountingDecision.ALLOW

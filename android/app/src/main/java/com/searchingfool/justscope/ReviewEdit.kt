@@ -14,6 +14,8 @@
 //              their pixels are copied; OutOfMemoryError is caught, logged and shown.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c): COPIED_TAGS and EditSlider internal (Stretch uses them, E8)
 
 package com.searchingfool.justscope
 
@@ -80,7 +82,7 @@ import kotlin.math.roundToInt
 /** The blocking work of Edit and Revert (call off the main thread). */
 object EditWork {
     /** EXIF kept when the edited photo is written: camera, time, exposure, lens, caption, credits; plus every GPS tag. */
-    private val COPIED_TAGS: List<String> by lazy {
+    internal val COPIED_TAGS: List<String> by lazy {
         val base = listOf(
             ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_SOFTWARE, ExifInterface.TAG_DATETIME,
             ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME,
@@ -466,7 +468,7 @@ private fun EditSection(title: String) {
  * rounded to [step]; decimals as on the iPhone (3 below 0.01, 2 below 1, else none).
  */
 @Composable
-private fun EditSlider(name: String, unit: String, value: Double, min: Double, max: Double, step: Double, tag: String, onChange: (Double) -> Unit) {
+internal fun EditSlider(name: String, unit: String, value: Double, min: Double, max: Double, step: Double, tag: String, onChange: (Double) -> Unit) {
     val decimals = if (step < 0.01) 3 else if (step < 1) 2 else 0
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {

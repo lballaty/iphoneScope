@@ -73,6 +73,8 @@
 //               command): the countdown here, then calibrateAim (no bearing, elevation 0); the tilt marked when calibrated
 //               feat/aspectratio): the camera phone's aspect-ratio mask on the picture (RemoteState.aspectCrop)
 //               feat/loglonger): "Problem logs kept (N) – send or delete" next to Send diagnostics while any are kept
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): the camera phone's run building up: label and Stop and keep over the picture
 //
 
 import SwiftUI
@@ -657,6 +659,15 @@ struct RemoteScreen: View {
                     LevelIndicator(roll: state.levelTilt, pitch: levelPitchOn ? state.levelPitch : nil,
                                    calibrated: state.levelPitchCalibrated == true)
                 }
+            }
+        }
+        // J18 (LiveComposite.swift): the camera phone's run building up; the picture is then that result. Stop and keep
+        // ends the run there and saves what has built up.
+        .overlay(alignment: .top) {
+            if link.connectedPeer != nil, let composite = state.liveComposite {
+                LiveCompositeBadge(state: composite, started: nil) { link.send(.stopAndKeep) }
+                    .photoOverlay("live composite", userOpened: true)
+                    .padding(.top, fullScreen ? 28 : 12)
             }
         }
         // The quick scope level calibration's countdown here (⋯ "Calibrate scope level"); at its end the camera phone

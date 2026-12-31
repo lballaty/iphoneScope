@@ -27,6 +27,8 @@
 //               feat/aspectratio): setAspectRatio refused while mounting (a capture setting)
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a6f9e1a7a0e84436a, J14): setISOAuto and setISOCeiling refused while mounting
+// Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, J18): stopAndKeep allowed while mounting (it only ends a run)
 //
 
 import Foundation
@@ -151,6 +153,8 @@ enum MountingRules {
         "setMounting", "frameAck", "dismissWarning", "setPreviewLoupe", "setPreviewLoupeArea", "moveLoupe",
         "resetFocusBest", "logFocusReading", "setPreviewEnhanced", "setViewBoost", "setNightMode", "setScreenDark",
         "setFieldPowerSaver", "setFieldPowerThreshold", "setFieldPowerMode", "controlsTestStep", "lastPhoto", "setTheme", "setStreamRate",
+        // J18: Stop and keep only ends a run (none can start while mounting) and saves what it built up.
+        "stopAndKeep",
     ]
     /// The allowed commands that only shape the remote's own live picture stream (its loupe crop, the next frame,
     /// the live pictures' look): a remote left open may send them at any time, so the mounting touch test

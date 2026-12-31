@@ -19,6 +19,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               review-swipe): swipe left or right on the fitted photo for the next or previous one (ReviewSwipe), the
 //               photo following the finger; VoiceOver three-finger swipe does the same; every swipe logged
+// Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a5c95f3297497ca6c, E8): Stretch (wand button) for Stack, long stack and star-trail photos; the
+//               saved copy is shown afterwards
 //
 import MapKit
 import Photos
@@ -33,6 +36,9 @@ struct ReviewPhotoView: View {
     @State private var fullSize = false
     @State private var showInfo = false
     @State private var editing = false
+    /// Stretch (E8, ReviewStretchView.swift): offered for Stack, long stack and star-trail photos.
+    @State private var stretching = false
+    @State private var stretchable = false
     @State private var reloadToken = 0
     /// Press and hold: the setup details shown while held, and the wait before they show.
     @State private var heldInfo: ReviewPhotoInfo?
@@ -88,6 +94,11 @@ struct ReviewPhotoView: View {
                 }
                 .accessibilityIdentifier("review.zoom100")
                 .keyboardShortcut("z", modifiers: [])
+                if stretchable {
+                    Button { stretching = true } label: { Image(systemName: "wand.and.stars") }
+                        .accessibilityLabel(Text("Stretch…"))
+                        .accessibilityIdentifier("review.stretch")
+                }
                 Button("Edit") { editing = true }
                     .disabled(asset == nil)
                     .accessibilityIdentifier("review.edit")
@@ -101,6 +112,26 @@ struct ReviewPhotoView: View {
         // of the module: a Mac window, an iPad, or the test's pinned 320 x 693 pt.
         .navigationDestination(isPresented: $editing) {
             if let asset { ReviewEditView(library: library, asset: asset) }
+        }
+        .navigationDestination(isPresented: $stretching) {
+            if let asset {
+                ReviewStretchView(library: library, asset: asset) { created in
+                    // Show the new copy: the list is read again and the copy selected when it is shown.
+                    Task {
+                        await library.open(library.source)
+                        if let i = library.assets.firstIndex(where: { $0.localIdentifier == created.localIdentifier }) {
+                            index = i
+                            ReviewLog.mark("stretch: the new copy \(ReviewLog.ref(created)) shown (\(i + 1) of \(library.assets.count))")
+                        } else {
+                            ReviewLog.mark("stretch: the new copy \(ReviewLog.ref(created)) is not among the photos shown (filter or source)", level: .warning)
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: asset?.localIdentifier) {
+            guard let asset else { stretchable = false; return }
+            stretchable = await library.stretchMode(for: asset) != nil
         }
         .onChange(of: editing) { _, open in if !open { reloadToken += 1 } }
         .onChange(of: index) { _, _ in fullSize = false; log("shown") }
