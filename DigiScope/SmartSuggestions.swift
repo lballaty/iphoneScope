@@ -372,6 +372,8 @@ enum SmartSuggestions {
 /// noTelescopeShareNeeded of the finder's readings must say "no dark surround" (daylight reasons only; "only N° of the
 /// circle's edge seen" is a telescope zoomed in and counts against). Pure; SmartSuggestionsCheck has its truth table.
 struct NoTelescopeWatch {
+    /// `ringFound` is passed as "the finder found a circle in this many of its last 10 readings" (the camera side counts).
+    static let ringHitsNeeded = 3
     private(set) var inScope = false
     private(set) var ringSeenInScope = false
     /// When the conditions last started to hold; nil when they do not.

@@ -456,9 +456,9 @@ class SmartSuggestionsTest {
         assertEquals(ChipText.NO_TELESCOPE, SmartSuggestions.chipText(engine.shown!!))
         assertNull(SmartSuggestions.chipArg(engine.shown!!))
         // Its texts, English and Czech (the iPhone's wording).
-        assertEquals("No telescope seen: Scope keeps focus at infinity, so nearer things blur.", en["suggest_no_telescope"])
+        assertEquals("No telescope seen: focus is fixed at infinity.", en["suggest_no_telescope"])
         assertEquals("Switch to No scope", en["suggest_action_no_scope"])
-        assertEquals("Dalekohled není vidět: režim ostří na nekonečno, bližší věci jsou neostré.", cs["suggest_no_telescope"])
+        assertEquals("Dalekohled není vidět: ostření je pevně na nekonečnu.", cs["suggest_no_telescope"])
         assertEquals("Bez dalekohledu", cs["suggest_action_no_scope"])
         assertTrue(en.getValue("suggest_why_no_telescope").startsWith("Suggested because for about 20 seconds"))
         assertTrue(cs.getValue("suggest_why_no_telescope").startsWith("Navrženo, protože asi 20 sekund"))
@@ -470,7 +470,10 @@ class SmartSuggestionsTest {
     @Test fun noTelescopeWiring() {
         val c = File("src/main/java/com/searchingfool/justscope/CameraController.kt").readText()
         // The watch stepped with the rules, the finder's reading fresh for 1.5 s, the two log lines, the action.
-        assertTrue("noTelescopeWatch.step(now, real.scope, real.ringFound, real.zoom, real.mean, finder)" in c)
+        // A telescope is "seen" at 3 circles in the finder's last 10 readings (one stray circle on a desk is not one).
+        assertTrue("noTelescopeWatch.step(now, real.scope, ringFinderConfirmed, real.zoom, real.mean, finder)" in c)
+        assertTrue("Integer.bitCount(ringFinderHits and 0x3FF) >= NoTelescopeWatch.RING_HITS_NEEDED" in c)
+        assertEquals(3, NoTelescopeWatch.RING_HITS_NEEDED)
         assertTrue("nowMs - it.first <= 1500L" in c)
         assertTrue("[NO_TELESCOPE_WATCH]" in c && "[RING_REASONS]" in c)
         assertTrue("found.kind.saysNoTelescope" in c)

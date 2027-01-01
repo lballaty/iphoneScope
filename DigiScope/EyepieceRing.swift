@@ -79,7 +79,10 @@ enum EyepieceRing {
         }
         var kind: Kind
         var text: String
-        init(_ kind: Kind, _ text: String) { self.kind = kind; self.text = text }
+        /// The dark side's mean brightness (0–255) when the finder got that far: an eyepiece's surround is near black, a
+        /// scene's darker parts are not ([RING_REASONS] buckets partialArc by it).
+        var dark: Double?
+        init(_ kind: Kind, _ text: String, dark: Double? = nil) { self.kind = kind; self.text = text; self.dark = dark }
         init(stringLiteral text: String) { self.init(.other, text) }
         var description: String { text }
     }
@@ -253,7 +256,7 @@ enum EyepieceRing {
             return .none(NoRing(.centreOutside, String(format: "circle centre outside the frame (%.2f,%.2f)", c.0 / Double(w), c.1 / Double(h))))
         }
         let arc = arcSeen(kept, centreX: c.0, centreY: c.1)
-        guard arc >= minArcDegrees else { return .none(NoRing(.partialArc, "only \(arc)° of the circle's edge seen (needs \(minArcDegrees)°)")) }
+        guard arc >= minArcDegrees else { return .none(NoRing(.partialArc, "only \(arc)° of the circle's edge seen (needs \(minArcDegrees)°)", dark: darkMean)) }
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom: indoors
         // without a scope (iPhone 12, 2026-12-19) a dark room gave "circles" of 1% of the frame height, fit ×64.

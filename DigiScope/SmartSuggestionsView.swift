@@ -62,7 +62,7 @@ enum SuggestionText {
                 ? String(localized: "Bright background, dark subject: a 3-photo bracket keeps both.", comment: "Suggestion chip: backlit scene on a still mount")
                 : String(localized: "Bright background, dark subject: Protect highlights keeps the bright parts.", comment: "Suggestion chip: backlit scene")
         case .noTelescope:
-            return String(localized: "No telescope seen: Scope keeps focus at infinity, so nearer things blur.",
+            return String(localized: "No telescope seen: focus is fixed at infinity.",
                           comment: "Suggestion chip: Scope mode in daylight and no eyepiece circle seen for about 20 s")
         }
     }
@@ -109,7 +109,8 @@ struct SuggestionOverlay: View {
         if let chip, pictureRect.width > 60 {
             VStack {
                 Spacer(minLength: 0)
-                SuggestionChip(chip: chip, phone: phone, answer: { answer(chip, $0) })
+                SuggestionChip(chip: chip, phone: phone, narrow: SuggestionChipLayout.narrow(picture: pictureRect.width),
+                               answer: { answer(chip, $0) })
                     .frame(width: SuggestionChipLayout.width(picture: pictureRect.width))
                     .padding(.bottom, bottomInset)
             }
@@ -122,62 +123,92 @@ struct SuggestionOverlay: View {
 enum SuggestionChipLayout {
     /// The picture's width less 8 pt each side, at most 360 pt (SmartSuggestionsCheck measures the texts at 320 pt).
     static func width(picture: CGFloat) -> CGFloat { min(360, max(0, picture - 16)) }
+    /// A narrow picture (the 320 pt phone's photo is about 187 pt wide, iPhone 12 layout matrix 2027-01-01: the reason cut
+    /// after two lines and the button to "Switc…"): × beside the reason, no ⓘ (the reason still opens the card), up to
+    /// seven lines of reason (the longest English one takes 7 at 97 pt), and the action button the chip's full width below.
+    static let narrowBelow: CGFloat = 276
+    static func narrow(picture: CGFloat) -> Bool { width(picture: picture) < narrowBelow }
 }
 
 private struct SuggestionChip: View {
     let chip: ShownSuggestion
     let phone: String
+    var narrow = false
     let answer: (SuggestionAnswer) -> Void
     @State private var card = false
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Button { card = true } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: SuggestionText.reason(chip))
-                        .font(.footnote)
-                        .foregroundStyle(.themeText)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("suggestion.text")
+    private var reason: some View {
+        Button { card = true } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: SuggestionText.reason(chip))
+                    .font(.footnote)
+                    .foregroundStyle(.themeText)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(narrow ? 7 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("suggestion.text")
+                if !narrow {
                     Image(systemName: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.themeDim)
                         .frame(width: 20)
                 }
-                .padding(.top, 8)
+            }
+            .padding(.top, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $card) {
+            SuggestionCard(chip: chip, close: { card = false }, neverAgain: { card = false; answer(.neverAgain) })
+        }
+    }
+
+    private var action: some View {
+        Button { answer(.accept) } label: {
+            Text(verbatim: SuggestionText.actionLabel(chip.action))
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .frame(maxWidth: narrow ? .infinity : nil)
+                .foregroundStyle(.themeBackground)
+                .background(.themeAction, in: Capsule())
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: $card) {
-                SuggestionCard(chip: chip, close: { card = false }, neverAgain: { card = false; answer(.neverAgain) })
-            }
-            HStack(spacing: 8) {
-                Button { answer(.accept) } label: {
-                    Text(verbatim: SuggestionText.actionLabel(chip.action))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .foregroundStyle(.themeBackground)
-                        .background(.themeAction, in: Capsule())
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("suggestion.action")
+    }
+
+    private var dismiss: some View {
+        Button { answer(.dismiss) } label: {
+            Image(systemName: "xmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.themeText)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Not now"))
+        .accessibilityIdentifier("suggestion.dismiss")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if narrow {
+                HStack(alignment: .top, spacing: 6) {
+                    reason
+                    dismiss
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("suggestion.action")
-                Spacer(minLength: 8)
-                Button { answer(.dismiss) } label: {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.themeText)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                action.padding(.bottom, 8)
+            } else {
+                reason
+                HStack(spacing: 8) {
+                    action
+                    Spacer(minLength: 8)
+                    dismiss
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Not now"))
-                .accessibilityIdentifier("suggestion.dismiss")
             }
         }
         .padding(.horizontal, 12)

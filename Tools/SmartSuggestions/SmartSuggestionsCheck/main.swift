@@ -348,7 +348,7 @@ let chipTexts = [
     "The air is shimmering at %@: Lucky keeps the steadiest moments.",
     "Bright background, dark subject: Protect highlights keeps the bright parts.",
     "Bright background, dark subject: a 3-photo bracket keeps both.",
-    "No telescope seen: Scope keeps focus at infinity, so nearer things blur.",
+    "No telescope seen: focus is fixed at infinity.",
 ]
 let buttons = ["Power saver", "Use Burst", "ISO Auto", "Use Stack", "Stack 50", "Use Lucky", "Protect", "Bracket",
                "Switch to No scope",
@@ -386,6 +386,45 @@ for key in chipTexts {
 for key in buttons.prefix(9) {
     for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
         check("button one line (\(lang)): \(text)", lines(text, width: 304 - 24 - 44 - 8 - 24, size: 15) == 1)
+    }
+}
+
+// The 320 pt phone's photo is about 187 pt wide (iPhone 12 layout matrix 2027-01-01: the reason was cut after two lines
+// and the button read "Switc…"). There the chip is narrow (SuggestionChipLayout.narrowBelow 276): chip 171 pt, the reason
+// 171 − 24 − the × (44 + 6) = 97 pt wide in up to 7 lines, the button the chip's width (147 pt, label 123 pt, shrinking to
+// 75 %).
+let narrowPicture: CGFloat = 187
+let narrowText: CGFloat = narrowPicture - 16 - 24 - 50
+for key in chipTexts {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let n = lines(sample(text), width: narrowText)
+        check("fits seven lines in the narrow chip (\(lang)): \(text.prefix(40))", n <= 7, "\(n) lines at \(narrowText) pt")
+    }
+}
+for key in buttons.prefix(9) {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let room = (narrowPicture - 16 - 24 - 24) / 0.75
+        check("button one line in the narrow chip (\(lang)): \(text)", lines(text, width: room, size: 15) == 1, "\(room) pt at 15 pt")
+    }
+}
+// The out-of-focus warning (FocusWarningView.swift) on the same photo: plate 171 pt, text 171 − 20 − the icon (about 26)
+// − 8 = 117 pt; the title (title3, 20 pt heavy) one line shrinking to 70 %, the second line (footnote, 13 pt) in 3 lines.
+let plateText: CGFloat = narrowPicture - 16 - 20 - 26 - 8
+func heavyLines(_ text: String, width: CGFloat, size: CGFloat) -> Int {
+    let attr = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .heavy)])
+    let frame = CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(attr), CFRange(location: 0, length: 0),
+                                         CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1000), transform: nil), nil)
+    return (CTFrameGetLines(frame) as? [Any])?.count ?? 99
+}
+for key in ["Out of focus"] {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        check("warning title one line at 70 % (\(lang)): \(text)", heavyLines(text, width: plateText / 0.7, size: 20) == 1)
+    }
+}
+for key in ["Focus fixed at infinity (Scope)", "Focus locked"] {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let n = lines(text, width: plateText)
+        check("warning second line within 3 lines (\(lang)): \(text)", n <= 3, "\(n) lines at \(plateText) pt")
     }
 }
 

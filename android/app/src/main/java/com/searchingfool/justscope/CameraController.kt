@@ -3183,6 +3183,13 @@ class CameraController(private val context: Context) {
      */
     private val noTelescopeWatch = NoTelescopeWatch()
     @Volatile private var ringFinderNoTelescope: Pair<Long, Boolean>? = null
+    /**
+     * The finder's last 10 readings as bits (analysis thread writes, main reads): a telescope counts as seen only at 3
+     * circles in 10 readings (iPhone 12, 2027-01-01: a desk gave one stray circle in 58 readings).
+     */
+    @Volatile private var ringFinderHits = 0
+    private val ringFinderConfirmed: Boolean
+        get() = Integer.bitCount(ringFinderHits and 0x3FF) >= NoTelescopeWatch.RING_HITS_NEEDED
 
     /** The master switch; switched back on, every turned-off kind comes back (Design decision 5). */
     fun setSuggestions(on: Boolean, source: String) {
@@ -3255,7 +3262,8 @@ class CameraController(private val context: Context) {
             val nowMs = SystemClock.elapsedRealtime()
             val finder = ringFinderNoTelescope?.let { if (nowMs - it.first <= 1500L) it.second else null }
             val wasWhy = noTelescopeWatch.why
-            val ntReading = noTelescopeWatch.step(now, real.scope, real.ringFound, real.zoom, real.mean, finder)
+            // "Seen": the finder found a circle in 3 of its last 10 readings (one stray circle on a desk is not a telescope).
+            val ntReading = noTelescopeWatch.step(now, real.scope, ringFinderConfirmed, real.zoom, real.mean, finder)
             inputs = inputs.copy(noTelescopeFor = ntReading.seconds, noTelescopeShare = ntReading.share)
             if (noTelescopeWatch.why != wasWhy) {
                 DiagnosticsLog.info("suggest.no_telescope_watch", mapOf("why" to noTelescopeWatch.why.ifEmpty { "counting" },
@@ -5069,6 +5077,7 @@ class CameraController(private val context: Context) {
             is EyepieceRing.Result.Found -> { ringFinderNoTelescope = now to false; "ring" }
             is EyepieceRing.Result.None -> { ringFinderNoTelescope = now to found.kind.saysNoTelescope; found.kind.key }
         }
+        ringFinderHits = ((ringFinderHits shl 1) or (if (found is EyepieceRing.Result.Found) 1 else 0)) and 0x3FF
         ringReasonTally[reasonName] = (ringReasonTally[reasonName] ?: 0) + 1
         val since = ringReasonTallySinceMs
         if (since == null) { ringReasonTallySinceMs = now; return }
@@ -7379,6 +7388,8 @@ class CameraController(private val context: Context) {
         if (!ScopeModeRules.readsEyepieceRing(next.cameraMode)) {
             // No scope meters the whole frame: the ring and its metering correction go (read again back in Scope).
             frameRing = null; publishedRing = null; ringBiasEv = 0.0
+            // No telescope: the finder's readings start again in the next stay in Scope.
+            ringFinderHits = 0; ringFinderNoTelescope = null
             // The ring readers are used on the analysis thread only: replaced there (or here when no camera runs).
             val fresh = { ringWatch = RingWatch(); ringKeeper = RingKeeper() }
             analysisHandler?.post(fresh) ?: fresh()

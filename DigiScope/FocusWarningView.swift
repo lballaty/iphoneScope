@@ -66,25 +66,28 @@ private struct FocusWarningPlate: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                // Sized for the 320 pt phone's 187 pt photo too (iPhone 12 layout matrix 2027-01-01: at title2 the title
+                // read "Out of fo…" / "Rozostř…" and the second line was cut): title3 heavy, shrinking to fit one line,
+                // and the second line in as many lines as it needs (up to 3).
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title.weight(.bold))
+                    .font(.title2.weight(.bold))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: FocusWarningText.title)
-                        .font(.title2.weight(.heavy))
+                        .font(.title3.weight(.heavy))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.7)
                         .accessibilityIdentifier("focusWarning.title")
                     Text(verbatim: FocusWarningText.why(scope: warning.scope))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("focusWarning.why")
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(minHeight: 56)
             .foregroundStyle(.themeInk(on: .warning))

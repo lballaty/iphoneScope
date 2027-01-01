@@ -654,6 +654,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Main.
     var noTelescopeWatch = NoTelescopeWatch()
     var ringFinderNoTelescope: (at: Double, says: Bool)?
+    /// Main: the finder's last 10 readings, circle found or not (No telescope: a telescope is "seen" at 3 of 10).
+    var ringFinderHits: [Bool] = []
+    var ringFinderConfirmed: Bool { ringFinderHits.filter { $0 }.count >= NoTelescopeWatch.ringHitsNeeded }
     /// Main: the finder's reasons counted over 30 s in Scope ([RING_REASONS] line), for tuning and the device check.
     var ringReasonTally: [String: Int] = [:]
     var ringReasonTallySince: Double?
@@ -7893,9 +7896,15 @@ extension CameraModel {
         case .ring: ringFinderNoTelescope = (now, false)
         case .none(let why):
             ringFinderNoTelescope = (now, why.kind.saysNoTelescope)
-            reasonName = why.kind.rawValue
+            // partialArc by how dark its dark side is (tens of levels): a real eyepiece surround is near black.
+            reasonName = why.kind.rawValue + (why.dark.map { "(dark \(Int($0 / 10) * 10)s)" } ?? "")
         }
-        if case .ring = reading.result { ringSeenThisSession = true }
+        // A telescope counts as seen only when the finder itself finds a circle in 3 of its last 10 readings (5 s): a desk
+        // gave one stray "circle" in 58 readings, kept 3 s by RingKeeper (iPhone 12, 2027-01-01 20:52), which would have
+        // stopped the No telescope count for the whole stay in Scope.
+        if case .ring = found { ringFinderHits.append(true) } else { ringFinderHits.append(false) }
+        if ringFinderHits.count > 10 { ringFinderHits.removeFirst(ringFinderHits.count - 10) }
+        if ringFinderConfirmed { ringSeenThisSession = true }
         ringReasonTally[reasonName, default: 0] += 1
         if let since = ringReasonTallySince {
             if now - since >= 30 {
@@ -8163,6 +8172,9 @@ extension CameraModel {
             // No ring in No scope: no metering correction, no ring on screen or on the remote, the drift arrow's field
             // is the whole picture.
             ringWatch = RingWatch()
+            // No telescope: the finder's readings start again in the next stay in Scope.
+            ringFinderHits = []
+            ringFinderNoTelescope = nil
             // The metering choice's correction without the ring part (Metering.swift).
             updateMetering(area: nil, blown: nil)
             if eyepieceRing != nil { eyepieceRing = nil }

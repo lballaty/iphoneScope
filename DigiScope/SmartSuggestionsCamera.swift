@@ -39,7 +39,8 @@ extension CameraModel {
         // twice a second in Scope). Logged whenever counting starts or stops, with why.
         let finder = ringFinderNoTelescope.flatMap { t - $0.at <= 1.5 ? $0.says : nil }
         let wasWhy = noTelescopeWatch.why
-        let reading = noTelescopeWatch.step(now: t, scope: real.scope, ringFound: real.ringFound, zoom: real.zoom,
+        // "Seen": the finder found a circle in 3 of its last 10 readings (one stray circle on a desk is not a telescope).
+        let reading = noTelescopeWatch.step(now: t, scope: real.scope, ringFound: ringFinderConfirmed, zoom: real.zoom,
                                             mean: real.mean, finderSaysNoTelescope: finder)
         inputs.noTelescopeFor = reading.seconds
         inputs.noTelescopeShare = reading.share

@@ -19,10 +19,14 @@ extension CameraModel {
     func tickFocusWarning(_ now: Date, inputs: SuggestionInputs) {
         let t = now.timeIntervalSinceReferenceDate
         let fixed = isFocusLocked
-        let wanted = fixed && !inputs.mounting
+        // -diagFocusCheckAlways YES (device test only): also measured with autofocus, for a sharp baseline in the log; the
+        // warning itself still needs a fixed focus.
+        let wanted = (fixed || Self.focusCheckAlways) && !inputs.mounting
         if focusBlurWanted.withLock({ $0 }) != wanted {
             focusBlurWanted.withLock { $0 = wanted }
-            CaptureDiagnostics.mark("focus check [FOCUS_CHECK]: \(wanted ? "on (focus fixed: \(scopeMode == .scope ? "Scope, infinity" : String(format: "locked at %.2f", lensPosition)))" : "off (\(fixed ? "mounting" : "autofocus"))")")
+            let on = !fixed ? "on (autofocus: test baseline only, -diagFocusCheckAlways)"
+                : "on (focus fixed: \(scopeMode == .scope ? "Scope, infinity" : String(format: "locked at %.2f", lensPosition)))"
+            CaptureDiagnostics.mark("focus check [FOCUS_CHECK]: \(wanted ? on : "off (\(fixed ? "mounting" : "autofocus"))")")
             if wanted { runFocusSelfCheckOnce() }
         }
         let reading = focusBlurReading.withLock { $0 }
@@ -68,6 +72,11 @@ extension CameraModel {
     func focusWarningWasDrawn(since: Double) {
         guard focusWarning?.since == since, focusWarningDrawn != since else { return }
         focusWarningDrawn = since
+    }
+
+    /// -diagFocusCheckAlways YES (diagnostics only): measure with autofocus too (focuswarning.sh's sharp baseline).
+    static var focusCheckAlways: Bool {
+        CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagFocusCheckAlways")
     }
 
     /// -diagFakeFocusWarning YES (diagnostics only): the layout matrix's fixed warning.
@@ -133,5 +142,7 @@ extension CameraModel {
         guard isFocusLocked, let width = focusWarningWatch.latestWidth else { return }
         r.focusEdgeWidthPx = (width * 10).rounded() / 10
         if focusWarningWatch.judgedBlurred { r.focusCheck = SetupRecord.outOfFocus }
+        CaptureDiagnostics.mark(String(format: "focus check in the photo's record [FOCUS_RECORD]: %@, edge width %.1f px",
+                                       r.focusCheck ?? "sharp", width))
     }
 }

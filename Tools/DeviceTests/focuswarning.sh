@@ -12,7 +12,8 @@
 #                                      rule's 20 s plus the 5 s start quiet), and "SUGGEST_CHIP drawn kind=noTelescope"
 #              The finder's reasons ([RING_REASONS]) and the widths are printed for the record. Settings are backed up first
 #              and put back after (Scope mode, the suggestion switches as found); mounting found on is turned off for the
-#              run and back on after; preferences compared before and after. Takes no photos.
+#              run and back on after; preferences compared before and after. Zoom 1× (-diagZoom) and one test photo at
+#              35 s (-diagAutoShoot): focuswarn-photo-record needs its "[FOCUS_RECORD]: Out of focus" line.
 #              Usage: run-all.sh --only "script:$PWD/Tools/DeviceTests/focuswarning.sh" (camera-only: DEVICE_CAMERA_ONLY=1)
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a08f7c27d5a372940)
 # Created: 2027-01-01
@@ -39,8 +40,16 @@ EOF
 )
 T0=$(now)
 # Scope (scopeMode absent = Scope), suggestions on with none turned off; nothing faked.
-cam fw_scope_desk $WAIT -diagPutBackKeys '{"present":{},"absent":["scopeMode","suggestionsTurnedOff"]}' -suggestionsEnabled YES
+# Zoom 1× 3 s after launch (-diagZoom with -diagAutoShoot: the saved Scope zoom may be past the rule's 1.2×, iPhone 12
+# run 2027-01-01 20:52: 2.1×), and one photo at 35 s, taken with the focus at infinity on the near desk: its setup
+# record must say "Out of focus" (Review's badge reads it).
+cam fw_scope_desk $WAIT -diagPutBackKeys '{"present":{},"absent":["scopeMode","suggestionsTurnedOff"]}' -suggestionsEnabled YES \
+  -diagZoom 1 -diagAutoShoot 1 -diagAutoShootFirst 35
 T1=$(now)
+# The sharp baseline: the same desk in No scope (autofocus), the measure read anyway (-diagFocusCheckAlways): its widths
+# must stay under the warning's, and no warning may show (autofocus never shows one).
+cam fw_noscope_baseline 25 -diagPutBackKeys '{"present":{"scopeMode":"noScope"},"absent":[]}' -diagFocusCheckAlways YES
+T2=$(now)
 if [[ -n ${MOUNTING_BY:-} ]]; then
   cam fw_mounting_back 8 -diagPutBackKeys "{\"present\":{\"mountingMode.on\":true,\"mountingMode.by\":\"$MOUNTING_BY\"},\"absent\":[]}"
 fi
@@ -52,16 +61,21 @@ xcrun devicectl device process launch --device "$C" --terminate-existing "$B" >/
 sleep 6
 prefs "$C" "$OUT/fw-prefs-after.plist"
 
-python3 -I - "$OUT/fw-camera.jsonl" "$T0" "$T1" > "$OUT/fw-verdicts.txt" <<'EOF'
-import json, sys
+python3 -I - "$OUT/fw-camera.jsonl" "$T0" "$T1" "$T2" > "$OUT/fw-verdicts.txt" <<'EOF'
+import json, re, sys
 from datetime import datetime
-path, t0, t1 = sys.argv[1:]
-rows = []
+path, t0, t1, t2 = sys.argv[1:]
+rows, base = [], []
 for line in open(path, encoding="utf-8"):
     try: j = json.loads(line)
     except ValueError: continue
     t, e = j.get("time", ""), j.get("event", "")
     if t0 <= t < t1: rows.append((t, e))
+    elif t1 <= t < t2: base.append((t, e))
+widths = [float(m.group(1)) for _, e in base for m in [re.search(r"\[FOCUS_CHECK\]: edge width ([0-9.]+) px", e)] if m]
+warned = [e for _, e in base if e.startswith("out-of-focus warning shown")]
+print("focuswarn-sharp-baseline", "PASS" if widths and max(widths) < 9 and not warned else "FAIL",
+      f"No scope, autofocus, same desk: widths {widths} px (the warning shows at 9), warnings {len(warned)}")
 def say(name, ok, note): print(name, "PASS" if ok else "FAIL", note.replace("\n", " "))
 def first(lines, n=240): return lines[0][1][:n] if lines else "none"
 def sec(t):
@@ -83,6 +97,8 @@ delay = (sec(chip[0][0]) - sec(start[0][0])) if chip and start and sec(chip[0][0
 say("notelescope-chip", bool(chip) and bool(chipDrawn) and delay is not None and delay <= 30,
     f"after {delay:.1f} s from camera running" if delay is not None else f"shown {len(chip)}, camera running {len(start)}"
     + f"; drawn {len(chipDrawn)}; {first(chip)}")
+record = [r for r in rows if "[FOCUS_RECORD]" in r[1]]
+say("focuswarn-photo-record", any("Out of focus" in e for _, e in record), first(record))
 reasons = [r for r in rows if "[RING_REASONS]" in r[1]]
 watch = [r for r in rows if "[NO_TELESCOPE_WATCH]" in r[1]]
 print("focuswarn-info INFO", "ring reasons: " + (" | ".join(e[e.find("]:") + 3:][:120] for _, e in reasons[:3]) or "none")

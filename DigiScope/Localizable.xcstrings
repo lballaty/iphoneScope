@@ -14643,13 +14643,13 @@
         }
       }
     },
-    "No telescope seen: Scope keeps focus at infinity, so nearer things blur." : {
+    "No telescope seen: focus is fixed at infinity." : {
       "comment" : "Suggestion chip: Scope mode in daylight and no eyepiece circle seen for about 20 s",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dalekohled není vidět: režim ostří na nekonečno, bližší věci jsou neostré."
+            "value" : "Dalekohled není vidět: ostření je pevně na nekonečnu."
           }
         }
       }
@@ -27098,16 +27098,16 @@
     "Warning: %@. %@" : {
       "comment" : "VoiceOver: the out-of-focus warning; the values are its two lines",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Warning: %1$@. %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Upozornění: %1$@. %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning: %1$@. %2$@"
           }
         }
       }

@@ -52,7 +52,7 @@
     <string name="suggest_action_bracket">Bracket</string>
     <string name="suggest_why_backlit">Suggested because part of the picture is blown out while most of it is dark.</string>
     <!-- noTelescope: Scope mode in daylight and no eyepiece circle seen for about 20 s. -->
-    <string name="suggest_no_telescope">No telescope seen: Scope keeps focus at infinity, so nearer things blur.</string>
+    <string name="suggest_no_telescope">No telescope seen: focus is fixed at infinity.</string>
     <string name="suggest_action_no_scope">Switch to No scope</string>
     <string name="suggest_why_no_telescope">Suggested because for about 20 seconds the picture has been bright with no dark eyepiece circle around it. No scope focuses automatically.</string>
 </resources>

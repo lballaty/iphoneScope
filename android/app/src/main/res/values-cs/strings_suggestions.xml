@@ -41,7 +41,7 @@
     <string name="suggest_backlit_bracket">Jasné pozadí, tmavý objekt: expoziční řada 3 snímků zachytí obojí.</string>
     <string name="suggest_action_bracket">Řada</string>
     <string name="suggest_why_backlit">Navrženo, protože část obrazu je přepálená, zatímco většina je tmavá.</string>
-    <string name="suggest_no_telescope">Dalekohled není vidět: režim ostří na nekonečno, bližší věci jsou neostré.</string>
+    <string name="suggest_no_telescope">Dalekohled není vidět: ostření je pevně na nekonečnu.</string>
     <string name="suggest_action_no_scope">Bez dalekohledu</string>
     <string name="suggest_why_no_telescope">Navrženo, protože asi 20 sekund je obraz světlý a kolem něj není tmavý kruh okuláru. Bez dalekohledu ostří automaticky.</string>
 </resources>

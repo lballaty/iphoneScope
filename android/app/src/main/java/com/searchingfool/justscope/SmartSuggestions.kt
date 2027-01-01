@@ -458,6 +458,10 @@ object SmartSuggestions {
  * its truth table. Not thread-safe: CameraController steps it on the main thread.
  */
 class NoTelescopeWatch {
+    companion object {
+        /** The ring input means "the finder found a circle in this many of its last 10 readings" (the caller counts). */
+        const val RING_HITS_NEEDED = 3
+    }
     var inScope = false
         private set
     var ringSeenInScope = false
