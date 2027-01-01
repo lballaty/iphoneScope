@@ -14,6 +14,8 @@
 #              Needs lib.sh and config.local.sh (see README).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket)
 # Created: 2026-12-30
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): its own found/after files, never run-all's found-camera.plist (focusbracket.sh overwrote it)
 export DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -46,7 +48,7 @@ if [[ ! -d $APP ]]; then
 fi
 install_app "$C" "$APP" camera
 sleep 4
-prefs "$C" "$OUT/found-camera.plist"
+prefs "$C" "$OUT/bracketing-found-camera.plist"
 pull_optional "$C" Documents/Diagnostics/test-photo-ids.txt "$OUT/ids-before.txt" || : > "$OUT/ids-before.txt"
 
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -68,8 +70,8 @@ fi
 
 # Settings as found: the camera settings of both modes (metering, bracket, mode, exposure) and the zebra level.
 cam camera_plain 5
-prefs "$C" "$OUT/after-camera.plist"
-python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" > "$OUT/bracketing-settings.txt" <<'EOF'
+prefs "$C" "$OUT/bracketing-after-camera.plist"
+python3 -I - "$OUT/bracketing-found-camera.plist" "$OUT/bracketing-after-camera.plist" > "$OUT/bracketing-settings.txt" <<'EOF'
 import json, plistlib, sys
 def load(p):
     with open(p, "rb") as f:

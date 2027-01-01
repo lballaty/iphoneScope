@@ -14,6 +14,8 @@
 # Created: 2026-12-12
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the saved photo's setup
 #               record ("long stack SELF-CHECK PASS: setup record in the photo") is required
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): BLOCKED-HEAT instead of FAIL when the app stopped the stacks for heat (lib.sh heat_watch)
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
@@ -33,6 +35,7 @@ echo "$L" | grep -o '"event":"long stack \(start\|stopped\|SELF-CHECK\)[^"]*' | 
 # Build 5 (2026-12-14): the saved photo carries the setup record like every other photo (read back in the app).
 record=$(echo "$L" | grep -c 'long stack SELF-CHECK PASS: setup record in the photo (mode LongStack')
 note="$starts starts, $frames frame lines, stopped by the shutter $user, by the battery $battery, self-checks PASS $checks, saved $saved, setup records $record, failures $bad"
+heat_watch "$OUT/longstack-camera.jsonl" "$START"
 if [[ $starts -ge 2 && $frames -ge 5 && $user -ge 1 && $battery -ge 1 && $checks -ge 5 && $saved -eq 1 && $record -eq 1 && $bad -eq 0 ]]; then
   result longstack PASS "$note"
 else

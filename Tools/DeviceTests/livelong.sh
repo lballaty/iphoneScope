@@ -19,6 +19,7 @@
 # Created: 2026-12-30
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f): livelong-longexposure-frames (each frame is the photo itself); the error check counts "long stack SELF-CHECK FAIL" and NO PHOTO; in the suite the user's settings are put back first
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 gate2): capture verdicts BLOCKED-HEAT instead of FAIL when the app stopped the long exposure for heat (gate 2027-01-01: "long stack stopped: phone too hot (thermal critical); taken 0"; lib.sh heat_watch); settings as found still FAIL
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 mkdir -p "$OUT"
@@ -111,7 +112,9 @@ bad = [e for t, e, lvl in rows if t1 <= t < t3 and (("LIVE_COMPOSITE" in e and (
                                                     or e.startswith("long stack SELF-CHECK FAIL") or "NO PHOTO" in e)]
 say("livelong-errors", not bad, f"{len(bad)} failure lines" + (f": {bad[0][:200]}" if bad else ""))
 EOF
+heat_watch "$OUT/livelong-camera.jsonl" "$T1"
 cat "$OUT/livelong-verdicts.txt" | while read -r name verdict note; do result "$name" "$verdict" "$note"; done
+heat_unwatch
 
 # Settings as found: the preferences before and after, without the test's own diagnostics keys.
 python3 -I - "$OUT/livelong-prefs-before.plist" "$OUT/livelong-prefs-after.plist" > "$OUT/livelong-prefs-diff.txt" <<'EOF'

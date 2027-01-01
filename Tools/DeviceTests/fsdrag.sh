@@ -15,6 +15,8 @@
 #              Usage: JUSTSCOPE_TEST_CAMERA_ID=<id> DEVICE_CAMERA_ONLY=1 zsh Tools/DeviceTests/fsdrag.sh
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/fsdragfix)
 # Created: 2026-12-30
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): its own found/after files, never run-all's found-camera.plist (focusbracket.sh overwrote it)
 
 export DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
@@ -22,7 +24,7 @@ require_unlocked
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="${FSDRAG_DERIVED_DATA:-$DERIVED_DATA-uitests}"
 
-prefs "$C" "$OUT/found-camera.plist"
+prefs "$C" "$OUT/fsdrag-found-camera.plist"
 if [[ ${FSDRAG_SKIP_BUILD:-0} != 1 ]]; then
   say "build UI tests"
   xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
@@ -42,10 +44,10 @@ for t in testScopeDragsTrackTheFinger testNoScopeShutterLimitDrags; do
 done
 
 # The screen's own settings back as found, app left open in normal view as found.
-launch "$C" camera -isRemoteMode NO -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
+launch "$C" camera -isRemoteMode NO -diagPutBackKeys "$(putback_json "$OUT/fsdrag-found-camera.plist")"
 sleep 4
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/fsdrag-app-log.jsonl"
-prefs "$C" "$OUT/after-camera.plist"
+prefs "$C" "$OUT/fsdrag-after-camera.plist"
 
 verdict=$(python3 -I - "$since" "$OUT/fsdrag-app-log.jsonl" <<'EOF'
 import json, math, re, sys
@@ -124,7 +126,7 @@ if [[ $rc -eq 0 && $verdict == PASS* ]]; then result fsdrag PASS "${verdict#PASS
 else result fsdrag FAIL "UI tests exit $rc; ${verdict#* }"; fi
 
 # The camera's saved exposure, found and now (the tests end in auto; a manual exposure left behind is a FAIL).
-python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" <<'EOF' | tee -a "$OUT/run.log"
+python3 -I - "$OUT/fsdrag-found-camera.plist" "$OUT/fsdrag-after-camera.plist" <<'EOF' | tee -a "$OUT/run.log"
 import json, plistlib, sys
 def cam(p, k):
     try: return json.loads(plistlib.load(open(p, "rb")).get(k, b"{}"))

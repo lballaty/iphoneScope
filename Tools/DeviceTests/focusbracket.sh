@@ -15,6 +15,10 @@
 #              again after. justScope is left open in front. Camera phone only. Needs lib.sh and config.local.sh.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14)
 # Created: 2026-12-31
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): its own found/after files (focusbracket-found-camera.plist): run inside run-all it wrote
+#               run-all's found-camera.plist mid-run, with the suite's settings backup in it (gate 2027-01-01 found-state FAIL);
+#               the capture verdict BLOCKED-HEAT instead of FAIL when the app held a capture for heat (lib.sh heat_watch)
 export DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -47,7 +51,7 @@ if [[ ! -d $APP ]]; then
 fi
 install_app "$C" "$APP" camera
 sleep 4
-prefs "$C" "$OUT/found-camera.plist"
+prefs "$C" "$OUT/focusbracket-found-camera.plist"
 pull_optional "$C" Documents/Diagnostics/test-photo-ids.txt "$OUT/ids-before.txt" || : > "$OUT/ids-before.txt"
 
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -58,6 +62,7 @@ for i in {1..45}; do
   pull "$C" Documents/Diagnostics/log.jsonl "$OUT/focusbracket-camera.jsonl" || continue
   if log_since "$OUT/focusbracket-camera.jsonl" "$since" | grep -q '"event":"focus bracket test: end'; then done=1; break; fi
 done
+[[ -f "$OUT/focusbracket-camera.jsonl" ]] && heat_watch "$OUT/focusbracket-camera.jsonl" "$since"
 if [[ $done -ne 1 ]]; then
   result focusbracket FAIL "no 'focus bracket test: end' within 6 min (log $OUT/focusbracket-camera.jsonl)"
 else
@@ -66,13 +71,14 @@ else
   first=$(head -1 "$OUT/focusbracket-check.txt")
   if [[ $rc -eq 0 ]]; then result focusbracket PASS "$first"; else result focusbracket FAIL "$first (details $OUT/focusbracket-check.txt)"; fi
 fi
+heat_unwatch
 
 # Settings as found: both modes' camera settings (bracket, focus bracket, merge, mode, exposure), Scope mode, mounting mode.
 # Keys the run created (No scope's settings on a phone never put in No scope, scopeMode; first device run 2026-12-31) are
 # removed by the put-back launch (-diagPutBackKeys "found").
-cam camera_putback 6 -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
-prefs "$C" "$OUT/after-camera.plist"
-python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" > "$OUT/focusbracket-settings.txt" <<'EOF'
+cam camera_putback 6 -diagPutBackKeys "$(putback_json "$OUT/focusbracket-found-camera.plist")"
+prefs "$C" "$OUT/focusbracket-after-camera.plist"
+python3 -I - "$OUT/focusbracket-found-camera.plist" "$OUT/focusbracket-after-camera.plist" > "$OUT/focusbracket-settings.txt" <<'EOF'
 import json, plistlib, sys
 def load(p):
     with open(p, "rb") as f:
