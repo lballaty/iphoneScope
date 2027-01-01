@@ -107,7 +107,9 @@ if let r = panel.range(of: "static func sizingState(_ s: RemoteState) -> RemoteS
    let end = panel[r.upperBound...].range(of: "return k") {
     let body = String(panel[r.upperBound..<end.lowerBound])
     for field in ["lensPosition", "exposureDuration", "iso", "exposureBias", "temperature", "tint", "zoom", "countdown",
-                  "burstProgress", "pendingSaves", "shotsTaken", "focusReading", "scopeFocus?.reading", "levelTilt", "audioLevel"] {
+                  "burstProgress", "pendingSaves", "shotsTaken", "focusReading", "scopeFocus?.reading", "levelTilt", "audioLevel",
+                  // The first device run's [PANEL_SIZING] lines: "changed: slowShutter" once a second in a Long exposure.
+                  "slowShutter?.liveDuration", "slowShutter?.liveISO", "slowShutter?.exposingSeconds", "slowShutter?.longExposureFrames"] {
         check("source: sizingState holds \(field) still", body.contains("k.\(field) ="))
     }
 } else {

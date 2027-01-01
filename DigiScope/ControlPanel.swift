@@ -723,6 +723,15 @@ struct ControlPanel: View {
         k.setups = nil
         k.scopeFocus?.reading = nil
         k.scopeFocus?.awaitingFrames = false
+        // The slow shutter's live view and countdown (first device run of this fix, 2027-01-01 12:43: [PANEL_SIZING]
+        // "changed: slowShutter" about once a second during a Long exposure). The tabs read only deviceMaxDuration,
+        // isoAuto and isoCeiling.
+        k.slowShutter?.liveDuration = 1.0 / 15
+        k.slowShutter?.liveISO = 100
+        k.slowShutter?.liveDarkerStops = s.slowShutter?.liveDarkerStops.map { _ in 0 }
+        k.slowShutter?.autoISOShortStops = s.slowShutter?.autoISOShortStops.map { _ in 0 }
+        k.slowShutter?.exposingSeconds = s.slowShutter?.exposingSeconds.map { _ in 0 }
+        k.slowShutter?.longExposureFrames = s.slowShutter?.longExposureFrames.map { _ in 0 }
         return k
     }
 
