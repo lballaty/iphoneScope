@@ -56,8 +56,10 @@ extension CameraModel {
         // A reading line every 10 s while the check runs: the value behind the warning, whatever it decides.
         if wanted, let r = reading, t - lastFocusCheckLine >= 10 {
             lastFocusCheckLine = t
-            CaptureDiagnostics.mark(String(format: "focus check [FOCUS_CHECK]: edge width %@ (%d edges, contrast %.0f), zoom %.1f×, %@, warning %@; measure %.2f ms",
-                                           r.width.map { String(format: "%.1f px", $0) } ?? "not judged", r.edges, r.contrast, r.zoom,
+            CaptureDiagnostics.mark(String(format: "focus check [FOCUS_CHECK]: edge width %@ (p10 %@, p50 %@; %d edges, contrast %.0f), zoom %.1f×, %@, warning %@; measure %.2f ms",
+                                           r.width.map { String(format: "%.1f px", $0) } ?? "not judged",
+                                           r.p10.map { String(format: "%.0f", $0) } ?? "-", r.p50.map { String(format: "%.0f", $0) } ?? "-",
+                                           r.edges, r.contrast, r.zoom,
                                            focusWarningWatch.judgedBlurred ? "blurred" : "sharp",
                                            focusWarningWatch.shown == nil ? "off" : focusWarningWatch.dismissed ? "tapped away" : "on", r.ms))
         }

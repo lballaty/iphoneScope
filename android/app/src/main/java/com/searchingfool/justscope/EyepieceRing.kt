@@ -66,8 +66,22 @@ object EyepieceRing {
     sealed class Result {
         data class Found(val ring: Ring) : Result()
         /** [why]: the text for the log; [kind]: the typed reason (a reason made from text alone is [NoRingKind.OTHER]). */
-        data class None(val why: String, val kind: NoRingKind = NoRingKind.OTHER) : Result()
+        data class None(val why: String, val kind: NoRingKind = NoRingKind.OTHER, val dark: Double? = null) : Result() {
+            /**
+             * This reading says "no telescope" (the iPhone's NoRing.saysNoTelescope): a reason that found no circle, or an
+             * arc whose dark side is not black (a room's darker part); an arc with a black surround (a telescope zoomed
+             * in) never counts.
+             */
+            val saysNoTelescope: Boolean get() =
+                if (kind == NoRingKind.PARTIAL_ARC) (dark ?: 0.0) >= BLACK_SURROUND else kind.noCircleFound
+        }
     }
+
+    /**
+     * An eyepiece's surround is near black, so an arc whose dark side is at least this bright (0–255) is a room's darker
+     * part (iPhone 12 desk 2027-01-01: partialArc with the dark side at 50–69).
+     */
+    const val BLACK_SURROUND = 25.0
 
     /**
      * Why the finder found no ring, as a typed reason (the smart suggestion "No telescope seen" reads the kind, never the
@@ -80,14 +94,19 @@ object EyepieceRing {
         BRIGHT_NOT_CIRCLE("brightNotCircle"), CORNERS_NOT_DARK("cornersNotDark"), ZOOM_TOO_BIG("zoomTooBig"), NO_FRAME("noFrame"),
         OTHER("other");
 
+        /** The brief's two daylight reasons: "no dark edge" and "corners not dark". */
+        val daylight: Boolean get() = this == NO_DARK_EDGE || this == CORNERS_NOT_DARK
+
         /**
-         * The picture has no dark surround that an eyepiece's image circle always has: "no dark edge" (dark and bright
-         * too close, as in daylight with no scope) or "corners not dark" (a circle-like shape, but the corners are as
-         * bright as the picture). Not "only N° of the circle's edge seen": that is a telescope zoomed in past its circle.
-         * The other reasons are left out: a dark scene ("bright area too small"), one brightness, or edges a noisy real
-         * circle can give (SmartSuggestions.NO_TELESCOPE_*).
+         * Reasons that say the finder saw the picture and found no circle in it (iPhone 12 desk, no telescope, 2027-01-01:
+         * notOnCircle 53 of 58 at 1×, so the daylight reasons alone never fire in a room). Left out: a dark or plain picture
+         * and partialArc (see [Result.None.saysNoTelescope]).
          */
-        val saysNoTelescope: Boolean get() = this == NO_DARK_EDGE || this == CORNERS_NOT_DARK
+        val noCircleFound: Boolean get() = when (this) {
+            NO_DARK_EDGE, CORNERS_NOT_DARK, FEW_EDGES, NO_CIRCLE, NOT_ON_CIRCLE, EDGES_SPREAD, CENTRE_OUTSIDE,
+            CIRCLE_TOO_SMALL, BRIGHT_NOT_CIRCLE, ZOOM_TOO_BIG -> true
+            else -> false
+        }
     }
 
     /** Margin kept inside the circle when fitting the zoom (its edge is soft). */
@@ -187,7 +206,7 @@ object EyepieceRing {
             return Result.None(f("circle centre outside the frame (%.2f,%.2f)", c[0] / w, c[1] / h), NoRingKind.CENTRE_OUTSIDE)
         }
         val arc = arcSeen(kept, c[0], c[1])
-        if (arc < MIN_ARC_DEGREES) return Result.None("only $arc° of the circle's edge seen (needs $MIN_ARC_DEGREES°)", NoRingKind.PARTIAL_ARC)
+        if (arc < MIN_ARC_DEGREES) return Result.None("only $arc° of the circle's edge seen (needs $MIN_ARC_DEGREES°)", NoRingKind.PARTIAL_ARC, darkMean)
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom
         // (iPhone 12 indoors without a scope, 2026-12-19: a dark room gave "circles" of 1% of the height, fit ×64).

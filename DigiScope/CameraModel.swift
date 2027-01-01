@@ -7895,7 +7895,7 @@ extension CameraModel {
         switch found {
         case .ring: ringFinderNoTelescope = (now, false)
         case .none(let why):
-            ringFinderNoTelescope = (now, why.kind.saysNoTelescope)
+            ringFinderNoTelescope = (now, why.saysNoTelescope)
             // partialArc by how dark its dark side is (tens of levels): a real eyepiece surround is near black.
             reasonName = why.kind.rawValue + (why.dark.map { "(dark \(Int($0 / 10) * 10)s)" } ?? "")
         }

@@ -215,23 +215,32 @@ class EyepieceRingTest {
         // Daylight with no scope (low contrast, no dark surround): noDarkEdge, which says no telescope.
         val daylight = ByteArray(w * h)
         for (y in 0 until h) for (x in 0 until w) daylight[y * w + x] = (140 + 30 * sin(x * 0.21) * cos(y * 0.17)).toInt().toByte()
-        val dayKind = kindOf(EyepieceRing.find(daylight, w, h))
+        val day = EyepieceRing.find(daylight, w, h)
+        val dayKind = kindOf(day)
         assertEquals(EyepieceRing.NoRingKind.NO_DARK_EDGE, dayKind)
-        assertTrue(dayKind!!.saysNoTelescope)
-        // A telescope zoomed in a little (circle radius 0.55 of the long side, cut on every side): partialArc, not "no telescope".
+        assertTrue((day as EyepieceRing.Result.None).saysNoTelescope)
+        // A telescope zoomed in a little (circle radius 0.55 of the long side, cut on every side, black surround):
+        // partialArc, not "no telescope".
         val cut = EyepieceRing.find(ring(80.0, 60.0, 0.55 * 160), w, h)
         assertEquals("$cut", EyepieceRing.NoRingKind.PARTIAL_ARC, kindOf(cut))
+        assertFalse((cut as EyepieceRing.Result.None).saysNoTelescope)
+        // A room's arc (iPhone 12 desk: dark side 50–69) counts, a black one never; the desk's notOnCircle counts.
+        assertTrue(EyepieceRing.Result.None("x", EyepieceRing.NoRingKind.PARTIAL_ARC, 55.0).saysNoTelescope)
+        assertFalse(EyepieceRing.Result.None("x", EyepieceRing.NoRingKind.PARTIAL_ARC, 6.0).saysNoTelescope)
+        assertTrue(EyepieceRing.Result.None("x", EyepieceRing.NoRingKind.NOT_ON_CIRCLE).saysNoTelescope)
         // Zoomed in further the circle fills the frame: that also reads "no dark edge", which is why the suggestion asks for
         // zoom <= SmartSuggestions.NO_TELESCOPE_MAX_ZOOM (the 60× circle, radius 0.42, is 0.50 at 1.2× and found whole).
         val fill = EyepieceRing.find(ring(80.0, 60.0, 0.7 * 160), w, h)
         assertEquals("$fill", EyepieceRing.NoRingKind.NO_DARK_EDGE, kindOf(fill))
         found(EyepieceRing.find(ring(80.0, 60.0, 0.50 * 160), w, h))
-        assertFalse(EyepieceRing.NoRingKind.PARTIAL_ARC.saysNoTelescope)
         // Night (the Moon alone): a reason, but not "no telescope".
-        val nightKind = kindOf(EyepieceRing.find(ring(80.0, 60.0, 16.0, inside = 230.0), w, h))
-        assertTrue("$nightKind", nightKind != null && !nightKind.saysNoTelescope)
+        val night = EyepieceRing.find(ring(80.0, 60.0, 16.0, inside = 230.0), w, h)
+        assertTrue("$night", night is EyepieceRing.Result.None && !night.saysNoTelescope)
         assertEquals(listOf(EyepieceRing.NoRingKind.NO_DARK_EDGE, EyepieceRing.NoRingKind.CORNERS_NOT_DARK),
-            EyepieceRing.NoRingKind.entries.filter { it.saysNoTelescope })
+            EyepieceRing.NoRingKind.entries.filter { it.daylight })
+        for (k in listOf(EyepieceRing.NoRingKind.BRIGHT_AREA_TOO_SMALL, EyepieceRing.NoRingKind.ONE_BRIGHTNESS,
+                EyepieceRing.NoRingKind.FRAME_TOO_SMALL, EyepieceRing.NoRingKind.NO_FRAME, EyepieceRing.NoRingKind.OTHER,
+                EyepieceRing.NoRingKind.PARTIAL_ARC)) assertFalse("$k", k.noCircleFound)
         // A reason made from text alone is OTHER with its text; the keys are the iPhone's raw values.
         val literal = EyepieceRing.Result.None("x")
         assertEquals(EyepieceRing.NoRingKind.OTHER, literal.kind); assertEquals("x", literal.why)

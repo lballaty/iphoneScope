@@ -390,12 +390,20 @@ print(String(format: "info: fit of 36 points: Taubin %.4f ms, Kåsa (before) %.4
 // no scope (low contrast, no dark surround) says noDarkEdge; a circle cut on every side (a telescope zoomed in) says
 // partialArc, which is not "no telescope"; a night frame (little bright) is not "no telescope" either.
 func kind(_ r: EyepieceRing.Result) -> EyepieceRing.NoRing.Kind? { if case .none(let n) = r { return n.kind }; return nil }
+func says(_ r: EyepieceRing.Result) -> Bool? { if case .none(let n) = r { return n.saysNoTelescope }; return nil }
 var daylight = [UInt8](repeating: 0, count: pw * ph)
 for y in 0..<ph { for x in 0..<pw { daylight[y * pw + x] = UInt8(140 + 30 * sin(Double(x) * 0.21) * cos(Double(y) * 0.17)) } }
-let dayKind = kind(EyepieceRing.find(luma: daylight, width: pw, height: ph))
-check("daylight, no scope: typed reason noDarkEdge, says no telescope", dayKind == .noDarkEdge && dayKind?.saysNoTelescope == true, "\(String(describing: dayKind))")
-let cutKind = kind(EyepieceRing.find(luma: portrait(60, 80, 0.55 * 160), width: pw, height: ph))
-check("telescope zoomed in a little (circle radius 0.55, cut on every side): partialArc, not 'no telescope'", cutKind == .partialArc, "\(String(describing: cutKind))")
+let dayResult = EyepieceRing.find(luma: daylight, width: pw, height: ph)
+let dayKind = kind(dayResult)
+check("daylight, no scope: typed reason noDarkEdge, says no telescope", dayKind == .noDarkEdge && says(dayResult) == true, "\(String(describing: dayKind))")
+let cutResult = EyepieceRing.find(luma: portrait(60, 80, 0.55 * 160), width: pw, height: ph)
+let cutKind = kind(cutResult)
+check("telescope zoomed in a little (circle radius 0.55, cut on every side, black surround): partialArc, not 'no telescope'",
+      cutKind == .partialArc && says(cutResult) == false, "\(String(describing: cutKind))")
+// A room's arc (device, desk 2027-01-01: partialArc with the dark side at 50–69 of 255) counts; a black one never.
+check("partialArc with a dark side of 55 says no telescope; of 6 (black) does not",
+      EyepieceRing.NoRing(.partialArc, "x", dark: 55).saysNoTelescope && !EyepieceRing.NoRing(.partialArc, "x", dark: 6).saysNoTelescope)
+check("the desk's notOnCircle (53 of 58 readings at 1×) says no telescope", EyepieceRing.NoRing(.notOnCircle, "x").saysNoTelescope)
 // Zoomed in further the circle fills the frame and the dark corners are too small to tell: that also reads "no dark
 // edge", which is why the suggestion asks for zoom ≤ SmartSuggestions.noTelescopeMaxZoom (1.2×: the largest circle
 // measured on the scope, radius 0.42 at 60×, is 0.50 there and is found whole).
@@ -404,11 +412,12 @@ check("circle filling the frame (radius 0.7) reads noDarkEdge: the zoom limit is
 if case .ring = EyepieceRing.find(luma: portrait(60, 80, 0.50 * 160), width: pw, height: ph) {
     check("the 60× circle (0.42) at 1.2× (radius 0.50) is still found whole", true)
 } else { check("the 60× circle (0.42) at 1.2× (radius 0.50) is still found whole", false) }
-check("partialArc never says no telescope", !EyepieceRing.NoRing.Kind.partialArc.saysNoTelescope)
-let nightKind = kind(EyepieceRing.find(luma: portrait(60, 80, 16, inside: 230), width: pw, height: ph))
-check("night (the Moon alone): not 'no telescope'", nightKind != nil && nightKind?.saysNoTelescope == false, "\(String(describing: nightKind))")
-check("only noDarkEdge and cornersNotDark say no telescope",
-      EyepieceRing.NoRing.Kind.allCases.filter(\.saysNoTelescope) == [.noDarkEdge, .cornersNotDark])
+let nightResult = EyepieceRing.find(luma: portrait(60, 80, 16, inside: 230), width: pw, height: ph)
+check("night (the Moon alone): not 'no telescope'", kind(nightResult) != nil && says(nightResult) == false, "\(String(describing: kind(nightResult)))")
+check("dark, plain or unknown pictures never say no telescope",
+      ([.brightAreaTooSmall, .oneBrightness, .frameTooSmall, .noFrame, .other, .partialArc] as [EyepieceRing.NoRing.Kind]).allSatisfy { !$0.noCircleFound })
+check("the daylight reasons are noDarkEdge and cornersNotDark",
+      EyepieceRing.NoRing.Kind.allCases.filter(\.daylight) == [.noDarkEdge, .cornersNotDark])
 let literal: EyepieceRing.NoRing = "x"
 check("a string literal is an .other reason with its text", literal.kind == .other && literal.text == "x" && "\(literal)" == "x")
 

@@ -70,12 +70,33 @@ enum EyepieceRing {
             case frameTooSmall, oneBrightness, noDarkEdge, brightAreaTooSmall, fewEdges, noCircle, notOnCircle, edgesSpread,
                  centreOutside, partialArc, circleTooSmall, brightNotCircle, cornersNotDark, zoomTooBig, noFrame, other
 
-            /// The picture has no dark surround that an eyepiece's image circle always has: "no dark edge" (dark and
-            /// bright too close, as in daylight with no scope) or "corners not dark" (a circle-like shape, but the
-            /// corners are as bright as the picture). Not "only N° of the circle's edge seen": that is a telescope
-            /// zoomed in past its circle. The other reasons are left out: a dark scene ("bright area too small"), one
-            /// brightness, or edges a noisy real circle can give (SmartSuggestions.noTelescope).
-            var saysNoTelescope: Bool { self == .noDarkEdge || self == .cornersNotDark }
+            /// The brief's two daylight reasons: "no dark edge" (dark and bright too close) and "corners not dark".
+            var daylight: Bool { self == .noDarkEdge || self == .cornersNotDark }
+            /// Reasons that say the finder saw the picture and found no circle in it. On the iPhone 12 on a desk with no
+            /// telescope (2027-01-01 21:5x) the finder said notOnCircle 53 of 58 times at 1× (noDarkEdge once), and
+            /// partialArc 56 of 58 at 2.1×; so the daylight reasons alone never fire in a room. Left out: a dark or plain
+            /// picture (brightAreaTooSmall, oneBrightness, frameTooSmall, noFrame, other) and partialArc (handled by
+            /// NoRing.saysNoTelescope: only with a dark side that is not black).
+            var noCircleFound: Bool {
+                switch self {
+                case .noDarkEdge, .cornersNotDark, .fewEdges, .noCircle, .notOnCircle, .edgesSpread, .centreOutside,
+                     .circleTooSmall, .brightNotCircle, .zoomTooBig: return true
+                default: return false
+                }
+            }
+        }
+
+        /// An eyepiece's surround is near black (synthetic 6 of 255; the metering brightens the image, not the black),
+        /// so an arc whose dark side is at least this bright is a room's darker part, not an eyepiece (desk 2027-01-01:
+        /// partialArc with the dark side at 50–69).
+        static let blackSurround = 25.0
+
+        /// This reading says "no telescope" for the No telescope seen suggestion (which also needs zoom ≤ 1.2×, where a
+        /// real circle is found whole, and no circle found in 3 of the last 10 readings): a reason that found no circle,
+        /// or an arc whose dark side is not black. An arc with a black surround (a telescope zoomed in) never counts.
+        var saysNoTelescope: Bool {
+            if kind == .partialArc { return (dark ?? 0) >= Self.blackSurround }
+            return kind.noCircleFound
         }
         var kind: Kind
         var text: String

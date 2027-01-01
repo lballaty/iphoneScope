@@ -5075,7 +5075,11 @@ class CameraController(private val context: Context) {
     private fun noteRingReason(found: EyepieceRing.Result, now: Long, frameZoom: Double) {
         val reasonName = when (found) {
             is EyepieceRing.Result.Found -> { ringFinderNoTelescope = now to false; "ring" }
-            is EyepieceRing.Result.None -> { ringFinderNoTelescope = now to found.kind.saysNoTelescope; found.kind.key }
+            is EyepieceRing.Result.None -> {
+                ringFinderNoTelescope = now to found.saysNoTelescope
+                // partialArc by how dark its dark side is (tens of levels), as on the iPhone.
+                found.kind.key + (found.dark?.let { "(dark ${(it / 10).toInt() * 10}s)" } ?: "")
+            }
         }
         ringFinderHits = ((ringFinderHits shl 1) or (if (found is EyepieceRing.Result.Found) 1 else 0)) and 0x3FF
         ringReasonTally[reasonName] = (ringReasonTally[reasonName] ?: 0) + 1

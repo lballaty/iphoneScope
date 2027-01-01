@@ -476,7 +476,7 @@ class SmartSuggestionsTest {
         assertEquals(3, NoTelescopeWatch.RING_HITS_NEEDED)
         assertTrue("nowMs - it.first <= 1500L" in c)
         assertTrue("[NO_TELESCOPE_WATCH]" in c && "[RING_REASONS]" in c)
-        assertTrue("found.kind.saysNoTelescope" in c)
+        assertTrue("ringFinderNoTelescope = now to found.saysNoTelescope" in c)
         assertTrue("SuggestionAction.NO_SCOPE -> setCameraMode(CameraMode.NO_SCOPE, src)" in c)
     }
 

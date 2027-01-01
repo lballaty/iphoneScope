@@ -50,7 +50,7 @@ enum FocusBlur {
     static let maxWidth = 40
 
     struct Reading: Equatable {
-        /// Median edge width, live-frame px (sharp ≈ 3–4); nil when there is too little to judge.
+        /// The 25th-percentile edge width, live-frame px; nil when there is too little to judge.
         var width: Double?
         var edges: Int
         /// Standard deviation of the window (grey levels).
@@ -60,17 +60,26 @@ enum FocusBlur {
         var zoom: Double
         /// Time the measure took (ms).
         var ms: Double
+        /// The 10th and 50th percentile widths (live-frame px), for the log.
+        var p10: Double? = nil
+        var p50: Double? = nil
     }
 
-    /// The measure on a grey picture (rows top first, 0–255), in samples: median edge width (nil when too little to
+    /// The measure on a grey picture (rows top first, 0–255), in samples: the 25th-percentile edge width (nil when too little to
     /// judge), the number of edges and the contrast.
     static func measure(_ p: [UInt8], width w: Int, height h: Int) -> (width: Double?, edges: Int, contrast: Double) {
-        guard w >= 16, h >= 16, p.count >= w * h else { return (nil, 0, 0) }
+        let m = measureAll(p, width: w, height: h)
+        return (m.width, m.edges, m.contrast)
+    }
+
+    /// measure, with the 10th and 50th percentile widths as well (for the log: how the widths spread).
+    static func measureAll(_ p: [UInt8], width w: Int, height h: Int) -> (width: Double?, edges: Int, contrast: Double, p10: Int?, p50: Int?) {
+        guard w >= 16, h >= 16, p.count >= w * h else { return (nil, 0, 0, nil, nil) }
         var sum = 0.0, sum2 = 0.0
         for v in p.prefix(w * h) { let d = Double(v); sum += d; sum2 += d * d }
         let count = Double(w * h)
         let contrast = max(0, sum2 / count - (sum / count) * (sum / count)).squareRoot()
-        guard contrast >= minContrast else { return (nil, 0, contrast) }
+        guard contrast >= minContrast else { return (nil, 0, contrast, nil, nil) }
         // Every second line across and down: the smoothed line and its gradient.
         var lines: [(s: [Double], g: [Double])] = []
         for dir in 0..<2 {
@@ -114,10 +123,16 @@ enum FocusBlur {
                 if l > 0 && r < length - 1 && r - l <= maxWidth { widths.append(r - l) }
             }
         }
-        guard widths.count >= minEdges else { return (nil, widths.count, contrast) }
+        guard widths.count >= minEdges else { return (nil, widths.count, contrast, nil, nil) }
         widths.sort()
-        return (Double(widths[widths.count / 2]), widths.count, contrast)
+        return (Double(widths[Int(Double(widths.count) * widthPercentile)]), widths.count, contrast,
+                widths[widths.count / 10], widths[widths.count / 2])
     }
+
+    /// The reading is this percentile of the edge widths, not the median: a sharp scene also has soft edges (shading, a
+    /// background out of the depth of field), and its sharpest edges are what blur widens (iPhone 12 desk 2027-01-01: the
+    /// median read 16 px in autofocus and 23 px at infinity; Design/Focus-Warning.md).
+    static let widthPercentile = 0.25
 
     /// The sampling step for a digital zoom: its whole part (at 2× every 2nd pixel), so an upscaled picture is read at
     /// about the sensor's own detail.
@@ -151,9 +166,10 @@ enum FocusBlur {
         let t0 = CFAbsoluteTimeGetCurrent()
         let k = step(zoom: zoom)
         guard let win = window(pb, step: k) else { return nil }
-        let m = measure(win, width: side, height: side)
+        let m = measureAll(win, width: side, height: side)
         return Reading(width: m.width.map { $0 * Double(k) }, edges: m.edges, contrast: m.contrast, at: at, zoom: zoom,
-                       ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000)
+                       ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000,
+                       p10: m.p10.map { Double($0 * k) }, p50: m.p50.map { Double($0 * k) })
     }
 }
 
