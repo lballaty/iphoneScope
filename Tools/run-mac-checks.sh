@@ -94,6 +94,9 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 13 archive stamp): ArchiveStamp (Tools/Release/check-archive-stamp.sh --self-test: an archive
 #               without JustScopeBuildDate/JustScopeRevision, with a -dirty revision or a broken signature fails)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 log privacy): PhotoNameLogs (check-photo-name-logs.py: photo names reach the log only with the
+#               session as ‹session›); RawRulesCheck also builds PhotoNamePattern.swift
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -174,7 +177,7 @@ CHECKS=(
   "ReviewMeasurements/VideoFrameCheck|$D/Review/VideoFrameRecord.swift $D/VideoSettings.swift $D/Review/ReviewFilter.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "Metering/MeteringCheck|$D/Metering.swift $D/Bracketing.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/LiveLuma.swift $D/Review/BlownBlink.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|$D"
-  "RawCapture/RawRulesCheck|$D/RawAndResolution.swift|$D"
+  "RawCapture/RawRulesCheck|$D/RawAndResolution.swift $D/PhotoNamePattern.swift|$D"
   "RawCapture/StackTIFFCheck|$D/StackTIFF.swift|"
   "ShutterDelay/ShutterDelayCheck|$D/ShutterDelay.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
@@ -216,6 +219,12 @@ done
 if wanted ArchiveStamp; then
   if zsh Tools/Release/check-archive-stamp.sh --self-test > "$OUT/ArchiveStamp.log" 2>&1; then report ArchiveStamp 1
   else report ArchiveStamp 0 "$(grep -m1 FAIL "$OUT/ArchiveStamp.log") ($OUT/ArchiveStamp.log)"; fi
+fi
+# PhotoNameLogs: no log line carries a photo name with the typed session name; every photo name reaches the log through
+# PhotoNamePattern.logText (build 13: [PHOTO_SAVED] and [PHOTO_ORIENTATION] logged the full name, 2027-01-01).
+if wanted PhotoNameLogs; then
+  if python3 -I Tools/PhotoNaming/check-photo-name-logs.py "$ROOT" > "$OUT/PhotoNameLogs.log" 2>&1; then report PhotoNameLogs 1
+  else report PhotoNameLogs 0 "$(grep -m1 FAIL "$OUT/PhotoNameLogs.log") ($OUT/PhotoNameLogs.log)"; fi
 fi
 # AppName: the Mac menu bar shows the localized CFBundleName, which once said DigiScope (2026-12-17). Every
 # language of both app names must read justScope.

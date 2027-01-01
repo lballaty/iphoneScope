@@ -446,13 +446,14 @@ enum PhotoLibrary {
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
             // J15: every saved item's format, pixel size and bytes, and its RAW's kind, size and bytes (header reads only).
             for shot in shots {
-                CaptureDiagnostics.mark(SavedPhotoLine.text(name: shot.photoName, photo: shot.processed.map(savedPart),
+                CaptureDiagnostics.mark(SavedPhotoLine.text(name: shot.photoName, session: settings.sessionName,
+                                                            photo: shot.processed.map(savedPart),
                                                             raw: shot.raw.map(savedPart), rawKind: shot.rawKind, rawNote: shot.rawNote),
                                         capture: capture)
                 // The phone hold as saved (Design/Phone-Hold.md): the stored size, EXIF orientation and upright size of
                 // the very bytes handed to Photos (header read only).
                 if let processed = shot.processed {
-                    CaptureDiagnostics.mark(orientationLine(name: shot.photoName, data: processed), capture: capture)
+                    CaptureDiagnostics.mark(orientationLine(name: shot.photoName, session: settings.sessionName, data: processed), capture: capture)
                 }
             }
             JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
@@ -495,15 +496,17 @@ enum PhotoLibrary {
 
     /// "photo orientation [PHOTO_ORIENTATION] name=… stored=4032x3024 exif=6 upright=3024x4032 portrait" (Design/Phone-Hold.md;
     /// Tools/DeviceTests/phonehold.sh reads it).
-    static func orientationLine(name: String?, data: Data) -> String {
+    /// The name is logged with its session part as ‹session› (PhotoNamePattern.logText), like "photo name:".
+    static func orientationLine(name: String?, session: String, data: Data) -> String {
+        let logged = name.map { PhotoNamePattern.logText($0, session: session) } ?? "-"
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int else {
-            return "photo orientation [PHOTO_ORIENTATION] name=\(name ?? "-") unreadable"
+            return "photo orientation [PHOTO_ORIENTATION] name=\(logged) unreadable"
         }
         let exif = p[kCGImagePropertyOrientation] as? Int ?? 1
         let (uw, uh) = exif >= 5 ? (h, w) : (w, h)
-        return "photo orientation [PHOTO_ORIENTATION] name=\(name ?? "-") stored=\(w)x\(h) exif=\(exif) upright=\(uw)x\(uh) \(uw > uh ? "landscape" : uw == uh ? "square" : "portrait")"
+        return "photo orientation [PHOTO_ORIENTATION] name=\(logged) stored=\(w)x\(h) exif=\(exif) upright=\(uw)x\(uh) \(uw > uh ? "landscape" : uw == uh ? "square" : "portrait")"
     }
 
     /// Uniform type of image data, read from the data itself.
