@@ -2,6 +2,9 @@
 // File: Tools/Tips/TipsCheck/main.swift
 // Description: Mac check of the "!" tips (DigiScope/Tips.swift, plan E16): which tip applies, the order, never in
 //              mounting mode or Video, turned-off tips, the 3 s settle, the histogram's average and the stored form.
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): the "!" clear of No scope's level line (the reported 320 pt case and every phone
+//               width, picture height, histogram height and roll)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 // Created: 2026-12-27
 //
@@ -71,6 +74,71 @@ for width: CGFloat in [320, 390, 768, 1024, 1440] {
         check("badge clears histogram at \(width) × \(height)", badge.y - 22 > 8 + height && photo.contains(badge))
     }
 }
+
+// The "!" and No scope's level line (build 13 gate 2027-01-01, iPhone 12 at 320 × 693 pt, exposure warnings on: the
+// layout matrix found levelIndicator [91,252 137x11] × tip.badge [205,217 44x44]). The picture is 3:4 in the middle of
+// the preview (LoupeView.pictureRect); the histogram is 132 pt wide, top right of the preview, 8 pt in.
+func pictureRect(_ w: CGFloat, _ h: CGFloat) -> CGRect {
+    let scale = min(w / 3, h / 4)
+    return CGRect(x: (w - 3 * scale) / 2, y: (h - 4 * scale) / 2, width: 3 * scale, height: 4 * scale)
+}
+func histogramRect(previewWidth: CGFloat, height: CGFloat) -> CGRect {
+    CGRect(x: previewWidth - 8 - 132, y: 8, width: 132, height: height)
+}
+/// The level line drawn level across the middle (137 × 11 pt, as the layout matrix measured it) and its tilt reading.
+func levelRects(_ picture: CGRect) -> [CGRect] {
+    [CGRect(x: picture.midX - 68.5, y: picture.midY - 5.5, width: 137, height: 11),
+     CGRect(x: picture.midX - 37, y: picture.midY + 10.5, width: 74, height: 16)]
+}
+let reported = pictureRect(320, 249)
+let oldBadge = Tips.badgeRect(Tips.badgeCenter(picture: reported, histogramHeight: 71))
+check("reported case reproduced: the old place covers the level line",
+      levelRects(reported).contains { $0.intersects(oldBadge) } && !Tips.clearOfLevel(oldBadge, picture: reported),
+      "old badge \(oldBadge)")
+let fixed = Tips.badgePlace(picture: reported, histogramHeight: 71, levelShown: true)
+let fixedRect = Tips.badgeRect(fixed.center)
+check("reported case: the badge moves to the top left, clear of the line, the reading and the histogram",
+      fixed.place == "top left" && !levelRects(reported).contains { $0.intersects(fixedRect) }
+        && !histogramRect(previewWidth: 320, height: 71).intersects(fixedRect) && reported.contains(fixedRect),
+      "\(fixed.place ?? "none") \(fixedRect)")
+// "AE/AF LOCK" (not translated): caption bold, about 91 pt with its padding, centred at the top of the preview.
+check("top left clears the AE/AF LOCK label",
+      !CGRect(x: 160 - 45.5, y: 6, width: 91, height: 20).intersects(fixedRect), "\(fixedRect)")
+check("level line off: the badge stays top right",
+      Tips.badgePlace(picture: reported, histogramHeight: 71, levelShown: false).center == Tips.badgeCenter(picture: reported, histogramHeight: 71))
+// The line turns with the phone's roll (held sideways it runs up the picture): every angle, not just level.
+func lineCrosses(_ r: CGRect, _ picture: CGRect, degrees: Double) -> Bool {
+    let a = degrees * .pi / 180
+    return stride(from: -69.0, through: 69.0, by: 1.0).contains { t in
+        r.insetBy(dx: -1.5, dy: -1.5).contains(CGPoint(x: picture.midX + CGFloat(cos(a) * t), y: picture.midY + CGFloat(sin(a) * t)))
+    }
+}
+// Every phone width (Display Zoom 320 to the Pro Max 440 pt), the camera screen's picture from the 249 pt of a 320 pt
+// phone with the panel open up to full screen, with and without the histogram. English and Czech draw the same badge
+// and line (no text in either; the tilt reading's chip stays inside the radius in both languages, checked above).
+var badgeCases = 0, badgeBad: [String] = []
+for width: CGFloat in [320, 360, 375, 390, 393, 402, 414, 428, 430, 440] {
+    for height: CGFloat in [249, 280, 320, 360, 420, 500, 600, 693, 956] {
+        let photo = pictureRect(width, height)
+        guard photo.height >= 249 else { continue }
+        for hist: CGFloat in [0, 56, 71, 80, 100] {
+            badgeCases += 1
+            let p = Tips.badgePlace(picture: photo, histogramHeight: hist, levelShown: true)
+            let r = Tips.badgeRect(p.center)
+            var why: [String] = []
+            if p.place == nil { why.append("no clear place") }
+            if !photo.contains(r) { why.append("outside the picture") }
+            if levelRects(photo).contains(where: { $0.intersects(r) }) { why.append("over the level line or reading") }
+            if stride(from: 0.0, through: 345.0, by: 15.0).contains(where: { lineCrosses(r, photo, degrees: $0) }) {
+                why.append("over the turned line")
+            }
+            if hist > 0 && histogramRect(previewWidth: width, height: hist).intersects(r) { why.append("over the histogram") }
+            if !why.isEmpty { badgeBad.append("\(Int(width))x\(Int(height)) hist \(Int(hist)): \(p.place ?? "none") \(r): \(why.joined(separator: ", "))") }
+        }
+    }
+}
+check("badge clear of the level line in \(badgeCases) phone layouts", badgeCases > 100 && badgeBad.isEmpty,
+      badgeBad.prefix(5).joined(separator: "; "))
 
 let t0 = Date(timeIntervalSince1970: 1000)
 var s = Tips.settle(now: t0, applies: .dark, candidate: nil, since: nil)

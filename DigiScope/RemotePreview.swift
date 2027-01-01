@@ -29,6 +29,8 @@
 //               worktree-agent-a206325089ad82cf3): No scope: the picture turned upright for the camera phone's hold
 //               (pictureTurn, RemoteState.hold; Design/Phone-Hold.md item 7) with its grid, marks and aspect mask, taps
 //               and holds mapped back to the camera's picture; the loupe stays as it was (not turned)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): levelShown, so the tip "!" keeps clear of the level line
 //
 
 import SwiftUI
@@ -65,6 +67,8 @@ struct RemotePreview: View {
     /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
     var tipInputs: TipInputs? = nil
     var histogramHeight: CGFloat = 0
+    /// No scope's level line is drawn over this picture (RemoteScreen's overlay, centred on it): the "!" keeps clear.
+    var levelShown = false
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
@@ -142,7 +146,8 @@ struct RemotePreview: View {
                 .allowsHitTesting(false)
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 if image != nil, let tipInputs {
-                    TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
+                    TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote",
+                               levelShown: levelShown)
                 }
                 // Smart suggestions (SmartSuggestionsView.swift, E29): the camera phone's chip, answered there.
                 let switchPlace = photoVideoSwitchShown ? PhotoVideoSwitchLayout.place(picture: rect) : nil

@@ -85,6 +85,8 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): the picture is told when the level line is drawn (the tip "!" keeps clear of it)
 //
 
 import SwiftUI
@@ -671,6 +673,7 @@ struct RemoteScreen: View {
                       photoVideoSwitchShown: link.connectedPeer != nil && state.videoSettings != nil && !photoVideoSwitchHidden(state),
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
                       histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
+                      levelShown: levelLine && !loupe,
                       layoutContext: layoutContext,
                       // Photos' aspect ratio, or in Video mode the 16:9 video's part (Design/Video-Settings.md).
                       aspectCrop: link.connectedPeer != nil && !loupe ? (state.aspectCrop ?? state.videoCrop) : nil,

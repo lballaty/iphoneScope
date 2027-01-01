@@ -79,6 +79,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              build13 settings sheet fixes): the Settings sheet presented through QuietSheet, as on the remote (it was
 //              rebuilt with every readout and the ⋯ action rows never showed)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): the tip "!" is told when the level line is drawn, and keeps clear of it
 //
 
 import AVKit
@@ -830,7 +832,8 @@ struct CameraScreen: View {
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
                 TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),
                            histogramHeight: exposureWarnings && camera.exposure != nil ? histogramHeight : 0,
-                           phone: "camera phone")
+                           phone: "camera phone",
+                           levelShown: levelLine && !camera.screenDark && !loupe)
                 // Smart suggestions (SmartSuggestionsView.swift, plan E29): bottom centre of the photo; nothing changes
                 // until its action is tapped. Not drawn while this phone's screen is off (the remote shows it then).
                 // Above an inside Photo/Video switch (the drift arrow steps aside while a chip shows).

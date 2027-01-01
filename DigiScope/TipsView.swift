@@ -7,6 +7,9 @@
 //              appearing and going (which tip), the card opened, a tip turned off, the switch changing.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 // Created: 2026-12-27
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): the "!" keeps clear of No scope's level line (Tips.badgePlace); where it went is
+//               logged, an ERROR when no place is clear
 //
 
 import Combine
@@ -44,6 +47,8 @@ struct TipOverlay: View {
     let histogramHeight: CGFloat
     /// "camera phone" or "remote", for the log.
     let phone: String
+    /// No scope's level line is drawn across the picture's middle: the "!" keeps clear of it (Tips.badgePlace).
+    var levelShown = false
 
     @AppStorage(Tips.enabledKey) private var enabled = true
     @AppStorage(Tips.offKey) private var offStored = ""
@@ -52,6 +57,22 @@ struct TipOverlay: View {
     @State private var shown: Tip?
     @State private var card = false
     private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    private var badge: (center: CGPoint, place: String?) {
+        Tips.badgePlace(picture: pictureRect, histogramHeight: histogramHeight, levelShown: levelShown)
+    }
+
+    /// Always-on: where the "!" went when it shows or moves; an error when no place is clear of the level line.
+    private func logPlace(_ place: String) {
+        guard !place.isEmpty, let tip = shown else { return }
+        let r = Tips.badgeRect(badge.center)
+        let geometry = "badge [\(Int(r.minX)),\(Int(r.minY)) 44x44] on a \(Int(pictureRect.width))x\(Int(pictureRect.height)) pt picture, histogram \(Int(histogramHeight)) pt, level line \(levelShown ? "on" : "off")"
+        if place == "overlapping" {
+            CaptureDiagnostics.mark("tip badge ERROR: \(tip.rawValue) (\(phone)) covers the level line, no clear place: \(geometry)", level: .error)
+        } else {
+            CaptureDiagnostics.mark("tip badge: \(tip.rawValue) (\(phone)) at \(place), \(geometry)")
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -72,9 +93,10 @@ struct TipOverlay: View {
                 .accessibilityLabel(Text("Tip", comment: "VoiceOver: the ! button on the picture that opens a tip"))
                 .accessibilityIdentifier("tip.badge")
                 .popover(isPresented: $card) { TipCard(tip: tip, phone: phone, close: { card = false }) }
-                .position(Tips.badgeCenter(picture: pictureRect, histogramHeight: histogramHeight))
+                .position(badge.center)
             }
         }
+        .onChange(of: shown != nil ? badge.place ?? "overlapping" : "") { _, place in logPlace(place) }
         // A short exposure can start and finish between timer ticks. Reset the hold on entry
         // and start a fresh one on exit, even if the same tip still applies afterwards.
         .onChange(of: inputs.excluded) { _, _ in update(Date()) }

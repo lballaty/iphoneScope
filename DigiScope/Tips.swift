@@ -14,6 +14,8 @@
 //              (Tips.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 // Created: 2026-12-27
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): badgePlace: with the level line on, the "!" goes to the first of top right, top left, middle right clear of it
 //
 
 import Foundation
@@ -45,6 +47,42 @@ enum Tips {
     static func badgeCenter(picture: CGRect, histogramHeight: CGFloat) -> CGPoint {
         let top = histogramHeight > 0 ? max(picture.minY, 8 + histogramHeight) : picture.minY
         return CGPoint(x: picture.maxX - 26, y: top + 26)
+    }
+
+    /// No scope's level line (LevelIndicator, ScopeModeSwitch.swift): 46 + 18 + 10 + 18 + 46 = 138 pt, turned by the
+    /// phone's roll about the picture's middle, with the tilt reading ("6.5° down", a chip about 75 pt wide) 18 pt under
+    /// it. Whatever the roll and the language, all of it lies within this radius of the picture's middle.
+    static let levelClearRadius: CGFloat = 72
+
+    /// The "!" button's 44 pt square around a center.
+    static func badgeRect(_ center: CGPoint) -> CGRect { CGRect(x: center.x - 22, y: center.y - 22, width: 44, height: 44) }
+
+    /// Whether a badge square stays clear of the level line's circle around the picture's middle.
+    static func clearOfLevel(_ badge: CGRect, picture: CGRect) -> Bool {
+        let c = CGPoint(x: picture.midX, y: picture.midY)
+        let dx = max(badge.minX - c.x, 0, c.x - badge.maxX)
+        let dy = max(badge.minY - c.y, 0, c.y - badge.maxY)
+        return dx * dx + dy * dy >= levelClearRadius * levelClearRadius
+    }
+
+    /// Where the "!" goes: top right under the histogram; with the level line on, the first of top right, top left and
+    /// middle right that is clear of it. Build 13 gate 2027-01-01 (iPhone 12, 320 × 693 pt, exposure warnings on): under a
+    /// 71 pt histogram the badge came down to [205,217 44x44] on a 187 × 249 pt picture, over the level line
+    /// [91,252 137x11]. The top left is free there (the histogram is on the right); its 44 pt square sits flush with the
+    /// picture's left edge, clear of the yellow "AE/AF LOCK" label at the top middle. nil place: nowhere is clear (a
+    /// picture too small for both), the top right is used and the caller logs it.
+    static func badgePlace(picture: CGRect, histogramHeight: CGFloat, levelShown: Bool) -> (center: CGPoint, place: String?) {
+        let topRight = badgeCenter(picture: picture, histogramHeight: histogramHeight)
+        guard levelShown else { return (topRight, "top right") }
+        let candidates: [(CGPoint, String)] = [
+            (topRight, "top right"),
+            (CGPoint(x: picture.minX + 22, y: picture.minY + 26), "top left"),
+            (CGPoint(x: picture.maxX - 26, y: picture.midY), "middle right"),
+        ]
+        for (center, name) in candidates where picture.contains(badgeRect(center)) && clearOfLevel(badgeRect(center), picture: picture) {
+            return (center, name)
+        }
+        return (topRight, nil)
     }
 
     static let enabledKey = "tipsEnabled"
