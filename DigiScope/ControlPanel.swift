@@ -728,10 +728,12 @@ struct ControlPanel: View {
         // isoAuto and isoCeiling.
         k.slowShutter?.liveDuration = 1.0 / 15
         k.slowShutter?.liveISO = 100
-        k.slowShutter?.liveDarkerStops = s.slowShutter?.liveDarkerStops.map { _ in 0 }
-        k.slowShutter?.autoISOShortStops = s.slowShutter?.autoISOShortStops.map { _ in 0 }
-        k.slowShutter?.exposingSeconds = s.slowShutter?.exposingSeconds.map { _ in 0 }
-        k.slowShutter?.longExposureFrames = s.slowShutter?.longExposureFrames.map { _ in 0 }
+        // Not read by any tab, set or not (second run: still "changed: slowShutter" 45 times, these turning on and off
+        // with each frame).
+        k.slowShutter?.liveDarkerStops = nil
+        k.slowShutter?.autoISOShortStops = nil
+        k.slowShutter?.exposingSeconds = nil
+        k.slowShutter?.longExposureFrames = nil
         return k
     }
 
