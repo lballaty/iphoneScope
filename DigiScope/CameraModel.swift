@@ -1722,7 +1722,14 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Main thread load (MainThreadLoad.swift, Design/Main-Thread-Load.md)
 
     /// The camera's readouts waiting for the next paced main-thread update, and the pacer (any queue, under the lock).
-    private let readouts = OSAllocatedUnfairLock(initialState: (pending: PendingReadouts(), pacer: ReadoutPacer()))
+    /// `latest`: every readout's last camera value, never cleared (the readout freshness check, ReadoutLag.swift).
+    private let readouts = OSAllocatedUnfairLock(initialState: (pending: PendingReadouts(), pacer: ReadoutPacer(),
+                                                                latest: PendingReadouts()))
+    /// The freshness check of the readouts the panel shows (main): ISO, shutter, focus position, white balance.
+    private var readoutLag = [ReadoutLagWatch(name: "ISO", relative: true, tolerance: 0.03),
+                              ReadoutLagWatch(name: "shutter", relative: true, tolerance: 0.03),
+                              ReadoutLagWatch(name: "focus", relative: false, tolerance: 0.006),
+                              ReadoutLagWatch(name: "temperature", relative: true, tolerance: 0.02)]
     /// Published changes of this model since the last [MAIN_THREAD] line (each asks SwiftUI to rebuild the camera
     /// screen); counted by a sink on objectWillChange.
     private let modelChanges = OSAllocatedUnfairLock(initialState: 0)
@@ -1741,6 +1748,7 @@ final class CameraModel: NSObject, ObservableObject {
         let now = CACurrentMediaTime()
         let wait = readouts.withLock { state -> Double? in
             change(&state.pending)
+            change(&state.latest)
             return state.pacer.offer(now: now)
         }
         guard let wait else { return }
@@ -1788,9 +1796,32 @@ final class CameraModel: NSObject, ObservableObject {
             guard let self else { return }
             let now = CACurrentMediaTime()
             let waited = now - posted
+            self.checkReadoutLag(now: now)
             guard self.mainDelay.record(waited), now - self.lastStallLine >= 10 else { return }
             self.lastStallLine = now
             CaptureDiagnostics.mark(MainThreadLoadLog.stallLine(waited), level: .warning)
+        }
+    }
+
+    /// Main, once a second with the main-queue probe: does each readout the panel drew still follow the camera?
+    /// (ReadoutLag.swift; build 13 gate round 3.) ISO and shutter only in auto exposure, temperature only in auto
+    /// white balance: in manual the app shows its own (the photo's) values on purpose. Costs four comparisons a second.
+    private func checkReadoutLag(now: Double) {
+        let latest = readouts.withLock { $0.latest }
+        let shown = ShownReadouts.shared
+        // No panel on screen (full screen, another screen): nothing is shown, so nothing can lag.
+        let panel = shown.drawings > 0 && shown.onScreen > 0
+        let samples: [(Double?, Double?, Bool)] = [
+            (latest.iso.map(Double.init), shown.iso, panel && !isManualExposure),
+            (latest.duration, shown.duration, panel && !isManualExposure),
+            (latest.lens.map(Double.init), shown.lens, panel),
+            (latest.temperature.map(Double.init), shown.temperature, panel && whiteBalance != .manual),
+        ]
+        for i in readoutLag.indices {
+            let (c, s, applies) = samples[i]
+            if let r = readoutLag[i].sample(at: now, camera: c, shown: s, applies: applies) {
+                CaptureDiagnostics.mark(r.line, level: r.error ? .error : .info)
+            }
         }
     }
 

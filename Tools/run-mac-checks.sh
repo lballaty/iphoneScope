@@ -82,6 +82,9 @@
 #               build13 gate2): PanelSizingCheck (hidden panel copies drawn only when the sizing key changes, label
 #               widths cached; iOS CPU report 2027-01-01) and GateVerdicts (test-gate-verdicts.sh: found state never
 #               overwritten by a part, backup markers not settings, BLOCKED-HEAT verdict for capture parts)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate3): ReadoutLagCheck (live readouts follow the camera at 5 a second; a frozen panel is
+#               reported by the [READOUT_LAG] self-check)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -152,6 +155,7 @@ CHECKS=(
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "MainThreadLoad/MainThreadLoadCheck|$D/MainThreadLoad.swift|$D"
   "PanelSizing/PanelSizingCheck|$D/PanelSizing.swift $D/RedrawRateWatch.swift|$D"
+  "ReadoutLag/ReadoutLagCheck|$D/ReadoutLag.swift $D/MainThreadLoad.swift|$D"
   "OffMainUI/OffMainUICheck|$D/OffMainUI.swift|$D"
   "Setups/SetupFocusLockCheck|$D/SetupFocusLock.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"

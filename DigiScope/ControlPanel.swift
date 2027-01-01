@@ -193,6 +193,10 @@ struct ControlPanel: View {
     @State private var mountingDoneAt: Date?
 
     var body: some View {
+        // The readouts this drawing shows, for the camera's once-a-second freshness check ([READOUT_LAG],
+        // ReadoutLag.swift): the visible panel only, never the sizing copies (they hold live readings still).
+        let _ = sizingCopy ? () : ShownReadouts.shared.note(iso: state.iso, duration: state.exposureDuration,
+                                                             lens: state.lensPosition, temperature: state.temperature)
         VStack(spacing: 10) {
             // ControlProbe: each control registers the closure it holds, for the all-controls
             // device test (diagnostics only; does nothing otherwise).
@@ -262,6 +266,9 @@ struct ControlPanel: View {
             }
         }
         .font(.subheadline)
+        // On screen or not, for the readout freshness check (full screen hides the panel).
+        .onAppear { if !sizingCopy { ShownReadouts.shared.onScreen += 1 } }
+        .onDisappear { if !sizingCopy { ShownReadouts.shared.onScreen = max(0, ShownReadouts.shared.onScreen - 1) } }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { panelTotalHeight = $0.height; panelWidth = $0.width }
         // Under the overlay card the panel is covered: hidden from VoiceOver and UI tests, so they meet the card only.
         .accessibilityHidden(showMore && moreOverlay && !sizingCopy)
