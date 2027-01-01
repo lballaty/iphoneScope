@@ -690,8 +690,8 @@ struct RemoteScreen: View {
                 if levelLine && !loupe {
                     let turn = link.connectedPeer != nil ? PhoneHold.pictureTurn(hold: state.hold) : 0
                     // The tilt reading steps aside while a suggestion chip shows here (as on the camera phone).
-                    LevelIndicator(roll: state.levelTilt.map { $0 - Double(turn) },
-                                   pitch: levelPitchOn && !(link.connectedPeer != nil && suggestionsOn && state.suggestion != nil) ? state.levelPitch : nil,
+                    let chipShown = link.connectedPeer != nil && suggestionsOn && state.suggestion != nil
+                    LevelIndicator(roll: state.levelTilt.map { $0 - Double(turn) }, pitch: levelPitchOn && !chipShown ? state.levelPitch : nil,
                                    calibrated: state.levelPitchCalibrated == true)
                 }
             }
