@@ -90,7 +90,9 @@
 #               camera-only run) and OffLimits (test-off-limits.sh: off-limits and operator devices refused before a claim)
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a08f7c27d5a372940): FocusWarningCheck (out-of-focus edge-width measure on synthetic sharp
-#               and blurred pictures, the warning's rules); SmartSuggestionsCheck covers No telescope seen
+#               and blurred pictures, the warning's rules); SmartSuggestionsCheck covers No telescope seen;
+#               (photo-save deadlock): PhotoNamingLockCheck (no lock held across UserDefaults/notifications; fails on the
+#               build 12 freeze with a timeout; source scan of every lock region in DigiScope/)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -118,6 +120,7 @@ CHECKS=(
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "PhotoNaming/PhotoNamingLockCheck|$D/PhotoNameCounter.swift $D/PhotoNamePattern.swift|$D"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
   "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"

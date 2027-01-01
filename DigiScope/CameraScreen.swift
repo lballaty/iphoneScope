@@ -82,7 +82,8 @@
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate 2 fixes): the tip "!" is told when the level line is drawn, and keeps clear of it
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               worktree-agent-a08f7c27d5a372940): the out-of-focus warning over the photo (FocusWarningView.swift)
+//               worktree-agent-a08f7c27d5a372940): the out-of-focus warning over the photo (FocusWarningView.swift);
+//               (photo-save deadlock): ModeFlipProbe (test launches: mode switches during saves, savelock.sh)
 //
 
 import AVKit
@@ -190,6 +191,8 @@ struct CameraScreen: View {
             // No scope: icons and short labels turn with the phone's hold (HoldIconTurn.swift, Design/Phone-Hold.md).
             .environment(\.holdIconTurn, camera.iconTurn)
             .diagnosticsProgress()
+            // Test launches: mode switches during saves (savelock.sh), and the test counter key tidied (PhotoNaming).
+            .modifier(ModeFlipProbe(camera: camera))
             .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                          sound: scopeFocusSound, haptic: scopeFocusHaptic))
             .onAppear {

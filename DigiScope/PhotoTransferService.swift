@@ -24,6 +24,9 @@
 //               feat/scopeui): the reminder after loading a framing or configuration only when it matters
 //               (TransferReminderRule: a remote connected, or photos set to go to one; once per session per
 //               destination), shown or suppressed with the reason in the log
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               photo-save deadlock): items saved here kept in memory under savedLock and written to UserDefaults after
+//               the lock is released (the lock was held across the writes: the build 12 freeze pattern)
 //
 
 import Combine
@@ -859,20 +862,39 @@ final class PhotoTransferService: ObservableObject {
         DispatchQueue.main.async { self.link?.sendTransfer(TransferMessage(ack: ack)) }
     }
 
+    // Items saved here: read from UserDefaults once (outside the lock), changed in memory under savedLock, written back
+    // after the lock is released on a serial queue that always writes the newest list. savedLock is never held across
+    // a UserDefaults call: a write posts a notification SwiftUI answers by waiting for the main thread, the build 12
+    // photo-save freeze pattern (PhotoNameCounter.swift, 2027-01-01).
+    private var savedCache: (items: [String: [String: String]], order: [String])?
+    private let savedWriteQueue = DispatchQueue(label: "DigiScope.transferSavedItems", qos: .utility)
+
+    private func loadSavedItems() {
+        guard savedLock.withLock({ savedCache == nil }) else { return }
+        let items = (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [String: String]]) ?? [:]
+        let order = UserDefaults.standard.stringArray(forKey: Self.savedKey + "Order") ?? []
+        savedLock.withLock { if savedCache == nil { savedCache = (items, order) } }
+    }
+
     private func savedItems() -> [String: [String: String]] {
-        savedLock.lock(); defer { savedLock.unlock() }
-        return (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [String: String]]) ?? [:]
+        loadSavedItems()
+        return savedLock.withLock { savedCache?.items ?? [:] }
     }
 
     /// Remembers the last 300 items saved here, so a resend is not saved twice.
     private func remember(id: String, hashes: [String: String]) {
-        savedLock.lock(); defer { savedLock.unlock() }
-        var saved = (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [String: String]]) ?? [:]
-        saved[id] = hashes
-        var order = UserDefaults.standard.stringArray(forKey: Self.savedKey + "Order") ?? []
-        order.append(id)
-        while order.count > 300 { saved[order.removeFirst()] = nil }
-        UserDefaults.standard.set(saved, forKey: Self.savedKey)
-        UserDefaults.standard.set(order, forKey: Self.savedKey + "Order")
+        loadSavedItems()
+        savedLock.withLock {
+            var saved = savedCache ?? ([:], [])
+            saved.items[id] = hashes
+            saved.order.append(id)
+            while saved.order.count > 300 { saved.items[saved.order.removeFirst()] = nil }
+            savedCache = saved
+        }
+        savedWriteQueue.async { [self] in
+            guard let newest = savedLock.withLock({ savedCache }) else { return }
+            UserDefaults.standard.set(newest.items, forKey: Self.savedKey)
+            UserDefaults.standard.set(newest.order, forKey: Self.savedKey + "Order")
+        }
     }
 }
