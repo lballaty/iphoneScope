@@ -63,6 +63,8 @@
 //               build13 iPad run fixes): shown./cam.enhancedPaused, the camera phone's hot pause of the enhanced view
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 EV check): meterBias, the metering correction the camera gets on top of the person's EV
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate3): liveIso / liveDuration, the slow shutter's live view (J3), for the ISO comparison
 //
 
 import SwiftUI
@@ -182,6 +184,11 @@ enum UITestSupport {
             ("lens", String(format: "%.3f", s.lensPosition)), ("focusHeld", "\(s.isFocusLocked)"),
             ("manual", "\(s.isManualExposure)"), ("aeLock", "\(s.isExposureLocked)"),
             ("duration", String(format: "%.6f", s.exposureDuration)), ("iso", String(format: "%.0f", s.iso)),
+            // A slow manual shutter (J3): the camera runs the live view at its own shutter and ISO while the photo's are
+            // shown, so the camera's ISO is compared with these (build 13 gate round 3: "shown ISO: expected 2999, got
+            // 800" with Night scene's 1/4 s ISO 800 and the live view at 1/15 s ISO 2999). "none" when not split.
+            ("liveIso", s.slowShutter.flatMap { abs($0.liveDuration - s.exposureDuration) > 1e-6 ? String(format: "%.0f", $0.liveISO) : nil } ?? "none"),
+            ("liveDuration", s.slowShutter.flatMap { abs($0.liveDuration - s.exposureDuration) > 1e-6 ? String(format: "%.6f", $0.liveDuration) : nil } ?? "none"),
             ("bias", String(format: "%.2f", s.exposureBias)), ("wb", s.whiteBalance.rawValue),
             // The app's metering correction (eyepiece ring or metering mode) the camera gets on top of the person's EV:
             // the camera's own bias is bias + meterBias (CameraModel.setExposureBias; build 13 run 19:51, UC26: camera

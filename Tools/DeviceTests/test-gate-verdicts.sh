@@ -111,6 +111,14 @@ check "camera-only: settings.sh skips its remote launch" 'grep -q "DEVICE_CAMERA
 settle=$(awk '/private func holdSavesWhileSettling/,/^    }$/' "$HERE/../../DigiScope/CameraModel.swift")
 check "settings: the settle wait schedules its own save check" '[[ $settle == *"asyncAfter"*"saveSettingsIfChanged()"* && $settle == *SETTINGS_SETTLED_CHECK* ]]'
 
+# 5. Gate round 3: the layout matrix closed the preset list with a fixed tap that landed on a row and loaded a preset
+# (Night scene, 1/4 s ISO 800) the UI tests then inherited; the UI oracle compared the camera's live-view ISO with the
+# photo's; R80 required a Steady state that a still phone meets at once.
+lm="$HERE/../../DigiScopeUITests/LayoutMatrixUITests.swift"
+check "layout matrix: the preset list is closed by a tap outside it" 'grep -q "withOffset(Self.outside(list.frame, screen: app.frame)).tap()" "$lm" && ! grep -q "CGVector(dx: 0.5, dy: 0.3)).tap(); pause(1.0)" "$lm"'
+check "UI oracle: a slow shutter compares the camera's ISO with the live view's" 'grep -q "shown live-view ISO (slow shutter)" "$HERE/../../DigiScopeUITests/UserSimulation.swift" && grep -q "(\"liveIso\"" "$HERE/../../DigiScope/UITestSupport.swift"'
+check "controls test: Steady met at once counts its photo" 'grep -q "sawWaiting || tookPhoto" "$HERE/../../DigiScope/ControlsTest.swift"'
+
 # run-all.sh's summary, taken from its source, on three results files.
 awk '/^heat_parts=\$\(/ { on = 1 } on { print } on && /^say "RESULT PASS"$/ { exit }' "$HERE/run-all.sh" > "$TMP/summary.zsh"
 check "summary: run-all.sh's summary found" 'grep -q "RESULT BLOCKED-HEAT" "$TMP/summary.zsh"'

@@ -67,6 +67,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 iPad run fixes): the Scope / No scope parts are touched until selected (tapModePart): the iPad's
 //               AssistiveTouch button over the Scope part's middle took the touch (IOS-REM-STATE-NOSCOPE back FAIL)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate3): the preset list after mounting is closed by a tap outside it (outside(_:screen:)); the
+//               fixed point it used fell on a row and loaded a preset that later tests inherited
 //
 import XCTest
 
@@ -418,7 +421,10 @@ final class LayoutMatrixUITests: XCTestCase {
                     pause(0.8)
                     inspect("\(p)-STATE-MOUNTING-PRESETS", "preset list after mounting (current mode's, pinned first)",
                             anchor: { $0.id == "presets.list" })
-                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); pause(1.0)
+                    // Outside the list, never on a row: a fixed point over the picture (0.5, 0.3) fell inside the list
+                    // and loaded a preset (build 13 gate rounds 2 and 3: Moon or Night scene, whichever row was there;
+                    // Night scene's 1/4 s ISO 800 then stayed for the UI tests, "shown ISO: expected 2999, got 800").
+                    app.coordinate(withNormalizedOffset: .zero).withOffset(Self.outside(list.frame, screen: app.frame)).tap(); pause(1.0)
                     expectBack("\(p)-STATE-MOUNTING-PRESETS", gone: list, "preset list")
                 } else {
                     report("\(p)-STATE-MOUNTING-PRESETS", "open", "FAIL", "Done did not open the preset list within 5 s")
@@ -717,6 +723,15 @@ final class LayoutMatrixUITests: XCTestCase {
 
     /// After a sheet is closed: it is gone and the screen's ⋯ button can be tapped again. Otherwise every later entry
     /// would only SKIP ("not on screen"), which reads like a reach gap instead of a stuck sheet.
+    /// A point (from the screen's top left) outside `frame`, to close a popover without touching it: above it when
+    /// there is room (over the picture), else beside it, else below it.
+    static func outside(_ frame: CGRect, screen: CGRect) -> CGVector {
+        if frame.minY - screen.minY >= 40 { return CGVector(dx: screen.width / 2, dy: max(20, frame.minY - screen.minY - 20)) }
+        if frame.minX - screen.minX >= 16 { return CGVector(dx: (frame.minX - screen.minX) / 2, dy: frame.midY - screen.minY) }
+        if screen.maxX - frame.maxX >= 16 { return CGVector(dx: (frame.maxX - screen.minX + screen.width) / 2, dy: frame.midY - screen.minY) }
+        return CGVector(dx: screen.width / 2, dy: min(screen.height - 20, frame.maxY - screen.minY + 20))
+    }
+
     private func expectBack(_ entry: String, gone: XCUIElement, _ what: String) {
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: gone.firstMatch)
         let isGone = XCTWaiter.wait(for: [closed], timeout: 4) == .completed

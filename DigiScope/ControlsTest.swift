@@ -35,6 +35,8 @@
 //               worktree-agent-a3417d015d3a76998, regression 2): margin taps check the lens only with the focus locked
 //               (continuous autofocus moves it by itself); readback wait 10 s with slow readbacks logged and timed on the
 //               camera phone; fast-adjustment-same-instant waits for Off to show before its presses
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate3): shutter-timer-steady also passes when Steady is met at once and the photo is taken (R80)
 //
 
 import SwiftUI
@@ -1005,13 +1007,20 @@ final class ControlsTest {
     private func shutterSteps() async {
         for (name, timer) in [("timer-2s", 2), ("timer-steady", CameraModel.steadyDelay)] {
             var sawWaiting = false
+            var tookPhoto = false
             await step("shutter-\(name)", settle: 0.5) {
                 if let err = await self.choose("Timer", timer) { return err }
                 await self.sleep(0.5)
+                let shotsBefore = self.d.shown()?.shotsTaken
                 if let err = await self.tap("Shutter") { return err }
-                // The countdown (or the Steady hand) must show here within ~1.5 s.
-                for _ in 0..<15 {
-                    if let s = self.d.shown(), s.countdown != nil || s.isWaitingForSteady || s.isCapturing { sawWaiting = true; break }
+                // The countdown (or the Steady hand) must show here within ~3 s. Steady on a phone already still fires at
+                // once ("steady: waited 0.0 s") and the photo can be over before a state reaches the remote (gate round 3
+                // 14:51:22, R80: capture ~0.3 s while a 979 KB photo review went to the iPad): a photo taken counts then.
+                for _ in 0..<30 {
+                    if let s = self.d.shown() {
+                        if s.countdown != nil || s.isWaitingForSteady || s.isCapturing { sawWaiting = true; break }
+                        if let before = shotsBefore, let now = s.shotsTaken, now > before { tookPhoto = true; break }
+                    }
                     await self.sleep(0.1)
                 }
                 // Then the photo: wait until the camera is no longer busy (at most 20 s).
@@ -1021,7 +1030,9 @@ final class ControlsTest {
                 }
                 return nil
             } expect: { c in
-                [Self.same("countdown or Steady shown after the press", true, sawWaiting),
+                [timer == CameraModel.steadyDelay
+                    ? Self.same("Steady shown, or its photo taken at once (phone already still)", true, sawWaiting || tookPhoto)
+                    : Self.same("countdown shown after the press", true, sawWaiting),
                  Self.same("camera finished", false, c.cam?.isBusy)]
             }
         }

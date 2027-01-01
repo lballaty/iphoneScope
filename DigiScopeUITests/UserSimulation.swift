@@ -37,6 +37,9 @@
 //               worktree-agent-a6f9e1a7a0e84436a, J14): shutterLimitPicker is a menu now, not a row of segments
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 iPad run fixes): wakeScreenIfDark for the random session
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate3): a slow manual shutter compares the camera's ISO with the live view's, the screen with the
+//               photo's (gate round 3: "shown ISO: expected 2999, got 800" with Night scene's 1/4 s ISO 800)
 //
 
 import XCTest
@@ -276,8 +279,18 @@ final class UserSimulation {
             if let label = onScreenNumber("value.Focus") { out.append(Self.near("Focus value on screen", lens, label, 0.006)) }
         }
         if s["cam.manual"] == "true" || s["cam.aeLock"] == "true", let iso = Self.num(s, "dev.iso") {
-            out.append(Self.rel("shown ISO", iso, Self.num(s, "shown.iso"), 0.03))
-            if s["cam.manual"] == "true", let label = onScreenNumber("value.ISO") { out.append(Self.rel("ISO value on screen", iso, label, 0.03)) }
+            if s["cam.manual"] == "true", let live = Self.num(s, "shown.liveIso") {
+                // A slow manual shutter (J3): the camera runs the live view at its own ISO; the screen shows the photo's
+                // ISO (the app's own, cam.iso). Build 13 gate round 3: Night scene's 1/4 s ISO 800, live view ISO 2999.
+                out.append(Self.rel("shown live-view ISO (slow shutter)", iso, live, 0.03))
+                if let photo = Self.num(s, "cam.iso") {
+                    out.append(Self.rel("shown photo ISO (slow shutter)", photo, Self.num(s, "shown.iso"), 0.03))
+                    if let label = onScreenNumber("value.ISO") { out.append(Self.rel("ISO value on screen (the photo's)", photo, label, 0.03)) }
+                }
+            } else {
+                out.append(Self.rel("shown ISO", iso, Self.num(s, "shown.iso"), 0.03))
+                if s["cam.manual"] == "true", let label = onScreenNumber("value.ISO") { out.append(Self.rel("ISO value on screen", iso, label, 0.03)) }
+            }
         }
         if s["cam.wb"] == "Manual", let t = Self.num(s, "dev.temperature") {
             out.append(Self.rel("shown temperature", t, Self.num(s, "shown.temperature"), 0.02))
