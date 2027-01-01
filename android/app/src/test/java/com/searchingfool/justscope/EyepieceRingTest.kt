@@ -13,6 +13,10 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
 // Created: 2026-12-25
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): partial circles
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): typed reasons (the iPhone's EyepieceRingCheck): daylight noDarkEdge,
+//               a circle cut on every side partialArc, one filling the frame noDarkEdge; only noDarkEdge and
+//               cornersNotDark say "no telescope"
 
 package com.searchingfool.justscope
 
@@ -200,6 +204,46 @@ class EyepieceRingTest {
         // Arc in 10° steps: a half circle of points covers 180°.
         val half = (0 until 36).map { k -> val a = k * PI / 36; doubleArrayOf(cos(a) * 50, sin(a) * 50) }
         assertEquals(180, EyepieceRing.arcSeen(half, 0.0, 0.0))
+    }
+
+    // ---- Typed reasons (operator 2027-01-01, "No telescope seen"; the iPhone's EyepieceRingCheck cases, turned into this
+    // landscape frame: the iPhone's portrait centre (60, 80) is (80, 60) here) -----------------------------------------
+
+    private fun kindOf(r: EyepieceRing.Result): EyepieceRing.NoRingKind? = (r as? EyepieceRing.Result.None)?.kind
+
+    @Test fun typedReasonsSayNoTelescopeOnlyForNoDarkSurround() {
+        // Daylight with no scope (low contrast, no dark surround): noDarkEdge, which says no telescope.
+        val daylight = ByteArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) daylight[y * w + x] = (140 + 30 * sin(x * 0.21) * cos(y * 0.17)).toInt().toByte()
+        val dayKind = kindOf(EyepieceRing.find(daylight, w, h))
+        assertEquals(EyepieceRing.NoRingKind.NO_DARK_EDGE, dayKind)
+        assertTrue(dayKind!!.saysNoTelescope)
+        // A telescope zoomed in a little (circle radius 0.55 of the long side, cut on every side): partialArc, not "no telescope".
+        val cut = EyepieceRing.find(ring(80.0, 60.0, 0.55 * 160), w, h)
+        assertEquals("$cut", EyepieceRing.NoRingKind.PARTIAL_ARC, kindOf(cut))
+        // Zoomed in further the circle fills the frame: that also reads "no dark edge", which is why the suggestion asks for
+        // zoom <= SmartSuggestions.NO_TELESCOPE_MAX_ZOOM (the 60× circle, radius 0.42, is 0.50 at 1.2× and found whole).
+        val fill = EyepieceRing.find(ring(80.0, 60.0, 0.7 * 160), w, h)
+        assertEquals("$fill", EyepieceRing.NoRingKind.NO_DARK_EDGE, kindOf(fill))
+        found(EyepieceRing.find(ring(80.0, 60.0, 0.50 * 160), w, h))
+        assertFalse(EyepieceRing.NoRingKind.PARTIAL_ARC.saysNoTelescope)
+        // Night (the Moon alone): a reason, but not "no telescope".
+        val nightKind = kindOf(EyepieceRing.find(ring(80.0, 60.0, 16.0, inside = 230.0), w, h))
+        assertTrue("$nightKind", nightKind != null && !nightKind.saysNoTelescope)
+        assertEquals(listOf(EyepieceRing.NoRingKind.NO_DARK_EDGE, EyepieceRing.NoRingKind.CORNERS_NOT_DARK),
+            EyepieceRing.NoRingKind.entries.filter { it.saysNoTelescope })
+        // A reason made from text alone is OTHER with its text; the keys are the iPhone's raw values.
+        val literal = EyepieceRing.Result.None("x")
+        assertEquals(EyepieceRing.NoRingKind.OTHER, literal.kind); assertEquals("x", literal.why)
+        assertEquals(listOf("frameTooSmall", "oneBrightness", "noDarkEdge", "brightAreaTooSmall", "fewEdges", "noCircle", "notOnCircle",
+            "edgesSpread", "centreOutside", "partialArc", "circleTooSmall", "brightNotCircle", "cornersNotDark", "zoomTooBig", "noFrame", "other"),
+            EyepieceRing.NoRingKind.entries.map { it.key })
+        // The log keeps the text only.
+        val lines = RingWatch().measured(EyepieceRing.Result.Found(found(EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h))), null, 1.0, 10.0, true).lines
+        assertTrue(lines.isNotEmpty())
+        val noneLines = RingWatch().also { it.measured(EyepieceRing.Result.Found(found(EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h))), null, 1.0, 10.0, true) }
+            .measured(EyepieceRing.find(daylight, w, h), null, 1.0, 10.0, true).lines
+        assertTrue(noneLines.toString(), noneLines.any { it.startsWith("eyepiece ring: none (no dark edge (dark ") })
     }
 
     // ---- Follow-ups (iPhone on-scope 2026-12-25 10:27–10:30, the iPhone's EyepieceRingCheck cases) ----------------------

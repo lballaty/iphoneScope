@@ -29,6 +29,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes):
 //              partial circles (port of the iPhone's design); follow-ups: kept ring dropped after 3 s unseen at one zoom
 //              with enough of it in view, or when found again moved over 0.05; hint names the black's side and the control
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a08f7c27d5a372940): Result.None carries a typed reason (NoRingKind, the iPhone's
+//              EyepieceRing.NoRing.Kind) beside its log text; only noDarkEdge and cornersNotDark say "no telescope"
 
 package com.searchingfool.justscope
 
@@ -62,7 +65,29 @@ object EyepieceRing {
 
     sealed class Result {
         data class Found(val ring: Ring) : Result()
-        data class None(val why: String) : Result()
+        /** [why]: the text for the log; [kind]: the typed reason (a reason made from text alone is [NoRingKind.OTHER]). */
+        data class None(val why: String, val kind: NoRingKind = NoRingKind.OTHER) : Result()
+    }
+
+    /**
+     * Why the finder found no ring, as a typed reason (the smart suggestion "No telescope seen" reads the kind, never the
+     * text; operator 2027-01-01). [key] is the iPhone's raw value, as in the [RING_REASONS] log line.
+     */
+    enum class NoRingKind(val key: String) {
+        FRAME_TOO_SMALL("frameTooSmall"), ONE_BRIGHTNESS("oneBrightness"), NO_DARK_EDGE("noDarkEdge"),
+        BRIGHT_AREA_TOO_SMALL("brightAreaTooSmall"), FEW_EDGES("fewEdges"), NO_CIRCLE("noCircle"), NOT_ON_CIRCLE("notOnCircle"),
+        EDGES_SPREAD("edgesSpread"), CENTRE_OUTSIDE("centreOutside"), PARTIAL_ARC("partialArc"), CIRCLE_TOO_SMALL("circleTooSmall"),
+        BRIGHT_NOT_CIRCLE("brightNotCircle"), CORNERS_NOT_DARK("cornersNotDark"), ZOOM_TOO_BIG("zoomTooBig"), NO_FRAME("noFrame"),
+        OTHER("other");
+
+        /**
+         * The picture has no dark surround that an eyepiece's image circle always has: "no dark edge" (dark and bright
+         * too close, as in daylight with no scope) or "corners not dark" (a circle-like shape, but the corners are as
+         * bright as the picture). Not "only N° of the circle's edge seen": that is a telescope zoomed in past its circle.
+         * The other reasons are left out: a dark scene ("bright area too small"), one brightness, or edges a noisy real
+         * circle can give (SmartSuggestions.NO_TELESCOPE_*).
+         */
+        val saysNoTelescope: Boolean get() = this == NO_DARK_EDGE || this == CORNERS_NOT_DARK
     }
 
     /** Margin kept inside the circle when fitting the zoom (its edge is soft). */
@@ -81,7 +106,7 @@ object EyepieceRing {
 
     /** [luma]: [w] × [h], rows top first, 0..255 (as unsigned bytes). */
     fun find(luma: ByteArray, w: Int, h: Int): Result {
-        if (w < 16 || h < 16 || luma.size < w * h) return Result.None("frame too small")
+        if (w < 16 || h < 16 || luma.size < w * h) return Result.None("frame too small", NoRingKind.FRAME_TOO_SMALL)
         fun at(x: Int, y: Int): Double = (luma[y * w + x].toInt() and 0xFF).toDouble()
         // 1. Dark / bright split from the frame's own histogram (Otsu).
         val hist = IntArray(256)
@@ -104,10 +129,10 @@ object EyepieceRing {
             if (hist[t] == 0) continue
             if (t <= bestT) { darkMean += (t * hist[t]).toDouble(); nD += hist[t] } else { brightMean += (t * hist[t]).toDouble(); nB += hist[t] }
         }
-        if (nD == 0 || nB == 0) return Result.None("one brightness only")
+        if (nD == 0 || nB == 0) return Result.None("one brightness only", NoRingKind.ONE_BRIGHTNESS)
         darkMean /= nD; brightMean /= nB
         if (!(brightMean >= 20 && brightMean - darkMean >= 15 && darkMean < 0.5 * brightMean)) {
-            return Result.None(f("no dark edge (dark %.0f, bright %.0f)", darkMean, brightMean))
+            return Result.None(f("no dark edge (dark %.0f, bright %.0f)", darkMean, brightMean), NoRingKind.NO_DARK_EDGE)
         }
         val threshold = (darkMean + brightMean) / 2
 
@@ -115,7 +140,7 @@ object EyepieceRing {
         var cx = 0.0; var cy = 0.0; var n = 0.0
         for (y in 0 until h) for (x in 0 until w) if (at(x, y) > threshold) { cx += x; cy += y; n += 1 }
         // A circle of the smallest accepted radius (a fifth of the height) covers about 9% of a 4:3 frame.
-        if (n <= total * 0.07) return Result.None("bright area too small")
+        if (n <= total * 0.07) return Result.None("bright area too small", NoRingKind.BRIGHT_AREA_TOO_SMALL)
         cx /= n; cy /= n
 
         // 3. Rays: the edge is where the picture turns dark for good, dark from there to the frame's edge (3 px at
@@ -137,14 +162,14 @@ object EyepieceRing {
             }
             if (lastBright >= 0 && darkRun >= 3) edges += doubleArrayOf(cx + dx * (lastBright + 0.5), cy + dy * (lastBright + 0.5))
         }
-        if (edges.size < 12) return Result.None("edge found on ${edges.size} of $rays rays")
+        if (edges.size < 12) return Result.None("edge found on ${edges.size} of $rays rays", NoRingKind.FEW_EDGES)
 
         // Which edges lie on a circle: within 6% of its radius (2 px at least).
         fun onCircle(c: DoubleArray) = edges.filter { abs(hypot(it[0] - c[0], it[1] - c[1]) - c[2]) < maxOf(2.0, c[2] * 0.06) }
         // Partial circles (iPhone on-scope test 2026-12-25, 60×: the frame's edges cut the circle, and one least-squares
         // fit over every edge, stray ones included, gave "edges do not lie on a circle"): the circle is first chosen by
         // consensus, then fitted by least squares to the edges on it, twice.
-        var c = consensus(edges, 4.0 * maxOf(w, h)) { onCircle(it).size } ?: return Result.None("no circle fits the edges")
+        var c = consensus(edges, 4.0 * maxOf(w, h)) { onCircle(it).size } ?: return Result.None("no circle fits the edges", NoRingKind.NO_CIRCLE)
         var kept = onCircle(c)
         for (pass in 0 until 2) {
             val refit = if (kept.size >= 12) fit(kept) else null
@@ -152,22 +177,22 @@ object EyepieceRing {
             c = refit
             kept = onCircle(c)
         }
-        if (kept.size < 12) return Result.None("edges do not lie on a circle")
+        if (kept.size < 12) return Result.None("edges do not lie on a circle", NoRingKind.NOT_ON_CIRCLE)
         val spread = kept.sumOf { abs(hypot(it[0] - c[0], it[1] - c[1]) - c[2]) } / kept.size
-        if (spread >= maxOf(1.5, c[2] * 0.04)) return Result.None(f("edges spread %.1f px from a circle", spread))
+        if (spread >= maxOf(1.5, c[2] * 0.04)) return Result.None(f("edges spread %.1f px from a circle", spread), NoRingKind.EDGES_SPREAD)
         // The circle's centre must be in the frame, and its edge seen over at least MIN_ARC_DEGREES (150°): on an arc of
         // θ an edge error of 1 px moves the radius by about 1 / (1 − cos(θ/2)) px (1 at 180°, 1.35 at 150°, 2 at 120°,
         // 3.4 at 90°); at 150° that is 2% of a 60× circle's radius, half the 4% margin Fit keeps.
         if (c[0] < 0 || c[0] > w || c[1] < 0 || c[1] > h) {
-            return Result.None(f("circle centre outside the frame (%.2f,%.2f)", c[0] / w, c[1] / h))
+            return Result.None(f("circle centre outside the frame (%.2f,%.2f)", c[0] / w, c[1] / h), NoRingKind.CENTRE_OUTSIDE)
         }
         val arc = arcSeen(kept, c[0], c[1])
-        if (arc < MIN_ARC_DEGREES) return Result.None("only $arc° of the circle's edge seen (needs $MIN_ARC_DEGREES°)")
+        if (arc < MIN_ARC_DEGREES) return Result.None("only $arc° of the circle's edge seen (needs $MIN_ARC_DEGREES°)", NoRingKind.PARTIAL_ARC)
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom
         // (iPhone 12 indoors without a scope, 2026-12-19: a dark room gave "circles" of 1% of the height, fit ×64).
         val radiusShare = c[2] / h
-        if (radiusShare < MIN_RADIUS) return Result.None(f("circle too small (%.2f of the height)", radiusShare))
+        if (radiusShare < MIN_RADIUS) return Result.None(f("circle too small (%.2f of the height)", radiusShare), NoRingKind.CIRCLE_TOO_SMALL)
         // The circle's area inside the frame (a circle cut by the frame's edges has less there than π r²).
         var circlePixels = 0.0
         for (y in 0 until h) {
@@ -175,7 +200,7 @@ object EyepieceRing {
             for (x in 0 until w) { val ddx = x - c[0]; if (ddx * ddx + ddy * ddy <= c[2] * c[2]) circlePixels += 1 }
         }
         if (!(n >= 0.5 * circlePixels && n <= 1.6 * circlePixels)) {
-            return Result.None(f("bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels))
+            return Result.None(f("bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels), NoRingKind.BRIGHT_NOT_CIRCLE)
         }
 
         // 4. The corners must be dark (below the threshold).
@@ -186,7 +211,7 @@ object EyepieceRing {
             for (y in y0 until y0 + patch) for (x in x0 until x0 + patch) s += at(x, y)
             if (s / (patch * patch) <= threshold) cornersDark++
         }
-        if (cornersDark < 2) return Result.None("corners not dark ($cornersDark of 4)")
+        if (cornersDark < 2) return Result.None("corners not dark ($cornersDark of 4)", NoRingKind.CORNERS_NOT_DARK)
 
         // Brightness inside the circle only, and the share outside it.
         var inSum = 0.0; var inN = 0.0
@@ -201,7 +226,7 @@ object EyepieceRing {
         val insideMean = if (inN > 0) inSum / inN else frameMean
         val darkShare = (1 - circlePixels / total).coerceIn(0.0, 1.0)
         val factor = fitFactor(c[0], c[1], c[2], w.toDouble(), h.toDouble())
-        if (factor > MAX_FIT) return Result.None(f("no sensible zoom crops it (×%.1f)", factor))
+        if (factor > MAX_FIT) return Result.None(f("no sensible zoom crops it (×%.1f)", factor), NoRingKind.ZOOM_TOO_BIG)
         return Result.Found(Ring(c[0] / w, c[1] / h, c[2] / h, factor, insideMean, frameMean, darkShare, w.toDouble() / h, arc))
     }
 

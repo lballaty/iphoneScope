@@ -9,6 +9,10 @@
 //              wiring (twice-a-second step from the analysis callback, shimmer always null on Android, the menu row).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): No telescope (the iPhone's "MARK: No telescope" block): the watch's
+//               truth table, the rule's order (before very shaky), the chip at about 20 s through the engine, its texts
+//               and wiring; very shaky now leaves noTelescope only
 
 package com.searchingfool.justscope
 
@@ -18,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.abs
 
 class SmartSuggestionsTest {
     private val none = emptySet<Suggestion>()
@@ -152,14 +157,18 @@ class SmartSuggestionsTest {
         assertEquals(Suggestion.SHIMMER, kind(shimmering, still, shimmer = 0.8)?.first)
         assertEquals(Suggestion.BACKLIT, kind(shimmering, still, shimmer = 0.8, off = setOf(Suggestion.SHIMMER))?.first)
         assertNull(kind(shimmering, still, shimmer = 0.8, off = Suggestion.entries.toSet()))
-        // The order of the enum is the order of importance.
-        assertEquals(listOf("power", "handheldShake", "lowLightHandheld", "lowLightMounted", "shimmer", "backlit"), Suggestion.entries.map { it.key })
+        // The order of the enum is the order of importance, except noTelescope (appended last, as on the iPhone; judged
+        // right after power).
+        assertEquals(listOf("power", "handheldShake", "lowLightHandheld", "lowLightMounted", "shimmer", "backlit", "noTelescope"),
+            Suggestion.entries.map { it.key })
     }
 
     @Test fun veryShakySuppressesEverything() {
         val all = single.copy(mode = ShootMode.LUCKY, batteryUnplugged = 5, clipped = 0.05, mean = 0.1)
         assertTrue(kind(all, held) != null)
         assertNull(kind(all.copy(veryShaky = true), held))
+        // Since 2027-01-01 only noTelescope is judged while very shaky (as on the iPhone); power stays suppressed.
+        assertEquals(Suggestion.NO_TELESCOPE, kind(all.copy(veryShaky = true, noTelescopeFor = 17.0), held)?.first)
         val e = SuggestionEngine()
         val events = run(e, all.copy(veryShaky = true), 0.0, 20.0)
         assertTrue(shownAt(events).isEmpty())
@@ -341,6 +350,131 @@ class SmartSuggestionsTest {
         }
         // Busy stays the live one: nothing while shooting.
         assertTrue(shownAt(run(SuggestionEngine(), SmartSuggestions.fakeInputs(Suggestion.BACKLIT, live.copy(busy = true)), 0.0, 8.0)).isEmpty())
+    }
+
+    // ---- No telescope (operator 2027-01-01; the iPhone's SmartSuggestionsCheck "MARK: No telescope") ---------------
+
+    /** Steps a watch twice a second from [from] to [to] with the same values; returns the last reading. */
+    private fun watch(w: NoTelescopeWatch, from: Double, to: Double, scope: Boolean = true, ring: Boolean = false, zoom: Double = 1.0,
+                      mean: Double? = 0.45, finder: Boolean? = true): NoTelescopeWatch.Reading {
+        var last = NoTelescopeWatch.Reading(0.0, null)
+        var t = from
+        while (t <= to + 1e-9) {
+            last = w.step(t, scope, ring, zoom, mean, finder)
+            t += 0.5
+        }
+        return last
+    }
+
+    @Test fun noTelescopeWatchTruthTable() {
+        val nt1 = NoTelescopeWatch()
+        val day = watch(nt1, 0.0, 20.0)
+        assertTrue("no telescope, daylight, Scope, no ring, 1×: counts 20 s ($day)", abs(day.seconds - 20) < 0.01 && day.share == 1.0)
+        assertTrue("… which passes the rule's 17 s", day.seconds >= SmartSuggestions.NO_TELESCOPE_HOLD)
+        assertEquals("", nt1.why)
+        val nt2 = NoTelescopeWatch()
+        val night = watch(nt2, 0.0, 30.0, mean = 0.05)
+        assertTrue("night sky (mean 0.05 under DARK_MEAN): never counts (${nt2.why})", night.seconds == 0.0 && nt2.why.startsWith("dark"))
+        assertEquals("dark (mean at most 0.12)", nt2.why)
+        val nt3 = NoTelescopeWatch()
+        val zoomedScope = watch(nt3, 0.0, 30.0, zoom = 3.0, finder = false)
+        assertTrue("telescope zoomed in (3×): never counts (${nt3.why})", zoomedScope.seconds == 0.0 && nt3.why.startsWith("zoom"))
+        assertEquals("zoom over 1.2×", nt3.why)
+        val nt3b = NoTelescopeWatch()
+        val arcAt1 = watch(nt3b, 0.0, 30.0, finder = false)
+        assertTrue("at 1× the finder saying 'only N° seen': never passes ($arcAt1)", arcAt1.seconds == 0.0 && arcAt1.share == 0.0)
+        val nt4 = NoTelescopeWatch()
+        watch(nt4, 0.0, 5.0)
+        watch(nt4, 5.5, 6.0, ring = true)
+        val afterRing = watch(nt4, 6.5, 40.0)
+        assertTrue("a ring seen once in this stay in Scope: never counts again (${nt4.why})", afterRing.seconds == 0.0 && nt4.ringSeenInScope)
+        assertEquals("an eyepiece circle was seen in this stay in Scope", nt4.why)
+        watch(nt4, 40.5, 41.0, scope = false)
+        val backInScope = watch(nt4, 41.5, 62.0)
+        assertTrue("… until Scope is entered again ($backInScope)", backInScope.seconds >= SmartSuggestions.NO_TELESCOPE_HOLD)
+        val nt5 = NoTelescopeWatch()
+        val noScope = watch(nt5, 0.0, 30.0, scope = false)
+        assertTrue("No scope: never counts", noScope.seconds == 0.0 && nt5.why == "not in Scope")
+        val nt6 = NoTelescopeWatch()
+        watch(nt6, 0.0, 15.0)
+        watch(nt6, 15.5, 15.5, mean = 0.05)
+        val broken = watch(nt6, 16.0, 30.0)
+        assertTrue("the count starts again when a condition breaks ($broken)", broken.seconds < SmartSuggestions.NO_TELESCOPE_HOLD && broken.seconds > 0)
+        // Mixed finder reasons: 9 in 10 say no dark surround still counts; half does not.
+        val nt7 = NoTelescopeWatch()
+        var t = 0.0
+        var last7 = NoTelescopeWatch.Reading(0.0, null)
+        while (t <= 25) { last7 = nt7.step(t, true, false, 1.0, 0.45, (t * 2).toInt() % 10 != 0); t += 0.5 }
+        assertTrue("mixed finder reasons (9 in 10): still counts ($last7)", last7.seconds >= SmartSuggestions.NO_TELESCOPE_HOLD)
+        val nt8 = NoTelescopeWatch()
+        t = 0.0
+        var last8 = NoTelescopeWatch.Reading(0.0, null)
+        while (t <= 25) { last8 = nt8.step(t, true, false, 1.0, 0.45, (t * 2).toInt() % 2 == 0); t += 0.5 }
+        assertEquals("half the readings other reasons: does not pass ($last8)", 0.0, last8.seconds, 0.0)
+        val nt9 = NoTelescopeWatch()
+        val noReadings = watch(nt9, 0.0, 30.0, finder = null)
+        assertEquals("no fresh finder readings: does not pass", 0.0, noReadings.seconds, 0.0)
+        assertNull(noReadings.share)
+        val nt10 = NoTelescopeWatch()
+        watch(nt10, 0.0, 30.0, mean = null)
+        assertEquals("no brightness reading", nt10.why)
+    }
+
+    @Test fun noTelescopeRuleOrder() {
+        val ntIn = single.copy(scope = true, noTelescopeFor = 17.0, noTelescopeShare = 1.0)
+        assertEquals("Scope + 17 s -> noTelescope, action No scope", Suggestion.NO_TELESCOPE to SuggestionAction.NO_SCOPE, kind(ntIn, still))
+        assertNull("16.5 s -> nothing yet", kind(ntIn.copy(noTelescopeFor = 16.5), still))
+        assertEquals("very shaky still suggests No scope", Suggestion.NO_TELESCOPE, kind(ntIn.copy(veryShaky = true), still)?.first)
+        assertNull("in No scope never", kind(ntIn.copy(scope = false), still))
+        val ntLucky = ntIn.copy(mode = ShootMode.LUCKY)
+        assertEquals("before handheldShake", Suggestion.NO_TELESCOPE, kind(ntLucky, held)?.first)
+        assertEquals("turned off -> the next kind", Suggestion.HANDHELD_SHAKE, kind(ntLucky, held, off = setOf(Suggestion.NO_TELESCOPE))?.first)
+        assertEquals("power stays first", Suggestion.POWER, kind(ntIn.copy(mode = ShootMode.STACK, batteryUnplugged = 10), still)?.first)
+        // The thresholds as the iPhone.
+        assertEquals(17.0, SmartSuggestions.NO_TELESCOPE_HOLD, 0.0); assertEquals(1.2, SmartSuggestions.NO_TELESCOPE_MAX_ZOOM, 0.0)
+        assertEquals(0.8, SmartSuggestions.NO_TELESCOPE_SHARE_NEEDED, 0.0); assertEquals(20, SmartSuggestions.NO_TELESCOPE_MIN_READINGS)
+        // The detail line names the time and the finder's share in Scope only.
+        val d = SmartSuggestions.detail(ntIn, 0.0, null)
+        assertTrue(d, "no telescope 17 s" in d && "finder 100 %" in d)
+        assertTrue("no telescope" !in SmartSuggestions.detail(ntIn.copy(scope = false), 0.0, null))
+        assertTrue("finder n/a" in SmartSuggestions.detail(single, 0.0, null))
+    }
+
+    @Test fun noTelescopeChipThroughTheEngineAtAbout20s() {
+        // The watch's 17 s plus the engine's 3 s hold = the chip at about 20 s from entering Scope.
+        val engine = SuggestionEngine()
+        val w = NoTelescopeWatch()
+        var shownAt: Double? = null
+        var t = 0.0
+        while (t <= 40 && shownAt == null) {
+            val r = w.step(t, true, false, 1.0, single.mean, true)
+            val s = single.copy(scope = true, noTelescopeFor = r.seconds, noTelescopeShare = r.share)
+            for (e in engine.step(t, s, true, none)) if (e is SuggestionEvent.Shown && e.chip.kind == Suggestion.NO_TELESCOPE) shownAt = t
+            t += 0.5
+        }
+        assertTrue("the No telescope chip appears at about 20 s (within 25 s): $shownAt", (shownAt ?: 99.0) in 19.5..25.0)
+        assertEquals(ChipText.NO_TELESCOPE, SmartSuggestions.chipText(engine.shown!!))
+        assertNull(SmartSuggestions.chipArg(engine.shown!!))
+        // Its texts, English and Czech (the iPhone's wording).
+        assertEquals("No telescope seen: Scope keeps focus at infinity, so nearer things blur.", en["suggest_no_telescope"])
+        assertEquals("Switch to No scope", en["suggest_action_no_scope"])
+        assertEquals("Dalekohled není vidět: režim ostří na nekonečno, bližší věci jsou neostré.", cs["suggest_no_telescope"])
+        assertEquals("Bez dalekohledu", cs["suggest_action_no_scope"])
+        assertTrue(en.getValue("suggest_why_no_telescope").startsWith("Suggested because for about 20 seconds"))
+        assertTrue(cs.getValue("suggest_why_no_telescope").startsWith("Navrženo, protože asi 20 sekund"))
+        // Stored and read back in the "don't suggest again" list.
+        assertEquals(setOf(Suggestion.NO_TELESCOPE), SmartSuggestions.off(SmartSuggestions.stored(setOf(Suggestion.NO_TELESCOPE))))
+        assertEquals(Suggestion.NO_TELESCOPE, Suggestion.of("noTelescope"))
+    }
+
+    @Test fun noTelescopeWiring() {
+        val c = File("src/main/java/com/searchingfool/justscope/CameraController.kt").readText()
+        // The watch stepped with the rules, the finder's reading fresh for 1.5 s, the two log lines, the action.
+        assertTrue("noTelescopeWatch.step(now, real.scope, real.ringFound, real.zoom, real.mean, finder)" in c)
+        assertTrue("nowMs - it.first <= 1500L" in c)
+        assertTrue("[NO_TELESCOPE_WATCH]" in c && "[RING_REASONS]" in c)
+        assertTrue("found.kind.saysNoTelescope" in c)
+        assertTrue("SuggestionAction.NO_SCOPE -> setCameraMode(CameraMode.NO_SCOPE, src)" in c)
     }
 
     @Test fun noGyroscopeDecidesNeitherHandheldNorMounted() {
