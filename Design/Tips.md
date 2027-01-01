@@ -4,12 +4,13 @@
 **Description:** How the small "!" on the live picture offers one short tip when it applies (dark scene in Single → Stack, blown highlights, shaking), on the camera phone, the iPhone/iPad/Mac remote and Android. Source of truth for both implementations.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 **Created:** 2026-12-27
-**Last Updated:** 2026-12-27
+**Last Updated:** 2027-01-01
 **Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 
 ## What the user sees
 
 - A small "!" in a round chip at the **top right of the photo**, once a tip has applied for **3 seconds** (no flicker). It goes when the tip no longer applies.
+  - When the level line is shown, the chip takes the first place inside the photo that keeps clear of the line at any tilt (72 pt/dp around its pivot), the tilt reading, the histogram and the AE/AF LOCK label (2027-01-01, after a gate FAIL on the 320 pt phone: the chip sat on the line). iPhone and remote (Tips.swift `badgeCenter`, 419966f): top right, top left, middle right. Android (Tips.kt `TipBadgePlace`, 568a995): top right, top left (right of the shake dot), middle right, bottom right. The chosen place is logged each time the chip shows or moves (`tips.badge_place` on Android); no clear place logs an error and falls back to top right. Checks: Tools/Tips/TipsCheck (450 phone layouts) and TipBadgePlaceTest (756 layouts).
 - A tap opens a small card: the tip, **Don't show this tip** (turns that one off for good), **OK**.
 - **⋯ → Screen and power → Picture aids → Tips** switches all tips on or off (each phone its own; on by default).
 
