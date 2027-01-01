@@ -42,6 +42,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               merge exposures; merged into build 13 2026-12-30): Merge in the select bar for 2–5 photos opens Merge
 //               exposures (MergeExposuresView); ⋯ → "Merge exposures (experimental)…" starts select mode with a hint line
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): a tap that ticks or unticks a photo in select mode is logged with the count
 //
 
 import Photos
@@ -663,6 +665,11 @@ struct ReviewRootView: View {
     private func tapped(_ index: Int, _ asset: PHAsset) {
         guard selection.active else { path.append(.photo(index)); return }
         selection.toggle(asset.localIdentifier)
+        // Always logged: a tap in select mode changes the count, and unlogged it looked like Select none failing
+        // (build 13 gate 2027-01-01 iPhone 12: a 16 ms touch at 319,583, not from the test, unticked one photo 166 ms
+        // after Select all, so the button stayed "Select all" and the next tap re-ticked it: "1,233 selected").
+        let on = selection.ids.contains(asset.localIdentifier)
+        ReviewLog.mark("select: tap \(on ? "ticked" : "unticked") photo \(index + 1) -> \(selection.count) selected of \(library.assets.count) shown")
     }
 
     /// VoiceOver label of a grid cell, in the phone's language.

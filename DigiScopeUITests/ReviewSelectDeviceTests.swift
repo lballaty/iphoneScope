@@ -29,6 +29,9 @@
 //               build13 upload-gate fixes): the "N selected" count is read past 999 ("1,108 selected"), raw label logged
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 settings sheet fixes): testPhotoNumberStripCzech (the photo number strip in Czech, screenshot kept)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate 2 fixes): Select none checks the button offers "Select none" first; a photo unticked by a
+//               touch the test did not make is named and re-ticked; "0 selected" is waited for (3 s)
 //
 
 #if !targetEnvironment(simulator)
@@ -110,7 +113,24 @@ final class ReviewSelectDeviceTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.5)
         let all = readCount(count, "Select all")
         XCTAssertGreaterThanOrEqual(all, 1, "Select all")
-        button("review.select.all").tap()   // now "Select none"
+        // The one button says "Select none" only while every photo shown is ticked. A touch the test did not make can
+        // untick one in between (build 13 gate 2027-01-01, iPhone 12: app log "select: all -> 1233 selected", then a
+        // 16 ms tap at 319,583 with no test step behind it; the test read "1,232 selected", its next tap was Select all
+        // again and "0 selected" failed on "1,233 selected"). So the label is read before the tap, the stray touch is
+        // named, and Select all is tapped once more to reach "Select none"; the app logs every such tap
+        // ("select: tap unticked photo N").
+        let toggle = button("review.select.all")
+        if toggle.label != "Select none" {
+            print("REVIEWSELECT Select all left the button on “\(toggle.label)” with “\(count.label)”: a photo was unticked after Select all (look for “select: tap” in the app log); tapping Select all again")
+            toggle.tap()
+            Thread.sleep(forTimeInterval: 0.5)
+            _ = readCount(count, "Select all, again")
+        }
+        XCTAssertEqual(toggle.label, "Select none", "every photo ticked: the button offers Select none (count “\(count.label)”)")
+        toggle.tap()   // "Select none"
+        let none = NSPredicate(format: "label == %@", "0 selected")
+        let cleared = XCTNSPredicateExpectation(predicate: none, object: count)
+        XCTAssertEqual(XCTWaiter().wait(for: [cleared], timeout: 3), .completed, "Select none: “\(count.label)”")
         XCTAssertEqual(count.label, "0 selected", "Select none")
         for id in ["review.select.delete", "review.select.flag", "review.select.reject", "review.select.share", "review.select.compare"] {
             XCTAssertTrue(button(id).exists, "\(id) in the select bar")
