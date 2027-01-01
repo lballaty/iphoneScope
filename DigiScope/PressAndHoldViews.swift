@@ -18,6 +18,8 @@
 //               build 13 J1): Review's hint names ⋯ → Select photos as well as the hold
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 leftovers): holdHints(_:inset:) puts the line above the content (Review's grid), not over it
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate4): a hold on a touch delivered late is judged by the touch's own times ([HOLD_LATE_TAP])
 //
 
 import SwiftUI
@@ -44,9 +46,40 @@ final class HoldCenter: ObservableObject {
         if hint == a { dismissHint() }
     }
 
+    /// Holds recognised on a touch the busy main thread delivered late, waiting for its queued release (LateHoldRule).
+    private var pending: [String: (HoldAction, () -> Void)] = [:]
+
+    /// SwiftUI recognised a hold: acted on at once, unless the touch reached the app late (main thread busy), when its
+    /// own timestamps decide (build 13 gate round 4: a 58 ms tap handled 2.8 s late opened the preset list).
+    func recognized(_ a: HoldAction, key: String? = nil, perform: @escaping () -> Void) {
+        let k = key ?? a.rawValue
+        guard let t = TouchTrace.lastTouch else { fired(a, key: key); perform(); return }
+        switch LateHoldRule.judge(down: t.down, delivered: t.delivered, up: t.up, now: ProcessInfo.processInfo.systemUptime) {
+        case .hold:
+            pending[k] = nil
+            fired(a, key: key)
+            perform()
+        case .tap:
+            pending[k] = nil
+            Self.log(a, String(format: "not a hold: a tap delivered %.0f ms late (main thread busy), held %.0f ms by its own times [HOLD_LATE_TAP]",
+                               (t.delivered - t.down) * 1000, ((t.up ?? t.down) - t.down) * 1000), level: .warning)
+        case .undecided:
+            pending[k] = (a, perform)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, self.pending[k] != nil else { return }
+                self.recognized(a, key: key, perform: perform)
+            }
+        }
+    }
+
     /// Whether a tap should act (false for the release that ends a hold).
     func tapAllowed(_ a: HoldAction, key: String? = nil) -> Bool {
-        gate.tapAllowed(key ?? a.rawValue, at: Date())
+        let k = key ?? a.rawValue
+        // A late hold still waiting for this release: its timestamps decide now, before the tap acts.
+        if let (action, perform) = pending[k] {
+            recognized(action, key: key, perform: perform)
+        }
+        return gate.tapAllowed(k, at: Date())
     }
 
     /// `hold.<name>: <result>` in the always-on log (counts and values only).
@@ -119,8 +152,8 @@ struct HoldModifier: ViewModifier {
             content
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: HoldTiming.minimumDuration).onEnded { _ in
-                        HoldCenter.shared.fired(action, key: key)
-                        perform()
+                        // Judged by the touch's own times when it reached the app late (LateHoldRule).
+                        HoldCenter.shared.recognized(action, key: key, perform: perform)
                     })
                 .accessibilityAction(named: Text(name)) {
                     HoldCenter.shared.fired(action, key: key, voiceOver: true)

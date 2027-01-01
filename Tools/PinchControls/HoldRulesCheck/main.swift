@@ -13,6 +13,8 @@
 //               device evidence): LastPhotoRules.remoteActsHere
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): the shutter's hold (presets) and the rule that its release never takes a photo
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate4): LateHoldRule (a tap delivered late by a busy main thread is not a hold)
 //
 
 import Foundation
@@ -96,6 +98,15 @@ check(HoldQuickPin.change("Moon", pinned: []) == true, "hold pins")
 check(HoldQuickPin.change("Moon", pinned: ["Moon"]) == false, "hold on a pinned one unpins")
 check(HoldQuickPin.change("Moon", pinned: ["a", "b", "c", "d", "e"]) == nil, "a sixth pin is refused")
 check(HoldQuickPin.change("a", pinned: ["a", "b", "c", "d", "e"]) == false, "at five, a pinned one can still be unpinned")
+
+// Build 13 gate round 4 (2027-01-01 17:47:50-53): a 58 ms tap handled 2.8 s after it came down (main thread busy)
+// opened the preset list as a hold. LateHoldRule judges such a touch by its own down/up times.
+check(LateHoldRule.judge(down: 100, delivered: 100.02, up: nil, now: 100.5) == .hold, "late-tap rule: a touch delivered on time and held 0.5 s is a hold")
+check(LateHoldRule.judge(down: 100, delivered: 102.8, up: nil, now: 102.8) == .undecided, "late-tap rule: a touch delivered 2.8 s late waits for its queued release")
+check(LateHoldRule.judge(down: 100, delivered: 102.8, up: 100.058, now: 102.81) == .tap, "late-tap rule: the gate's 58 ms tap delivered 2.8 s late is a tap, not a hold")
+check(LateHoldRule.judge(down: 100, delivered: 102.8, up: 100.9, now: 102.81) == .hold, "late-tap rule: a real 0.9 s hold delivered late is still a hold")
+check(LateHoldRule.judge(down: 100, delivered: 102.8, up: nil, now: 103.2) == .hold, "late-tap rule: still down 0.4 s after a late delivery: a hold")
+check(LateHoldRule.judge(down: 100, delivered: 100.1, up: 100.3, now: 100.31) == .tap, "late-tap rule: released before 0.5 s by its own times: a tap")
 
 print(failures == 0 ? "HoldRulesCheck: all passed" : "HoldRulesCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
