@@ -27,6 +27,8 @@
 # Created: 2026-12-31
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 iPad run fixes): checks 5–7
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate4): check 14, the EV check takes the metering correction off once (in the readback)
 import os
 import re
 import sys
@@ -192,10 +194,16 @@ sheet_props = setups_view[i13:setups_view.find("var body: some View {", i13)] if
 check("settings sheet: no @Environment(\\.dismiss) in SetupsSheet; Done is SetupsDoneButton",
       "@Environment(\\.dismiss) private var" not in sheet_props and "ToolbarItem(placement: .confirmationAction) { SetupsDoneButton() }" in setups_view
       and "private struct SetupsDoneButton: View {" in setups_view)
-# 14. The EV agreement check takes the app's metering correction off the camera's bias (camera = EV + correction).
+# 14. The EV agreement check and the metering correction (camera = EV + correction). The camera readback already takes
+#     the correction off (CameraModel.deviceReadback: d.exposureTargetBias - meterBias), so the check compares dev.bias
+#     as it is and accepts the correction as the one offset only when it changed between camera and readback (build 13
+#     gate round 4: taking it off twice failed UC27 and UC2/UC6/UC7/UC8 with "expected 0.05 … got -0.25").
+camera_model = open(os.path.join(root, "DigiScope", "CameraModel.swift"), encoding="utf-8").read()
 check("ui: the readout carries the metering correction (meterBias)", '("meterBias", String(format: "%.2f", s.meteringCorrection ?? 0))' in support)
-check("ui: shown EV is compared with the camera's bias less the metering correction",
-      'let meter = Self.num(s, "cam.meterBias") ?? 0' in sim and "b - meter, Self.num(s, \"shown.bias\"), 0.06" in sim)
+check("ui: the camera readback reports the person's EV (correction taken off once, in the app)",
+      "bias: d.exposureTargetBias - ringShare" in camera_model)
+check("ui: shown EV is compared with dev.bias as it is; the correction is only the raced offset",
+      'let direct = Self.near("shown EV", b, shown, 0.06)' in sim and "b - meter, shown, 0.06" in sim)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)
