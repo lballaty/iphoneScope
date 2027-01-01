@@ -65,6 +65,8 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a08f7c27d5a372940): RemoteState.focusWarning and RemoteCommand.dismissFocusWarning
 //
 
 import CryptoKit
@@ -232,6 +234,9 @@ enum RemoteCommand: Codable, Equatable {
     /// values: accept, dismiss, neverAgain). The camera phone carries out an accepted action itself. Sent only for a
     /// chip in the camera phone's state (an older camera has none).
     case suggestion(kind: String, answer: String)
+    /// The out-of-focus warning was tapped away on the remote (FocusWarning.swift, Design/Focus-Warning.md). Sent only
+    /// while the camera phone's state has the warning (an older camera has none).
+    case dismissFocusWarning
 }
 
 /// The camera phone's Macro and autofocus range limit, as the remote shows them (J16/J17).
@@ -517,6 +522,9 @@ struct RemoteState: Codable, Equatable {
     /// The smart-suggestion chip on the camera phone (E29, Design/Smart-Suggestions.md); the remote shows the same chip
     /// and answers with .suggestion. Nil when none, and from an older build.
     var suggestion: ShownSuggestion? = nil
+    /// The out-of-focus warning on the camera phone (FocusWarning.swift, Design/Focus-Warning.md); the remote shows the
+    /// same warning and can tap it away (.dismissFocusWarning). Nil when none, and from an older build.
+    var focusWarning: FocusWarningInfo? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

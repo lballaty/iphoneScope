@@ -9,6 +9,8 @@
 //              phone its own, on by default; the remote's hides the chip there). Logged: the chip drawn (which phone).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): No telescope seen texts and the Switch to No scope button
 //
 
 import SwiftUI
@@ -59,6 +61,9 @@ enum SuggestionText {
             return c.action == .bracket
                 ? String(localized: "Bright background, dark subject: a 3-photo bracket keeps both.", comment: "Suggestion chip: backlit scene on a still mount")
                 : String(localized: "Bright background, dark subject: Protect highlights keeps the bright parts.", comment: "Suggestion chip: backlit scene")
+        case .noTelescope:
+            return String(localized: "No telescope seen: Scope keeps focus at infinity, so nearer things blur.",
+                          comment: "Suggestion chip: Scope mode in daylight and no eyepiece circle seen for about 20 s")
         }
     }
 
@@ -72,6 +77,7 @@ enum SuggestionText {
         case .lucky: String(localized: "Use Lucky", comment: "Suggestion chip button: switch to Lucky")
         case .protectHighlights: String(localized: "Protect", comment: "Suggestion chip button: metering Protect highlights")
         case .bracket: String(localized: "Bracket")
+        case .noScope: String(localized: "Switch to No scope", comment: "Suggestion chip button: switch the mode to No scope (phone used without a telescope)")
         }
     }
 
@@ -84,6 +90,7 @@ enum SuggestionText {
         case .lowLightMounted: String(localized: "Suggested because it is dim and the phone has been still for the last 5 seconds.", comment: "Suggestion card: why")
         case .shimmer: String(localized: "Suggested because parts of the picture wobble against each other: heat shimmer. Lucky takes many short frames and keeps the sharpest.", comment: "Suggestion card: why")
         case .backlit: String(localized: "Suggested because part of the picture is pure white while most of it is dark.", comment: "Suggestion card: why")
+        case .noTelescope: String(localized: "Suggested because for about 20 seconds the picture has been bright with no dark eyepiece circle around it. No scope focuses automatically.", comment: "Suggestion card: why")
         }
     }
 }

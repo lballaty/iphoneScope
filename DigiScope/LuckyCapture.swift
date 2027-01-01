@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              worktree-agent-a206325089ad82cf3): one phone hold for the Lucky run's frames and crop
 //              (Design/Phone-Hold.md)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a08f7c27d5a372940): the save message's "No telescope eyepiece seen" note in Scope
 //
 
 import AVFoundation
@@ -162,7 +164,11 @@ extension CameraModel {
             let text: LocalizedStringResource = few
                 ? "Saved Lucky from only \(result.used.count) of \(summary.kept.count) frames: the view moved. Hold the scope still (timer Steady)."
                 : "Saved Lucky: best \(result.used.count) of \(summary.measured)"
-            if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
+            if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else {
+                // Lined up over the whole frame in Scope with no eyepiece circle seen this session: the save message
+                // says so (operator 2027-01-01; FocusWarningCamera.swift).
+                showSaved(text, noTelescope: noTelescopeSaveNote(wholeFrame: result.circle == nil), label: "lucky")
+            }
         }
     }
 

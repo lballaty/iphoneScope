@@ -126,6 +126,10 @@
 //              (keepsBracketParts); the slow still and long-stack frames are the photo itself again
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              build13 gate2): a tap/AF settle wait ends with its own save check [SETTINGS_SETTLED_CHECK]
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a08f7c27d5a372940): out-of-focus warning (the edge-width reading at the ring's twice a
+//              second while the focus is fixed, the state, dismissFocusWarning); the finder's typed reason for No
+//              telescope seen and [RING_REASONS]; the Stack/Lucky save note in Scope (showSaved, 6 s)
 //
 
 import AVFoundation
@@ -645,6 +649,33 @@ final class CameraModel: NSObject, ObservableObject {
     var suggestionShimmer: Double?
     /// When and from where the shutter was last pressed (a remote, Siri or trigger press means the phone isn't held). Main.
     var lastShutterPress: (at: Date, source: String)?
+    /// No telescope (operator 2027-01-01; SmartSuggestions.swift NoTelescopeWatch): how long Scope mode has looked like no
+    /// telescope, and the ring finder's latest typed reason (reference-date seconds; does it say "no dark surround"?).
+    /// Main.
+    var noTelescopeWatch = NoTelescopeWatch()
+    var ringFinderNoTelescope: (at: Double, says: Bool)?
+    /// Main: the finder's reasons counted over 30 s in Scope ([RING_REASONS] line), for tuning and the device check.
+    var ringReasonTally: [String: Int] = [:]
+    var ringReasonTallySince: Double?
+    /// Main: an eyepiece circle was seen (or kept) at any time since launch: after a Stack or Lucky run lined up over the
+    /// whole frame in Scope with none ever seen, the save message says "No telescope eyepiece seen" (operator 2027-01-01).
+    var ringSeenThisSession = false
+    /// Out-of-focus warning (FocusWarning.swift): the state on screen (and on the remote), its rules, and the latest
+    /// blur reading from the frame queue. Main (the reading: any queue, under its lock).
+    @Published var focusWarning: FocusWarningInfo?
+    var focusWarningWatch = FocusWarningWatch()
+    let focusBlurReading = OSAllocatedUnfairLock<FocusBlur.Reading?>(initialState: nil)
+    /// Set on main while the focus is fixed and the check can matter; the frame queue measures only then.
+    let focusBlurWanted = OSAllocatedUnfairLock(initialState: false)
+    /// Main: when the warning view last reported being drawn for the current episode (the self-check), and the last
+    /// [FOCUS_CHECK] reading line.
+    var focusWarningDrawn: Double?
+    var lastFocusCheckLine = 0.0
+    var focusWarningSelfChecked = false
+    var focusSelfCheckDone = false
+    /// Main, layout matrix only (-diagFakeFocusWarning): when the fake warning appeared, and whether it was tapped away.
+    var fakeFocusWarningSince: Double?
+    var fakeFocusWarningTapped = false
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
     @Published private(set) var eyepieceRing: EyepieceRing.Ring?
     /// Exposure correction the app adds to the person's EV for the metering choice (MeteringWatch, Metering.swift): in
@@ -1970,7 +2001,10 @@ final class CameraModel: NSObject, ObservableObject {
         // Smart suggestions (E29): twice a second from this handler, which already runs (no timer of its own).
         if now.timeIntervalSince(lastSuggestionTick) >= SmartSuggestions.tick - 0.02 {
             lastSuggestionTick = now
-            tickSuggestions(now, inputs: suggestionInputs(now))
+            let inputs = suggestionInputs(now)
+            tickSuggestions(now, inputs: inputs)
+            // The out-of-focus warning at the same twice a second (FocusWarningCamera.swift).
+            tickFocusWarning(now, inputs: inputs)
         }
         let level = sensorLevel
         if level != .still {
@@ -5408,6 +5442,9 @@ final class CameraModel: NSObject, ObservableObject {
         } : []
         // The whole lists under other names, so the size check below can keep the frames of one size under the old ones.
         let (withDataAll, framesAll, peaksAll, stackTimesAll, records0All) = (withData, frames, peaks, stackTimes, records0)
+        // Lined up over the whole frame (no eyepiece circle found in the frames): with none seen live this session either,
+        // the save message says so in Scope (operator 2027-01-01).
+        let stackWholeFrame = OSAllocatedUnfairLock(initialState: false)
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?, native: Data?, tiff: Data?, name: String?) in
             let decodedAll = framesAll.compactMap { PhotoTools.uprightImage($0) }
             guard decodedAll.count == framesAll.count else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
@@ -5445,7 +5482,8 @@ final class CameraModel: NSObject, ObservableObject {
             // through the others are left out.
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep, times: stackTimes, context: context)
             else { return (nil, 0, 0, nil, nil, nil, nil, nil) }
-            CaptureDiagnostics.mark("stack lined up: \(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
+            stackWholeFrame.withLock { $0 = result.circle == nil }
+            CaptureDiagnostics.mark("stack lined up:\(result.used) of \(Self.stackKeep) wanted, from spares \(result.fromSpares), off the drift line \(result.offLine), dropped \(result.dropped), \(result.circle.map { String(format: "inside the eyepiece circle r %.0f px", $0.radius) } ?? "whole frame (no ring)")")
             for r in result.records { CaptureDiagnostics.mark("stack align \(r.line)") }
             CaptureDiagnostics.mark("stack align summary: fine window \(result.windowPlacement); times \(stackTimes.count == images.count ? "photo times" : "order taken"); \(FrameAlignment.Record.psrMargin(result.records))")
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
@@ -5514,7 +5552,9 @@ final class CameraModel: NSObject, ObservableObject {
             let saved: LocalizedStringResource = few
                 ? "Saved stack of only \(outcome.used) frames: the rest didn't line up (the view moved, or too little detail)."
                 : "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
-            if let problem = outcome.setupProblem { show("\(saved) – setup not recorded: \(problem)") } else { show(saved) }
+            if let problem = outcome.setupProblem { show("\(saved) – setup not recorded: \(problem)") } else {
+                showSaved(saved, noTelescope: noTelescopeSaveNote(wholeFrame: stackWholeFrame.withLock { $0 }), label: "stack")
+            }
         }
     }
 
@@ -6916,7 +6956,8 @@ final class CameraModel: NSObject, ObservableObject {
                 state.elapsedSeconds = Date().timeIntervalSince($0.started)
                 return state
             },
-            suggestion: suggestion
+            suggestion: suggestion,
+            focusWarning: focusWarning
         )
     }
 
@@ -7048,6 +7089,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .suggestion(let kind, let answer): answerSuggestion(kind: kind, answer: answer, source: source)
+        case .dismissFocusWarning: dismissFocusWarning(source: source)
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
         case .logFocusReading: focusAid.requestLog(from: source)
@@ -7228,6 +7270,17 @@ final class CameraModel: NSObject, ObservableObject {
         show(shown: text, english: text, file: file, line: line)
     }
 
+    /// A save message with the "No telescope eyepiece seen" note after it when `noTelescope` (operator 2027-01-01: a
+    /// Stack or Lucky in Scope lined up over the whole frame and no eyepiece circle was seen this session), shown 6 s
+    /// instead of 2 so it can be read. `label` names the mode in the log.
+    func showSaved(_ text: LocalizedStringResource, noTelescope: Bool, label: String, file: String = #fileID, line: Int = #line) {
+        guard noTelescope else { show(text, file: file, line: line); return }
+        let note: LocalizedStringResource = "No telescope eyepiece seen: focus is fixed at infinity in Scope. Switch to No scope?"
+        CaptureDiagnostics.mark("\(label) saved over the whole frame in Scope, no eyepiece circle seen this session: "
+                                + "the save message says so [NO_TELESCOPE_SAVE]")
+        show(shown: text.shown + " " + note.shown, english: text.english + " " + note.english, seconds: 6, file: file, line: line)
+    }
+
     /// Debug builds and test launches (-diagCapture YES), once per launch: any published value of this model written
     /// off the main thread is logged as "[OFF_MAIN_UI] SELF-CHECK FAIL: CameraModel.<name> …" (device tests fail on it).
     /// -diagOffMainProbe YES also proves both halves 4 s later: a message raised on a background queue (expect the
@@ -7254,20 +7307,21 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func show(shown text: String, english: String, file: String, line: Int) {
+    private func show(shown text: String, english: String, seconds: Double = 2, file: String, line: Int) {
         // On the main thread only (OffMainUI.swift): set from any other thread, SwiftUI rebuilt the control panel on
         // that thread and overflowed its small stack (build 12, iPhone 13, 2026-12-31 16:06:32 UTC, Stack cool-down).
         guard Thread.isMainThread else {
             OffMainUI.onMain("message", file: file, line: line, log: { CaptureDiagnostics.mark($0, level: .warning, file: file, line: line) }) {
-                self.show(shown: text, english: english, file: file, line: line)
+                self.show(shown: text, english: english, seconds: seconds, file: file, line: line)
             }
             return
         }
         CaptureDiagnostics.mark("message shown: \(english)", level: Self.messageLevel(english), file: file, line: line)
         message = text
-        // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).
+        // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34). The no-telescope save
+        // note is longer and stays 6 s (showSaved).
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             if message == text { message = nil }
         }
     }
@@ -7596,6 +7650,14 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             frameWork.ring += CACurrentMediaTime() - t0
             frameWork.ringCount += 1
         }
+        // Out-of-focus warning (FocusWarning.swift): the edge width of a 160 × 160 window at the centre of the Y plane,
+        // at the ring's twice a second, only while the focus is fixed (main sets focusBlurWanted).
+        if wantRing, focusBlurWanted.withLock({ $0 }) {
+            let zoomNow = Double(device?.videoZoomFactor ?? 1)
+            if let r = FocusBlur.read(pixelBuffer, zoom: zoomNow, at: Date().timeIntervalSinceReferenceDate) {
+                focusBlurReading.withLock { $0 = r }
+            }
+        }
 
         if wantAnalysis {
             lastAnalysis = now
@@ -7790,7 +7852,7 @@ extension CameraModel {
         let reading = ringKeeper.next(found, frameZoom: deviceZoom, now: host, rotation: rotation,
                                       luma: small.luma, width: small.width, height: small.height)
         frameRing = reading.frame
-        DispatchQueue.main.async { self.ringMeasured(reading, frameZoom: deviceZoom) }
+        DispatchQueue.main.async { self.ringMeasured(reading, frameZoom: deviceZoom, found: found) }
     }
 
     /// Frame queue: the frame searched for the ring (EyepieceRing.find).
@@ -7822,7 +7884,30 @@ extension CameraModel {
 
     /// Main: publishes the ring (in zoom-1 terms) when it changes noticeably, logs it, and keeps the metering on the
     /// image only (RingWatch). `frameZoom`: the zoom the frame read was taken at.
-    func ringMeasured(_ reading: RingKeeper.Reading, frameZoom: Double) {
+    func ringMeasured(_ reading: RingKeeper.Reading, frameZoom: Double, found: EyepieceRing.Result) {
+        // No telescope (operator 2027-01-01): the finder's own reading (before a kept ring stands in for it), as a typed
+        // reason, for NoTelescopeWatch; any ring seen or kept counts as a telescope for this session's save note.
+        let now = Date().timeIntervalSinceReferenceDate
+        var reasonName = "ring"
+        switch found {
+        case .ring: ringFinderNoTelescope = (now, false)
+        case .none(let why):
+            ringFinderNoTelescope = (now, why.kind.saysNoTelescope)
+            reasonName = why.kind.rawValue
+        }
+        if case .ring = reading.result { ringSeenThisSession = true }
+        ringReasonTally[reasonName, default: 0] += 1
+        if let since = ringReasonTallySince {
+            if now - since >= 30 {
+                // [RING_REASONS]: what the finder said over 30 s in Scope (tuning the no-telescope reasons; device check).
+                let parts = ringReasonTally.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+                CaptureDiagnostics.mark("eyepiece ring: finder readings over 30 s [RING_REASONS]: \(parts); zoom \(String(format: "%.1f", frameZoom))")
+                ringReasonTally = [:]
+                ringReasonTallySince = now
+            }
+        } else {
+            ringReasonTallySince = now
+        }
         // Metering on the image only: with auto exposure and a ring seen, the phone is told the difference between the
         // whole frame and the image; otherwise no correction.
         let out = ringWatch.measured(reading.result, frame: reading.frame, frameZoom: frameZoom, maxZoom: Double(maxZoom),

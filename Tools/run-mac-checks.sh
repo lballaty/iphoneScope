@@ -88,6 +88,9 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-aa3393fb1cae6c56d): CameraOnly (test-camera-only.sh: no part touches the remote in a
 #               camera-only run) and OffLimits (test-off-limits.sh: off-limits and operator devices refused before a claim)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a08f7c27d5a372940): FocusWarningCheck (out-of-focus edge-width measure on synthetic sharp
+#               and blurred pictures, the warning's rules); SmartSuggestionsCheck covers No telescope seen
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -136,6 +139,7 @@ CHECKS=(
   "WhiteBalance/WhiteBalancePresetCheck|$D/WhiteBalancePreset.swift $D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
   "SmartSuggestions/SmartSuggestionsCheck|$D/SmartSuggestions.swift|$ROOT"
+  "FocusWarning/FocusWarningCheck|$D/FocusWarning.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
   "Pairing/PairingCryptoCheck|$D/PairingCrypto.swift|"
   "Pairing/PairingHandshakeCheck|$D/PairingHandshake.swift $D/PairingCrypto.swift|"

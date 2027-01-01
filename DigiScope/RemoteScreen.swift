@@ -87,6 +87,9 @@
 //              master hold, flat cutoff, Stack size check, remote upright picture
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate 2 fixes): the picture is told when the level line is drawn (the tip "!" keeps clear of it)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): the camera phone's out-of-focus warning over the picture; a tap sends
+//               dismissFocusWarning
 //
 
 import SwiftUI
@@ -724,6 +727,16 @@ struct RemoteScreen: View {
                     PhotoVideoSwitch(state: state, phone: "remote", placement: place.placement) { link.send($0) }
                         .position(place.centre)
                 }
+            }
+        }
+        // Out-of-focus warning (FocusWarningView.swift, operator 2027-01-01): the camera phone's, top middle of the
+        // picture, large; a tap hides it on both (the camera phone decides). One haptic here when it appears.
+        .overlay {
+            GeometryReader { geo in
+                FocusWarningOverlay(warning: link.connectedPeer != nil ? state.focusWarning : nil,
+                                    pictureRect: LoupeView.pictureRect(in: geo.size),
+                                    topInset: fullScreen ? 40 : 8, phone: "remote", haptic: true,
+                                    onTap: { link.send(.dismissFocusWarning) })
             }
         }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.

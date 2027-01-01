@@ -70,6 +70,8 @@
 #               build13 gate2): the found state checked unchanged before the restore (found-state-file FAIL and the start
 #               copy used when a part wrote it); backup markers (includes…) are not settings in the diff; BLOCKED-HEAT
 #               parts named in the summary, "RESULT BLOCKED-HEAT" (exit 4) when no code FAIL, never PASS
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a08f7c27d5a372940): part "focuswarning" (focuswarning.sh; not in the default list)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -213,6 +215,8 @@ for t in ${=ONLY}; do
     macro) zsh "$HERE/macro.sh" || result macro FAIL "check exited before completion ($?)" ;;
     # Smart suggestions (camera phone only; E29): each kind forced, its chip and action, dismiss and never again.
     suggestions) zsh "$HERE/suggestions.sh" || result suggestions FAIL "check exited before completion ($?)" ;;
+    # Out-of-focus warning and No telescope seen, real (camera phone on a desk in Scope, nothing faked; 2027-01-01).
+    focuswarning) zsh "$HERE/focuswarning.sh" || result focuswarning FAIL "check exited before completion ($?)" ;;
     # The phone hold (camera phone only; Design/Phone-Hold.md): a photo in Scope and No scope at each fake hold, and
     # pre-capture held sideways; file orientation and size from the log.
     phonehold) zsh "$HERE/phonehold.sh" || result phonehold FAIL "check exited before completion ($?)" ;;
@@ -246,7 +250,7 @@ for t in ${=ONLY}; do
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
     # Merge exposures (experimental): not in the default run while the feature is experimental (it adds 4 test photos).
     mergeexposures) zsh "$HERE/mergeexposures.sh" || result mergeexposures FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting phonehold offmainui layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures slowshutter focusbracket macro transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting phonehold offmainui layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures slowshutter focusbracket macro transfer suggestions focuswarning link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
   # No part may leave the camera phone in mounting mode (lib.sh; build 10 regression 2026-12-26): FAIL naming the part,
   # then it is ended so the next part runs on the camera screen.

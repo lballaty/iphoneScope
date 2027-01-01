@@ -37,6 +37,8 @@
 //               worktree-agent-a5c95f3297497ca6c, J18): stopAndKeep allowed while mounting (it only ends a run)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a13a9803975018289, E29): the suggestion command refused while mounting
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): dismissFocusWarning allowed while mounting (hides a warning only)
 //
 
 import Foundation
@@ -163,6 +165,9 @@ enum MountingRules {
         "setFieldPowerSaver", "setFieldPowerThreshold", "setFieldPowerMode", "controlsTestStep", "lastPhoto", "setTheme", "setStreamRate",
         // J18: Stop and keep only ends a run (none can start while mounting) and saves what it built up.
         "stopAndKeep",
+        // The out-of-focus warning's tap (Design/Focus-Warning.md): hides a warning, changes nothing on the camera (no
+        // warning shows while mounting; a late tap is logged as "none shown").
+        "dismissFocusWarning",
     ]
     /// The allowed commands that only shape the remote's own live picture stream (its loupe crop, the next frame,
     /// the live pictures' look): a remote left open may send them at any time, so the mounting touch test

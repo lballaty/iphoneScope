@@ -11,6 +11,9 @@
 // Created: 2026-12-31
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 fixes 2): SUGGEST_FORCED logs which kind the rules pick from the fake values (error on a mismatch)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940, focus warning): No telescope watch stepped with the rules
+//               ([NO_TELESCOPE_WATCH] when counting starts or stops); No scope action through setScopeMode
 //
 
 import Foundation
@@ -32,6 +35,21 @@ extension CameraModel {
         let t = now.timeIntervalSinceReferenceDate
         if suggestionEngine.startedAt == nil { suggestionEngine.startedAt = t }
         var inputs = real
+        // No telescope (operator 2027-01-01): the finder's latest typed reason counts only while fresh (1.5 s; it reads
+        // twice a second in Scope). Logged whenever counting starts or stops, with why.
+        let finder = ringFinderNoTelescope.flatMap { t - $0.at <= 1.5 ? $0.says : nil }
+        let wasWhy = noTelescopeWatch.why
+        let reading = noTelescopeWatch.step(now: t, scope: real.scope, ringFound: real.ringFound, zoom: real.zoom,
+                                            mean: real.mean, finderSaysNoTelescope: finder)
+        inputs.noTelescopeFor = reading.seconds
+        inputs.noTelescopeShare = reading.share
+        if noTelescopeWatch.why != wasWhy {
+            CaptureDiagnostics.mark("no telescope watch [NO_TELESCOPE_WATCH]: "
+                                    + (noTelescopeWatch.why.isEmpty ? "counting (Scope, no eyepiece circle seen)" : "not counting: \(noTelescopeWatch.why)")
+                                    + String(format: "; zoom %.1f×, mean %@, finder %@", real.zoom,
+                                             real.mean.map { String(format: "%.3f", $0) } ?? "n/a",
+                                             finder.map { $0 ? "no dark surround" : "other reason or a ring" } ?? "no fresh reading"))
+        }
         if let fake = Self.fakeSuggestion {
             inputs = SmartSuggestions.fakeInputs(fake, real: real)
             if suggestionEngine.motion.isEmpty {
@@ -131,6 +149,7 @@ extension CameraModel {
             handle(.setISOAuto(true), from: from)
         case .protectHighlights: handle(.setMetering(MeteringMode.highlights.rawValue), from: from)
         case .bracket: handle(.setBracket(BracketSettings(shots: 3, stepThirds: 3)), from: from)
+        case .noScope: handle(.setScopeMode(ScopeMode.noScope.rawValue), from: from)
         }
     }
 

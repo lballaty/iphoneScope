@@ -28,6 +28,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              build13 ring flapping): a kept ring that should be wholly in view is let go only after 3 s unseen, not on
 //              one missed frame (the metering correction flapped -0.8 / 0 EV); [RING_BRIDGED] counts the frames bridged
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a08f7c27d5a372940): "none" carries a typed reason (NoRing.Kind; saysNoTelescope for the
+//              No telescope seen suggestion), not text only
 //
 
 import Foundation
@@ -57,7 +60,28 @@ enum EyepieceRing {
 
     enum Result: Equatable {
         case ring(Ring)
-        case none(String)
+        case none(NoRing)
+    }
+
+    /// Why the finder found no ring, as a typed reason (the smart suggestion "No telescope seen" reads the kind, never
+    /// the text; operator 2027-01-01) and the text for the log. A plain string literal is an `.other` reason.
+    struct NoRing: Equatable, CustomStringConvertible, ExpressibleByStringLiteral {
+        enum Kind: String, CaseIterable {
+            case frameTooSmall, oneBrightness, noDarkEdge, brightAreaTooSmall, fewEdges, noCircle, notOnCircle, edgesSpread,
+                 centreOutside, partialArc, circleTooSmall, brightNotCircle, cornersNotDark, zoomTooBig, noFrame, other
+
+            /// The picture has no dark surround that an eyepiece's image circle always has: "no dark edge" (dark and
+            /// bright too close, as in daylight with no scope) or "corners not dark" (a circle-like shape, but the
+            /// corners are as bright as the picture). Not "only N° of the circle's edge seen": that is a telescope
+            /// zoomed in past its circle. The other reasons are left out: a dark scene ("bright area too small"), one
+            /// brightness, or edges a noisy real circle can give (SmartSuggestions.noTelescope).
+            var saysNoTelescope: Bool { self == .noDarkEdge || self == .cornersNotDark }
+        }
+        var kind: Kind
+        var text: String
+        init(_ kind: Kind, _ text: String) { self.kind = kind; self.text = text }
+        init(stringLiteral text: String) { self.init(.other, text) }
+        var description: String { text }
     }
 
     /// Margin kept inside the circle when fitting the zoom (its edge is soft).
@@ -140,7 +164,7 @@ enum EyepieceRing {
 
     /// `luma`: width × height, rows top first, 0...255.
     static func find(luma: [UInt8], width w: Int, height h: Int) -> Result {
-        guard w >= 16, h >= 16, luma.count >= w * h else { return .none("frame too small") }
+        guard w >= 16, h >= 16, luma.count >= w * h else { return .none(NoRing(.frameTooSmall, "frame too small")) }
         // 1. Dark / bright split from the frame's own histogram (Otsu).
         var hist = [Int](repeating: 0, count: 256)
         var sum = 0
@@ -161,10 +185,10 @@ enum EyepieceRing {
         for t in 0..<256 where hist[t] > 0 {
             if t <= bestT { darkMean += Double(t * hist[t]); nD += hist[t] } else { brightMean += Double(t * hist[t]); nB += hist[t] }
         }
-        guard nD > 0, nB > 0 else { return .none("one brightness only") }
+        guard nD > 0, nB > 0 else { return .none(NoRing(.oneBrightness, "one brightness only")) }
         darkMean /= Double(nD); brightMean /= Double(nB)
         guard brightMean >= 20, brightMean - darkMean >= 15, darkMean < 0.5 * brightMean else {
-            return .none(String(format: "no dark edge (dark %.0f, bright %.0f)", darkMean, brightMean))
+            return .none(NoRing(.noDarkEdge, String(format: "no dark edge (dark %.0f, bright %.0f)", darkMean, brightMean)))
         }
         let threshold = (darkMean + brightMean) / 2
         func at(_ x: Int, _ y: Int) -> Double { Double(luma[y * w + x]) }
@@ -173,7 +197,7 @@ enum EyepieceRing {
         var cx = 0.0, cy = 0.0, n = 0.0
         for y in 0..<h { for x in 0..<w where at(x, y) > threshold { cx += Double(x); cy += Double(y); n += 1 } }
         // A circle of the smallest accepted radius (a fifth of the height) covers about 9% of a 4:3 frame.
-        guard n > Double(total) * 0.07 else { return .none("bright area too small") }
+        guard n > Double(total) * 0.07 else { return .none(NoRing(.brightAreaTooSmall, "bright area too small")) }
         cx /= n; cy /= n
 
         // 3. Rays: the edge is where the picture turns dark for good, dark from there to the frame's edge (3 px at
@@ -195,7 +219,7 @@ enum EyepieceRing {
             }
             if let lastBright, darkRun >= 3 { edges.append((cx + dx * (lastBright + 0.5), cy + dy * (lastBright + 0.5))) }
         }
-        guard edges.count >= 12 else { return .none("edge found on \(edges.count) of \(rays) rays") }
+        guard edges.count >= 12 else { return .none(NoRing(.fewEdges, "edge found on \(edges.count) of \(rays) rays")) }
 
         // Circle fit (Taubin, EyepieceRing.taubinFit), outliers dropped, refitted.
         func fit(_ p: [(Double, Double)]) -> (Double, Double, Double)? { EyepieceRing.taubinFit(p) }
@@ -208,7 +232,7 @@ enum EyepieceRing {
         // consensus, the circle through three edges a third (then a quarter) of the edges apart that most edges agree
         // with, then fitted by least squares to the edges on it, twice.
         guard let first = consensus(edges, limit: 4 * Double(max(w, h)), agree: { onCircle($0).count }) else {
-            return .none("no circle fits the edges")
+            return .none(NoRing(.noCircle, "no circle fits the edges"))
         }
         var c = first
         var kept = onCircle(c)
@@ -217,24 +241,24 @@ enum EyepieceRing {
             c = refit
             kept = onCircle(c)
         }
-        guard kept.count >= 12 else { return .none("edges do not lie on a circle") }
+        guard kept.count >= 12 else { return .none(NoRing(.notOnCircle, "edges do not lie on a circle")) }
         let spread = kept.map { abs(hypot($0.0 - c.0, $0.1 - c.1) - c.2) }.reduce(0, +) / Double(kept.count)
-        guard spread < max(1.5, c.2 * 0.04) else { return .none(String(format: "edges spread %.1f px from a circle", spread)) }
+        guard spread < max(1.5, c.2 * 0.04) else { return .none(NoRing(.edgesSpread, String(format: "edges spread %.1f px from a circle", spread))) }
         // The circle's centre must be in the frame, and its edge seen over at least minArcDegrees (150°). On an arc of
         // θ an edge error of 1 px moves the radius by about 1 / (1 − cos(θ/2)) px: 1 px at 180°, 1.35 at 150°, 2 at
         // 120°, 3.4 at 90°. At 150° that is 2% of a 60× circle's radius (67 px of 160), half the 4% margin Fit keeps,
         // so Fit still crops the ring; a shorter arc could leave black corners. Measured in 10° steps of the edges
         // found, which read 20°–30° under the true arc where the frame cuts it (the 60× circle: 200° of 219°).
         guard c.0 >= 0, c.0 <= Double(w), c.1 >= 0, c.1 <= Double(h) else {
-            return .none(String(format: "circle centre outside the frame (%.2f,%.2f)", c.0 / Double(w), c.1 / Double(h)))
+            return .none(NoRing(.centreOutside, String(format: "circle centre outside the frame (%.2f,%.2f)", c.0 / Double(w), c.1 / Double(h))))
         }
         let arc = arcSeen(kept, centreX: c.0, centreY: c.1)
-        guard arc >= minArcDegrees else { return .none("only \(arc)° of the circle's edge seen (needs \(minArcDegrees)°)") }
+        guard arc >= minArcDegrees else { return .none(NoRing(.partialArc, "only \(arc)° of the circle's edge seen (needs \(minArcDegrees)°)")) }
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom: indoors
         // without a scope (iPhone 12, 2026-12-19) a dark room gave "circles" of 1% of the frame height, fit ×64.
         let radiusShare = c.2 / Double(h)
-        guard radiusShare >= minRadius else { return .none(String(format: "circle too small (%.2f of the height)", radiusShare)) }
+        guard radiusShare >= minRadius else { return .none(NoRing(.circleTooSmall, String(format: "circle too small (%.2f of the height)", radiusShare))) }
         // The circle's area inside the frame (a circle cut by the frame's edges has less there than π r²).
         var circlePixels = 0.0
         for y in 0..<h {
@@ -242,7 +266,7 @@ enum EyepieceRing {
             for x in 0..<w { let ddx = Double(x) - c.0; if ddx * ddx + ddy * ddy <= c.2 * c.2 { circlePixels += 1 } }
         }
         guard n >= 0.5 * circlePixels, n <= 1.6 * circlePixels else {
-            return .none(String(format: "bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels))
+            return .none(NoRing(.brightNotCircle, String(format: "bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels)))
         }
 
         // 4. The corners must be dark (outside the circle and below the threshold).
@@ -253,7 +277,7 @@ enum EyepieceRing {
             for y in y0..<(y0 + patch) { for x in x0..<(x0 + patch) { s += at(x, y) } }
             if s / Double(patch * patch) <= threshold { cornersDark += 1 }
         }
-        guard cornersDark >= 2 else { return .none("corners not dark (\(cornersDark) of 4)") }
+        guard cornersDark >= 2 else { return .none(NoRing(.cornersNotDark, "corners not dark (\(cornersDark) of 4)")) }
 
         // Brightness inside the circle only, and the share outside it.
         var inSum = 0.0, inN = 0.0
@@ -268,7 +292,7 @@ enum EyepieceRing {
         let insideMean = inN > 0 ? inSum / inN : frameMean
         let darkShare = max(0, min(1, 1 - circlePixels / Double(total)))
         let factor = fitFactor(centreX: c.0, centreY: c.1, radius: c.2, width: Double(w), height: Double(h))
-        guard factor <= maxFit else { return .none(String(format: "no sensible zoom crops it (×%.1f)", factor)) }
+        guard factor <= maxFit else { return .none(NoRing(.zoomTooBig, String(format: "no sensible zoom crops it (×%.1f)", factor))) }
         return .ring(Ring(centreX: c.0 / Double(w), centreY: c.1 / Double(h), radius: c.2 / Double(h),
                           fitFactor: factor, insideMean: insideMean, frameMean: frameMean, darkShare: darkShare,
                           aspect: Double(w) / Double(h), arcDegrees: arc))
@@ -484,7 +508,7 @@ struct RingWatch {
         var why = ""
         switch result {
         case .ring(let r): ring = r
-        case .none(let w): why = w
+        case .none(let w): why = w.text
         }
         var lines: [String] = []
         let changed: Bool
@@ -593,7 +617,7 @@ struct RingKeeper {
                 if now - since >= lostAfter {
                     if whole {
                         var why = ""
-                        if case .none(let w) = found { why = w }
+                        if case .none(let w) = found { why = w.text }
                         drop(String(format: "the whole circle would be in view at zoom %.1f but none is seen for %.0f s: %@", frameZoom, lostAfter, why))
                     } else {
                         drop(String(format: "not seen again for %.0f s at zoom %.1f", lostAfter, frameZoom))

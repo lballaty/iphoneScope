@@ -8893,6 +8893,16 @@
         }
       }
     },
+    "Focus check" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrola ostrosti"
+          }
+        }
+      }
+    },
     "Focus could not be restored. Tap Done to retry." : {
       "localizations" : {
         "cs" : {
@@ -8911,6 +8921,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível repor o foco. Toque em OK para tentar de novo."
+          }
+        }
+      }
+    },
+    "Focus fixed at infinity (Scope)" : {
+      "comment" : "Out-of-focus warning, second line: Scope mode keeps the focus at infinity",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření pevně na nekonečno (Dalekohled)"
+          }
+        }
+      }
+    },
+    "Focus locked" : {
+      "comment" : "Out-of-focus warning, second line: a manual focus or a focus lock",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostření zamčeno"
           }
         }
       }
@@ -14601,6 +14633,27 @@
         }
       }
     },
+    "No telescope eyepiece seen: focus is fixed at infinity in Scope. Switch to No scope?" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okulár dalekohledu nebyl vidět: v režimu Dalekohled je ostření pevně na nekonečno. Přepnout na Bez dalekohledu?"
+          }
+        }
+      }
+    },
+    "No telescope seen: Scope keeps focus at infinity, so nearer things blur." : {
+      "comment" : "Suggestion chip: Scope mode in daylight and no eyepiece circle seen for about 20 s",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalekohled není vidět: režim ostří na nekonečno, bližší věci jsou neostré."
+          }
+        }
+      }
+    },
     "No video was recorded" : {
       "localizations" : {
         "cs" : {
@@ -15569,6 +15622,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Outros"
+          }
+        }
+      }
+    },
+    "Out of focus" : {
+      "comment" : "Out-of-focus warning over the live picture: the picture is blurred and the focus is fixed",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozostřeno"
+          }
+        }
+      }
+    },
+    "Out of focus (edges %@ px wide; sharp is about 5)" : {
+      "comment" : "Review Info: the out-of-focus check judged the photo blurred; the value is the measured edge width",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozostřeno (hrany široké %@ px; ostrý obraz asi 5)"
           }
         }
       }
@@ -23416,6 +23491,17 @@
         }
       }
     },
+    "Suggested because for about 20 seconds the picture has been bright with no dark eyepiece circle around it. No scope focuses automatically." : {
+      "comment" : "Suggestion card: why",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navrženo, protože asi 20 sekund je obraz světlý a kolem něj není tmavý kruh okuláru. Bez dalekohledu ostří automaticky."
+          }
+        }
+      }
+    },
     "Suggested because it is dim and the phone has been still for the last 5 seconds." : {
       "comment" : "Suggestion card: why",
       "localizations" : {
@@ -23500,6 +23586,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Návrhy"
+          }
+        }
+      }
+    },
+    "Switch to No scope" : {
+      "comment" : "Suggestion chip button: switch the mode to No scope (phone used without a telescope)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez dalekohledu"
           }
         }
       }
@@ -23773,6 +23870,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Toque na imagem para focar."
+          }
+        }
+      }
+    },
+    "Tap to hide it until the picture is sharp again" : {
+      "comment" : "VoiceOver: what a tap on the out-of-focus warning does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klepnutím skryjete, dokud nebude obraz znovu ostrý"
           }
         }
       }
@@ -26987,6 +27095,23 @@
         }
       }
     },
+    "Warning: %@. %@" : {
+      "comment" : "VoiceOver: the out-of-focus warning; the values are its two lines",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning: %1$@. %2$@"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upozornění: %1$@. %2$@"
+          }
+        }
+      }
+    },
     "What an assistant can do" : {
       "comment" : "Section header on the Assistants screen.",
       "localizations" : {
@@ -29709,12 +29834,6 @@
       "comment" : "Review bottom bar: open Stretch for a stacked photo (short)",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Stretch"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29725,6 +29844,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Strecken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stretch"
           }
         },
         "pt-PT" : {

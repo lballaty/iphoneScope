@@ -8,7 +8,8 @@
 //                lowLightHandheld: dim and hand-held at a shutter slower than one that stays sharp → ISO Auto at that shutter;
 //                lowLightMounted:  dim on a still mount in Single/Burst → Stack (very dark in Stack 12 → a 50-frame stack);
 //                shimmer:          heat shimmer at high zoom on a still mount → Lucky;
-//                backlit:          blown highlights with a dark subject → Protect highlights (a bracket on a still mount).
+//                backlit:          blown highlights with a dark subject → Protect highlights (a bracket on a still mount);
+//                noTelescope:      Scope mode ~20 s in daylight with no eyepiece circle ever seen → No scope (NoTelescopeWatch).
 //              Only values the app already measures (motion sensors, picture movement and shimmer, exposure, the 16 × 12
 //              brightness grid, battery, heat); evaluated twice a second on the main thread, no per-frame work. A rule
 //              must hold 3 s; at most one chip every 3 minutes, each kind at most every 10 minutes, a dismissed kind
@@ -19,18 +20,22 @@
 // Created: 2026-12-31
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 fixes 2): fakeInputs moved here (pure, Mac-checked) with lowLightHandheld at 1/30 s; fakePicks
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940, focus warning): noTelescope kind (No scope action), NoTelescopeWatch;
+//               noTelescope is judged before the very-shaky guard
 //
 
 import Foundation
 
 /// A kind of suggestion; its raw value is the id in the log, the stored "don't suggest again" list and the remote state.
+/// noTelescope (operator 2027-01-01): Scope mode, daylight, no eyepiece circle in the picture → No scope.
 enum Suggestion: String, CaseIterable, Codable {
-    case power, handheldShake, lowLightHandheld, lowLightMounted, shimmer, backlit
+    case power, handheldShake, lowLightHandheld, lowLightMounted, shimmer, backlit, noTelescope
 }
 
 /// What the chip's one tap does (carried out by the camera phone through its ordinary commands).
 enum SuggestionAction: String, CaseIterable, Codable {
-    case powerSaver, burst, isoAuto, stack, longStack, lucky, protectHighlights, bracket
+    case powerSaver, burst, isoAuto, stack, longStack, lucky, protectHighlights, bracket, noScope
 }
 
 /// What the person did with a chip, or why it went without an answer.
@@ -99,6 +104,10 @@ struct SuggestionInputs: Equatable {
     var busy = false
     /// Nobody sees a chip (the camera phone's screen is off and no remote shows it).
     var unseen = false
+    /// No telescope (NoTelescopeWatch.step): seconds the "Scope mode, no eyepiece circle, daylight" conditions have held,
+    /// 0 when they do not; and the share of the finder's readings over that time that said "no dark surround".
+    var noTelescopeFor: Double = 0
+    var noTelescopeShare: Double?
 }
 
 /// A chip on screen: which kind, its action, when it appeared, and the values its text names.
@@ -177,6 +186,17 @@ enum SmartSuggestions {
     static let lowBattery = 20
     /// Stack frames suggested for a very dark still scene.
     static let longStackFrames = 50
+    /// No telescope (field session 2027-01-01: 64 min in Scope without a telescope, every photo blurred, nothing said):
+    /// the conditions must hold this long before the rule applies; with the 3 s hold the chip appears after about 20 s.
+    static let noTelescopeHold = 17.0
+    /// … at a zoom where a real eyepiece circle is found whole: the largest measured on the scope (radius 0.42 of the
+    /// height at 1×, 60×) is 0.50 at 1.2× and found; past about 0.55 only an arc is in view, and a circle filling the
+    /// frame reads "no dark edge" like daylight (EyepieceRingCheck).
+    static let noTelescopeMaxZoom = 1.2
+    /// … with at least this share of the finder's readings saying "no dark surround" (EyepieceRing.NoRing.Kind
+    /// .saysNoTelescope), from at least this many readings (2 a second).
+    static let noTelescopeShareNeeded = 0.8
+    static let noTelescopeMinReadings = 20
 
     // MARK: Derived situations
 
@@ -243,14 +263,19 @@ enum SmartSuggestions {
     /// The suggestion that applies now, most important first (very shaky suppresses all), leaving out the turned-off
     /// kinds; nil when none. `share` is the not-still share over the window, `shimmer` the window's median shimmer.
     static func applicable(_ s: SuggestionInputs, share: Double?, shimmer: Double?, off: Set<Suggestion>) -> (Suggestion, SuggestionAction)? {
-        guard !s.veryShaky else { return nil }
-        let held = handheld(share: share, remotePressRecent: s.remotePressRecent)
-        let still = mounted(share: share, remotePressRecent: s.remotePressRecent)
-        let photo = s.mode != .video
+        let noTelescope = s.scope && s.noTelescopeFor >= noTelescopeHold
+        // Very shaky suppresses every kind but No telescope: a phone held by hand in Scope mode is what the field session
+        // looked like (the shake dot read "shaking" most of the hour), and the fix is the same however it is held.
+        if s.veryShaky { return noTelescope && !off.contains(.noTelescope) ? (.noTelescope, .noScope) : nil }
         var list: [(Suggestion, SuggestionAction)] = []
         if !s.powerSaverOn && heavy(s) && ((s.batteryUnplugged ?? 100) <= lowBattery || s.lowPowerMode || s.hot) {
             list.append((.power, .powerSaver))
         }
+        // No telescope next after power.
+        if noTelescope { list.append((.noTelescope, .noScope)) }
+        let held = handheld(share: share, remotePressRecent: s.remotePressRecent)
+        let still = mounted(share: share, remotePressRecent: s.remotePressRecent)
+        let photo = s.mode != .video
         if held && photo {
             let slowSingle = s.mode == .single && (s.exposure >= slowShutter * 0.999 || longExposure(s)) && blurBad(s)
             if s.mode == .lucky || (s.mode == .stack && (blurBad(s) || magnified(s))) || slowSingle {
@@ -293,6 +318,8 @@ enum SmartSuggestions {
             + "battery \(s.batteryUnplugged.map { "\($0) %" } ?? "charging"), lowPower \(s.lowPowerMode ? "yes" : "no"), "
             + "hot \(s.hot ? "yes" : "no"), saver \(s.powerSaverOn ? "on" : "off"), metering \(s.meteringHighlights ? "highlights" : "other"), "
             + "bracket \(s.bracketOn ? "on" : "off")"
+            + (s.scope ? String(format: ", no telescope %.0f s", s.noTelescopeFor)
+                + " (finder \(s.noTelescopeShare.map { String(format: "%.0f %%", $0 * 100) } ?? "n/a") no dark surround)" : "")
     }
 
     /// The turned-off kinds from their stored form ("backlit,power"); unknown names are dropped.
@@ -324,6 +351,7 @@ enum SmartSuggestions {
         case .lowLightMounted: s.iso = 2000; s.exposure = 1.0 / 15; s.mean = 0.08
         case .shimmer: s.zoom = 4; s.shimmer = 0.7
         case .backlit: s.sensorStill = false; s.clipped = 0.05; s.mean = 0.25; s.pictureSpeed = 5
+        case .noTelescope: s.scope = true; s.zoom = 1; s.noTelescopeFor = 30; s.noTelescopeShare = 1
         }
         return s
     }
@@ -333,6 +361,58 @@ enum SmartSuggestions {
         let s = fakeInputs(kind, real: real)
         return applicable(s, share: s.sensorStill ? 0 : 1, shimmer: s.shimmer, off: [])?.0
     }
+}
+
+/// How long Scope mode has looked like "no telescope" (operator 2027-01-01; SmartSuggestions.noTelescope*), stepped with
+/// the rules twice a second from values the app already has: the mode, the published eyepiece ring (seen or kept), the
+/// zoom, the 16 × 12 grid's mean brightness and the ring finder's latest typed reason. Counting needs, all the time:
+/// Scope mode; no ring seen or kept since Scope was entered (a ring seen once means a telescope, and the count stops
+/// for the rest of that stay in Scope); zoom at most noTelescopeMaxZoom (a real circle would be in view); the picture
+/// brighter than SmartSuggestions.darkMean (a night sky never counts). Over the time counted, at least
+/// noTelescopeShareNeeded of the finder's readings must say "no dark surround" (daylight reasons only; "only N° of the
+/// circle's edge seen" is a telescope zoomed in and counts against). Pure; SmartSuggestionsCheck has its truth table.
+struct NoTelescopeWatch {
+    private(set) var inScope = false
+    private(set) var ringSeenInScope = false
+    /// When the conditions last started to hold; nil when they do not.
+    private(set) var since: Double?
+    private var readings: [Bool] = []
+    /// Why it is not counting now ("" when counting), for the log when it changes.
+    private(set) var why = "not in Scope"
+
+    struct Reading: Equatable { var seconds: Double; var share: Double? }
+
+    /// `finderSaysNoTelescope`: the finder's latest reading (nil = none fresh: the ring search is off or was skipped).
+    mutating func step(now: Double, scope: Bool, ringFound: Bool, zoom: Double, mean: Double?, finderSaysNoTelescope: Bool?) -> Reading {
+        if scope && !inScope { ringSeenInScope = false }
+        inScope = scope
+        if scope && ringFound { ringSeenInScope = true }
+        let reason: String
+        if !scope { reason = "not in Scope" }
+        else if ringSeenInScope { reason = "an eyepiece circle was seen in this stay in Scope" }
+        else if zoom > SmartSuggestions.noTelescopeMaxZoom + 1e-6 { reason = String(format: "zoom over %.1f×", SmartSuggestions.noTelescopeMaxZoom) }
+        else if let m = mean, m > SmartSuggestions.darkMean { reason = "" }
+        else { reason = mean == nil ? "no brightness reading" : String(format: "dark (mean at most %.2f)", SmartSuggestions.darkMean) }
+        why = reason
+        guard reason.isEmpty else {
+            since = nil
+            readings.removeAll()
+            return Reading(seconds: 0, share: nil)
+        }
+        if since == nil { since = now }
+        if let f = finderSaysNoTelescope {
+            readings.append(f)
+            // The last 20 s (2 readings a second), so an hour in Scope keeps a small window.
+            if readings.count > 40 { readings.removeFirst(readings.count - 40) }
+        }
+        guard readings.count >= SmartSuggestions.noTelescopeMinReadings else {
+            return Reading(seconds: 0, share: readings.isEmpty ? nil : share)
+        }
+        let s = share
+        return Reading(seconds: s >= SmartSuggestions.noTelescopeShareNeeded ? now - (since ?? now) : 0, share: s)
+    }
+
+    private var share: Double { readings.isEmpty ? 0 : Double(readings.filter { $0 }.count) / Double(readings.count) }
 }
 
 /// The rules' memory between evaluations: the motion window, the hold, the chip on screen and the rate limits.
