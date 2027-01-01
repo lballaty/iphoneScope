@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): the theme's roles: chosen segment in On with black or white on it, others in Text,
 //               the track a faint Text colour
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate2 cpu): floor widths measured once per label and text size (LabelWidthCache, PanelSizing.swift)
 //
 import SwiftUI
 import UIKit
@@ -220,13 +222,19 @@ enum FitSegmentCheck {
 
     /// A segment's floor width: its longest word at 75 % (semibold, the wider selected style) plus 8 pt of label
     /// padding (rounded up to whole points, which is the spare); a symbol segment needs its symbol's 36 pt share.
+    /// Measured once per label and text size (build 13 gate CPU report: measured with UIKit on every drawing of
+    /// every row, the hidden sizing copies' rows included; PanelSizing.swift). Main thread only, like `checked`.
+    static var widthCache = LabelWidthCache()
+
     static func floorWidth<Value>(of segment: FitSegment<Value>) -> CGFloat {
         guard segment.systemImage == nil else { return 36 }
         let size = UIFont.preferredFont(forTextStyle: .footnote).pointSize * FitSegments<Int>.floor
-        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
-        let longest = segment.label.shown.split(separator: " ")
-            .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return ceil(longest) + 8
+        let longest = widthCache.width(of: segment.label.shown, size: Double(size)) { text in
+            let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+            return Double(text.split(separator: " ")
+                .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0)
+        }
+        return ceil(CGFloat(longest)) + 8
     }
 
     /// True when the label fits; logs a FAILED line (once per label and width) when it does not.

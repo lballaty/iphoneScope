@@ -9,6 +9,8 @@
 #              Expects the settings backup to have been taken (run-all.sh does it). Adds 1 photo to Photos.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 # Created: 2026-12-11
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): BLOCKED-HEAT instead of FAIL when the app held the Stack back for heat (lib.sh heat_watch)
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
@@ -24,6 +26,7 @@ done_=$(echo "$L" | grep -c '"event":"dark test done: ')
 bad=$(echo "$L" | grep -c 'dark frames failed\|dark frames not kept\|dark SELF-CHECK FAIL: first\|SELF-CHECK FAIL: first frame')
 echo "$L" | grep -o '"event":"\(dark\|stack: \)[^"]*' | sed 's/^"event":"/  /' | tee -a "$OUT/run.log"
 note="first try judged $first, kept $kept, used by the stack $used, stack saved $saved, put back $done_, failures $bad"
+heat_watch "$OUT/dark-camera.jsonl" "$START"
 if [[ $first -ge 1 && $kept -ge 1 && $used -ge 1 && $saved -ge 1 && $done_ -ge 1 && $bad -eq 0 ]]; then
   result dark PASS "$note"
 else

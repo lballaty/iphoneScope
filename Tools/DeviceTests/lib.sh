@@ -37,6 +37,10 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-aba36dea75a6f7f1f): suite_user_settings_first (a part's "before" is the user's settings,
 #               not what the previous part left)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): heat_watch / heat_unwatch and the BLOCKED-HEAT verdict (a capture part's FAIL while the
+#               app's log shows it stopped or held a capture for heat; gate 2027-01-01: longstack and livelong 0 frames
+#               at thermal critical)
 
 HERE="${0:A:h}"
 JS_LIB_DIR="${${(%):-%x}:A:h}"
@@ -104,8 +108,51 @@ if [[ ${JS_NO_DEVICE_LOCKS:-0} != 1 ]]; then
   fi
 fi
 
-# result <test> PASS|FAIL|SKIP <note>
-result() { echo "$1 $2 ${3:-}" | tee -a "$OUT/results.txt"; }
+# result <test> PASS|FAIL|SKIP|BLOCKED-HEAT <note>
+# Between heat_watch and heat_unwatch a FAIL becomes BLOCKED-HEAT when the app's log showed a capture stopped or held
+# back for heat (HEAT_REASON): the app did what it should, the capture needs a rerun on a cool phone. Build 13 gate
+# 2027-01-01: longstack and livelong failed with 0 frames, "long stack stopped: phone too hot (thermal critical)".
+result() {
+  local verdict=$2 note=${3:-}
+  if [[ $verdict == FAIL && -n ${HEAT_REASON:-} ]]; then
+    verdict=BLOCKED-HEAT
+    note="$HEAT_REASON; rerun on a cool phone (the FAIL it replaces: $note)"
+  fi
+  echo "$1 $verdict $note" | tee -a "$OUT/results.txt"
+}
+
+# heat_reason: the app's heat stops and holds in log lines on stdin, as one line (nothing when there are none). The
+# lines are the app's own: LongStackCapture ("long stack stopped: phone too hot (thermal critical)"; Long exposure and
+# Stop and keep too) and CameraModel.heavyRun ("<run> waits N s to cool down first (heat …)", "<run> not started: its
+# cool-down wait was cancelled"). The thermal state is named from the lines, or from the last "thermal state:" line.
+heat_reason() {
+  python3 -I -c '
+import json, re, sys
+stops, state = [], None
+pat = re.compile(r"long stack stopped: phone too hot \((thermal \w+)\)|waits \d+ s to cool down first \(heat (\w+)|not started: its cool-down wait was cancelled")
+for line in sys.stdin:
+    try: e = json.loads(line).get("event", "")
+    except ValueError: continue
+    m = re.search(r"thermal state: (\w+)", e)
+    if m: state = m.group(1)
+    m = pat.search(e)
+    if m:
+        stops.append(e)
+        state = (m.group(1) or "").replace("thermal ", "") or m.group(2) or state
+if stops:
+    name = state or "unknown"
+    print(f"phone too hot (thermal {name}): the app stopped or held {len(stops)} capture(s) for heat, first: {stops[0][:140]}")
+'
+}
+
+# heat_watch <log file> <since>: the verdicts that follow become BLOCKED-HEAT instead of FAIL if the part's log window
+# shows heat stops (and says so on the run log); heat_unwatch before verdicts heat cannot explain (settings as found).
+heat_watch() {
+  HEAT_REASON=$(log_since "$1" "$2" | heat_reason)
+  [[ -n $HEAT_REASON ]] && say "heat: $HEAT_REASON [BLOCKED_HEAT]"
+  return 0
+}
+heat_unwatch() { HEAT_REASON=; }
 
 # Stops the run (exit 3) if a device is locked: every later step would fail for that reason only.
 # Unattended runs (2026-12-17): a device that is briefly out of reach (Wi-Fi drop, cable reseated, asleep) is waited

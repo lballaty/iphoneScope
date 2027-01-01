@@ -66,6 +66,10 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a206325089ad82cf3): part "phonehold" (phonehold.sh: photos in Scope and No scope at each
 #               fake hold; Design/Phone-Hold.md) in the default run and in camera-only runs
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): the found state checked unchanged before the restore (found-state-file FAIL and the start
+#               copy used when a part wrote it); backup markers (includes…) are not settings in the diff; BLOCKED-HEAT
+#               parts named in the summary, "RESULT BLOCKED-HEAT" (exit 4) when no code FAIL, never PASS
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -128,6 +132,11 @@ if [[ -n ${JUSTSCOPE_TEST_CAMERA_BASELINE:-} ]]; then
   cp "$JUSTSCOPE_TEST_CAMERA_BASELINE" "$OUT/found-camera.plist" || exit 1
   plutil -p "$OUT/found-camera.plist" > "$OUT/found-camera.plist.txt"
 fi
+# The found state is this run's alone: a copy taken now and a checksum checked before the restore (build 13 gate
+# 2027-01-01: focusbracket.sh wrote its own found state into $OUT/found-camera.plist mid-run, with the suite's settings
+# backup in it, and the final put-back and diff used that).
+cp "$OUT/found-camera.plist" "$OUT/found-camera.start.plist" && chmod a-w "$OUT/found-camera.start.plist"
+FOUND_SUM=$(shasum -a 256 < "$OUT/found-camera.plist")
 crashes "$C" > "$OUT/crashes-camera-before.txt"; [[ $CAMERA_ONLY == 1 ]] && : > "$OUT/crashes-remote-before.txt" || crashes "$R" > "$OUT/crashes-remote-before.txt"
 if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
   say "NOTE: the camera phone already holds a settings backup from an earlier test: that backup is the user's"
@@ -245,6 +254,15 @@ for t in ${=ONLY}; do
 done
 
 # Restore and compare with the found state.
+# A part that wrote over the found state is a FAIL naming it, and the copy from the start is put back before the
+# restore uses it ([FOUND_STATE_OVERWRITTEN]).
+if [[ $(shasum -a 256 < "$OUT/found-camera.plist") != "$FOUND_SUM" ]]; then
+  say "found state file changed during the run [FOUND_STATE_OVERWRITTEN]: a part wrote $OUT/found-camera.plist; the copy from the start is used"
+  result found-state-file FAIL "$OUT/found-camera.plist was written by a part during the run (kept as found-camera.overwritten.plist); the start copy is put back for the restore and the diff"
+  cp "$OUT/found-camera.plist" "$OUT/found-camera.overwritten.plist"
+  cp "$OUT/found-camera.start.plist" "$OUT/found-camera.plist" && chmod u+w "$OUT/found-camera.plist"
+  plutil -p "$OUT/found-camera.plist" > "$OUT/found-camera.plist.txt"
+fi
 require_unlocked
 install_app "$C" "$APP" camera
 restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -328,8 +346,9 @@ bad = 0
 for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3], sys.argv[4], "remote")):
     found, after = load(found_p), load(after_p)
     if name == "camera" and "diagSettingsBackup" in found:
-        # includesFrameBurst marks what the backup covers; it is not a setting (2026-12-17: reported as a difference).
-        found = {**found, **{k: v for k, v in found["diagSettingsBackup"].items() if k != "includesFrameBurst"}}
+        # includesFrameBurst, includesVideoSettings, …: markers of what the backup covers, not settings (2026-12-17:
+        # includesFrameBurst reported as a difference; gate 2027-01-01: includesVideoSettings "found True now None").
+        found = {**found, **{k: v for k, v in found["diagSettingsBackup"].items() if not k.startswith("includes")}}
     for k in sorted(set(found) | set(after)):
         if k in ignore or k.startswith("diag"): continue
         if norm(found.get(k)) != norm(after.get(k)):
@@ -389,5 +408,11 @@ say "SUMMARY"
 cat "$OUT/results.txt"
 # A part fails only by its own verdict (the 2nd field): notes such as "26 PASS, 0 FAIL" made a
 # clean run read as FAIL (assistant run 2026-12-12 01:16).
-awk '$2 == "FAIL" { f = 1 } END { exit !f }' "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
+# BLOCKED-HEAT (lib.sh heat_watch): the app stopped or held a capture because the phone was too hot, as it should; the
+# part proved nothing either way and must run again on a cool phone. Never a PASS (build 13 gate 2027-01-01: longstack
+# and livelong read as code FAILs with 0 frames at thermal critical).
+heat_parts=$(awk '$2 == "BLOCKED-HEAT" { print $1 }' "$OUT/results.txt" | sort -u | tr '\n' ' ')
+[[ -n $heat_parts ]] && say "BLOCKED BY HEAT: ${heat_parts% } — the phone was too hot; these need a rerun on a cool phone (not a code FAIL, not a PASS)"
+awk '$2 == "FAIL" { f = 1 } END { exit !f }' "$OUT/results.txt" && { say "RESULT FAIL${heat_parts:+ (and blocked by heat, rerun on a cool phone: ${heat_parts% })}"; exit 1; }
+[[ -n $heat_parts ]] && { say "RESULT BLOCKED-HEAT: no code FAIL, but ${heat_parts% } need a rerun on a cool phone"; exit 4; }
 say "RESULT PASS"

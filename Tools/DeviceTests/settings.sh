@@ -8,10 +8,13 @@
 # Created: 2026-12-10
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a3417d015d3a76998, regression 2): settings-tap-settled says when no exposure tap was logged
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): no remote launch in a camera-only run (DEVICE_CAMERA_ONLY=1 launched the config's remote and
+#               stopped the part when it was unavailable, 2027-01-01 12:43)
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
-rem remote_for_settings 4
+if [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]]; then say "settings: remote skipped (DEVICE_CAMERA_ONLY=1)"; else rem remote_for_settings 4; fi
 cam setA 16 -diagSettingsTest setA
 cam checkA_relaunch 10 -diagSettingsTest check
 say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1

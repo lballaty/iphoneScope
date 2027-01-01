@@ -14,6 +14,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): each saved Lucky photo
 #               must carry its setup record ("lucky SELF-CHECK PASS: setup record in the photo")
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): BLOCKED-HEAT instead of FAIL when the app held a run back for heat (lib.sh heat_watch)
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
@@ -36,6 +38,7 @@ bad=$(echo "$L" | grep -c 'lucky SELF-CHECK FAIL\|"event":"lucky failed')
 record=$(echo "$L" | grep -c 'lucky SELF-CHECK PASS: setup record in the photo (mode Lucky')
 echo "$L" | grep -o '"event":"lucky frames: [^"]*' | sed 's/^"event":"/  /' | tee -a "$OUT/run.log"
 note="$runs runs, $handled frames-handled PASS, $bright brightness PASS, $combined combined, $saved saved, $record setup records, $bad failures"
+heat_watch "$OUT/lucky-camera.jsonl" "$START"
 if [[ $runs -ge 2 && $handled -ge 2 && $bright -ge 2 && $saved -ge 2 && $record -ge 2 && $bad -eq 0 ]]; then
   result lucky PASS "$note"
 else

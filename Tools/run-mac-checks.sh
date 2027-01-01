@@ -78,6 +78,10 @@
 #               worktree-agent-afcdf55e167454309, hot-phone crash): OffMainUICheck (on-screen messages and published
 #               values set on the main thread only; fails on the build 12 Stack cool-down crash pattern) and
 #               SetupFocusLockCheck (a focus lock loaded on a camera that cannot hold a lens position is said, not failed)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build13 gate2): PanelSizingCheck (hidden panel copies drawn only when the sizing key changes, label
+#               widths cached; iOS CPU report 2027-01-01) and GateVerdicts (test-gate-verdicts.sh: found state never
+#               overwritten by a part, backup markers not settings, BLOCKED-HEAT verdict for capture parts)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -147,6 +151,7 @@ CHECKS=(
   "PreRoll/PreRollCheck|$D/PreRoll.swift $D/VideoRecorder.swift $D/VideoSettings.swift|"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
   "MainThreadLoad/MainThreadLoadCheck|$D/MainThreadLoad.swift|$D"
+  "PanelSizing/PanelSizingCheck|$D/PanelSizing.swift $D/RedrawRateWatch.swift|$D"
   "OffMainUI/OffMainUICheck|$D/OffMainUI.swift|$D"
   "Setups/SetupFocusLockCheck|$D/SetupFocusLock.swift|$D"
   "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
@@ -185,7 +190,8 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
              "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh" \
              "DeviceLocks|Tools/DeviceTests/test-device-locks.sh" \
              "LibPull|Tools/DeviceTests/test-lib-pull.sh" \
-             "OneSession|Tools/DeviceTests/test-onesession.sh"; do
+             "OneSession|Tools/DeviceTests/test-onesession.sh" \
+             "GateVerdicts|Tools/DeviceTests/test-gate-verdicts.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done

@@ -124,6 +124,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              worktree-agent-aba36dea75a6f7f1f): the exposure bracket's processor keeps its photos apart
 //              (keepsBracketParts); the slow still and long-stack frames are the photo itself again
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              build13 gate2): a tap/AF settle wait ends with its own save check [SETTINGS_SETTLED_CHECK]
 //
 
 import AVFoundation
@@ -2691,6 +2693,15 @@ final class CameraModel: NSObject, ObservableObject {
         guard settingsSettleUntil < until else { return }
         settingsSettleUntil = until
         CaptureDiagnostics.mark(String(format: "settings save waits %.1f s: %@ settling", Self.settingsSettleTime, what))
+        // One check when the wait ends, as holdSettingsSave does: saves otherwise ran only on the next published change,
+        // and with focus, exposure and white balance all locked there may be none before the app is closed (build 13
+        // gate rerun 2027-01-01 13:01, iPhone 12: set B applied at 13:01:17, no "settings saved" in the 15 s before the
+        // relaunch, set A came back; 15 settings checks FAILed).
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settingsSettleTime + 0.1) { [weak self] in
+            guard let self, Date() >= self.settingsSettleUntil else { return }
+            CaptureDiagnostics.mark("settings save check after settling (\(what)) [SETTINGS_SETTLED_CHECK]")
+            self.saveSettingsIfChanged()
+        }
     }
 
     /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).

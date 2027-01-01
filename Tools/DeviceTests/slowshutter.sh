@@ -15,6 +15,7 @@
 # Created: 2026-12-30
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 regression fixes): the suite's settings backup made again after this part's restore
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-aba36dea75a6f7f1f): slow-*-photo-part (each slow still is the photo itself, no "NO PHOTO" / save failed), the error check names them; in the suite the user's settings are put back first so "before" is theirs
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 gate2): capture verdicts BLOCKED-HEAT instead of FAIL when the app stopped or held a capture for heat (lib.sh heat_watch); settings as found still FAIL
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -97,7 +98,9 @@ bad = [e for t, e in rows if t1 <= t < t4 and ("NOT POSSIBLE" in e or "[SLOW_SHU
                                               or "NO PHOTO" in e or e.startswith("photo save FAILED"))]
 say("slow-errors", not bad, f"{len(bad)} failure lines" + (f": {bad[0][:200]}" if bad else ""))
 EOF
+heat_watch "$OUT/slowshutter-camera.jsonl" "$T1"
 cat "$OUT/slowshutter-verdicts.txt" | while read -r name verdict note; do result "$name" "$verdict" "$note"; done
+heat_unwatch
 
 # Settings as found: the preferences before and after, without the test's own diagnostics keys.
 python3 -I - "$OUT/slowshutter-prefs-before.plist" "$OUT/slowshutter-prefs-after.plist" > "$OUT/slowshutter-prefs-diff.txt" <<'EOF'
