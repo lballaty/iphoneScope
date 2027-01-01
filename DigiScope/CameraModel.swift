@@ -1823,7 +1823,28 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark(r.line, level: r.error ? .error : .info)
             }
         }
+        readoutChecks += 1
+        if panel { readoutChecksApplied += 1 }
+        // A summary with the [MAIN_THREAD] cadence, so a run shows the check is alive (it is silent while all is well).
+        let interval = CaptureDiagnostics.isEnabled ? MainThreadLoadLog.testInterval : MainThreadLoadLog.interval
+        if now - lastReadoutSummary >= interval {
+            lastReadoutSummary = now
+            let lagging = readoutLag.filter(\.reported).map(\.name)
+            CaptureDiagnostics.mark(String(format: "readouts [%@] %d checks (%d with the panel on screen), panel drawings %d, shown now ISO %@ shutter %@ focus %@, camera ISO %@ shutter %@ focus %@; lagging: %@",
+                                           ReadoutLagWatch.code, readoutChecks, readoutChecksApplied, shown.drawings,
+                                           shown.iso.map { String(format: "%.0f", $0) } ?? "-", shown.duration.map { String(format: "%.5f", $0) } ?? "-",
+                                           shown.lens.map { String(format: "%.3f", $0) } ?? "-",
+                                           latest.iso.map { String(format: "%.0f", $0) } ?? "-", latest.duration.map { String(format: "%.5f", $0) } ?? "-",
+                                           latest.lens.map { String(format: "%.3f", $0) } ?? "-",
+                                           lagging.isEmpty ? "none" : lagging.joined(separator: ", ")),
+                                    level: lagging.isEmpty ? .info : .warning)
+            readoutChecks = 0
+            readoutChecksApplied = 0
+        }
     }
+    private var readoutChecks = 0
+    private var readoutChecksApplied = 0
+    private var lastReadoutSummary = 0.0
 
     /// Main (motion handler): the always-on [MAIN_THREAD] line every 30 s, every 10 s with diagnostics on.
     private func logMainThreadIfDue() {

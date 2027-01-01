@@ -119,6 +119,7 @@ check("source: the panel says when it is on screen", panel.contains("ShownReadou
 check("source: the sizing copies draw from the sizing key's state only", panel.contains("panel.sizingTabs(from: key.state)"))
 check("source: every readout offered is kept as the camera's latest", model.contains("change(&state.latest)"))
 check("source: the check runs with the once-a-second main-queue probe", model.contains("self.checkReadoutLag(now: now)"))
+check("source: a summary line shows the check is alive", model.contains("readouts [%@] %d checks"))
 check("source: ISO, shutter, focus and temperature are checked",
       ["\"ISO\"", "\"shutter\"", "\"focus\"", "\"temperature\""].allSatisfy { model.contains("ReadoutLagWatch(name: \($0)") })
 
