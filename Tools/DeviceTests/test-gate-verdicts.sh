@@ -119,6 +119,13 @@ check "layout matrix: the preset list is closed by a tap outside it" 'grep -q "w
 check "UI oracle: a slow shutter compares the camera's ISO with the live view's" 'grep -q "shown live-view ISO (slow shutter)" "$HERE/../../DigiScopeUITests/UserSimulation.swift" && grep -q "(\"liveIso\"" "$HERE/../../DigiScope/UITestSupport.swift"'
 check "controls test: Steady met at once counts its photo" 'grep -q "sawWaiting || tookPhoto" "$HERE/../../DigiScope/ControlsTest.swift"'
 
+# 6. Gate round 4: a hold judged by the touch's own times (app), the UI tests close the app's own popovers before a
+# covered control and read the camera again once after a mismatch.
+us="$HERE/../../DigiScopeUITests/UserSimulation.swift"
+check "holds: SwiftUI's hold goes through the late-tap rule" 'grep -q "HoldCenter.shared.recognized(action, key: key, perform: perform)" "$HERE/../../DigiScope/PressAndHoldViews.swift" && grep -q "LateHoldRule.judge" "$HERE/../../DigiScope/PressAndHoldViews.swift"'
+check "UI tests: a covered control first closes a tip card or preset list" 'grep -q "if closeAppCover(over: what), e.isHittable" "$us"'
+check "UI tests: the camera is read again once after a mismatch" 'grep -q "camera read again after a mismatch" "$us"'
+
 # run-all.sh's summary, taken from its source, on three results files.
 awk '/^heat_parts=\$\(/ { on = 1 } on { print } on && /^say "RESULT PASS"$/ { exit }' "$HERE/run-all.sh" > "$TMP/summary.zsh"
 check "summary: run-all.sh's summary found" 'grep -q "RESULT BLOCKED-HEAT" "$TMP/summary.zsh"'
