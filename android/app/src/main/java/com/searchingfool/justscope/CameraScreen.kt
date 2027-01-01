@@ -106,6 +106,9 @@
 //               icons, AF/AE/WB, the last-photo thumbnail; layout fixed; hold.icons logged); D5: the live preview turned
 //               and un-stretched when the display is rotated from the device's natural orientation (applyPreviewTurn,
 //               hold.preview logged); Aspect ratio Auto (Automaticky) first in Scope's list
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 tip badge vs level line): the "!" placed by TipBadgePlace (clear of the level line at any roll,
+//               the histogram, the shake dot and the lock label), the iPhone's 419966f
 
 package com.searchingfool.justscope
 
@@ -132,6 +135,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -1162,13 +1166,17 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 PictureNotesView(ui.notes)
             }
             // After a hold on the picture: the yellow lock label, by what is locked now (a tap or Unlock ends it).
-            HoldLock.label(ui.holdLock, ui.afLocked, ui.aeLocked)?.let { l ->
+            // Its size (px) is kept for the "!", which keeps clear of it (TipBadgePlace); none while it is not shown.
+            var lockLabelPx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val lockLabel = HoldLock.label(ui.holdLock, ui.afLocked, ui.aeLocked)
+            lockLabel?.let { l ->
                 Text(stringResource(when (l) {
                     HoldLock.Label.BOTH -> R.string.hold_lock_label_both
                     HoldLock.Label.AF -> R.string.hold_lock_label_af
                     HoldLock.Label.AE -> R.string.hold_lock_label_ae
                 }), color = th.onOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).background(Yellow, RoundedCornerShape(4.dp))
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).onSizeChanged { lockLabelPx = it }
+                        .background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp).testTag("hold-lock-label"))
             }
             // The Photo / Video switch (J10), bottom left of the live picture: Video picks Video mode, Photo the photo
@@ -1195,8 +1203,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
             val histogram = ui.frameStats?.takeIf { s.exposureWarnings && !moreCard && !repeatCard }
             var histogramWidth by remember { mutableStateOf(0) }
+            var histogramHeight by remember { mutableStateOf(0) }
             if (histogram != null) Histogram(histogram, Modifier.align(Alignment.TopEnd).padding(6.dp)
-                .onSizeChanged { histogramWidth = it.width })
+                .onSizeChanged { histogramWidth = it.width; histogramHeight = it.height })
             // The scope focus strip's height (below): the loupe's mini-map and label sit above it while it shows (layout
             // matrix 2026-12-31: with the assistant on, "Loupe 4×" was under the strip on every form factor).
             var stripPx by remember { mutableStateOf(0) }
@@ -1245,7 +1254,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // No scope's level (E23 Q4): a horizon line through the middle, green when level, with the tilt beside it;
             // redrawn only when the tilt shown changes by half a degree (LevelMonitor). Not over the loupe or the assistant.
             // Not over the Repeat card either (it was drawn across the card's Stop rows, layout matrix 2026-12-31).
-            if (ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting && !repeatCard) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
+            val levelShown = ScopeModeRules.showsLevel(s.cameraMode) && !s.loupe && !ui.mounting && !repeatCard
+            if (levelShown) LevelIndicator(c, flip, Modifier.align(Alignment.Center))
             // "Calibrate scope level" (⋯, Scope): one line of instruction, 3 – 2 – 1 and Cancel, in the upper part of the
             // photo, clear of the level line in the middle.
             ScopeLevelCountdown(c, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
@@ -1264,10 +1274,29 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 levelTilt = if (c.levelTilted.collectAsStateWithLifecycle().value) Tips.LEVEL_TIP_DEG + 1 else null)
             // With the histogram shown the "!" sits to its left, not below it: below, on a 320 dp phone the badge came
             // down onto the level line in the middle of the picture (layout matrix 2026-12-31, AND-STATE-WARNINGS).
-            val badgeEnd = if (histogram == null) 4.dp else with(density) { histogramWidth.toDp() + 10.dp }
+            // With the level line on (its switch, in a mode that draws it), the first of top right, top left, middle
+            // right, bottom right that keeps clear of the line at any roll, its readings, the histogram, the shake dot
+            // and the lock label (TipBadgePlace, the iPhone's 419966f): on the 320 dp emulator the turned line reached
+            // the "!" beside the histogram.
+            val levelSwitchOn by c.levelOn.collectAsStateWithLifecycle()
+            val badgePlacement = with(density) {
+                TipBadgePlace.place(w = pictureSize.width.toDp().value, h = pictureSize.height.toDp().value,
+                    histogramWidth = if (histogram == null) 0f else histogramWidth.toDp().value,
+                    histogramHeight = if (histogram == null) 0f else histogramHeight.toDp().value,
+                    levelShown = levelShown && levelSwitchOn,
+                    lockLabelWidth = if (lockLabel == null) 0f else lockLabelPx.width.toDp().value,
+                    lockLabelHeight = if (lockLabel == null) 0f else lockLabelPx.height.toDp().value,
+                    bottomInset = stripLift.value)
+            }
+            val badgeGeometry = with(density) {
+                "badge ${badgePlacement.box} on a ${pictureSize.width.toDp().value.toInt()}x${pictureSize.height.toDp().value.toInt()} dp picture, " +
+                    "histogram ${if (histogram == null) 0 else histogramWidth.toDp().value.toInt()} dp, level line ${if (levelShown && levelSwitchOn) "on" else "off"}, " +
+                    "lock label ${if (lockLabel == null) 0 else lockLabelPx.width.toDp().value.toInt()} dp"
+            }
             // Not over the Repeat card (drawn in this box, below it): the "!" covered its Done (layout matrix 2026-12-31).
-            if (!repeatCard) TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = badgeEnd))
+            if (!repeatCard && pictureSize.width > 0) TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip,
+                place = badgePlacement.place, geometry = badgeGeometry,
+                modifier = Modifier.align(Alignment.TopStart).offset(badgePlacement.box.left.dp, badgePlacement.box.top.dp))
             // The smart-suggestion chip (SuggestionChip.kt, plan E29): bottom centre of the picture, above the Photo /
             // Video switch and the Repeat line; not over an open More… or Repeat card or the scope focus strip.
             val suggestionChip by c.suggestion.collectAsStateWithLifecycle()

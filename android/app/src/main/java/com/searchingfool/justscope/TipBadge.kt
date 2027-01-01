@@ -4,6 +4,9 @@
 //              "!" appearing and going, the card opened, a tip turned off (the switch is logged by CameraController).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, E16)
 // Created: 2026-12-27
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 tip badge vs level line): where the "!" went is logged when it shows or moves (tips.badge_place),
+//               an error when no place is clear of the level line; the card opens toward the picture from the top left
 
 package com.searchingfool.justscope
 
@@ -49,7 +52,12 @@ fun tipText(tip: Tip, noScope: Boolean = false): Int = when (tip) {
 }
 
 @Composable
-fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip) -> Unit, modifier: Modifier = Modifier) {
+/**
+ * [place]: TipBadgePlace's choice ("top right", "top left", ...), null when no place is clear of the level line;
+ * [geometry]: the badge, picture, histogram, level line and lock label in words, for the log.
+ */
+fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip) -> Unit, modifier: Modifier = Modifier,
+             place: String? = "top right", geometry: String = "") {
     // Removing the candidate cancels the hold and drops the open card even for a short capture.
     val tip = Tips.applicable(inputs, enabled, off) ?: return
     var ready by remember(tip) { mutableStateOf(false) }
@@ -64,6 +72,15 @@ fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip
             "single" to inputs.singleMode, "shaking" to inputs.shaking))
         onDispose { DiagnosticsLog.info("tips.gone", mapOf("tip" to tip.key)) }
     }
+    // Always on: where the "!" went when it shows or moves (iPhone: "tip badge: … at top left, badge [x,y 44x44] …").
+    LaunchedEffect(tip, place) {
+        if (place != null) {
+            DiagnosticsLog.info("tips.badge_place", mapOf("tip" to tip.key, "place" to place, "line" to geometry))
+        } else {
+            DiagnosticsLog.error("tips.badge_place", mapOf("tip" to tip.key, "place" to "none clear",
+                "line" to "tip badge ERROR: covers the level line, no clear place: $geometry"))
+        }
+    }
     val label = stringResource(R.string.tip_badge)
     Box(modifier) {
         Box(Modifier.size(44.dp).clickable {
@@ -76,8 +93,10 @@ fun TipBadge(inputs: TipInputs, enabled: Boolean, off: Set<Tip>, onTurnOff: (Tip
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         if (card) {
-            Popup(alignment = Alignment.TopEnd, onDismissRequest = { card = false }) {
-                Column(Modifier.widthIn(max = 280.dp).padding(top = 44.dp, end = 4.dp)
+            // From the top left the card opens rightwards, over the picture, as it opens leftwards from the right.
+            val fromLeft = place == "top left"
+            Popup(alignment = if (fromLeft) Alignment.TopStart else Alignment.TopEnd, onDismissRequest = { card = false }) {
+                Column(Modifier.widthIn(max = 280.dp).padding(top = 44.dp, end = if (fromLeft) 0.dp else 4.dp, start = if (fromLeft) 4.dp else 0.dp)
                     .background(th.panel, RoundedCornerShape(10.dp)).padding(14.dp).testTag("tip-card"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(tipText(tip, inputs.noScope)), color = th.text, fontSize = 14.sp, modifier = Modifier.testTag("tip-text"))
