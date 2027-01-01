@@ -4,8 +4,8 @@
 **Description:** Why iOS wrote a CPU use report on the iPhone 12 during the build 13 fast-shutter test, where the CPU went, the fix (camera readouts paced to 5 a second), the always-on main-thread line, and why the device tests keep a CPU report as a FAIL, now labelled apart from crashes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report)
 **Created:** 2026-12-31
-**Last Updated:** 2026-12-31
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report)
+**Last Updated:** 2027-01-01 (second report: the control panel's hidden sizing copies)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 gate2 cpu)
 
 ## What happened
 
@@ -96,3 +96,44 @@ evidence.
   line's readout counts (how many reports the camera really sends) and main-thread share, and no `[MAIN_STALL]`.
 - The harness's copy of a report from the phone (`resource_report_line`, devicectl `systemCrashLogs`) has not run on a
   device; its summary was checked on the real report and on a shortened copy (test-resource-reports.py).
+
+## Second report, build 13 gate part 2 (2027-01-01): the control panel's hidden sizing copies
+
+**What happened.** The build 13 gate (camera-only, iPhone 12, charging, thermal critical most of the run) wrote
+`DigiScope.cpu_resource-2027-01-01-110419.ips`: **90 s of CPU over 164 s (55 %)**, 11:01:28–11:04:13 UTC, action none.
+run.log puts that window exactly on the camera's fast-shutter test (`shutter-camera_test` 11:01:28, next step 11:04:37).
+The readout pacer above was in this build (camera readouts 1–46 from the camera → at most 10 applied per 10 s).
+
+**Where the CPU went (measured).** Symbolicated with the run's own dSYM (UUID 16FAF592-F24B-34A0-BD04-264690A5A73C): 19
+samples (66 lost); 9 on the main thread, 8 of them in the UIKit/SwiftUI update cycle → AttributeGraph (view bodies). The
+app frames inside it: `ControlPanel.body` → `ControlPanel.tallestTab` → `colourPanel` → `moreButton`;
+`ControlPanel.tallestTab` → `shootPanel` → `repeatRow` → `RepeatSettings.shownSummary`; `FitSegments.segmentButton` →
+`FitSegmentCheck.floorWidth` → NSString sizing; `ProportionalRow.placeSubviews`. The rest: a Swift task encoding a
+photo (`PhotoTools.encode`), the frame queue (`ImageMotionMeter` → `TileCorrelator.shifts`), the log writer.
+The app's `[MAIN_THREAD]` lines over the same minutes: the main thread at **36–92 % of a core with only 2.0–5.6 screen
+updates asked a second**, so each update cost roughly 100–300 ms of main-thread time.
+
+**Cause.** `tallestTab` keeps the picture from changing size with the tab by laying every tab, in every state that
+changes its rows, under the open one, hidden: 9 tab copies plus one Shoot copy per capture mode, about 20 in all. They
+were built from the live `RemoteState`, inside `ControlPanel.body`, so every rebuild of the panel (every published
+change of the camera model: readouts, capture progress, saves) also rebuilt all of them, and every FitSegments row in
+them measured its labels' longest word with UIKit again (`floorWidth`, called from `segmentButton` on every drawing).
+The panel's bodies contain closures and bindings, so SwiftUI could never skip them as unchanged.
+
+**Fix.** `PanelSizingTabs` (ControlPanel.swift), an Equatable view drawn with `.equatable()`: the copies are drawn from
+`ControlPanel.sizingKey`, the state with the values that change while shooting held still (focus, shutter, ISO, EV,
+white balance, counters, progress, readings no tab shows; zoom to the tenth the RAW note prints), and SwiftUI skips them
+while the key is equal. None of the held values adds or removes a row: their texts are all one line (lineLimit(1)).
+`FitSegmentCheck.floorWidth` measures a label once per text and text size (`LabelWidthCache`, PanelSizing.swift; a
+cached width costs about 74 ns on the Mac). The check's purpose is unchanged: every label still gets its floor width
+and the after-layout self-check (`FitSegmentCheck.check`) still runs on every width change.
+
+**Always-on logging.** `panel sizing [PANEL_SIZING]: hidden tab copies drawn again (N since launch), changed: <fields>;
+label widths measured N, reused N` for the first 30 drawings and every 100th after (they should be a handful a
+minute: a mode or manual/auto change), and `panel sizing SELF-CHECK FAIL [PANEL_SIZING]: hidden tab copies drawn again N
+times a second, N s in a row (last change: <fields>)` at error level when they come more than 3 a second for 3 s, naming
+the field that reached the key. Mac check: `Tools/PanelSizing/PanelSizingCheck` (cache, meter lines and self-check on the
+build 13 pattern of 5 a second for 164 s, field diff, source scan).
+
+**Not yet verified on a phone.** The fast-shutter test on the iPhone 12 with this build (no CPU report over its window,
+the `[PANEL_SIZING]` drawings few, the `[MAIN_THREAD]` share down) is the acceptance; the gate rerun owns it.

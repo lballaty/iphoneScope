@@ -79,6 +79,9 @@
 //              worktree-agent-a206325089ad82cf3): the phone hold (Design/Phone-Hold.md, PhoneHold.swift): Scope from
 //              the scope level calibration, No scope horizon level for every output, Auto aspect in Scope, dark
 //              master hold, flat cutoff, Stack size check, remote upright picture
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              build13 gate2 cpu): the hidden sizing copies drawn from a sizing key (live readings held still) and only
+//              when it changes (PanelSizingTabs, PanelSizing.swift; iOS CPU use report 2027-01-01 on the iPhone 12)
 //
 
 import SwiftUI
@@ -218,7 +221,10 @@ struct ControlPanel: View {
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
             // Colour views included, size the area to the tallest; the open tab sits at its top.
             ZStack(alignment: .top) {
-                tallestTab
+                // Drawn again only when the sizing key changes (build 13 gate CPU report: the ~20 hidden copies were
+                // rebuilt with every camera update; PanelSizing.swift).
+                PanelSizingTabs(panel: self, key: sizingKey)
+                    .equatable()
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabAreaHeight = $0 }
                 if showMore && !sizingCopy && !moreOverlay {
                     // Side column: the More… settings take the tab's place and the column's free height below the
@@ -662,6 +668,70 @@ struct ControlPanel: View {
     /// (Internal, not private, so the screens' memberwise initializer stays usable; never set by them.)
     var sizingCopy = false
     private var probeScope: String { sizingCopy ? ControlProbe.sizingScope : "panel" }
+
+    /// What the hidden sizing copies are drawn from: the state with its live readings held still, and the inputs
+    /// besides the state that the tabs' rows depend on. Equal keys: the copies are not drawn again (PanelSizingTabs).
+    struct SizingKey: Equatable {
+        var state: RemoteState
+        var owner: ScopeFocusOwner
+        var sideButtons: Bool
+        var shutterSound: Bool
+    }
+
+    var sizingKey: SizingKey {
+        SizingKey(state: Self.sizingState(state), owner: scopeFocusOwner, sideButtons: sideButtons != nil, shutterSound: shutterSound != nil)
+    }
+
+    /// The state with the values that change while shooting held still: camera readouts (focus, shutter, ISO, EV, white
+    /// balance), counters and progress (nil or not kept), and readings no tab shows. None of them adds or removes a row:
+    /// their texts are one line (ValueSlider's value, the auto exposure readout, the white balance line all lineLimit(1)).
+    /// Zoom is kept to the tenth the RAW note shows ("At 2.5× …"). Build 13 gate CPU report (PanelSizing.swift): the
+    /// copies were drawn again with each of these; a new live field reaching the key shows as the [PANEL_SIZING]
+    /// self-check error, naming the field.
+    static func sizingState(_ s: RemoteState) -> RemoteState {
+        var k = s
+        k.lensPosition = 0.5
+        k.exposureDuration = 1.0 / 60
+        k.iso = 100
+        k.exposureBias = 0
+        k.temperature = 5000
+        k.tint = 0
+        k.zoom = (s.zoom * 10).rounded() / 10
+        k.recordingSeconds = 0
+        k.repeatShots = 0
+        k.repeatNextIn = s.repeatNextIn.map { _ in 0 }
+        k.repeatElapsed = 0
+        k.batteryPercent = s.batteryPercent.map { _ in 50 }
+        k.countdown = s.countdown.map { _ in 1 }
+        k.burstProgress = s.burstProgress.map { _ in 1 }
+        k.darkProgress = s.darkProgress.map { _ in 1 }
+        k.pendingSaves = s.pendingSaves.map { _ in 0 }
+        k.shotsTaken = s.shotsTaken.map { _ in 0 }
+        k.message = nil
+        k.warnings = []
+        k.focusReading = nil
+        k.driftArrow = nil
+        k.levelTilt = nil
+        k.levelPitch = nil
+        k.tipMean = nil
+        k.tipClipped = nil
+        k.audioLevel = nil
+        k.lastShot = nil
+        k.controlsReadback = nil
+        k.suggestion = nil
+        k.liveComposite = nil
+        k.setups = nil
+        k.scopeFocus?.reading = nil
+        k.scopeFocus?.awaitingFrames = false
+        return k
+    }
+
+    /// The hidden copies drawn from a sizing state (PanelSizingTabs).
+    fileprivate func sizingTabs(from s: RemoteState) -> some View {
+        var p = self
+        p.state = s
+        return p.tallestTab
+    }
 
     /// Every tab laid over each other, invisible: as tall as the tallest. Each tab in every state that
     /// changes its rows (auto/manual exposure, auto/manual white balance, Picture view, each capture
@@ -2603,6 +2673,48 @@ private enum TabHeights {
 private extension View {
     func tabHeight(_ name: String) -> some View {
         onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { TabHeights.record(name, $0) }
+    }
+}
+
+/// The control panel's hidden sizing copies (ControlPanel.tallestTab), drawn again only when the sizing key changes.
+/// Build 13 gate part 2 (2027-01-01, iPhone 12 fast-shutter test, CPU use report 55 % over 164 s): they were rebuilt
+/// with every camera update, ~20 tab copies and their FitSegments rows each time (PanelSizing.swift). Each drawing is
+/// counted and logged with the key fields that changed ([PANEL_SIZING]); an error when they are drawn more than 3 times
+/// a second for 3 s. -diagUnstableMenus YES (diagnostics A/B) draws them on every panel drawing, as before.
+struct PanelSizingTabs: View, Equatable {
+    let panel: ControlPanel
+    let key: ControlPanel.SizingKey
+
+    static func == (a: Self, b: Self) -> Bool { !StableMenu<EmptyView>.unstable && a.key == b.key }
+
+    /// The meter and the key last drawn (a class, so counting never causes a drawing).
+    final class Box {
+        var meter = PanelSizingMeter()
+        var lastKey: ControlPanel.SizingKey?
+    }
+    @State private var box = Box()
+
+    var body: some View {
+        let _ = noteDrawing()
+        panel.sizingTabs(from: key.state)
+    }
+
+    private func noteDrawing() {
+        var changed = PanelSizingDiff.changedFields(box.lastKey?.state, key.state)
+        if let last = box.lastKey {
+            if last.owner != key.owner { changed.append("scopeFocusOwner") }
+            if last.sideButtons != key.sideButtons { changed.append("sideButtons") }
+            if last.shutterSound != key.shutterSound { changed.append("shutterSound") }
+        }
+        box.lastKey = key
+        let counts = FitSegmentCheck.widthCache.takeCounts()
+        let lines = box.meter.rebuilt(at: Date().timeIntervalSinceReferenceDate, changed: changed,
+                                      measured: counts.measured, reused: counts.reused)
+        guard lines.info != nil || lines.error != nil else { return }
+        DispatchQueue.main.async {
+            if let info = lines.info { CaptureDiagnostics.mark(info) }
+            if let error = lines.error { CaptureDiagnostics.mark(error, level: .error) }
+        }
     }
 }
 
