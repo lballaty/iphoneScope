@@ -15,8 +15,11 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify):
 #               the remote pins the bench's camera (TEST_RUNNER_LINK_PREFER_CAMERA) and the test fails if it drives another
 #               (iPad Air run 2026-12-26: the shutter went to another worker's iPhone 13)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1)
 
 source "${0:A:h}/lib.sh"
+needs_remote holds-remote "the remote's last-photo hold (a UI test on the remote)"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 say "holds-remote: build UI tests"

@@ -20,6 +20,7 @@ cp "$HERE/lib.sh" "$TMP/tools/lib.sh"
 cat > "$TMP/tools/config.local.sh" <<'EOF'
 CAMERA_ID=test-camera
 REMOTE_ID=test-remote
+OFF_LIMITS_IDS=""
 BUNDLE_ID=test.bundle
 DERIVED_DATA=/nonexistent
 RESULTS_DIR=/nonexistent

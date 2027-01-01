@@ -15,11 +15,15 @@
 #              The user's settings are backed up first and restored at the end.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, build 4)
 # Created: 2026-12-12
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the remote's plain launches SKIP (judged from the
+#               camera's log, so the steps still run)
 source "${0:A:h}/lib.sh"
 require_unlocked
 SOAK=${SOAK:-60}
 
 plain() {
+  if is_remote_dev "$1"; then remote_skip "plain launch"; return 0; fi
   xcrun devicectl device process launch --device "$1" --terminate-existing "$B" -- \
     -isRemoteMode $([[ $2 == camera ]] && echo NO || echo YES) >/dev/null 2>&1 || { say "STOP: $2 launch failed"; exit 2; }
 }

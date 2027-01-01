@@ -15,6 +15,8 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 # Created: 2026-12-11
 # Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): long photo and cold-start parts
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the remote's sweep and cold start SKIP
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -39,6 +41,7 @@ wait_result() {
 sweep() {
   local name=$1 which=$2; shift 2
   local since phone drv summary rc first
+  if [[ $which == remote ]] && camera_only; then remote_half_skip "$name" "the assistant sweep driven from the remote"; return; fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [[ $which == remote ]]; then
     phone=remote; drv="$R"
@@ -67,6 +70,7 @@ sweep() {
 # "cold start" camera-ready line with its wait time.
 coldstart() {
   local name=$1 which=$2 since phone dev i line ready
+  if [[ $which == remote ]] && camera_only; then remote_half_skip "$name" "the assistant cold start on the remote"; return; fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [[ $which == remote ]]; then
     phone=remote; dev="$R"

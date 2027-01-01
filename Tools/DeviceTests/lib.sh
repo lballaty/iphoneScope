@@ -41,20 +41,29 @@
 #               build13 gate2): heat_watch / heat_unwatch and the BLOCKED-HEAT verdict (a capture part's FAIL while the
 #               app's log shows it stopped or held a capture for heat; gate 2027-01-01: longstack and livelong 0 frames
 #               at thermal critical)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): off_limits_check (OFF_LIMITS_IDS / OPERATOR_PHONE_IDS refused before any
+#               device is claimed; a config without OFF_LIMITS_IDS stops); camera-only runs never touch the remote (rem,
+#               launch, install, copies, crash lists refuse it; needs_remote / remote_half_skip; xcrun/xcodebuild last guard)
 
 HERE="${0:A:h}"
 JS_LIB_DIR="${${(%):-%x}:A:h}"
+# The operator's phone is allowed only when the run itself says so (JUSTSCOPE_ALLOW_OPERATOR_PHONE=1 in the environment of
+# that run): read before config.local.sh, so a line in the config cannot allow it for every run.
+JS_ALLOW_OPERATOR_PHONE_RUN=${JUSTSCOPE_ALLOW_OPERATOR_PHONE:-0}
+JS_CONFIG_FILE=
 if [[ ${ONESESSION_DRY_RUN:-0} == 1 ]]; then
   # run-all.sh --dry-run: nothing touches a device, so no device locks; placeholders when there is no config.
   JS_NO_DEVICE_LOCKS=1
-  if [[ -f "$HERE/config.local.sh" ]]; then source "$HERE/config.local.sh"
+  if [[ -f "$HERE/config.local.sh" ]]; then JS_CONFIG_FILE="$HERE/config.local.sh"; source "$JS_CONFIG_FILE"
   else CAMERA_ID=CAMERA-ID; REMOTE_ID=REMOTE-ID; BUNDLE_ID=test.bundle; DERIVED_DATA=/tmp/justscope-dry-run-dd; RESULTS_DIR=/tmp; fi
   CAMERA_LINK_NAME=${CAMERA_LINK_NAME:-bench-camera}
 elif [[ ! -f "$HERE/config.local.sh" ]]; then
   echo "Missing $HERE/config.local.sh: copy config.example.sh to config.local.sh and fill in your device IDs." >&2
   exit 2
 else
-  source "$HERE/config.local.sh"
+  JS_CONFIG_FILE="$HERE/config.local.sh"
+  source "$JS_CONFIG_FILE"
 fi
 C="${JUSTSCOPE_TEST_CAMERA_ID:-$CAMERA_ID}"
 R="${JUSTSCOPE_TEST_REMOTE_ID:-$REMOTE_ID}"
@@ -69,6 +78,51 @@ mkdir -p "$OUT"
 export OUT
 
 say() { echo "== $* $(date -u +%H:%M:%S)" | tee -a "$OUT/run.log"; }
+
+# --- Devices a run must never use (checked before any device is claimed or touched) --------------------------------------
+# Build 13 gate 2027-01-01: worker checkouts copied a local config that named the iPad Pro as the remote (the operator's
+# rule: the iPad Pro is never a test device) and the operator's own iPhone 13 as the camera. config.local.sh lists them:
+#   OFF_LIMITS_IDS="<id> …"       never used, whatever the run says;
+#   OPERATOR_PHONE_IDS="<id> …"   used only when that run sets JUSTSCOPE_ALLOW_OPERATOR_PHONE=1 in its environment.
+# A config without an OFF_LIMITS_IDS line (an old or copied one) stops the run too: it cannot say which devices are
+# off-limits. Every device ID the run could use is checked: CAMERA_ID, REMOTE_ID and each JUSTSCOPE_TEST_*_ID.
+# STOP lines exit 2 and name the variable, the device's model (from devicectl's device list, the Mac's own record) and why.
+device_model() {
+  local m
+  m=$(command xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except ValueError: sys.exit()
+for x in d.get("result",{}).get("devices",[]):
+    h=x.get("hardwareProperties",{})
+    if h.get("udid")==sys.argv[1]: print(h.get("marketingName") or h.get("productType") or ""); break' "$1" 2>/dev/null)
+  print -r -- "${m:-model not in the Mac'\''s device list}"
+}
+off_limits_check() {
+  [[ -z $JS_CONFIG_FILE ]] && return 0   # dry run without a config: placeholders, no device
+  if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?OFF_LIMITS_IDS=' "$JS_CONFIG_FILE"; then
+    say "STOP [OFF_LIMITS_MISSING]: $JS_CONFIG_FILE has no OFF_LIMITS_IDS line, so it cannot say which devices are off-limits (an old or copied config). Add the line OFF_LIMITS_IDS=\"<device id> …\" (the devices never to test on, e.g. the iPad Pro; OFF_LIMITS_IDS=\"\" if there are none) and OPERATOR_PHONE_IDS=\"<id> …\" for the operator's own phones (see config.example.sh). No device was claimed or touched"
+    exit 2
+  fi
+  local var id
+  local -a vars=(CAMERA_ID REMOTE_ID ${(ko)parameters[(I)JUSTSCOPE_TEST_*_ID]})
+  for var in ${(u)vars}; do
+    id=${(P)var}
+    [[ -z $id ]] && continue
+    if (( ${${=OFF_LIMITS_IDS:-}[(Ie)$id]} )); then
+      say "STOP [OFF_LIMITS_DEVICE]: $var is $id ($(device_model "$id")), a device that is off-limits for tests (OFF_LIMITS_IDS in $JS_CONFIG_FILE; the operator's rule). No device was claimed or touched. Choose another device (JUSTSCOPE_TEST_CAMERA_ID / JUSTSCOPE_TEST_REMOTE_ID) and correct the config"
+      exit 2
+    fi
+    if (( ${${=OPERATOR_PHONE_IDS:-}[(Ie)$id]} )); then
+      if [[ $JS_ALLOW_OPERATOR_PHONE_RUN == 1 ]]; then
+        say "operator's phone allowed for this run: $var is $id ($(device_model "$id")), JUSTSCOPE_ALLOW_OPERATOR_PHONE=1 set for the run"
+      else
+        say "STOP [OPERATOR_PHONE]: $var is $id ($(device_model "$id")), the operator's own phone (OPERATOR_PHONE_IDS in $JS_CONFIG_FILE): not used unless this run sets JUSTSCOPE_ALLOW_OPERATOR_PHONE=1. No device was claimed or touched"
+        exit 2
+      fi
+    fi
+  done
+}
+off_limits_check
 
 # The run's pair group (PairGroup.swift): a random token both of its devices get, so they connect only with each other
 # and never with another run's devices on the same network. Made once per run (exported to its parts); only its short
@@ -107,6 +161,52 @@ if [[ ${JS_NO_DEVICE_LOCKS:-0} != 1 ]]; then
     export JUSTSCOPE_TEST_LOCK_OWNER=${JUSTSCOPE_TEST_LOCK_OWNER:-$$}
   fi
 fi
+
+# --- Camera-only runs (DEVICE_CAMERA_ONLY=1): the remote is never touched ---------------------------------------------
+# Build 13 gate 3 (2027-01-01, extra-20270101-144641): run-all.sh said "the remote is not touched", yet controls launched
+# "remote_controls_test" and "remote_plain" and lucky and dark "remote_for_lucky" / "remote_for_dark" on the config's
+# remote, because only some parts checked DEVICE_CAMERA_ONLY. Now the helpers themselves refuse the remote: rem, launch,
+# install_app, push_pair_group, pull, pull_optional, crashes, resource_report_line and the UI test runs (uisession.sh)
+# say "remote: <step> SKIP (camera-only run …)" and do nothing on it; a part that cannot run without the remote ends with
+# needs_remote (a SKIP result naming camera-only); a part's remote half reports remote_half_skip. As a last guard, xcrun
+# and xcodebuild given the remote's ID in a camera-only run are refused with a FAIL line (a part that was missed).
+CAMERA_ONLY_WHY="camera-only run (DEVICE_CAMERA_ONLY=1)"
+camera_only() { [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]]; }
+# is_remote_dev <device>: true in a camera-only run when <device> is the remote (and not also the camera).
+is_remote_dev() { camera_only && [[ -n $R && $1 == "$R" && $R != "$C" ]]; }
+remote_skip() { say "remote: $1 SKIP ($CAMERA_ONLY_WHY: the remote is not touched)"; }
+# needs_remote <result name> <what the part checks>: in a camera-only run, a part that cannot run at all without the
+# remote reports SKIP with the reason and ends here (before any device step).
+needs_remote() {
+  camera_only || return 0
+  result "$1" SKIP "$CAMERA_ONLY_WHY: $2 needs the remote; not run"
+  exit 0
+}
+# remote_half_skip <result name> <what>: the remote half of a part, not run in a camera-only run (the camera half runs).
+remote_half_skip() { result "$1" SKIP "$CAMERA_ONLY_WHY: $2 not run (needs the remote)"; }
+# The last guard: any xcrun / xcodebuild naming the remote in a camera-only run is refused (exit 1) and FAILs the run
+# (camera-only-guard), so a part that was missed is found at once instead of touching the remote.
+js_names_remote() {
+  local a
+  for a in "$@"; do [[ $a == "$R" || $a == "id=$R" || $a == "--device=$R" ]] && return 0; done
+  return 1
+}
+xcrun() {
+  if is_remote_dev "$R" && js_names_remote "$@"; then
+    say "BLOCKED [CAMERA_ONLY_REMOTE]: xcrun ${*[1,3]} … on the remote in a $CAMERA_ONLY_WHY; not run"
+    result camera-only-guard FAIL "a part ran xcrun ${*[1,3]} on the remote in a $CAMERA_ONLY_WHY (blocked; the part needs a camera-only guard)"
+    return 1
+  fi
+  command xcrun "$@"
+}
+xcodebuild() {
+  if is_remote_dev "$R" && js_names_remote "$@"; then
+    say "BLOCKED [CAMERA_ONLY_REMOTE]: xcodebuild on the remote in a $CAMERA_ONLY_WHY; not run"
+    result camera-only-guard FAIL "a part ran xcodebuild on the remote in a $CAMERA_ONLY_WHY (blocked; the part needs a camera-only guard)"
+    return 1
+  fi
+  command xcodebuild "$@"
+}
 
 # result <test> PASS|FAIL|SKIP|BLOCKED-HEAT <note>
 # Between heat_watch and heat_unwatch a FAIL becomes BLOCKED-HEAT when the app's log showed a capture stopped or held
@@ -186,6 +286,7 @@ require_unlocked() {
 launch() {
   local dev=$1 name=$2; shift 2
   local out
+  if is_remote_dev "$dev"; then remote_skip "$name launch"; return 0; fi
   out=$(xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -diagPairWithAny YES \
     -diagPairGroup "$JUSTSCOPE_TEST_PAIR_GROUP" "$@" 2>&1) && return 0
   say "STOP: $name launch failed: $(echo "$out" | grep -m1 -o 'NSLocalizedFailureReason = .*')"
@@ -218,6 +319,8 @@ suite_user_settings_first() {
   cam "${1}_suite_backup_again" 8 -diagSettingsTest backup
 }
 rem() {
+  # Camera-only run: the step is said as SKIP, nothing is launched and there is no wait.
+  if camera_only; then remote_skip "$1"; return 0; fi
   say "remote: $1"; local s=$2; shift 2
   # A script that names its own preferred camera (link.sh's decoy) keeps it.
   if [[ -n $CAMERA_LINK_NAME && ${@[(Ie)-diagLinkPreferCamera]} -eq 0 ]]; then
@@ -230,6 +333,7 @@ rem() {
 
 # install <device> <app> <role: camera|remote>: install, then open the app at once (no idle home screen).
 install_app() {
+  if is_remote_dev "$1"; then remote_skip "install $(basename "$(dirname "$(dirname "$2")")")"; return 0; fi
   say "install $(basename "$(dirname "$(dirname "$2")")") on $3"
   xcrun devicectl device install app --device "$1" "$2" >/dev/null 2>&1 || { say "STOP: install on $3 failed"; exit 2; }
   # The run's pair group also as a file, for the UI tests, which launch the app without the scripts' arguments; emptied at
@@ -246,6 +350,7 @@ install_app() {
 # A failed copy is said in run.log; the scripts' own launches still pass -diagPairGroup.
 push_pair_group() {
   local file="$OUT/pair-group-$2.txt" err
+  if is_remote_dev "$1"; then remote_skip "pair group file"; return 0; fi
   print -rn -- "$3" > "$file"
   err=$(xcrun devicectl device copy to --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
     --source "$file" --destination Documents/Diagnostics/test-pair-group.txt 2>&1) \
@@ -269,6 +374,7 @@ export RUN_START
 # The copy runs in its own process group and the whole group is killed: a helper process left holding the output
 # pipe would otherwise keep the caller waiting (seen in test-lib-pull.sh).
 devicectl_copy() {
+  if is_remote_dev "$1"; then echo "not copied: $CAMERA_ONLY_WHY, the remote is not touched"; return 1; fi
   perl -e '$t = shift @ARGV; $pid = fork; if ($pid == 0) { setpgrp(0, 0); exec @ARGV or exit 127 }
            $SIG{ALRM} = sub { kill "KILL", -$pid; exit 142 }; alarm $t; waitpid($pid, 0); exit($? >> 8)' \
     "${PULL_TIMEOUT:-60}" \
@@ -278,6 +384,9 @@ devicectl_copy() {
 
 pull() {
   local dev=$1 src=$2 dest=$3 try err rc last="" name=${3:t}
+  # Camera-only run: nothing is copied from the remote and no FAIL line; the destination is removed (never stale) and
+  # the caller sees a failed copy.
+  if is_remote_dev "$dev"; then remote_skip "copy $src"; rm -f "$dest"; return 1; fi
   for try in 1 2 3; do
     err=$(devicectl_copy "$dev" "$src" "$dest"); rc=$?
     if [[ $rc == 0 ]]; then
@@ -329,12 +438,13 @@ pull() {
 # pull_optional <device> <source> <destination>: for a file that may legitimately be absent (a rotated
 # app-log.1.jsonl): one try, no result line; the destination is removed when it isn't there, never left stale.
 pull_optional() {
+  is_remote_dev "$1" && { rm -f "$3"; return 1; }
   devicectl_copy "$1" "$2" "$3" >/dev/null || { rm -f "$3"; return 1; }
 }
 
 # Report names only: iOS moves older reports into Retired/ during a run, and the listing's size and date columns
 # change with it (build 9 iPhone 12 run 2026-12-26: two old cpu_resource reports and the deliberate crash counted again).
-crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope | awk '{ n = $1; sub(/^.*\//, "", n); print n }' | sort -u; }
+crashes() { is_remote_dev "$1" && return 0; xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope | awk '{ n = $1; sub(/^.*\//, "", n); print n }' | sort -u; }
 
 # Resource reports (DigiScope.cpu_resource-…, wakeups_resource, diskwrites_resource) are iOS saying the app used too much
 # CPU, too many wake-ups or disk writes over a few minutes: not a crash (build 13 regression 2, 2026-12-31: a CPU report
@@ -345,6 +455,7 @@ is_resource_report() { [[ $1 == *_resource-* ]]; }
 # most) and prints summarize-resource-report.py's one line, symbolicated with the run's dSYMs when the UUID matches.
 resource_report_line() {
   local dev=$1 name=$2 dest=$3 src
+  if is_remote_dev "$dev"; then echo "resource report $name: not copied ($CAMERA_ONLY_WHY, the remote is not touched)"; return 0; fi
   src=$(xcrun devicectl device info files --device "$dev" --domain-type systemCrashLogs 2>/dev/null |
         awk -v n="$name" '{ p = $1; b = p; sub(/^.*\//, "", b); if (b == n) { print p; exit } }')
   if [[ -n $src ]] && perl -e '$t = shift @ARGV; $pid = fork; if ($pid == 0) { setpgrp(0, 0); exec @ARGV or exit 127 }

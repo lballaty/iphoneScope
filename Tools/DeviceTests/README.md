@@ -5,7 +5,7 @@
 checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-31 (worktree-agent-afcdf55e167454309: offmainui.sh, the hot-phone Stack crash; before that worktree-agent-a206325089ad82cf3: phonehold.sh, the phone hold in Scope and No scope)
+**Last Updated:** 2027-01-01 (worktree-agent-aa3393fb1cae6c56d: off-limits devices refused before a claim; camera-only runs never touch the remote). Before that 2026-12-31 (worktree-agent-afcdf55e167454309: offmainui.sh, the hot-phone Stack crash; before that worktree-agent-a206325089ad82cf3: phonehold.sh, the phone hold in Scope and No scope)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report): resource reports (iOS CPU use reports) told apart from crash reports
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a206325089ad82cf3): phonehold.sh (a photo in Scope and No scope at each fake hold, pre-capture held sideways; Design/Phone-Hold.md), in the default and camera-only runs
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 meterbracket): bracketing.sh (exposure bracketing and Spot metering, deletes only its own photos). Before that (feat/onesession): the passcode for automated testing (warm-up, one session per device, --dry-run, ONE-SESSION.md). Before that (feat/batterypackage): Battery measurement section; powersaver.sh PS_RUNS, PS_DRAIN and the power: line. Before that (build 10 regression fixes): mounting_left_on after every part; reviewselect counts its tests; holds-themes runs the camera tests only. Before that (mountingmode): mounting.sh (mounting mode: every capture path blocked, touches ignored, settings restored). Before that (build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
@@ -23,6 +23,11 @@ devices before starting. The devices are left as they were found.
 
 1. Copy `config.example.sh` to `config.local.sh` and fill in your device IDs and bundle ID
    (`xcrun devicectl list devices` lists the IDs). `config.local.sh` is git-ignored.
+   It must have an `OFF_LIMITS_IDS="…"` line (devices never to test on; `""` if none) and may have
+   `OPERATOR_PHONE_IDS="…"` (the operator's own phones). Before any device is claimed, a run stops (exit 2) when
+   `CAMERA_ID`, `REMOTE_ID` or any `JUSTSCOPE_TEST_*_ID` is off-limits, or is an operator's phone without
+   `JUSTSCOPE_ALLOW_OPERATOR_PHONE=1` set for that run, and when the config has no `OFF_LIMITS_IDS` line at all (an old
+   or copied config). The STOP line names the device's model and why. Checked by `test-off-limits.sh`.
 2. On **both** devices:
    - Settings → Developer → **Enable UI Automation** (needed for the user-simulation tests only).
    - Settings → Display & Brightness → **Auto-Lock: Never** while testing. A locked device stops the run.
@@ -44,6 +49,10 @@ Options:
 - `phonehold` (Design/Phone-Hold.md): a Single in Scope and No scope with each `-diagFakeHold` (0, 90, 180, 270), then No scope held sideways with pre-capture; checks each press's `[PHONE_HOLD]` line and every saved photo's `[PHOTO_ORIENTATION]` (landscape for 0 / 180, portrait for 90 / 270; camera photo EXIF 1 / 6 / 3 / 8). About 4 minutes, 10–15 test photos (TEST_ names).
 - `offmainui` (Design/Off-Main-UI.md; the build 12 hot-phone Stack crash): in Scope and No scope, a launch with `-diagFakeThermal serious` in Stack presses the shutter three times 25 s apart (a Stack, a second Stack that waits to cool down with "Phone hot – waiting…", a press that cancels the wait), with `-diagOffMainProbe YES`. PASS needs the stack saved, the wait, its message and its cancel, an `[OFF_MAIN_UI] message from …` hop line, `SELF-CHECK PROBE OK`, no `SELF-CHECK FAIL` and no new crash report. About 3 minutes, 2 test photos. `OFFMAIN_PROBE=0` for a build without the probe.
 - `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes phonehold offmainui layoutmatrix ui`, or your `--only` list; the layout matrix then checks the camera role only), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
+  Every part honours it, also in an `--only` list: lib.sh's helpers refuse the remote (`remote: <step> SKIP (camera-only
+  run …)` in run.log), a part's remote half is a SKIP result, a part that needs the remote throughout is one SKIP result,
+  and any xcrun/xcodebuild still naming the remote is blocked with a `camera-only-guard FAIL`. Checked by
+  `test-camera-only.sh`, which runs every part that names the remote against stubs.
 - `--only peaking` runs the focus-peaking performance check and the usual settings restore and hand-back steps. It is part of the default run.
 - `--dry-run` prints the planned `xcodebuild` runs for each device and how many UI-automation sessions each device starts (now, and the old way). It touches no device and takes no device lock.
 
@@ -64,8 +73,8 @@ the app as `Documents/Diagnostics/test-pair-group.txt` for the UI tests), so its
 Give each run its own devices, build folder and results folder:
 
 ```
-JUSTSCOPE_TEST_CAMERA_ID=<iPhone 12> JUSTSCOPE_TEST_REMOTE_ID=<iPad Pro> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-a OUT=/tmp/js-run-a-results Tools/DeviceTests/run-all.sh
-JUSTSCOPE_TEST_CAMERA_ID=<iPhone 13> JUSTSCOPE_TEST_REMOTE_ID=<iPad Air> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-b OUT=/tmp/js-run-b-results Tools/DeviceTests/run-all.sh
+JUSTSCOPE_TEST_CAMERA_ID=<camera A> JUSTSCOPE_TEST_REMOTE_ID=<remote A> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-a OUT=/tmp/js-run-a-results Tools/DeviceTests/run-all.sh
+JUSTSCOPE_TEST_CAMERA_ID=<camera B> JUSTSCOPE_TEST_REMOTE_ID=<remote B> JUSTSCOPE_TEST_DERIVED_DATA=/tmp/js-run-b OUT=/tmp/js-run-b-results Tools/DeviceTests/run-all.sh
 ```
 
 A run locks its devices (`/tmp/justscope-devicetest-<device ID>.lock`, with its process ID) and stops with exit 4 if

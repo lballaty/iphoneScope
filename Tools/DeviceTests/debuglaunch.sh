@@ -9,6 +9,8 @@
 #              Usage: Tools/DeviceTests/run-all.sh --only "script:$PWD/Tools/DeviceTests/debuglaunch.sh"
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 # Created: 2026-12-19
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: debuglaunch-remote SKIP, nothing installed on the remote
 
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -21,6 +23,7 @@ xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configu
 # check <device> <role: camera|remote> <place>
 check() {
   local dev=$1 role=$2 place=$3 before after since running headroom
+  if is_remote_dev "$dev"; then remote_half_skip "debuglaunch-$role" "the Debug build's launch on the remote"; return; fi
   before=$(crashes "$dev" | wc -l | tr -d ' ')
   since=$(date -u +%Y-%m-%dT%H:%M:%S)
   xcrun devicectl device install app --device "$dev" "$DEBUG_APP" >/dev/null 2>&1 || { result "debuglaunch-$role" FAIL "install failed"; return; }

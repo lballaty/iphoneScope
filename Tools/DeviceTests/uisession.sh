@@ -28,6 +28,8 @@
 # Created: 2026-12-29
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               b13 layout fixes): the dry-run plan strips every pair name ((@) inside the quotes)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only runs start no UI session, group or warm-up on the remote
 
 ONESESSION=${ONESESSION:-1}
 ONESESSION_DRY_RUN=${ONESESSION_DRY_RUN:-0}
@@ -124,6 +126,8 @@ ui_stamp() {
 ui_xcodebuild() {
   local dev=$1 bundle=$2 out=$3 tests=$4; shift 4
   local -a only cmd; local t
+  # Camera-only run (lib.sh): no UI test session on the remote.
+  if is_remote_dev "$dev"; then remote_skip "UI test session ($tests)"; : > "$out"; : > "$out.marks"; return 1; fi
   for t in ${=tests}; do only+=("-only-testing:DigiScopeUITests/$t"); done
   cmd=(xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev"
        -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building $only)
@@ -189,6 +193,7 @@ automation_warmup() {
   local t0=$SECONDS deadline=$(( AUTOMATION_WAIT_MINUTES * 60 )) try=0 alerted=0 last_alert=0 asked=0
   local out bundle pid rc attempt started sig seen lock msg firsterr=""
   local log="$OUT/automation-$role.log"
+  if is_remote_dev "$dev"; then remote_skip "automation warm-up"; return 1; fi
   device_names "$dev"
   msg="${JS_DEVICE_LABEL[$dev]} needs your passcode for automated testing: type it on the ${JS_DEVICE_KIND[$dev]} now"
   if [[ $ONESESSION_DRY_RUN == 1 ]]; then
@@ -326,6 +331,7 @@ ui_session_once() {
 ui_group() {
   local dev=$1 role=$2 dir=$3 sess=$4 hook=$5; shift 5
   local -a pairs envs; local p name test w tests=""
+  if is_remote_dev "$dev"; then remote_skip "UI test group $sess"; return 1; fi
   while (( $# )); do
     if [[ $1 == -- ]]; then shift; envs=("$@"); break; fi
     pairs+=("$1"); shift

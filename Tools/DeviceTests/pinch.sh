@@ -9,6 +9,8 @@
 #              Usage: Tools/DeviceTests/run-all.sh --only "script:$PWD/Tools/DeviceTests/pinch.sh"
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-18)
 # Created: 2026-12-18
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the camera phone's pinch alone, pinch-remote SKIP
 
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -18,7 +20,7 @@ say "build UI tests"
 xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
   -derivedDataPath "$UIDD" build-for-testing > "$OUT/pinch-build.txt" 2>&1 || { result pinch FAIL "UI test build failed ($OUT/pinch-build.txt)"; exit 1; }
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
-xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+camera_only || xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 
 # zoom_lines <since> <log> <phone>: the two-finger pinch lines of that phone since then, and PASS when the first goes
 # up and the second down.
@@ -53,6 +55,11 @@ else
 fi
 
 # 2. On the remote's picture: the remote logs the pinch, and the camera phone must have received the zoom.
+if camera_only; then
+  remote_half_skip pinch-remote "the pinch on the remote's picture"
+  launch "$C" camera -isRemoteMode NO
+  exit 0
+fi
 cam pinch_camera_for_remote 8
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 say "UI test pinch on the remote"

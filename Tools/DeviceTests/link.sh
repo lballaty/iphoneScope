@@ -16,7 +16,10 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify):
 #               the no-ids check counts this run's log lines only (older builds' lines were counted)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1)
 source "${0:A:h}/lib.sh"
+needs_remote "link-${2:-mc}${3:+-$3}" "the link connection test (the remote relaunched and connecting)"
 require_unlocked
 N=${1:-6}
 T=${2:-mc}

@@ -12,6 +12,9 @@
 #              Usage: python3 -I Tools/DeviceTests/test-check-controls-logs.py [REPO_ROOT]   Exit 0 = all pass.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 iPad run fixes)
 # Created: 2026-12-31
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): --no-remote (camera-only run) passes a clean camera log, still fails a
+#               camera-side problem, and never asks for remote lines
 import json
 import os
 import subprocess
@@ -90,6 +93,17 @@ expect(rc == 1 and "no log line on the camera phone for what was carried out" in
 # 4. No background, all lines present: clean.
 rc, out = run(camera_steps(), remote_lines("UC1", 14) + remote_lines("UC2", 24) + remote_lines("UC3", 34))
 expect(rc == 0 and "log cross-check problems: 0; test step FAILs: 0" in out, f"all lines present: clean (exit {rc})")
+
+# Camera-only run (--no-remote): the camera phone's own sweep judged from its log alone.
+with tempfile.TemporaryDirectory(prefix="test-check-controls-") as d:
+    cp = os.path.join(d, "camera.jsonl")
+    for acted, want_rc in ((True, 0), (False, 1)):
+        with open(cp, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in camera_steps(acted)))
+        p = subprocess.run([sys.executable, "-I", CHECKER, cp, "--no-remote"], capture_output=True, text=True)
+        expect(p.returncode == want_rc and "remote lines not checked (camera-only run, no remote)" in p.stdout
+               and "remote log has no" not in p.stdout,
+               f"--no-remote: {'clean camera log passes' if acted else 'a camera-side problem still fails'} without asking for remote lines (exit {p.returncode})")
 
 print("test-check-controls-logs: all passed" if not failures else f"test-check-controls-logs: {len(failures)} FAILED")
 sys.exit(0 if not failures else 1)

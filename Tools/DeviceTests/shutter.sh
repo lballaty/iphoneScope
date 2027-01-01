@@ -12,6 +12,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): known pre-capture and
 #               high-speed burst on every sweep; pre-capture sweeps both ways (adds 2 × 8 photos and their live frames)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: each remote sweep gives a SKIP result line
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -77,7 +79,7 @@ sweep() {
 # SHUTTER_SWEEPS="camera camera-precapture" runs only those sweeps (build 13 leftovers: the iPad's UI automation would
 # not start, so camera-only reruns); DEVICE_CAMERA_ONLY=1 leaves the remote untouched and skips the remote sweeps.
 for s in ${=SHUTTER_SWEEPS:-camera remote camera-give-up remote-give-up camera-precapture remote-precapture}; do
-  if [[ ${DEVICE_CAMERA_ONLY:-0} == 1 && $s == remote* ]]; then say "shutter: $s skipped (DEVICE_CAMERA_ONLY=1)"; continue; fi
+  if [[ ${DEVICE_CAMERA_ONLY:-0} == 1 && $s == remote* ]]; then say "shutter: $s skipped (DEVICE_CAMERA_ONLY=1)"; remote_half_skip "shutter-$s" "the sweep driven from the remote"; continue; fi
   sweep ${s%%-*} ${${s#*-}:#$s}
 done
 # The last sweeps' camera launches carried test arguments: open it once more without them.

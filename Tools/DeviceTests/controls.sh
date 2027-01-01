@@ -8,6 +8,9 @@
 #              Steady steps, each way). Needs no UI automation on the devices.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run (DEVICE_CAMERA_ONLY=1; gate 3 launched the remote
+#               here): the remote sweep is SKIP, the camera sweep runs alone and its logs are checked without the remote's
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -25,6 +28,25 @@ wait_result() {
 sweep() {
   local which=$1 since summary
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if [[ $which == remote ]] && camera_only; then
+    remote_half_skip controls-remote "the sweep driven from the remote"
+    remote_half_skip layout-remote "the layout check of the remote-driven sweep"
+    return
+  fi
+  if [[ $which == camera ]] && camera_only; then
+    # The camera phone's own sweep needs no remote (ControlsTest.swift); its log is checked without the remote's lines.
+    cam camera_controls_test 5 -diagCameraControlsTest YES
+    wait_result "$C" controls-camera-camera "camera phone" "$since" || { result controls-camera FAIL "no RESULT within 10 min"; return; }
+    summary=$(log_since "$OUT/controls-camera-camera.jsonl" "$since" | grep -o '"event":"controls test (camera phone): summary[^"]*"' | tail -1)
+    python3 -I "$HERE/check-controls-logs.py" "$OUT/controls-camera-camera.jsonl" --no-remote --since "$since" > "$OUT/controls-camera-check.txt"
+    local crc=$?
+    if [[ $crc -eq 0 ]]; then result controls-camera PASS "${summary#*summary: }; logs: $(head -1 "$OUT/controls-camera-check.txt")"
+    else result controls-camera FAIL "${summary#*summary: }; logs: $(head -1 "$OUT/controls-camera-check.txt") (details $OUT/controls-camera-check.txt)"; fi
+    python3 -I "$HERE/check-layout-logs.py" "$OUT/controls-camera-camera.jsonl" --since "$since" > "$OUT/layout-camera-check.txt"
+    if [[ $? -eq 0 ]]; then result layout-camera PASS "$(head -1 "$OUT/layout-camera-check.txt") (camera phone only: $CAMERA_ONLY_WHY)"
+    else result layout-camera FAIL "$(head -1 "$OUT/layout-camera-check.txt") (details $OUT/layout-camera-check.txt)"; fi
+    return
+  fi
   if [[ $which == remote ]]; then
     cam camera_plain 6
     rem remote_controls_test 5 -diagRemoteControlsTest YES

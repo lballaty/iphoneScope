@@ -15,7 +15,10 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): BLOCKED (and stop) when the
 #               remote may not add photos
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1)
 source "${0:A:h}/lib.sh"
+needs_remote transfer "\"Save photos on\" (photos sent to the remote)"
 require_unlocked
 
 stopapp() {

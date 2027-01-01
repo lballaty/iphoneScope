@@ -30,6 +30,8 @@
 #               test-without-building run each (camera-session / remote-session .txt and .xcresult); each combination's
 #               part of the output is still written to <name>.txt and judged as before, screenshots exported per test;
 #               the UI tests are built once per run (ui_build); ONESESSION=0 runs one session per combination
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): a camera-only run drops the remote role even when --roles names it
 
 source "${0:A:h}/lib.sh"
 LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"
@@ -45,6 +47,8 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+# A camera-only run never takes the remote role, whatever --roles says (the remote is not touched).
+if camera_only && [[ $ROLES == *remote* ]]; then say "layout matrix: remote role dropped ($CAMERA_ONLY_WHY)"; ROLES=${ROLES//remote/}; fi
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 LM="$OUT/layoutmatrix"

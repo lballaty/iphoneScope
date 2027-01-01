@@ -28,6 +28,7 @@ U="t$$-$RANDOM"
 cat > "$TMP/tools/config.local.sh" <<EOF
 CAMERA_ID=$U-cam
 REMOTE_ID=$U-rem
+OFF_LIMITS_IDS=""
 BUNDLE_ID=test.bundle
 DERIVED_DATA=$TMP/dd
 RESULTS_DIR=$TMP/out

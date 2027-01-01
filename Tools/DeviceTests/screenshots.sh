@@ -8,6 +8,9 @@
 #              says which, from the picture's size). Run after a suite (the app installed); run-all part "screens".
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-12
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the camera phone's 10 screenshots (screens),
+#               screens-remote SKIP
 source "${0:A:h}/lib.sh"
 require_unlocked
 mkdir -p "$OUT/screens"
@@ -42,6 +45,14 @@ shot "$C" camera-loupe
 cam screens_camera_full 7 -panelTab Focus -cameraFullScreen YES -cameraLoupe YES
 shot "$C" camera-full-screen-loupe
 
+if camera_only; then
+  n=$(ls "$OUT/screens" | grep -c png)
+  if [[ $n -ge 10 ]]; then result screens PASS "$n camera phone screenshots in $OUT/screens ($CAMERA_ONLY_WHY)"
+  else result screens FAIL "$n of 10 camera phone screenshots (see run.log)"; fi
+  remote_half_skip screens-remote "the remote's screenshots"
+  cam camera_plain 5
+  exit 0
+fi
 cam screens_camera_for_remote 8
 for s in "${SETS[@]}"; do
   name=${s%%|*}; args=(${(s: :)${s#*|}})

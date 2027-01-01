@@ -9,6 +9,8 @@
 #              last for that launch only. Run-all part "morecard" (in the default list).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard)
 # Created: 2026-12-25
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the camera half alone, morecard-remote SKIP
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -21,11 +23,13 @@ for t in $TABS; do
 done
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/morecard-camera.jsonl"
 
-cam morecard_camera_for_remote 8
-for t in $TABS; do
-  rem "morecard_remote_$t" 9 -panelTab "$t" -colourView Picture -diagShowMoreCard YES
-done
-pull "$R" Documents/Diagnostics/log.jsonl "$OUT/morecard-remote.jsonl"
+if ! camera_only; then
+  cam morecard_camera_for_remote 8
+  for t in $TABS; do
+    rem "morecard_remote_$t" 9 -panelTab "$t" -colourView Picture -diagShowMoreCard YES
+  done
+  pull "$R" Documents/Diagnostics/log.jsonl "$OUT/morecard-remote.jsonl"
+fi
 
 check() { # name log want
   if python3 -I "$HERE/check-morecard-logs.py" --since "$since" --want "$3:${(j:,:)TABS}" "$2" > "$OUT/$1-check.txt" &&
@@ -37,7 +41,8 @@ check() { # name log want
 }
 if [[ -f "$OUT/morecard-camera.jsonl" ]]; then check morecard-camera "$OUT/morecard-camera.jsonl" "camera phone"
 else result morecard-camera FAIL "camera log not copied"; fi
-if [[ -f "$OUT/morecard-remote.jsonl" ]]; then check morecard-remote "$OUT/morecard-remote.jsonl" remote
+if camera_only; then remote_half_skip morecard-remote "the More… card on the remote"
+elif [[ -f "$OUT/morecard-remote.jsonl" ]]; then check morecard-remote "$OUT/morecard-remote.jsonl" remote
 else result morecard-remote FAIL "remote log not copied"; fi
 
 cam camera_plain 5

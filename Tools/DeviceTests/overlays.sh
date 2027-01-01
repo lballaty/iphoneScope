@@ -14,6 +14,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               the camera phone's saved screen-off is put back as found before the sweeps
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the remote sweep is SKIP, the camera's runs alone
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -35,6 +37,7 @@ wait_result() {
 
 sweep() {
   local which=$1 since summary rc
+  if [[ $which == remote ]] && camera_only; then remote_half_skip overlays-remote "the overlays sweep on the remote's screen"; return; fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [[ $which == remote ]]; then
     cam camera_with_warnings 12 "${FAKES[@]}"

@@ -22,6 +22,10 @@
 #               iPad remote went to the background at 11:22:27 after a cancelled drag at its bottom edge, a system
 #               gesture, and came back at 11:24:46; UC4–UC17 ran meanwhile). A missing line outside such a period is
 #               still a problem.
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): --no-remote CAMERA_LOG for a camera-only run (DEVICE_CAMERA_ONLY=1): the
+#               camera phone's own sweep checked from its log alone; the remote's lines are not asked for, and the first
+#               line says so
 import json
 import re
 import sys
@@ -91,10 +95,14 @@ def main():
         i = args.index("--expect-quiet")
         quiet = {s for s in args[i + 1].split(",") if s}
         del args[i:i + 2]
-    if len(args) != 2:
-        print(__doc__ or "usage: check-controls-logs.py CAMERA_LOG REMOTE_LOG [--since T]")
+    no_remote = "--no-remote" in args
+    if no_remote:
+        args.remove("--no-remote")
+    if len(args) != (1 if no_remote else 2):
+        print(__doc__ or "usage: check-controls-logs.py CAMERA_LOG REMOTE_LOG [--since T] | CAMERA_LOG --no-remote [--since T]")
         return 2
-    cam, rem = events(args[0], since), events(args[1], since)
+    cam = events(args[0], since)
+    rem = [] if no_remote else events(args[1], since)
     begin = re.compile(r"^controls test step (\S+) begin")
     readback = re.compile(r"^controls test step (\S+) readback")
     received = re.compile(r"^controls test step (\S+): remote received the readback")
@@ -154,7 +162,9 @@ def main():
             moved = [cam[i] for i in range(s["begin"] + 1, s["readback"]) if "focus: lens moved while locked" in cam[i]["event"]]
             if moved and cam[s["readback"]].get("ms", 0) - moved[-1].get("ms", 0) < LENS_STILL_MS:
                 problems.append(f"read back while the lens was still moving (last move {cam[s['readback']].get('ms', 0) - moved[-1].get('ms', 0)} ms before)")
-        if away is not None:
+        if no_remote:
+            pass  # camera-only run: the remote was not there to log anything
+        elif away is not None:
             # The remote app was in the background: it could not log the step. Not checked, with the reason.
             not_checked.setdefault(away, []).append(sid)
         else:
@@ -169,7 +179,8 @@ def main():
     test_fails = [r for r in results if " FAIL" in r and "summary" not in r and "RESULT" not in r]
     unchecked = sum(len(v) for v in not_checked.values())
     away_text = f"; not cross-checked (remote app in the background): {unchecked}" if unchecked else ""
-    print(f"steps seen on the camera phone: {len(order)} ({len(skipped)} skipped by the test); log cross-check problems: {len(fails)}{away_text}; test step FAILs: {len(test_fails)}")
+    remote_text = "; remote lines not checked (camera-only run, no remote)" if no_remote else ""
+    print(f"steps seen on the camera phone: {len(order)} ({len(skipped)} skipped by the test); log cross-check problems: {len(fails)}{away_text}{remote_text}; test step FAILs: {len(test_fails)}")
     for (start, end, why), sids in not_checked.items():
         span = sids[0] if len(sids) == 1 else f"{sids[0]}–{sids[-1]}"
         print(f"LOG NOT CHECKED {span} ({len(sids)} steps): the remote app was in the background from {start} to {end} "

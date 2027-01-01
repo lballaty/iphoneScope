@@ -6,10 +6,21 @@
 #              camera's first crop after the reconnect is at the held area (0.300,0.700).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): camera-only run: the camera's loupe script alone (loupe), the remote's
+#               script and the reconnect SKIP (loupe-remote)
 source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
 cam camera_loupe_script 16 -diagLoupeTest YES -diagLoupeScript camera
+if camera_only; then
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/loupe-camera.jsonl"
+  cpass=$(log_since "$OUT/loupe-camera.jsonl" "$START" | grep -c '"event":"loupe script (camera phone): PASS')
+  if [[ $cpass -ge 1 ]]; then result loupe PASS "camera script PASS x$cpass ($CAMERA_ONLY_WHY)"
+  else result loupe FAIL "camera script PASS x$cpass (expected 1; log $OUT/loupe-camera.jsonl)"; fi
+  remote_half_skip loupe-remote "the remote's loupe script and the reconnect"
+  exit 0
+fi
 cam camera_for_remote 6
 rem remote_loupe_script 22 -diagLoupeTest YES -diagLoupeScript remote
 rem remote_hold 12 -diagLoupeScript remote-hold

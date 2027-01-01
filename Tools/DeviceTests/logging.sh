@@ -24,7 +24,10 @@
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/loglonger): each always-on part pulled on its own (PULL_RAW) incl. app-log.2.jsonl; package parts
 #               read oldest first (.2, .1, live), kept problem logs left out of the live-log check
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1): needs both phones
 source "${0:A:h}/lib.sh"
+needs_remote logging "the always-on log and Send diagnostics on both phones (link, remote log, remote send)"
 require_unlocked
 
 # plain <device> <role>: launch without test mode (how a user runs it).

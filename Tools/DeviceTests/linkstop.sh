@@ -10,8 +10,11 @@
 # Created: 2026-12-26
 # Last Updated: 2026-12-29 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/onesession):
 #               UI tests built once per run (ui_build); xcui_test waits for the passcode (ONE-SESSION.md)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1)
 
 source "${0:A:h}/lib.sh"
+needs_remote linkstop "the link-stop regression (the remote switches to camera while connected)"
 # An iPad is the remote only: its ⋯ menu has no "Use this phone as camera" (RemoteScreen.swift), so the switch this
 # test makes cannot happen there. Build 10 runs 1, 2 and 12 (iPad remotes) failed with "menu item not found" and
 # 0 stop lines. Reported as SKIP, so a run with an iPhone remote is still needed to cover it.

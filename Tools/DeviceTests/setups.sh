@@ -11,9 +11,12 @@
 #              SETUPS_CAMERA_ONLY=1 skips the remote phase (and the remote's lock check) when only the camera is at hand.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 # Created: 2026-12-19
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): DEVICE_CAMERA_ONLY=1 skips the remote phase too (setups-remote SKIP)
 
 source "${0:A:h}/lib.sh"
 [[ -n $SETUPS_CAMERA_ONLY ]] || require_unlocked
+camera_only && SETUPS_CAMERA_ONLY="$CAMERA_ONLY_WHY"
 
 # phase <name> <device> <log name> <done pattern> <launch…>: launches, waits up to 2 min for the done line, judges.
 phase() {
@@ -41,7 +44,8 @@ phase setups-camera "$C" setups-camera.jsonl 'setups test: run done' cam setups_
 # The relaunch check prints PASS/FAIL lines only; its last one is the selection line.
 phase setups-relaunch "$C" setups-check.jsonl 'setups test: [A-Z]* the selection is in the state' cam setups_check 0 -diagSetupsTest check
 if [[ -n $SETUPS_CAMERA_ONLY ]]; then
-  result setups-remote SKIP "SETUPS_CAMERA_ONLY set (remote not available)"
+  if camera_only; then remote_half_skip setups-remote "the remote phase"
+  else result setups-remote SKIP "SETUPS_CAMERA_ONLY set (remote not available)"; fi
   launch "$C" camera -isRemoteMode NO
   return 0 2>/dev/null || exit 0
 fi

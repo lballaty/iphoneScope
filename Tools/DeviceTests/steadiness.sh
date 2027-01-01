@@ -16,7 +16,11 @@
 #              The user's settings are backed up first and restored at the end. Takes no photos.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 # Created: 2026-12-12
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1): measured with the
+#               remote linked (stream on)
 source "${0:A:h}/lib.sh"
+needs_remote steadiness "the movement meter, measured with the remote linked (stream on),"
 require_unlocked
 
 plain() {

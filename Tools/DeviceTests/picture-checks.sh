@@ -16,7 +16,11 @@
 #              Takes no photos.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 # Created: 2026-12-11
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): SKIP in a camera-only run (DEVICE_CAMERA_ONLY=1): the notes are checked
+#               on the remote too
 source "${0:A:h}/lib.sh"
+needs_remote picture-checks "the live-picture checks (each note is checked as shown on the remote)"
 require_unlocked
 
 plain() {

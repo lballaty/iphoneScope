@@ -85,6 +85,9 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 gate3): ReadoutLagCheck (live readouts follow the camera at 5 a second; a frozen panel is
 #               reported by the [READOUT_LAG] self-check)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-aa3393fb1cae6c56d): CameraOnly (test-camera-only.sh: no part touches the remote in a
+#               camera-only run) and OffLimits (test-off-limits.sh: off-limits and operator devices refused before a claim)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -195,7 +198,9 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
              "DeviceLocks|Tools/DeviceTests/test-device-locks.sh" \
              "LibPull|Tools/DeviceTests/test-lib-pull.sh" \
              "OneSession|Tools/DeviceTests/test-onesession.sh" \
-             "GateVerdicts|Tools/DeviceTests/test-gate-verdicts.sh"; do
+             "GateVerdicts|Tools/DeviceTests/test-gate-verdicts.sh" \
+             "CameraOnly|Tools/DeviceTests/test-camera-only.sh" \
+             "OffLimits|Tools/DeviceTests/test-off-limits.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
