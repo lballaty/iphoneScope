@@ -31,6 +31,11 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): three files of 3 MB (app-log.jsonl → .1 → .2; two of 2 MB held 43 minutes of a windy
 //               field session), all three sent; a "log: filling fast" warning when a part fills in under 80 min
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the part leaving the chain is compressed into archive/ (50 MB cap, weeks of use), MetricKit
+//               reports and unexpected ends pin the log around them until sent, log-index.json lists every session and
+//               part, low storage stops new compressed parts, and a 300 MB/24 h budget on the log's own writes
+//               (LogArchive.swift; Design/Log-Retention.md)
 //
 
 import AVFoundation
@@ -67,6 +72,32 @@ final class DiagnosticsLog: NSObject {
 
     private let osLog = Logger(subsystem: "DigiScope", category: "applog")
     private let queue = DispatchQueue(label: "DigiScope.applog", qos: .utility)
+
+    // MARK: Archive (LogArchive.swift)
+
+    /// Compression, the cap, pins and the session index: one part compressed per rotation, at background priority.
+    private let archiveQueue = DispatchQueue(label: "DigiScope.applog.archive", qos: .background)
+    /// Archive queue only.
+    private var archive: LogArchive?
+    /// Test mode only: -diagLogArchiveCapBytes N lowers the archive cap (at least 2000), -diagLogFreeMB N fakes the free
+    /// storage the archive sees, -diagLogFakePin S pins the last minute S seconds after the start (device check).
+    static let archiveLimits: LogArchive.Limits = {
+        var l = LogArchive.Limits()
+        let d = UserDefaults.standard
+        if d.bool(forKey: "diagCapture"), d.integer(forKey: "diagLogArchiveCapBytes") > 0 {
+            l.capBytes = max(2000, d.integer(forKey: "diagLogArchiveCapBytes"))
+            l.hardCapBytes = l.capBytes * 2
+        }
+        return l
+    }()
+    private static func archiveFreeBytes() -> Int64? {
+        let d = UserDefaults.standard
+        if d.bool(forKey: "diagCapture"), d.object(forKey: "diagLogFreeMB") != nil { return Int64(d.integer(forKey: "diagLogFreeMB")) * 1_000_000 }
+        let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+    /// The log's own writes in 24 h (LogWriteBudget); log queue only. Loaded from the index at the first write.
+    private var writeBudget: LogWriteBudget?
 
     /// This launch's ID (8 characters).
     let sessionID = String(UUID().uuidString.prefix(8)).lowercased()
@@ -244,9 +275,20 @@ final class DiagnosticsLog: NSObject {
         return dir
     }
 
-    /// The log files, oldest first, the MetricKit reports and the kept problem logs (after pending lines are written).
+    /// The log files, oldest first: the archived (compressed) parts chosen by LogArchive (every pinned one, then the
+    /// newest within 15 MB; they go into the package's archive/ folder) and the index, then the raw parts; the MetricKit
+    /// reports and the kept problem logs (after pending lines are written).
     func filesForSending() -> [URL] {
-        queue.sync {
+        queue.sync { try? handle?.synchronize() }
+        let archived: [URL] = archiveQueue.sync {
+            guard var a = openArchive() else { return [] }
+            let now = Date()
+            writeArchiveNotes(a.rebuildIndex(now: now))
+            let parts = a.partsForSending(now: now)
+            archive = a
+            return parts + [a.indexURL].filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        return archived + queue.sync {
             try? handle?.synchronize()
             guard let dir = try? Self.folder() else { return [] }
             var files = LogRotation.namesOldestFirst()
@@ -292,6 +334,7 @@ final class DiagnosticsLog: NSObject {
               + (args.isEmpty ? "" : ", test switches \(args.joined(separator: " "))")
               + (CaptureDiagnostics.isEnabled ? ", test mode on" : ""),
               level: .info, capture: nil, source: "DiagnosticsLog")
+        startArchive()
         reportPreviousSession(previous)
         countKeptAtLaunch()
         CaptureDiagnostics.clearCapturesIfRequested()
@@ -374,6 +417,7 @@ final class DiagnosticsLog: NSObject {
                 self.writeOnQueue("previous session \(id) (\(app), started \(startedAt)) ended UNEXPECTEDLY while \(phase): uncaught exception \(exception). Its stack is in that session's \"uncaught exception\" line.\(lastText)",
                                   level: .error, capture: nil, source: "DiagnosticsLog", time: Date())
                 self.previousEndLock.withLock { $0 = "unexpected, uncaught exception \(exception)" }
+                self.pinSession(id, reason: "previous session \(id) ended by an uncaught exception")
                 return
             }
             switch phase {
@@ -385,6 +429,7 @@ final class DiagnosticsLog: NSObject {
                 self.writeOnQueue("previous session \(id) (\(app), started \(startedAt)) ended UNEXPECTEDLY while \(phase): crash, freeze, out of memory, or stopped by Xcode or an install. Look for a MetricKit report or a crash report.\(lastText)",
                                   level: .warning, capture: nil, source: "DiagnosticsLog", time: Date())
                 self.previousEndLock.withLock { $0 = "unexpected, no exception recorded" }
+                self.pinSession(id, reason: "previous session \(id) ended unexpectedly while \(phase)")
             }
         }
     }
@@ -406,6 +451,94 @@ final class DiagnosticsLog: NSObject {
             return "\(json["t"] ?? "?") #\(json["seq"] ?? "?") \(event)"
         }
         return nil
+    }
+
+    // MARK: - Archive, pins and the session index (LogArchive.swift)
+
+    /// Archive queue only: the archive, opened (and reconciled with its folder) on first use.
+    private func openArchive() -> LogArchive? {
+        if archive == nil, let dir = try? Self.folder() { archive = LogArchive(diagnostics: dir, limits: Self.archiveLimits) }
+        return archive
+    }
+
+    /// The archive's lines, written like any other (source LogArchive).
+    private func writeArchiveNotes(_ notes: [LogArchive.Note]) {
+        for n in notes {
+            write(n.text, level: n.level == "error" ? .error : n.level == "warning" ? .warning : .info, capture: nil, source: "LogArchive")
+        }
+    }
+
+    /// Start: parts left pending by an earlier launch are compressed, the index rebuilt and summed up in one line.
+    private func startArchive() {
+        let fakePin = CaptureDiagnostics.isEnabled ? UserDefaults.standard.double(forKey: "diagLogFakePin") : 0
+        archiveQueue.async {
+            guard var a = self.openArchive() else { return }
+            let notes = a.processPending(now: Date(), freeBytes: Self.archiveFreeBytes())
+            self.archive = a
+            self.writeArchiveNotes(notes)
+            self.write(a.summary, level: .info, capture: nil, source: "LogArchive")
+        }
+        if fakePin > 0 {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + fakePin) {
+                let now = Date()
+                self.pin(reason: "test pin (-diagLogFakePin \(Int(fakePin)))", from: now.addingTimeInterval(-60), to: now)
+            }
+        }
+    }
+
+    /// Log queue, right after a rotation: the part that left the chain is compressed on the archive queue.
+    private func archiveAfterRotation() {
+        let budget = writeBudget
+        archiveQueue.async {
+            guard var a = self.openArchive() else { return }
+            if let budget { a.setWriteWindow(start: budget.start, bytes: budget.bytes) }
+            let notes = a.processPending(now: Date(), freeBytes: Self.archiveFreeBytes())
+            self.archive = a
+            self.writeArchiveNotes(notes)
+        }
+    }
+
+    /// Keeps the parts holding [from − 10 min, to] from the cap until sent or 30 days old (any thread). Logs what.
+    func pin(reason: String, from: Date, to: Date) {
+        queue.async { try? self.handle?.synchronize() }
+        archiveQueue.async {
+            guard var a = self.openArchive() else { return }
+            let notes = a.pin(reason: reason, from: from, to: to, now: Date())
+            self.archive = a
+            self.writeArchiveNotes(notes)
+        }
+    }
+
+    /// Log queue: pins the given (previous) session from its first to its last line as the index has them (its last
+    /// 6 h at most), or the last 6 h before now when the index does not know it.
+    private func pinSession(_ id: String, reason: String) {
+        try? handle?.synchronize()
+        archiveQueue.async {
+            guard var a = self.openArchive() else { return }
+            let now = Date()
+            _ = a.rebuildIndex(now: now)
+            let s = a.index.sessions.first { $0.id == id }
+            let from = LogArchive.date(s?.first) ?? now.addingTimeInterval(-6 * 3600)
+            let to = LogArchive.date(s?.last) ?? now
+            let notes = a.pin(reason: reason, from: from, to: to, now: now)
+            self.archive = a
+            self.writeArchiveNotes(notes)
+        }
+    }
+
+    /// The package was sent (Mail reported Sent or the share sheet completed): its pins stop protecting their parts.
+    func markPinsSent() {
+        archiveQueue.async {
+            guard var a = self.openArchive() else { return }
+            let notes = a.markSent(now: Date())
+            self.archive = a
+            self.writeArchiveNotes(notes)
+        }
+    }
+
+    /// For View the log: archived parts and their total, pins active (any thread).
+    func archiveSummary() -> String {
+        archiveQueue.sync { openArchive()?.summary ?? "log index: not available" }
     }
 
     // MARK: - Device states
@@ -522,6 +655,23 @@ final class DiagnosticsLog: NSObject {
             droppedInWindow += 1
             counters.withLock { $0.dropped += 1 }
             return
+        }
+        // The log's own disk writes stay far under iOS's daily limit (LogWriteBudget): past 300 MB in 24 h, info lines wait.
+        if level == .info {
+            if writeBudget == nil {
+                let saved = (try? Self.folder()).flatMap { LogArchive.load(diagnostics: $0) }
+                writeBudget = LogWriteBudget(start: saved?.writeWindowStart ?? time.timeIntervalSince1970, bytes: saved?.writeWindowBytes ?? 0)
+            }
+            let verdict = writeBudget!.allowsInfo(now: time.timeIntervalSince1970)
+            if !verdict.ok {
+                counters.withLock { $0.dropped += 1 }
+                if verdict.announce {
+                    writeLine(String(format: "log: %.0f MB written by the log in 24 h (limit %.0f MB, iOS reports an app at about 1074 MB): info lines are left out until the window ends; warnings and errors still written (LOG_WRITE_BUDGET)",
+                                     Double(writeBudget!.bytes) / 1e6, Double(LogWriteBudget.limit) / 1e6),
+                              level: .warning, capture: nil, source: "DiagnosticsLog", time: time)
+                }
+                return
+            }
         }
         writeLine(event, level: level, capture: capture, source: source, time: time)
         // Self-checks: a known defect that comes back shows as an error line (DiagnosticsText.selfCheck).
@@ -676,14 +826,17 @@ final class DiagnosticsLog: NSObject {
                let created = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.creationDate] as? Date {
                 fillWarning = LogRotation.fillWarning(seconds: Date().timeIntervalSince(created), bytes: fileSize)
             }
-            try LogRotation.rotate(dir: dir)
+            // The oldest part is kept: renamed into archive/ and compressed there at background priority (LogArchive).
+            try LogRotation.rotate(dir: dir, archive: dir.appendingPathComponent(LogArchive.folderName, isDirectory: true))
             FileManager.default.createFile(atPath: url.path, contents: nil)
             handle = try FileHandle(forWritingTo: url)
             fileSize = 0
             osLog.info("app log rotated")
+            archiveAfterRotation()
         }
         try handle?.write(contentsOf: line)
         fileSize += line.count
+        writeBudget?.wrote(line.count)
     }
 }
 
@@ -722,6 +875,13 @@ extension DiagnosticsLog: MXMetricManagerSubscriber {
             write("MetricKit report \(payload.timeStampBegin) to \(payload.timeStampEnd): \(crashes.count) crashes, \(hangs.count) hangs, \(cpu.count) CPU exceptions, \(disk.count) disk-write exceptions, \(launches.count) slow launches; kept as \(name)"
                   + (details.isEmpty ? "" : "; " + details.joined(separator: "; ")),
                   level: anything ? .warning : .info, capture: nil, source: "MetricKit")
+            // The log around the report is kept until sent (LogArchive): 2027-01-01 the iPhone 13's first CPU report window
+            // had rolled out of the log before the phone was copied.
+            if anything {
+                let kinds = [crashes.isEmpty ? nil : "\(crashes.count) crash", hangs.isEmpty ? nil : "\(hangs.count) hang",
+                             cpu.isEmpty ? nil : "\(cpu.count) CPU", disk.isEmpty ? nil : "\(disk.count) disk-write"].compactMap { $0 }
+                pin(reason: "MetricKit report \(name) (\(kinds.joined(separator: ", ")))", from: payload.timeStampBegin, to: payload.timeStampEnd)
+            }
         }
     }
 

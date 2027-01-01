@@ -16,6 +16,8 @@
 #               feat/loglonger): always-on log volume (LogCoalescer, LogRotation, PictureSummary; LogVolumeTests.swift)
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 regression fixes): configuration list lines kept between screen updates (ListLineCacheTests.swift)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               log archive): the always-on log archive (LogArchive.swift + LogRotation.swift; LogArchiveTests.swift)
 HERE="${0:A:h}"
 APP="$HERE/../../DigiScope"
 DIR="$(mktemp -d)"
@@ -26,6 +28,7 @@ for name source test mode in \
   "test-log rotation" TestLogFiles.swift TestLogFilesTests.swift library \
   "always-on log volume (coalescer, 3-part rotation, picture summaries)" LogCoalescer.swift+LogRotation.swift+ImageMotionMeter.swift LogVolumeTests.swift library \
   "kept problem logs (anomaly table, snapshots, cap, delete only with a yes)" LogAnomaly.swift+KeptLogs.swift+LogRotation.swift LogKeepTests.swift library \
+  "always-on log archive (compressed parts in order, cap, pins, session index, low storage, real-log replay)" LogArchive.swift+LogRotation.swift LogArchiveTests.swift library \
   "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library \
   "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library \
   "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+PhoneHold.swift+SetupRecord.swift+PhotoNamePattern.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \

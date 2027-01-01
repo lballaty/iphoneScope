@@ -8,6 +8,9 @@
 //              Pure Foundation, no UIKit: tested on a Mac (Tools/LogTests/LogVolumeTests.swift).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger)
 // Created: 2026-12-30
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the part leaving the chain can be renamed into archive/ (pending-<time>.jsonl) instead of
+//               deleted, for LogArchive.swift to compress and keep for weeks
 //
 
 import Foundation
@@ -33,6 +36,16 @@ enum LogRotation {
                       Double(bytes) / 1_000_000, seconds / 60, count, holds, wantedHours)
     }
 
+    /// "pending-20270101T142000123Z.jsonl": the part that left the chain, waiting in archive/ to be compressed
+    /// (LogArchive.swift). Sorts by time.
+    static func pendingName(now: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMdd'T'HHmmssSSS'Z'"
+        return "pending-\(f.string(from: now)).jsonl"
+    }
+
     /// "app-log.jsonl" for 0, "app-log.N.jsonl" for the older parts.
     static func name(part: Int) -> String { part == 0 ? fileName : "app-log.\(part).jsonl" }
 
@@ -41,16 +54,30 @@ enum LogRotation {
         (0..<count).reversed().map { name(part: $0) }
     }
 
-    /// Moves each part one place older (the oldest is removed) and leaves no current file; the caller creates the
-    /// new one. A missing part is skipped, so a gap left by an earlier failure closes up.
-    static func rotate(dir: URL, count: Int = fileCount) throws {
+    /// Moves each part one place older and leaves no current file; the caller creates the new one. A missing part is
+    /// skipped, so a gap left by an earlier failure closes up. The oldest part is removed, or with `archive` renamed
+    /// into that folder as pending-<now>.jsonl for LogArchive to compress (a rename: no copy on the log queue); its new
+    /// location is returned.
+    @discardableResult
+    static func rotate(dir: URL, count: Int = fileCount, archive: URL? = nil, now: Date = Date()) throws -> URL? {
         let fm = FileManager.default
         let oldest = dir.appendingPathComponent(name(part: count - 1))
-        if fm.fileExists(atPath: oldest.path) { try fm.removeItem(at: oldest) }
+        var moved: URL?
+        if fm.fileExists(atPath: oldest.path) {
+            if let archive {
+                try fm.createDirectory(at: archive, withIntermediateDirectories: true)
+                let target = archive.appendingPathComponent(pendingName(now: now))
+                try fm.moveItem(at: oldest, to: target)
+                moved = target
+            } else {
+                try fm.removeItem(at: oldest)
+            }
+        }
         for part in stride(from: count - 2, through: 0, by: -1) {
             let from = dir.appendingPathComponent(name(part: part))
             guard fm.fileExists(atPath: from.path) else { continue }
             try fm.moveItem(at: from, to: dir.appendingPathComponent(name(part: part + 1)))
         }
+        return moved
     }
 }

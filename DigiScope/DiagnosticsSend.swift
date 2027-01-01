@@ -18,6 +18,9 @@
 //               feat/loglonger): the package holds all three log parts and the kept problem logs (kept/); after Mail
 //               reports Sent or the share sheet completes, "Delete the kept problem logs now?" (Delete / Keep); the
 //               ⋯ menu's kept-logs choices (Send diagnostics / Delete / Keep). Nothing is deleted without Delete.
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the package's archive/ folder (every pinned compressed part, then the newest within 15 MB)
+//               and log-index.json; a sent package marks its pins sent
 //
 
 import MessageUI
@@ -70,6 +73,8 @@ final class DiagnosticsSender: NSObject, ObservableObject {
     /// After Mail reports Sent or the share sheet reports completed: "Delete the kept problem logs now?" (Delete / Keep).
     /// Nothing is deleted without the user's Delete.
     private func askToDeleteKeptAfterSending(via: String) {
+        // The pinned log parts in the package are sent: they stop being protected from the archive cap (LogArchive).
+        DiagnosticsLog.shared.markPinsSent()
         let count = keptInPackage
         keptInPackage = 0
         guard count > 0, let top = Self.topViewController() else { return }
@@ -198,6 +203,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                 }
                 let folders = DiagnosticsLog.shared.filesForSending().filter { $0.pathExtension != "jsonl" }.map(\.lastPathComponent)
                 if folders.contains(DiagnosticsLog.metricKitFolderName) { out += "\n===== MetricKit reports: sent as files in the MetricKit folder =====\n" }
+                out += "\n===== Older log, compressed: sent as files in the archive folder (\(DiagnosticsLog.shared.archiveSummary())) =====\n"
                 if folders.contains(KeptLogs.folderName) {
                     let kept = DiagnosticsLog.shared.keptSummary()
                     out += "\n===== Kept problem logs: \(kept.count), sent as files in the kept folder =====\n"
@@ -288,7 +294,14 @@ final class DiagnosticsSender: NSObject, ObservableObject {
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             for file in DiagnosticsLog.shared.filesForSending() {
-                try fm.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+                // Archived (compressed) parts keep their folder, so the package reads like the phone's Diagnostics folder
+                // (Tools/LogTests/join-app-logs.py joins them in order).
+                var target = folder
+                if file.deletingLastPathComponent().lastPathComponent == LogArchive.folderName {
+                    target = folder.appendingPathComponent(LogArchive.folderName, isDirectory: true)
+                    try fm.createDirectory(at: target, withIntermediateDirectories: true)
+                }
+                try fm.copyItem(at: file, to: target.appendingPathComponent(file.lastPathComponent))
             }
             for file in extra {
                 try fm.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))

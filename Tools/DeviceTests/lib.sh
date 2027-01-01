@@ -45,6 +45,9 @@
 #               worktree-agent-aa3393fb1cae6c56d): off_limits_check (OFF_LIMITS_IDS / OPERATOR_PHONE_IDS refused before any
 #               device is claimed; a config without OFF_LIMITS_IDS stops); camera-only runs never touch the remote (rem,
 #               launch, install, copies, crash lists refuse it; needs_remote / remote_half_skip; xcrun/xcodebuild last guard)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               log archive): pull_archived, and pull of app-log.jsonl puts the run's compressed parts (archive/, named by
+#               log-index.json) in front, decompressed
 
 HERE="${0:A:h}"
 JS_LIB_DIR="${${(%):-%x}:A:h}"
@@ -409,6 +412,9 @@ pull() {
           cat "$dest" >> "$dest.joined.$$" && mv "$dest.joined.$$" "$dest"
         fi
         rm -f "$older2" "$older1"
+        # Older lines of this run already compressed into archive/ (LogArchive.swift, 2027-01-01): the index names the
+        # parts whose last line is at or after the run's start; each is copied, decompressed and put in front, in order.
+        pull_archived "$dev" "${src%app-log.jsonl}" "$dest"
       fi
       if [[ $src == *.jsonl && $src != *.1.jsonl ]]; then
         local newest
@@ -440,6 +446,27 @@ pull() {
 pull_optional() {
   is_remote_dev "$1" && { rm -f "$3"; return 1; }
   devicectl_copy "$1" "$2" "$3" >/dev/null || { rm -f "$3"; return 1; }
+}
+
+# pull_archived <device> <Diagnostics folder prefix, e.g. Documents/Diagnostics/> <joined log> [since]: the always-on log's
+# compressed parts (archive/app-log-….jsonl.gz, LogArchive.swift) whose last line is at or after <since> (default the run's
+# start), read from the phone's log-index.json, copied (kept next to <joined log> in <joined log>.archive/), decompressed
+# and put in front of <joined log> oldest first. No index or no such part: nothing changes. A part that cannot be copied
+# or read is said in run.log (its lines are then missing from the joined log).
+pull_archived() {
+  local dev=$1 prefix=$2 dest=$3 since=${4:-$RUN_START} idx="$3.index.$$" keep="$3.archive" name front="$3.front.$$"
+  pull_optional "$dev" "${prefix}log-index.json" "$idx" || return 0
+  local names=(${(f)"$(python3 -I "$HERE/../LogTests/join-app-logs.py" --needed-parts "$idx" "$since" 2>/dev/null)"})
+  mv "$idx" "$dest.log-index.json"
+  [[ ${#names} -eq 0 ]] && return 0
+  mkdir -p "$keep"; : > "$front"
+  for name in $names; do
+    if pull_optional "$dev" "${prefix}archive/$name" "$keep/$name" && gzip -dc "$keep/$name" >> "$front" 2>/dev/null; then :
+    else say "copy ${prefix}archive/$name from $dev: not copied or not readable; its lines are missing from ${dest:t}"; fi
+  done
+  cat "$front" "$dest" > "$dest.joined.$$" && mv "$dest.joined.$$" "$dest"
+  rm -f "$front"
+  say "copy ${prefix}app-log.jsonl from $dev: ${#names} archived part(s) since $since put in front"
 }
 
 # Report names only: iOS moves older reports into Retired/ during a run, and the listing's size and date columns
