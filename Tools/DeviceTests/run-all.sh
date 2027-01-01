@@ -402,6 +402,23 @@ if [[ -n $HANDBACK_APP && -d $HANDBACK_APP ]]; then
   install_app "$C" "$HANDBACK_APP" camera closed
   [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$HANDBACK_APP" remote closed
   say "handed back with $HANDBACK_APP on both"
+else
+  # No hand-back app: still leave no test state behind (defect 2027-01-01 09:37: the "camera_plain" launch carries the
+  # test arguments, and the group file was emptied only by the hand-back install, so the iPhone 12 stayed in run group
+  # 8039f1 overnight and declined the operator's iPad 539 times). Empty the group file, then reopen the app as the
+  # user opens it, with no test arguments (diagnostics off, so it pairs only with its real pairings). Launched 5 s after
+  # camera_plain, so the screen is not dimmed when the test copy is replaced.
+  handback_plain() {
+    push_pair_group "$1" "$2" ""
+    local out
+    if out=$(xcrun devicectl device process launch --device "$1" --terminate-existing "$B" 2>&1); then
+      result "handback-plain-$2" PASS "test group file emptied; app reopened with no test arguments"
+    else
+      result "handback-plain-$2" FAIL "plain relaunch failed: $(echo "$out" | grep -m1 -iE 'error|reason' | cut -c1-160)"
+    fi
+  }
+  handback_plain "$C" camera
+  [[ $CAMERA_ONLY == 1 ]] || handback_plain "$R" remote
 fi
 
 say "SUMMARY"
