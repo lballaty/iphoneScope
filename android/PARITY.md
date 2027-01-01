@@ -4,7 +4,8 @@
 **Description:** Every user-facing feature of the iPhone app's camera phone (reference: branch `release/build6`; section 0: what `feat/photonaming` added after it), whether the Android app has it, and for anything not there or not identical: why. Kept current with every Android change.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-31
+**Last Updated:** 2027-01-01
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, log archive): section 0f, Log archive; change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build13 cpu report): section 0r, camera readouts paced (Android already did), main-thread line (not yet on Android)
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-ad8fccae5c0ab6d19, build 13 phone hold): section 0q, phone hold, Aspect ratio Auto, D5 landscape-native screens; the aspect ratio row's hold point; change log
 **Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a816bb968860087ff, E3/E14 Android): Merge bracket and focus bracket, section 0j-2, change log
@@ -139,6 +140,17 @@ Branch `feat/loglonger`. After the 29 Dec field session the iPhone 13's log held
 | **Battery in the log** (iOS: "device: battery N%, state" on every level iOS reports, low power mode and thermal state on change) | `BatteryLog.kt`: `device.battery` at start and on every 5 % step, charging, battery saver or thermal change (percent, charging, powerSave, thermal, line) | **Same** (Android had no battery level lines before) |
 
 Not yet checked on a real phone: a snapshot after a real anomaly (e.g. a failed save), the menu row at 320 dp in Czech, the question after returning from Gmail / WhatsApp, the zip opened by the recipient, and `device.battery` steps on the Pixel and the Galaxy S21 FE.
+
+**Log archive (2027-01-01, `Design/Log-Retention.md`).** After the iPhone 13's field session lost 12:32-12:56 to rotation:
+
+| iPhone (`LogArchive.swift`) | Android | Status |
+|---|---|---|
+| The part leaving the chain is renamed into `archive/pending-<time>.jsonl` and compressed once at background priority to `archive/app-log-<first>-<last>.jsonl.gz` (gzip); 50 MB cap, oldest unprotected first, one file at a time, only `app-log-*.jsonl.gz`; pinned parts up to 100 MB | `LogArchive.kt` and `LogRotation.rotate(archive=)`: the same names, cap, order and hard cap, on a `Thread.MIN_PRIORITY` archive thread; logs `logs.archive` (the same line texts) and `logs.archive_summary` at start. JVM `LogArchiveTest` | **Same** |
+| Pins: a MetricKit crash/hang/CPU/disk-write report, or a launch after an unexpected end, pins its window (10 min before included) until sent or 30 days old | No MetricKit: an earlier run's abnormal exit reported by `ApplicationExitInfo` at the next start (crash, native crash, ANR, low memory, excessive resource use, initialization failure) is logged (`app.previous_exit`) and pins the session that ended then | **Differs** (the trigger is Android's own) |
+| `log-index.json`: parts, sessions (first/last, app, lines, bytes, parts, missing start, missing lines, dropped parts), pins, dropped parts; a session of the last 24 h that lost lines is a warning once | The same file and fields (Android's lines carry `time`/`session`; the app field is the version name, the revision is in `app.start`) | **Same** |
+| Below 500 MB free no new compressed part (said once; again on recovery), except a pinned one | The same, with `File.usableSpace` | **Same** |
+| Send diagnostics: the package's `archive/` (every pinned part, then the newest within 15 MB) and `log-index.json`; pins marked sent when Mail says Sent or the share sheet completes | The zip's `archive/` and `log-index.json`; offering the zip marks its pins sent (the share sheet does not report a send) | **Differs** in when a pin counts as sent |
+| The log's own writes limited to 300 MB in 24 h (info lines held back past it) | Not ported: Android has no disk-write exception reports | **Not needed** |
 
 ## 0g. Volume-up hold to lock (J6, both phones, build 13)
 
@@ -475,6 +487,7 @@ Rules: iPhone `DigiScope/PhoneHold.swift`, Android `PhoneHold.kt` (pure Kotlin, 
 - 2026-12-30 (scopeui): the Scope / No scope part that is on has a green outline (`th.good`, `ThemeGood`; browser remote `--good` and `aria-pressed`); the level's front/back tilt with its own ⋯ switch; the level line's level colour is `th.good`; the photo destination reminder is iPhone-only (section 0c). Tests: ThemesTest, ScopeModeTest additions.
 - 2026-12-30 (build 13 J1, operator "multi select in edit menu and multi delete is high priority"): Review ⋯ → **Select photos** first in the menu on both phones (iPhone/iPad/Mac and Android), the same select mode as the long-press with nothing ticked; the one-time grid tip names the hold and the menu (Android had no grid tip before: `Hold.REVIEW_SELECT`); the stale "iPhone pending" in the Review row fixed. Tests: ReviewFilterTest `selectFromMenuStartsEmpty`; iPhone ReviewFilterCheck, UI `testSelectFromMenu` (simulator) and `testSelectFromMenuDeletesTwoJustTaken` (device). **Differs**: Android has no UI test harness, so the menu path is covered by its JVM rule test only.
 - 2026-12-30 (loglonger): three log parts of 3 MB, one zip for Send diagnostics, the anomaly table, kept problem logs with the ⋯ row and the delete question, battery in the log (section 0f).
+- 2027-01-01 (log archive): compressed archive with a 50 MB cap, pins from ApplicationExitInfo, log-index.json, low-storage stop, archive in the zip (section 0f, Log archive).
 
 - 2026-12-29 (geofix): location, the same rule on both phones (Design/Capture-Location-And-Direction.md section 7): a cached fix over 2 min old or worse than 50 m no longer stops the fresh fix at start (a two-hour-old one did, so the first photo lost its position); the status says recording only when a photo would carry the fix; a photo prefers 50 m, else the best fix up to 100 m at the end of its 1.5 s wait (accuracy in EXIF), else none; nothing worse than 100 m in any mode; `location.shot_fix` and the new `location.written` say what was written. Tests: ShotLocationPolicyTest.
 - 2026-12-29 (scopemodeandroid, review fixes, MERGE AFTER FIX): no switch (and no configuration load) while photos are being saved or the trigger is armed, each refusal in the iPhone's words; mode and lens carried from the press into each photo; RAW only at 1× with a No scope message; level line along the real horizon sideways (whole roll, hysteresis, own state, sensor off when unseen); old user presets never tagged as E23 scenes by name; No scope below 1× only with an ultra wide; lens-lock log rate-limited; 320 dp top bar takes a second row (switch and Settings). Tests: ScopeModeTest additions.
