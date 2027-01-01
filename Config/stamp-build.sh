@@ -42,8 +42,24 @@ stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
 "$buddy" -c "Add :JustScopeBuildDate string $stamp" "$plist"
 
 "$buddy" -c 'Delete :JustScopeRevision' "$plist" 2>/dev/null || true
+revision=
+added_revision=
 if [ -s "$revision_file" ] && read -r revision < "$revision_file" && [ -n "$revision" ]; then
     "$buddy" -c "Add :JustScopeRevision string $revision" "$plist"
+    added_revision=$revision
+fi
+
+# PlistBuddy exits 0 when it cannot write ("Error Opening Destination ... Operation not permitted"): the build 12
+# archive printed the stamp line below yet shipped without both keys, because the script sandbox let it read the
+# Info.plist but not write it in the archive's install location. Read the keys back so a write that did not land
+# fails the build instead of being signed and uploaded (Tools/Release/check-archive-stamp.sh checks the archive too).
+if [ "$("$buddy" -c 'Print :JustScopeBuildDate' "$plist" 2>/dev/null || true)" != "$stamp" ]; then
+    printf 'error: justScope build date was not written to %s (script sandbox? the Info.plist must be an output of this phase).\n' "$plist" >&2
+    exit 1
+fi
+if [ -n "$added_revision" ] && [ "$("$buddy" -c 'Print :JustScopeRevision' "$plist" 2>/dev/null || true)" != "$added_revision" ]; then
+    printf 'error: justScope revision was not written to %s.\n' "$plist" >&2
+    exit 1
 fi
 
 printf '%s\n' "$stamp" > "$DERIVED_FILE_DIR/build-date-stamp.txt"

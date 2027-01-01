@@ -91,6 +91,9 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               photo-save deadlock): PhotoNamingLockCheck (no lock held across UserDefaults/notifications; fails on the
 #               build 12 freeze with a timeout; source scan of every lock region in DigiScope/)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 archive stamp): ArchiveStamp (Tools/Release/check-archive-stamp.sh --self-test: an archive
+#               without JustScopeBuildDate/JustScopeRevision, with a -dirty revision or a broken signature fails)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -208,6 +211,12 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
+# ArchiveStamp: the archive check every export/upload must pass finds a missing build stamp (the build 12 archive
+# shipped without JustScopeBuildDate/JustScopeRevision, 2027-01-01; Tools/Release/README.md).
+if wanted ArchiveStamp; then
+  if zsh Tools/Release/check-archive-stamp.sh --self-test > "$OUT/ArchiveStamp.log" 2>&1; then report ArchiveStamp 1
+  else report ArchiveStamp 0 "$(grep -m1 FAIL "$OUT/ArchiveStamp.log") ($OUT/ArchiveStamp.log)"; fi
+fi
 # AppName: the Mac menu bar shows the localized CFBundleName, which once said DigiScope (2026-12-17). Every
 # language of both app names must read justScope.
 if wanted AppName; then
