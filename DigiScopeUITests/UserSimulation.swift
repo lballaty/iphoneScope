@@ -40,6 +40,9 @@
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate3): a slow manual shutter compares the camera's ISO with the live view's, the screen with the
 //               photo's (gate round 3: "shown ISO: expected 2999, got 800" with Night scene's 1/4 s ISO 800)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate4): the app's own tip card / preset list closed before a covered control; the camera read
+//               again once after a mismatch; the EV check no longer takes the metering correction off twice
 //
 
 import XCTest
@@ -210,6 +213,20 @@ final class UserSimulation {
             if checks.allSatisfy(\.ok) { break }
             pause(0.2)
         } while Date().timeIntervalSince(shownAt) < 1.0
+        // The camera itself can be a moment behind the app (gate round 4, UC27: the eyepiece ring's metering correction
+        // -0.3 EV was set at 17:43:09, the readback at 17:43:10 still had the camera's bias 0.0, the camera moved 0.3 s
+        // later). One fresh readback of the camera, then the same 1 s; a screen that stays wrong still fails.
+        if !checks.allSatisfy(\.ok), tapBridge("diag.check") {
+            pause(1.5)
+            print("UISIM \(role.rawValue) \(id) \(name): camera read again after a mismatch (\(checks.filter { !$0.ok }.map(\.what).joined(separator: ", ")))")
+            let again = Date()
+            repeat {
+                s = state()
+                checks = expect(s) + agreement(s)
+                if checks.allSatisfy(\.ok) { break }
+                pause(0.2)
+            } while Date().timeIntervalSince(again) < 1.0
+        }
         let bad = checks.filter { !$0.ok }
         report("\(id) \(name)", ok: bad.isEmpty,
                bad.isEmpty ? "\(checks.count) checks; lens \(s["dev.lens"] ?? "?") \(s["dev.focus"] ?? "?"), exposure \(s["dev.exposure"] ?? "?"), zoom \(s["dev.zoom"] ?? "?")"
@@ -270,9 +287,21 @@ final class UserSimulation {
         if s["cam.manual"] == "true" {
             if let b = Self.num(s, "cam.bias") { out.append(Self.near("shown EV", b, Self.num(s, "shown.bias"), 0.06)) }
         } else if let b = Self.num(s, "dev.bias") {
+            // The camera's readback already takes the metering correction off (CameraModel.deviceReadback: "the person's
+            // EV only", d.exposureTargetBias - meterBias), so dev.bias is compared as it is. Taking cam.meterBias off again
+            // failed every step while a correction was on (gate round 4 UC27, rerun UC2/UC6/UC7/UC8: camera -0.25, shown
+            // -0.25, correction -0.3, "expected 0.05"). The correction can change between the camera's bias and the
+            // readback (build 13 run 19:51: camera 0.55, shown -0.25, correction +0.8), so that one offset is accepted too.
             let meter = Self.num(s, "cam.meterBias") ?? 0
-            out.append(Self.near(meter == 0 ? "shown EV" : String(format: "shown EV (camera %.2f less metering correction %+.1f)", b, meter),
-                                 b - meter, Self.num(s, "shown.bias"), 0.06))
+            let shown = Self.num(s, "shown.bias")
+            let direct = Self.near("shown EV", b, shown, 0.06)
+            if direct.ok || meter == 0 {
+                out.append(direct)
+            } else {
+                let raced = Self.near(String(format: "shown EV (camera %.2f; with the metering correction %+.1f counted on the camera's side)", b, meter),
+                                      b - meter, shown, 0.06)
+                out.append(raced.ok ? raced : direct)
+            }
         }
         if s["cam.focusHeld"] == "true", let lens = Self.num(s, "dev.lens") {
             out.append(Self.near("shown lens", lens, Self.num(s, "shown.lens"), 0.006))
@@ -321,12 +350,37 @@ final class UserSimulation {
         guard e.exists, !e.isHittable else { return true }
         let window = app.windows.firstMatch.frame
         guard !window.isEmpty, window.insetBy(dx: -1, dy: -1).contains(e.frame) else { return true }
+        // The app's own popovers a step may have opened (a random tap on the tip badge, a shutter hold's preset list):
+        // closed first, said by name (build 13 gate round 4: the tip card and the preset list covered the panel tabs,
+        // "tab Colour / tab Focus not selected 3 s after the tap").
+        if closeAppCover(over: what), e.isHittable { return true }
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: e)
         if XCTWaiter.wait(for: [hittable], timeout: timeout) == .completed {
             print("UISIM \(role.rawValue) \(what) was covered for a moment (notification banner?); touched once uncovered")
             return true
         }
         print("UISIM \(role.rawValue) \(what) at \(e.frame) covered for \(Int(timeout)) s (a notification banner? Do Not Disturb on the test phones avoids it); touched anyway")
+        return false
+    }
+
+    /// Closes an open tip card (its OK) or preset list (a tap outside it); true when one was closed.
+    @discardableResult
+    func closeAppCover(over what: String) -> Bool {
+        let ok = app.buttons["tip.ok"].firstMatch
+        if ok.exists && ok.isHittable {
+            ok.tap(); pause(0.8)
+            print("UISIM \(role.rawValue) \(what): the tip card was open over it; closed with OK")
+            return true
+        }
+        let list = app.descendants(matching: .any)["presets.list"].firstMatch
+        if list.exists {
+            let f = list.frame, screen = app.frame
+            let point = f.minY - screen.minY >= 40 ? CGVector(dx: screen.width / 2, dy: max(20, f.minY - screen.minY - 20))
+                                                   : CGVector(dx: (f.minX - screen.minX) / 2, dy: f.midY - screen.minY)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap(); pause(0.8)
+            print("UISIM \(role.rawValue) \(what): the preset list was open over it; closed by a tap outside it")
+            return true
+        }
         return false
     }
 

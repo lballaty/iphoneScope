@@ -11,6 +11,8 @@
 //              Logged: "touch trace: tap 212,530 on _UIContextMenuCell (window 2), 1 finger, 140 ms, moved 2 pt, ended"
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate4): lastTouch (down/up timestamps, delivery time) for the late-tap rule of holds
 //
 
 import UIKit
@@ -19,6 +21,11 @@ import UIKit
 enum TouchTrace {
     private static var observer: NSObjectProtocol?
     private static var windowNumbers: [ObjectIdentifier: Int] = [:]
+
+    /// The last touch to come down: its own down/up timestamps and when the app got it (seconds since boot), so a hold
+    /// can tell a late-delivered tap from a real hold (LateHoldRule, PressAndHold.swift; build 13 gate round 4).
+    struct LastTouch: Equatable { var down: TimeInterval; var delivered: TimeInterval; var up: TimeInterval? }
+    static var lastTouch: LastTouch?
 
     /// Puts a watcher on every window that appears (menus and sheets may come in windows of their own).
     static func start() {
@@ -64,6 +71,7 @@ enum TouchTrace {
             for t in touches {
                 let name = t.view.map { String(describing: type(of: $0)) } ?? "nothing"
                 down[ObjectIdentifier(t)] = Down(start: t.location(in: nil), time: t.timestamp, viewName: name, moved: 0)
+                TouchTrace.lastTouch = LastTouch(down: t.timestamp, delivered: ProcessInfo.processInfo.systemUptime, up: nil)
             }
         }
 
@@ -83,6 +91,7 @@ enum TouchTrace {
             let fingers = event.allTouches?.count ?? touches.count
             for t in touches {
                 guard let d = down.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+                if TouchTrace.lastTouch?.down == d.time { TouchTrace.lastTouch?.up = t.timestamp }
                 let ms = Int((t.timestamp - d.time) * 1000)
                 let kind = d.moved < 10 ? "tap" : "drag"
                 CaptureDiagnostics.mark(String(format: "touch trace: %@ %.0f,%.0f on %@ (window %d), %d finger%@, %d ms, moved %.0f pt, %@",

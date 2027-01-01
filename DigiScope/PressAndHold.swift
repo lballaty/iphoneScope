@@ -15,9 +15,34 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               presethold): the shutter's hold opens the presets (HoldAction.presets) and its release never takes a
 //               photo (ShutterHold)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build13 gate4): LateHoldRule, a tap delivered late by a busy main thread is not a hold
 //
 
 import Foundation
+
+/// A hold is judged by when the finger really came down and went up (the touches' own timestamps), not by when the
+/// busy main thread got to them. Build 13 gate round 4 (2027-01-01 17:47:50–53, iPhone 12, thermal serious): the main
+/// thread was blocked about 1.1 s during a photo ([MAIN_STALL] 1113 ms); the second tap of a double tap on the
+/// shutter, 58 ms long by its timestamps, was handled 2.8 s after it came down, SwiftUI's 0.5 s hold fired at once
+/// ("hold.presets: triggered by hold" before "touch trace: tap … 58 ms"), the preset list opened over the panel and
+/// the next steps' tab taps fell on it.
+enum LateHoldRule {
+    /// A touch handed to the app more than this after it came down was delivered late (main thread busy).
+    static let lateDelivery: TimeInterval = 0.25
+    /// How long to wait for the release that is already queued behind a late touch.
+    static let waitForRelease: TimeInterval = 0.3
+
+    enum Verdict: Equatable { case hold, tap, undecided }
+
+    /// `down`/`up`: the touch's timestamps (up nil: not released yet); `delivered`: when the app got the touch-down;
+    /// `now`: when the hold was recognised. All on one clock (seconds since boot).
+    static func judge(down: TimeInterval, delivered: TimeInterval, up: TimeInterval?, now: TimeInterval) -> Verdict {
+        if let up { return up - down >= HoldTiming.minimumDuration ? .hold : .tap }
+        guard delivered - down > lateDelivery else { return .hold }
+        return now - delivered < waitForRelease ? .undecided : .hold
+    }
+}
 
 /// Every hold of the design. The shutter's only hold is `presets`, which opens a list and never takes a photo.
 enum HoldAction: String, CaseIterable, Codable {
