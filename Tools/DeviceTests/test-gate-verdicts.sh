@@ -107,6 +107,10 @@ done
 # 3. Camera-only: settings.sh launches no remote (the rerun at 12:43 launched the config's remote and stopped the part).
 check "camera-only: settings.sh skips its remote launch" 'grep -q "DEVICE_CAMERA_ONLY:-0} == 1 ]]; then say \"settings: remote skipped" "$HERE/settings.sh" && ! grep -q "^rem remote_for_settings" "$HERE/settings.sh"'
 
+# 4. Settings saved after a tap/AF settle wait even when nothing else changes (rerun 13:01: set B never saved, set A back).
+settle=$(awk '/private func holdSavesWhileSettling/,/^    }$/' "$HERE/../../DigiScope/CameraModel.swift")
+check "settings: the settle wait schedules its own save check" '[[ $settle == *"asyncAfter"*"saveSettingsIfChanged()"* && $settle == *SETTINGS_SETTLED_CHECK* ]]'
+
 # run-all.sh's summary, taken from its source, on three results files.
 awk '/^heat_parts=\$\(/ { on = 1 } on { print } on && /^say "RESULT PASS"$/ { exit }' "$HERE/run-all.sh" > "$TMP/summary.zsh"
 check "summary: run-all.sh's summary found" 'grep -q "RESULT BLOCKED-HEAT" "$TMP/summary.zsh"'
