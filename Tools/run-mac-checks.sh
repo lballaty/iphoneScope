@@ -88,6 +88,9 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-aa3393fb1cae6c56d): CameraOnly (test-camera-only.sh: no part touches the remote in a
 #               camera-only run) and OffLimits (test-off-limits.sh: off-limits and operator devices refused before a claim)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               photo-save deadlock): PhotoNamingLockCheck (no lock held across UserDefaults/notifications; fails on the
+#               build 12 freeze with a timeout; source scan of every lock region in DigiScope/)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -115,6 +118,7 @@ CHECKS=(
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "PhotoNaming/PhotoNamingLockCheck|$D/PhotoNameCounter.swift $D/PhotoNamePattern.swift|$D"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
   "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
