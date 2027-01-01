@@ -125,6 +125,7 @@ us="$HERE/../../DigiScopeUITests/UserSimulation.swift"
 check "holds: SwiftUI's hold goes through the late-tap rule" 'grep -q "HoldCenter.shared.recognized(action, key: key, perform: perform)" "$HERE/../../DigiScope/PressAndHoldViews.swift" && grep -q "LateHoldRule.judge" "$HERE/../../DigiScope/PressAndHoldViews.swift"'
 check "UI tests: a covered control first closes a tip card or preset list" 'grep -q "if closeAppCover(over: what), e.isHittable" "$us"'
 check "UI tests: the camera is read again once after a mismatch" 'grep -q "camera read again after a mismatch" "$us"'
+check "UI tests: the EV check does not take the metering correction off twice" 'grep -q "let direct = Self.near(\"shown EV\", b, shown, 0.06)" "$us" && grep -q "d.exposureTargetBias - ringShare" "$HERE/../../DigiScope/CameraModel.swift"'
 
 # run-all.sh's summary, taken from its source, on three results files.
 awk '/^heat_parts=\$\(/ { on = 1 } on { print } on && /^say "RESULT PASS"$/ { exit }' "$HERE/run-all.sh" > "$TMP/summary.zsh"
