@@ -504,8 +504,8 @@ struct ReviewInfoView: View {
                         row("Edited", info.isEdited ? String(localized: "Yes") : String(localized: "No"), id: "review.info.edited")
                         // The out-of-focus check (FocusWarning.swift): said when it judged the photo blurred.
                         if info.fields["focusCheck"] == SetupRecord.outOfFocus {
-                            row("Focus check", info.fields["focusEdgeWidthPx"].flatMap(Double.init).map {
-                                String(localized: "Out of focus (edges \(ShownNumber.fixed($0, decimals: 1)) px wide; sharp is about 5)",
+                            row("Focus check", info.fields["focusEdgeWidth"].flatMap(Double.init).map {
+                                String(localized: "Out of focus (edge width \(ShownNumber.fixed($0, decimals: 0)); sharp is about 5)",
                                        comment: "Review Info: the out-of-focus check judged the photo blurred; the value is the measured edge width")
                             } ?? String(localized: "Out of focus"), id: "review.info.focusCheck")
                         }

@@ -72,10 +72,12 @@ for line in open(path, encoding="utf-8"):
     t, e = j.get("time", ""), j.get("event", "")
     if t0 <= t < t1: rows.append((t, e))
     elif t1 <= t < t2: base.append((t, e))
-widths = [float(m.group(1)) for _, e in base for m in [re.search(r"\[FOCUS_CHECK\]: edge width ([0-9.]+) px", e)] if m]
+# Widths in samples; under the warning's hide level (8) with autofocus, and the infinity readings at or over its show
+# level (11): the two must be told apart on the same desk.
+widths = [float(m.group(1)) for _, e in base for m in [re.search(r"\[FOCUS_CHECK\]: edge width ([0-9.]+) samples", e)] if m]
 warned = [e for _, e in base if e.startswith("out-of-focus warning shown")]
-print("focuswarn-sharp-baseline", "PASS" if widths and max(widths) < 9 and not warned else "FAIL",
-      f"No scope, autofocus, same desk: widths {widths} px (the warning shows at 9), warnings {len(warned)}")
+print("focuswarn-sharp-baseline", "PASS" if widths and max(widths) < 8 and not warned else "FAIL",
+      f"No scope, autofocus, same desk: widths {widths} samples (under 8 needed; the warning shows at 11), warnings {len(warned)}")
 def say(name, ok, note): print(name, "PASS" if ok else "FAIL", note.replace("\n", " "))
 def first(lines, n=240): return lines[0][1][:n] if lines else "none"
 def sec(t):

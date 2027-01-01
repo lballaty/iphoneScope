@@ -27,7 +27,7 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-ae4bf219993be8a40): video pre-roll and sharpest from before the press (J11, PreRoll.swift)
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               worktree-agent-a08f7c27d5a372940): focusCheck ("Out of focus") and focusEdgeWidthPx (added only, schema 1)
+//               worktree-agent-a08f7c27d5a372940): focusCheck ("Out of focus") and focusEdgeWidth (added only, schema 1)
 //
 
 import AVFoundation
@@ -157,9 +157,9 @@ struct SetupRecord: Equatable {
     var metering: String?
     var meteringCorrectionEV: Double?
     /// The out-of-focus check (FocusWarning.swift, operator 2027-01-01), while the focus was fixed: "Out of focus" when
-    /// the live picture was judged blurred at the save, and the edge width it measured (live-frame px; sharp ≈ 4–6).
+    /// the live picture was judged blurred at the save, and the edge width it measured (samples; sharp ≈ 5).
     var focusCheck: String?
-    var focusEdgeWidthPx: Double?
+    var focusEdgeWidth: Double?
     /// focusCheck's value for a blurred photo (Review's badge and Info line look for it).
     static let outOfFocus = "Out of focus"
 
@@ -325,7 +325,7 @@ struct SetupRecord: Equatable {
         add("metering", metering)
         add("meteringCorrectionEV", meteringCorrectionEV)
         add("focusCheck", focusCheck)
-        add("focusEdgeWidthPx", focusEdgeWidthPx)
+        add("focusEdgeWidth", focusEdgeWidth)
         return f
     }
 

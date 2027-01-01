@@ -804,7 +804,9 @@ struct CameraScreen: View {
                 }
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
-                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil,
+                    // The tilt reading steps aside while a suggestion chip shows (a narrow chip reaches the photo's
+                    // middle on a 320 pt phone: layout matrix 2027-01-01, "7° down" under the chip's text).
+                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn && camera.suggestion == nil ? camera.levelPitch : nil,
                                    calibrated: camera.levelPitchCalibrated)
                         .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
                 }

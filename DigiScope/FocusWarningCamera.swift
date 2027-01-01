@@ -57,7 +57,7 @@ extension CameraModel {
         if wanted, let r = reading, t - lastFocusCheckLine >= 10 {
             lastFocusCheckLine = t
             CaptureDiagnostics.mark(String(format: "focus check [FOCUS_CHECK]: edge width %@ (p10 %@, p50 %@; %d edges, contrast %.0f), zoom %.1f×, %@, warning %@; measure %.2f ms",
-                                           r.width.map { String(format: "%.1f px", $0) } ?? "not judged",
+                                           r.width.map { String(format: "%.0f samples (step %d)", $0, FocusBlur.step(zoom: r.zoom)) } ?? "not judged",
                                            r.p10.map { String(format: "%.0f", $0) } ?? "-", r.p50.map { String(format: "%.0f", $0) } ?? "-",
                                            r.edges, r.contrast, r.zoom,
                                            focusWarningWatch.judgedBlurred ? "blurred" : "sharp",
@@ -128,7 +128,7 @@ extension CameraModel {
         let a = FocusBlur.measure(sharp, width: n, height: n).width ?? -1
         let b = FocusBlur.measure(both, width: n, height: n).width ?? -1
         let ok = a >= 0 && a < FocusWarningWatch.hideAt && b >= FocusWarningWatch.showAt
-        CaptureDiagnostics.mark(String(format: "focus check [FOCUS_CHECK] self-check %@: synthetic squares sharp %.0f px (under %.0f), blurred %.0f px (at least %.0f)",
+        CaptureDiagnostics.mark(String(format: "focus check [FOCUS_CHECK] self-check %@: synthetic squares sharp %.0f (under %.0f), blurred %.0f (at least %.0f)",
                                        ok ? "PASS" : "FAIL", a, FocusWarningWatch.hideAt, b, FocusWarningWatch.showAt), level: ok ? .info : .error)
     }
 
@@ -138,13 +138,13 @@ extension CameraModel {
         scopeMode == .scope && wholeFrame && !ringSeenThisSession
     }
 
-    /// The photo record's focus check (SetupRecord.focusCheck / focusEdgeWidthPx): "Out of focus" while the latest
+    /// The photo record's focus check (SetupRecord.focusCheck / focusEdgeWidth): "Out of focus" while the latest
     /// reading is judged blurred; the width whenever the check runs.
     func recordFocusCheck(_ r: inout SetupRecord) {
         guard isFocusLocked, let width = focusWarningWatch.latestWidth else { return }
-        r.focusEdgeWidthPx = (width * 10).rounded() / 10
+        r.focusEdgeWidth = (width * 10).rounded() / 10
         if focusWarningWatch.judgedBlurred { r.focusCheck = SetupRecord.outOfFocus }
-        CaptureDiagnostics.mark(String(format: "focus check in the photo's record [FOCUS_RECORD]: %@, edge width %.1f px",
+        CaptureDiagnostics.mark(String(format: "focus check in the photo's record [FOCUS_RECORD]: %@, edge width %.1f",
                                        r.focusCheck ?? "sharp", width))
     }
 }

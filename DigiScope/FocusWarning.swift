@@ -50,7 +50,7 @@ enum FocusBlur {
     static let maxWidth = 40
 
     struct Reading: Equatable {
-        /// The 25th-percentile edge width, live-frame px; nil when there is too little to judge.
+        /// The 25th-percentile edge width in window samples (live-frame px ÷ the zoom step); nil when too little to judge.
         var width: Double?
         var edges: Int
         /// Standard deviation of the window (grey levels).
@@ -60,7 +60,7 @@ enum FocusBlur {
         var zoom: Double
         /// Time the measure took (ms).
         var ms: Double
-        /// The 10th and 50th percentile widths (live-frame px), for the log.
+        /// The 10th and 50th percentile widths (samples), for the log.
         var p10: Double? = nil
         var p50: Double? = nil
     }
@@ -167,15 +167,16 @@ enum FocusBlur {
         let k = step(zoom: zoom)
         guard let win = window(pb, step: k) else { return nil }
         let m = measureAll(win, width: side, height: side)
-        return Reading(width: m.width.map { $0 * Double(k) }, edges: m.edges, contrast: m.contrast, at: at, zoom: zoom,
-                       ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000,
-                       p10: m.p10.map { Double($0 * k) }, p50: m.p50.map { Double($0 * k) })
+        // In window samples (live-frame px ÷ the zoom step): the same for a sharp picture at any zoom (iPhone 12 desk,
+        // autofocus: 5 samples at 2×; Design/Focus-Warning.md).
+        return Reading(width: m.width, edges: m.edges, contrast: m.contrast, at: at, zoom: zoom,
+                       ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000, p10: m.p10.map(Double.init), p50: m.p50.map(Double.init))
     }
 }
 
 /// What the camera phone and the remote show while the warning is on (RemoteState.focusWarning).
 struct FocusWarningInfo: Codable, Equatable {
-    /// The edge width that showed it (live-frame px).
+    /// The edge width that showed it (samples).
     var width: Double
     /// Scope mode (focus fixed at infinity) rather than a manual focus or a lock: the second line says which.
     var scope: Bool
@@ -184,12 +185,12 @@ struct FocusWarningInfo: Codable, Equatable {
 }
 
 struct FocusWarningWatch {
-    /// A reading this wide (live-frame px) or wider is blurred: sharp synthetic pictures measure 4–6 px, a Gaussian blur of
-    /// σ 2 px (about the blur of a 0.5 m scene with the focus at infinity on the iPhone 12's live frame) 9–12 px on
-    /// natural-looking scenes (FocusWarningCheck; Design/Focus-Warning.md has the table and the device readings).
-    static let showAt = 9.0
+    /// A reading this wide (samples) or wider is blurred. iPhone 12 on a desk (2027-01-01 22:1x): autofocus 5 samples
+    /// (p10 4, p50 8), focus at infinity 20 at 1× and 20–21 at 2.1×; synthetic pictures: sharp 5, Gaussian σ 3 px 11–13
+    /// (FocusWarningCheck; Design/Focus-Warning.md has the tables).
+    static let showAt = 11.0
     /// The warning clears only under this (hysteresis).
-    static let hideAt = 7.0
+    static let hideAt = 8.0
     /// … or this many times the best (narrowest) reading of the last minute at the same zoom (and at least hideAt).
     static let relFactor = 1.6
     static let bestWindow = 60.0
@@ -259,7 +260,7 @@ struct FocusWarningWatch {
             if shown == nil, let since = blurredSince, now - since >= Self.holdSeconds - 1e-9 {
                 let info = FocusWarningInfo(width: width, scope: s.scope, since: now)
                 shown = info
-                events.append(.shown(info, detail: String(format: "edge width %.1f px (shows at %.0f%@), %d edges, contrast %.0f, zoom %.1f×, %@",
+                events.append(.shown(info, detail: String(format: "edge width %.0f samples (shows at %.0f%@), %d edges, contrast %.0f, zoom %.1f×, %@",
                                                           width, Self.showAt,
                                                           bestWidth.map { String(format: ", best of the last minute %.1f", $0) } ?? "",
                                                           r.edges, r.contrast, r.zoom, s.scope ? "Scope, focus fixed at infinity" : "focus locked")))
@@ -269,7 +270,7 @@ struct FocusWarningWatch {
             if shown != nil {
                 if clearSince == nil { clearSince = now }
                 if let since = clearSince, now - since >= Self.holdSeconds - 1e-9 {
-                    clear(String(format: "sharp again (edge width %.1f px under %.0f)", width, Self.hideAt))
+                    clear(String(format: "sharp again (edge width %.0f under %.0f)", width, Self.hideAt))
                 }
             }
         }

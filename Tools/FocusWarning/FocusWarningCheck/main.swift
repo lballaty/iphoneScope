@@ -101,8 +101,8 @@ func frame(_ img: [Double], size: Int, gain: Double = 1, noise: Double = 2, seed
 let size = n + 40
 let scenes: [(String, [Double])] = [("dead leaves A", deadLeaves(seed: 11)), ("dead leaves B", deadLeaves(seed: 23)),
                                     ("dead leaves C", deadLeaves(seed: 37)), ("bricks", bricks())]
-// Edge width (live-frame px) for each scene, blur σ, noise and brightness: sharp under hideAt everywhere; a σ ≥ 2 px blur
-// (a 0.5 m scene with the focus at infinity) at or over showAt on the natural-looking scenes. The brick wall's bricks
+// Edge width (samples, the 25th percentile) for each scene, blur σ, noise and brightness: sharp under hideAt everywhere;
+// σ ≥ 3 px at full brightness and σ 6 px everywhere at or over showAt on the natural-looking scenes. The brick wall's bricks
 // are only 10 px tall, which caps its edges' widths: it is caught by the relative check instead (checked below).
 let sigmas = [0.0, 0.7, 1.0, 2.0, 3.0, 6.0]
 var widthsByScene: [String: [Double]] = [:]
@@ -118,7 +118,10 @@ for (name, scene) in scenes {
             if sigma == 0 {
                 check("\(name) sharp (gain \(gain), noise \(noise)): under hideAt", m.width != nil && wd < FocusWarningWatch.hideAt, String(format: "%.0f", wd))
             }
-            if sigma >= 2 && name != "bricks" && !(gain < 1 && noise > 1 && sigma >= 6) {
+            // Thresholds from the iPhone 12 (autofocus 5 samples, focus at infinity on a desk 20): a σ ≥ 3 px blur at
+            // full brightness, and σ 6 px when dim, must show it. Dim AND noisy (gain 0.35, noise 3) is a known limit: the
+            // noise's own edges read sharp (Design/Focus-Warning.md, Known limits).
+            if name != "bricks" && !(gain < 1 && noise > 1) && (sigma >= 6 || (sigma >= 3 && gain == 1)) {
                 check("\(name) blurred σ \(sigma) px (gain \(gain), noise \(noise)): at or over showAt", wd >= FocusWarningWatch.showAt, String(format: "%.0f", wd))
             }
         }
@@ -128,8 +131,8 @@ for (name, scene) in scenes {
           values.map { String(format: "%.0f", $0) }.joined(separator: " "))
 }
 let brick = widthsByScene["bricks"] ?? []
-check("bricks: σ 2 px is blurred by the relative check against its sharp reading",
-      brick.count == sigmas.count && FocusWarningWatch.blurred(brick[3], best: brick[0], showing: false),
+check("bricks: σ 3 px is blurred by the relative check against its sharp reading",
+      brick.count == sigmas.count && FocusWarningWatch.blurred(brick[4], best: brick[0], showing: false),
       brick.map { String(format: "%.0f", $0) }.joined(separator: " "))
 check("bricks: σ 0.7 px is not (within 1.6× of sharp)", brick.count == sigmas.count && !FocusWarningWatch.blurred(brick[1], best: brick[0], showing: false))
 // Brightness alone does not change it (a width in pixels).
@@ -177,7 +180,7 @@ let early = run(&w1, blur: 0.7, from: 0, to: 1.5)
 check("blurred under 2 s: not shown yet", shownCount(early) == 0 && w1.shown == nil)
 let later = run(&w1, blur: 0.7, from: 2, to: 3)
 check("blurred 2 s with the focus fixed: shown once", shownCount(later) == 1 && w1.visible != nil)
-check("the shown event names the values", { if case .shown(_, let d)? = later.first { d.contains("edge width 11.2 px") && d.contains("Scope") } else { false } }())
+check("the shown event names the values", { if case .shown(_, let d)? = later.first { d.contains("edge width 11 samples") && d.contains("Scope") } else { false } }())
 let middle = run(&w1, blur: 0.5, from: 3.5, to: 10)
 check("between hideAt and showAt while shown: stays (hysteresis)", clearedCount(middle) == 0 && w1.shown != nil)
 let sharp = run(&w1, blur: 0.3, from: 10.5, to: 12.5)
@@ -206,13 +209,13 @@ var w7 = FocusWarningWatch()
 _ = run(&w7, blur: 0.9, from: 0, to: 3)
 let unfixed = w7.step(now: 3.5, .init(reading: reading(14, at: 3.5), focusFixed: false, scope: true))
 check("autofocus back on: cleared at once", clearedCount(unfixed) == 1 && w7.shown == nil)
-// Relative: sharp at 4 px for a while, then 7.7 px (under showAt 9, over 1.6 × 4 and hideAt 7): blurred.
+// Relative: sharp at 4 for a while, then 8.8 (under showAt 11, over 1.6 × 4 and hideAt 8): blurred.
 var w8 = FocusWarningWatch()
 _ = run(&w8, blur: 0.25, from: 0, to: 10)
-check("relative: 0.2 more blurred than the best of the last minute shows it", shownCount(run(&w8, blur: 0.48, from: 10.5, to: 13)) == 1)
+check("relative: 0.2 more blurred than the best of the last minute shows it", shownCount(run(&w8, blur: 0.55, from: 10.5, to: 13)) == 1)
 var w9 = FocusWarningWatch()
 _ = run(&w9, blur: 0.25, from: 0, to: 10, zoom: 1)
-check("relative: not against a best at another zoom", shownCount(run(&w9, blur: 0.48, from: 10.5, to: 13, zoom: 3)) == 0)
+check("relative: not against a best at another zoom", shownCount(run(&w9, blur: 0.55, from: 10.5, to: 13, zoom: 3)) == 0)
 var w10 = FocusWarningWatch()
 let stale = w10.step(now: 10, .init(reading: reading(14, at: 5), focusFixed: true, scope: true))
 check("a stale reading (5 s old) is ignored", stale.isEmpty && w10.blurredSince == nil)

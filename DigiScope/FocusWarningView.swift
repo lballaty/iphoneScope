@@ -104,7 +104,7 @@ private struct FocusWarningPlate: View {
         // exempt from the 5 % overlay rule like the suggestion chip.
         .photoOverlay("out-of-focus warning", userOpened: true)
         .task(id: warning.since) {
-            CaptureDiagnostics.mark(String(format: "out-of-focus warning drawn [FOCUS_WARNING] (%@), edge width %.1f px%@", phone, warning.width,
+            CaptureDiagnostics.mark(String(format: "out-of-focus warning drawn [FOCUS_WARNING] (%@), edge width %.0f%@", phone, warning.width,
                                            haptic ? ", haptic once" : ""))
             onDrawn(warning.since)
             if haptic { UINotificationFeedbackGenerator().notificationOccurred(.warning) }

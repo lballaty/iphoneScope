@@ -15637,13 +15637,13 @@
         }
       }
     },
-    "Out of focus (edges %@ px wide; sharp is about 5)" : {
+    "Out of focus (edge width %@; sharp is about 5)" : {
       "comment" : "Review Info: the out-of-focus check judged the photo blurred; the value is the measured edge width",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rozostřeno (hrany široké %@ px; ostrý obraz asi 5)"
+            "value" : "Rozostřeno (šířka hran %@; ostrý obraz asi 5)"
           }
         }
       }
