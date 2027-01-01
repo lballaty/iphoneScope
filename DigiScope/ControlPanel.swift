@@ -730,6 +730,10 @@ struct ControlPanel: View {
         k.setups = nil
         k.scopeFocus?.reading = nil
         k.scopeFocus?.awaitingFrames = false
+        // Hand shake and the trigger's watch state change with every movement of the phone and no tab reads them
+        // (gate round 4 rerun, 18:31:28: [PANEL_SIZING] self-check FAIL, "4 times a second … last change: shake").
+        k.shake = .still
+        k.triggerStatus = .watching
         // The slow shutter's live view and countdown (first device run of this fix, 2027-01-01 12:43: [PANEL_SIZING]
         // "changed: slowShutter" about once a second during a Long exposure). The tabs read only deviceMaxDuration,
         // isoAuto and isoCeiling.
