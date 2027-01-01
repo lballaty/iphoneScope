@@ -51,6 +51,9 @@
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               fix/b12offmainui, build 12 hot-phone crash patch): OffMainUICheck --hop-only (on-screen messages set on the
 #               main thread only) and SetupFocusLockCheck (a focus lock on a camera that cannot hold a lens position)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               photo-save deadlock, build 12 patch): PhotoNamingLockCheck --save-path-only (no lock held across
+#               UserDefaults/notifications on the photo-save path; fails on the build 12 freeze with a timeout)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -77,6 +80,7 @@ CHECKS=(
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "PhotoNaming/PhotoNamingLockCheck|$D/PhotoNameCounter.swift $D/PhotoNamePattern.swift|$D --save-path-only"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
   "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"

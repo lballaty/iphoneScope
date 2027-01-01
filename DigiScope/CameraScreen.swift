@@ -58,6 +58,8 @@
 //               feat/scopelevelcal): ⋯ "Calibrate scope level" (Scope only) with its hold-still countdown overlay; the
 //               tilt reading marked as the scope's when calibrated
 //               feat/aspectratio): the photos' aspect-ratio mask over the live picture (AspectMaskView.swift)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               photo-save deadlock, build 12 patch): ModeFlipProbe (test launches: mode switches during saves, savelock.sh)
 //
 
 import AVKit
@@ -147,6 +149,8 @@ struct CameraScreen: View {
     var body: some View {
         content
             .diagnosticsProgress()
+            // Test launches: mode switches during saves (savelock.sh), and the test counter key tidied (PhotoNaming).
+            .modifier(ModeFlipProbe(camera: camera))
             .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                          sound: scopeFocusSound, haptic: scopeFocusHaptic))
             .onAppear {

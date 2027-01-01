@@ -15,6 +15,9 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/aspectratio): CapturedPhoto.aspectApplied (the aspect-ratio crop made on the processed photo)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               photo-save deadlock, build 12 patch): "photo saved [PHOTO_SAVED] name=…" per saved photo, so a photo
+//               named but never saved shows in the log (build 13 has the same tag with format and size)
 //
 
 import AVFoundation
@@ -351,6 +354,12 @@ enum PhotoLibrary {
                 }
             }
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            // One line per saved photo: a photo named ("photo name: …") but never saved is then visible (build 12 freeze).
+            // The session part is shown as ‹session›, as in "photo name: …" (typed text is never logged).
+            for shot in shots {
+                let name = shot.photoName.map { PhotoNamePattern.logText($0, session: settings.sessionName) } ?? "-"
+                CaptureDiagnostics.mark("photo saved [PHOTO_SAVED] name=\(name)", capture: capture)
+            }
             JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
             recordTestPhotos(newIDs.values, capture: capture)
             // Album (2026-12-17) after the save, so an album problem can never cost the photo.
