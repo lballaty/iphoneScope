@@ -38,6 +38,9 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 upload-gate fixes): the Settings sheet's configuration row, its ⋯ and Load are scrolled into
 //               view before the touch (row “Moon” was below the fold of the 17-configuration list)
+// Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a0add3608fcd21a60): the remote user tests first check that the camera phone is in Scope
+//               ("camera phone in Scope"), as they are written for it
 //
 
 import XCTest
@@ -801,6 +804,19 @@ final class RemoteUserTests: UserTestCase {
             XCUIDevice.shared.orientation = o == "upright" ? .portrait : .landscapeLeft
         }
         let u = UserSimulation(role: .remote); try u.launch()
+        // These tests are written for Scope (∞, − and + on a lockable lens; zoom 1.5×/2×/3×/4×). In No scope the panel
+        // has lens buttons instead and the virtual camera refuses a locked lens, so every focus and zoom step fails for
+        // a reason that is not the remote's (iPad Air run 2027-01-01: the camera's Setups step loaded “Portrait”, a No
+        // scope configuration, and the camera logged "focus set to lens 0.4 refused: this camera can't lock a lens
+        // position" for each remote step). One FAIL naming the mode, from the baseline readback (shown.scopeMode: what
+        // the remote got over the link; cam.scopeMode: the camera phone's own readback).
+        let s = u.state()
+        let shownMode = s["shown.scopeMode"] ?? "nothing", cameraMode = s["cam.scopeMode"] ?? "nothing"
+        print("UISIM remote camera phone mode at the start: shown \(shownMode), camera's readback \(cameraMode)")
+        let inScope = shownMode == "scope" && cameraMode == "scope"
+        u.report("camera phone in Scope", ok: inScope, "the remote shows \(shownMode), the camera phone reads back \(cameraMode)"
+                 + (inScope ? "" : ": these tests need Scope (ui-tests.sh puts it back before the remote session; did an "
+                    + "earlier test leave it in No scope?)"))
         return u
     }
     func testFocusExposureColour() throws {

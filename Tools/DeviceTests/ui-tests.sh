@@ -19,6 +19,9 @@
 #               the remote's in another (orientations as test methods); logs copied as each test ends and judged within its
 #               time window; the app reopened once per device after its session (no launch while the runner works);
 #               ONESESSION=0 runs one session per test, as before
+# Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a0add3608fcd21a60): the camera phone is put back in Scope before the remote's session (the
+#               camera's Setups step loads the list's last configuration, "Portrait", which is No scope)
 
 if [[ ${1:-} == --framing-simulator ]]; then
   # A separate, disposable simulator runs against the in-app sample camera.
@@ -171,7 +174,12 @@ fi
 # upright, then the random session sideways.
 # Screen on, as the remote's "camera screen off" step turns it off and on again (a saved screen-off from an earlier part
 # would make that step's first tap turn it on instead).
-cam camera_running 5 -diagPutBackKeys '{"present":{"cameraScreenDark":false}}'
+# Scope, as the remote's tests are written for it (∞, − and + on a lockable lens; zoom 1.5×–4×): the camera's ZoomShootScreen
+# Setups step loads the list's last configuration when none is in use, "Portrait", a No scope configuration, and the mode
+# is saved (iPad Air run 2027-01-01 23:42: "command setups(loadConfiguration “Portrait”)", "[SCOPE_MODE_SWITCH] scope ->
+# noScope by=preset"; every remote focus and zoom step then failed, the camera logging "focus set to lens 0.4 refused:
+# this camera can't lock a lens position"). The run's settings restore puts the found mode back at the end.
+cam camera_running 5 -diagPutBackKeys '{"present":{"cameraScreenDark":false,"scopeMode":"scope"}}'
 framing_rc=0
 pairs=(${(f)"$(onesession_pairs ui remote)"})
 ui_group "$R" remote "$OUT" ui-session-remote ui_pull_hook $pairs -- $SEED_ENV

@@ -29,6 +29,9 @@
 #               build13 iPad run fixes): checks 5–7
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 gate4): check 14, the EV check takes the metering correction off once (in the readback)
+# Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a0add3608fcd21a60): check 15, the remote user tests run with the camera in Scope (put back
+#               by ui-tests.sh, checked by the tests, logged by the remote)
 import os
 import re
 import sys
@@ -204,6 +207,24 @@ check("ui: the camera readback reports the person's EV (correction taken off onc
       "bias: d.exposureTargetBias - ringShare" in camera_model)
 check("ui: shown EV is compared with dev.bias as it is; the correction is only the raced offset",
       'let direct = Self.near("shown EV", b, shown, 0.06)' in sim and "b - meter, shown, 0.06" in sim)
+
+# 15. The remote user tests are written for Scope. The camera's Setups step loads "Portrait" (No scope) and the mode is
+#     saved, so ui-tests.sh puts the camera back in Scope before the remote's session, the readout carries the mode, the
+#     remote tests check it first, and the remote logs the camera phone's mode (iPad Air run 2027-01-01: every remote
+#     focus and zoom step failed, the camera refusing "focus set to lens 0.4 … can't lock a lens position").
+ui_tests_sh = open(os.path.join(root, "Tools", "DeviceTests", "ui-tests.sh"), encoding="utf-8").read()
+controls_user = open(os.path.join(uitests_dir, "ControlsUserTests.swift"), encoding="utf-8").read()
+remote_link = open(os.path.join(root, "DigiScope", "RemoteLink.swift"), encoding="utf-8").read()
+i15 = ui_tests_sh.find('ui_group "$R" remote')
+before_remote = ui_tests_sh[:i15] if i15 >= 0 else ""
+check("ui: the camera is put back in Scope before the remote's session (ui-tests.sh)",
+      re.search(r'cam camera_running \d+ -diagPutBackKeys \'\{"present":\{[^}]*"scopeMode":"scope"', before_remote) is not None)
+check("ui: the readout carries scopeMode", '("scopeMode", s.shownScopeMode.rawValue)' in support)
+i15r = controls_user.find("final class RemoteUserTests")
+remote_tests = controls_user[i15r:controls_user.find("func testFocusExposureColour()", i15r)] if i15r >= 0 else ""
+check("ui: the remote user tests check the camera phone is in Scope first",
+      'u.report("camera phone in Scope"' in remote_tests and 's["shown.scopeMode"]' in remote_tests)
+check("ui: the remote logs the camera phone's mode [LINK_SCOPE_MODE]", "[LINK_SCOPE_MODE]" in remote_link)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

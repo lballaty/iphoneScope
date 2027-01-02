@@ -67,6 +67,9 @@
 //              master hold, flat cutoff, Stack size check, remote upright picture
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //              worktree-agent-a08f7c27d5a372940): RemoteState.focusWarning and RemoteCommand.dismissFocusWarning
+// Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//              worktree-agent-a0add3608fcd21a60): the remote logs the camera phone's Scope / No scope mode
+//              [LINK_SCOPE_MODE] when first seen and on every change
 //
 
 import CryptoKit
@@ -1559,6 +1562,14 @@ extension RemoteLink: MCSessionDelegate {
                 if self.remoteState?.viewEnhanced != state.viewEnhanced
                     || self.remoteState?.viewEnhancementPaused != state.viewEnhancementPaused {
                     CaptureDiagnostics.mark("link state: live view \(state.viewEnhanced ? "Enhanced" : "Original")\(state.viewEnhancementPaused ? ", paused (camera phone hot)" : "")")
+                }
+                // The camera phone's Scope / No scope mode changes the remote's panel (No scope: lens buttons instead of
+                // 2×/3×, and a virtual camera refuses a locked lens). Logged on the remote when it is first seen and when
+                // it changes, so a remote run can be read without the camera's log (iPad Air run 2027-01-01: every remote
+                // focus and zoom step failed with the camera left in No scope by an earlier test, and the remote's log
+                // never said so).
+                if self.remoteState == nil || self.remoteState?.scopeMode != state.scopeMode {
+                    CaptureDiagnostics.mark("link state: camera phone mode \(state.shownScopeMode == .noScope ? "No scope" : "Scope") (sent \(state.scopeMode ?? "nothing: an older build, read as Scope")) [LINK_SCOPE_MODE]")
                 }
                 if self.remoteState?.screenDark != state.screenDark || self.remoteState?.nightMode != state.nightMode {
                     CaptureDiagnostics.mark("link state: camera phone screen \(state.screenDark ? "off" : "on"), night mode \(state.nightMode ? "on" : "off")")

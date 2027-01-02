@@ -65,6 +65,8 @@
 //               build13 EV check): meterBias, the metering correction the camera gets on top of the person's EV
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate3): liveIso / liveDuration, the slow shutter's live view (J3), for the ISO comparison
+// Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a0add3608fcd21a60): scopeMode (Scope / No scope) in the readout, for the remote tests' check
 //
 
 import SwiftUI
@@ -209,6 +211,9 @@ enum UITestSupport {
             ("busy", "\(s.isBusy)"), ("recording", "\(s.isRecording)"),
             ("countdown", s.countdown.map { "\($0)" } ?? "none"), ("steadyWait", "\(s.isWaitingForSteady)"),
             ("config", s.setups?.selectedConfiguration ?? "none"),
+            // Scope / No scope (E23): the remote user tests need Scope (∞, 2×/3×, a lockable lens) and check it first
+            // (iPad Air run 2027-01-01: the camera was left in No scope by the camera's Setups step, "Load Portrait").
+            ("scopeMode", s.shownScopeMode.rawValue),
             // The Settings button's quick choice in order, "|" between names (QuickSettingsUserTests).
             ("quick", s.setups?.quick.map { $0.joined(separator: "|") } ?? "none"),
             // Press and hold (HoldsThemesUserTests): the hold's AE/AF lock and the quick choice's pins.
