@@ -40,7 +40,8 @@
 //               view before the touch (row “Moon” was below the fold of the 17-configuration list)
 // Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a0add3608fcd21a60): the remote user tests first check that the camera phone is in Scope
-//               ("camera phone in Scope"), as they are written for it
+//               ("camera phone in Scope"), as they are written for it; the Setups step switches the mode back after
+//               loading a configuration of the other mode (modeBack)
 //
 
 import XCTest
@@ -447,6 +448,8 @@ enum Sweeps {
 
     static func setups(_ u: UserSimulation) {
         // With saved settings the button opens the quick choice; the sheet is its "All settings…" (SetupsView.swift).
+        // The mode before any load, put back at the end (modeBack).
+        let startMode = scopeMode(u)
         if let why = u.app.openSettingsSheet() { return u.report("setups", ok: false, why) }
         u.pause(1.5)
         var config = u.state()["cam.config"] ?? "none"
@@ -547,6 +550,44 @@ enum Sweeps {
         if u.app.navigationBars["Settings"].exists { u.tap("Done") }
         else { print("UISIM \(u.role.rawValue) setups: the Settings sheet had already closed (after the load); no Done to tap") }
         u.pause(1)
+        modeBack(u, to: startMode)
+    }
+
+    /// The camera phone's Scope / No scope mode as this screen shows it (the camera's own readback when not shown).
+    static func scopeMode(_ u: UserSimulation) -> String {
+        let s = u.state()
+        return s["shown.scopeMode"] ?? s["cam.scopeMode"] ?? "nothing"
+    }
+
+    /// Loading a configuration of the other mode (the list's last, “Portrait”, is No scope) switches the camera phone's mode,
+    /// and the mode is saved: every later test then ran in No scope (iPad Air run 2027-01-01, the camera's Setups step; and
+    /// the run of 2027-01-02 10:59, the remote's sideways Setups step left the upright ZoomShootScreen in No scope: "camera
+    /// phone in Scope FAIL", zoom 2×/3× "not on screen"). Switched back with the Scope / No scope switch (two parts on a wide
+    /// screen, one button on a phone), as a person would, and checked on both phones.
+    static func modeBack(_ u: UserSimulation, to mode: String) {
+        let now = scopeMode(u)
+        guard mode != "nothing", now != mode else { return }
+        print("UISIM \(u.role.rawValue) setups: the load switched the camera phone's mode \(mode) -> \(now); switching back")
+        u.step("mode back to \(mode == "scope" ? "Scope" : "No scope") after the load", settle: 2.5) {
+            let part = u.app.buttons["scopeMode.\(mode)"].firstMatch
+            let one = u.app.buttons["scopeMode"].firstMatch
+            if part.exists {
+                // A part not selected after a touch is touched again near its far end (LayoutMatrix tapModePart: the
+                // iPad's AssistiveTouch button lay over the Scope part's middle).
+                part.tap()
+                if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: part)],
+                                  timeout: 3) != .completed {
+                    print("UISIM \(u.role.rawValue) setups: “scopeMode.\(mode)” not selected 3 s after a touch; touching its far end")
+                    part.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+                }
+            } else if one.exists {
+                one.tap()
+            } else {
+                u.report("mode back after the load", ok: false, "no Scope / No scope switch on screen (scopeMode.\(mode) or scopeMode)")
+            }
+        } expect: { s in
+            [same("shown mode", mode, s, "shown.scopeMode"), same("camera mode", mode, s, "cam.scopeMode")]
+        }
     }
 
     // MARK: Human mistakes

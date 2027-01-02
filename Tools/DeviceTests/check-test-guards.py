@@ -226,6 +226,13 @@ remote_tests = controls_user[i15r:controls_user.find("func testFocusExposureColo
 check("ui: the remote user tests check the camera phone is in Scope first",
       'u.report("camera phone in Scope"' in remote_tests and 's["shown.scopeMode"]' in remote_tests)
 check("ui: the remote logs the camera phone's mode [LINK_SCOPE_MODE]", "[LINK_SCOPE_MODE]" in remote_link)
+# The Setups step itself puts the mode back after its load (the session's tests run in name order: the remote's sideways
+# ZoomShootScreen left the upright one in No scope, run 2027-01-02 10:59).
+i15s = controls_user.find("static func setups(_ u: UserSimulation)")
+setups_body = controls_user[i15s:controls_user.find("static func scopeMode(", i15s)] if i15s >= 0 else ""
+check("ui: the Setups step notes the mode first and switches it back after the load (modeBack)",
+      "let startMode = scopeMode(u)" in setups_body and "modeBack(u, to: startMode)" in setups_body
+      and 'same("camera mode", mode, s, "cam.scopeMode")' in controls_user)
 
 # 16. Every hold goes through the late-tap rule (LateHoldRule via HoldCenter.recognized), the UIKit ⋯ button too: its
 #     long press called HoldCenter.fired directly, so a 58 ms tap the busy main thread delivered late turned Night on and
