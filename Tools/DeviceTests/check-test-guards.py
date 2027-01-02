@@ -233,6 +233,11 @@ setups_body = controls_user[i15s:controls_user.find("static func scopeMode(", i1
 check("ui: the Setups step notes the mode first and switches it back after the load (modeBack)",
       "let startMode = scopeMode(u)" in setups_body and "modeBack(u, to: startMode)" in setups_body
       and 'same("camera mode", mode, s, "cam.scopeMode")' in controls_user)
+# The "Photos are saved on" reminder a load leaves (kept by the camera phone until OK) covers the tab row: closed by the
+# Setups step and at each remote test's start (run 2027-01-02 12:23: upright "tab Zoom not selected", tap on the card).
+check("ui: the Setups step and each remote test's start close the transfer reminder",
+      'closeTransferReminder(u, after: "the load")' in setups_body
+      and 'Sweeps.closeTransferReminder(u, after: "the launch")' in remote_tests)
 
 # 16. Every hold goes through the late-tap rule (LateHoldRule via HoldCenter.recognized), the UIKit ⋯ button too: its
 #     long press called HoldCenter.fired directly, so a 58 ms tap the busy main thread delivered late turned Night on and

@@ -41,7 +41,8 @@
 // Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               worktree-agent-a0add3608fcd21a60): the remote user tests first check that the camera phone is in Scope
 //               ("camera phone in Scope"), as they are written for it; the Setups step switches the mode back after
-//               loading a configuration of the other mode (modeBack)
+//               loading a configuration of the other mode (modeBack) and closes the "Photos are saved on" reminder
+//               over the tab row (closeTransferReminder), also at each remote test's start
 //
 
 import XCTest
@@ -550,7 +551,24 @@ enum Sweeps {
         if u.app.navigationBars["Settings"].exists { u.tap("Done") }
         else { print("UISIM \(u.role.rawValue) setups: the Settings sheet had already closed (after the load); no Done to tap") }
         u.pause(1)
+        closeTransferReminder(u, after: "the load")
         modeBack(u, to: startMode)
+    }
+
+    /// "Photos are saved on: … – right for …?" (TransferReminder): shown after a configuration loads with a remote
+    /// connected, kept by the camera phone until OK, and drawn over the panel's tab row. Closed with OK, as a person does
+    /// (run 2027-01-02 12:22:05: the camera showed it after the remote's sideways Setups step loaded “Portrait”; the
+    /// relaunched upright test's first tap, on the Zoom tab at 581,1114, landed on the card: "tab Zoom not selected 3 s
+    /// after the tap (hittable true)", and every zoom step after it failed). LayoutMatrixUITests closes it the same way.
+    static func closeTransferReminder(_ u: UserSimulation, after what: String) {
+        let reminder = u.app.descendants(matching: .any)["transferReminder"].firstMatch
+        guard reminder.waitForExistence(timeout: 2) else { return }
+        let ok = reminder.buttons["OK"].exists ? reminder.buttons["OK"].firstMatch : u.app.buttons["OK"].firstMatch
+        if ok.exists { ok.tap() }
+        let gone = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: reminder)],
+                                  timeout: 3) == .completed
+        print("UISIM \(u.role.rawValue) transfer reminder after \(what): closed with OK (\(gone ? "gone" : "STILL SHOWN"))")
+        if !gone { u.report("transfer reminder closed", ok: false, "“Photos are saved on” still over the panel 3 s after OK") }
     }
 
     /// The camera phone's Scope / No scope mode as this screen shows it (the camera's own readback when not shown).
@@ -851,6 +869,8 @@ final class RemoteUserTests: UserTestCase {
         // scope configuration, and the camera logged "focus set to lens 0.4 refused: this camera can't lock a lens
         // position" for each remote step). One FAIL naming the mode, from the baseline readback (shown.scopeMode: what
         // the remote got over the link; cam.scopeMode: the camera phone's own readback).
+        // A reminder the camera phone still holds from an earlier load (it waits for OK) lies over the tab row.
+        Sweeps.closeTransferReminder(u, after: "the launch")
         let s = u.state()
         let shownMode = s["shown.scopeMode"] ?? "nothing", cameraMode = s["cam.scopeMode"] ?? "nothing"
         print("UISIM remote camera phone mode at the start: shown \(shownMode), camera's readback \(cameraMode)")
