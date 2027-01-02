@@ -31,7 +31,8 @@
 #               build13 gate4): check 14, the EV check takes the metering correction off once (in the readback)
 # Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-a0add3608fcd21a60): check 15, the remote user tests run with the camera in Scope (put back
-#               by ui-tests.sh, checked by the tests, logged by the remote)
+#               by ui-tests.sh, checked by the tests, logged by the remote); check 16, the ⋯ button's hold through
+#               LateHoldRule
 import os
 import re
 import sys
@@ -225,6 +226,15 @@ remote_tests = controls_user[i15r:controls_user.find("func testFocusExposureColo
 check("ui: the remote user tests check the camera phone is in Scope first",
       'u.report("camera phone in Scope"' in remote_tests and 's["shown.scopeMode"]' in remote_tests)
 check("ui: the remote logs the camera phone's mode [LINK_SCOPE_MODE]", "[LINK_SCOPE_MODE]" in remote_link)
+
+# 16. Every hold goes through the late-tap rule (LateHoldRule via HoldCenter.recognized), the UIKit ⋯ button too: its
+#     long press called HoldCenter.fired directly, so a 58 ms tap the busy main thread delivered late turned Night on and
+#     the menu never opened (iPhone 12 LoupeHit 2027-01-02 10:23:37, thermal critical: "menu opens (top row Grid)" FAIL).
+hold_menu = open(os.path.join(root, "DigiScope", "HoldMenuButton.swift"), encoding="utf-8").read()
+i16 = hold_menu.find("@objc private func held(")
+held_body = hold_menu[i16:hold_menu.find("\n    }\n", i16)] if i16 >= 0 else ""
+check("holds: the ⋯ button's long press is judged by LateHoldRule (HoldCenter.recognized with lateTap)",
+      "HoldCenter.shared.recognized(hold, lateTap:" in held_body and "HoldCenter.shared.fired(" not in held_body)
 
 print("check-test-guards: all passed" if failures == 0 else f"check-test-guards: {failures} FAILED")
 sys.exit(0 if failures == 0 else 1)

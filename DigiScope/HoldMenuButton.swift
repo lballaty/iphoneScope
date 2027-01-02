@@ -19,6 +19,9 @@
 //               send-feedback): About and diagnostics also holds Send feedback (translator comment)
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               b13 layout fixes): MenuGroups.pictureAids (inside Screen and power)
+// Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a0add3608fcd21a60): ⋯'s hold goes through HoldCenter.recognized (LateHoldRule): a tap the
+//               busy main thread delivered late opens the menu instead of turning Night on
 //
 
 import SwiftUI
@@ -224,9 +227,11 @@ final class HoldMenuUIButton: UIButton, UIGestureRecognizerDelegate {
 
     @objc private func held(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began else { return }
-        // The recogniser cancels the button's touch, so the release after a hold is no tap.
-        HoldCenter.shared.fired(hold)
-        onHold?()
+        // The recogniser cancels the button's touch, so the release after a hold is no tap. Judged by the touch's own
+        // times when the busy main thread delivered it late (LateHoldRule), and then acted on as the tap it was: iPhone 12
+        // LoupeHit run 2027-01-02 10:23:37, thermal critical, main queue delay 1101 ms: "hold.more: triggered by hold"
+        // before "touch trace: tap 291,61 on HoldMenuUIButton … 58 ms", Night turned on and the ⋯ menu never opened.
+        HoldCenter.shared.recognized(hold, lateTap: { [weak self] in self?.tapped() }) { [weak self] in self?.onHold?() }
     }
 
     private func holdByVoiceOver() {

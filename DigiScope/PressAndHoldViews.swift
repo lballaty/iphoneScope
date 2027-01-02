@@ -20,6 +20,9 @@
 //               b13 leftovers): holdHints(_:inset:) puts the line above the content (Review's grid), not over it
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate4): a hold on a touch delivered late is judged by the touch's own times ([HOLD_LATE_TAP])
+// Last Updated: 2027-01-02 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a0add3608fcd21a60): recognized(lateTap:) runs the control's tap when a UIKit recogniser
+//               cancelled it (the ⋯ button)
 //
 
 import SwiftUI
@@ -51,7 +54,10 @@ final class HoldCenter: ObservableObject {
 
     /// SwiftUI recognised a hold: acted on at once, unless the touch reached the app late (main thread busy), when its
     /// own timestamps decide (build 13 gate round 4: a 58 ms tap handled 2.8 s late opened the preset list).
-    func recognized(_ a: HoldAction, key: String? = nil, perform: @escaping () -> Void) {
+    /// `lateTap`: what the control's tap does, run when the hold turns out to be a late tap whose own tap the recogniser
+    /// cancelled (a UIKit long press cancels the button's touch: the ⋯ button, HoldMenuUIButton). Nil for SwiftUI, whose
+    /// Button still gets its tap.
+    func recognized(_ a: HoldAction, key: String? = nil, lateTap: (() -> Void)? = nil, perform: @escaping () -> Void) {
         let k = key ?? a.rawValue
         guard let t = TouchTrace.lastTouch else { fired(a, key: key); perform(); return }
         switch LateHoldRule.judge(down: t.down, delivered: t.delivered, up: t.up, now: ProcessInfo.processInfo.systemUptime) {
@@ -61,13 +67,15 @@ final class HoldCenter: ObservableObject {
             perform()
         case .tap:
             pending[k] = nil
-            Self.log(a, String(format: "not a hold: a tap delivered %.0f ms late (main thread busy), held %.0f ms by its own times [HOLD_LATE_TAP]",
-                               (t.delivered - t.down) * 1000, ((t.up ?? t.down) - t.down) * 1000), level: .warning)
+            Self.log(a, String(format: "not a hold: a tap delivered %.0f ms late (main thread busy), held %.0f ms by its own times%@ [HOLD_LATE_TAP]",
+                               (t.delivered - t.down) * 1000, ((t.up ?? t.down) - t.down) * 1000,
+                               lateTap == nil ? "" : "; acted on as the tap"), level: .warning)
+            lateTap?()
         case .undecided:
             pending[k] = (a, perform)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                 guard let self, self.pending[k] != nil else { return }
-                self.recognized(a, key: key, perform: perform)
+                self.recognized(a, key: key, lateTap: lateTap, perform: perform)
             }
         }
     }
