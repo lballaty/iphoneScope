@@ -70,6 +70,9 @@
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate3): the preset list after mounting is closed by a tap outside it (outside(_:screen:)); the
 //               fixed point it used fell on a row and loaded a preset that later tests inherited
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): STATE-FOCUSWARN (the out-of-focus warning and the No telescope seen
+//               chip at 320 pt, the title's size, a tap hides the warning)
 //
 import XCTest
 
@@ -201,7 +204,7 @@ final class LayoutMatrixUITests: XCTestCase {
         return !isPad && UIScreen.main.bounds.width > 320.5 ? "320x693" : nil
     }
 
-    private func launch(remote: Bool) {
+    private func launch(remote: Bool, extra: [String] = []) {
         // Every walk starts in Scope (E23: scopeMode removed; STATE-NOSCOPE switches to No scope and back).
         let keys: [String: Any] = ["present": ["panelTab": "Focus", "cameraLoupe": false, "remoteLoupe": false, "cameraFullScreen": false,
                                                "remoteFullScreen": false, "exposureWarnings": false] as [String: Any],
@@ -219,6 +222,7 @@ final class LayoutMatrixUITests: XCTestCase {
         // The drift arrow on every screen (a steady fake drift up and right, -diagFakeDrift on the camera phone's model;
         // the remote shows the camera's): its badge is checked against everything else on each screen.
         app.launchArguments += ["-diagFakeDrift", "18,-9", "-driftArrow", "YES"]
+        app.launchArguments += extra
         app.launch()
         let ready = remote ? app.segmentRow("panelTabs").waitForExistence(timeout: 45)
                            : app.buttons["menu"].waitForExistence(timeout: 20)
@@ -445,6 +449,41 @@ final class LayoutMatrixUITests: XCTestCase {
         walkNoScope(prefix: p)
 
         walkReview(prefix: p)
+
+        walkFocusWarning(prefix: p)
+    }
+
+    /// The out-of-focus warning and the "No telescope seen" suggestion chip together (operator 2027-01-01,
+    /// Design/Focus-Warning.md), camera role: relaunched in Scope with -diagFakeFocusWarning (the warning with fixed
+    /// values) and -diagFakeSuggestion noTelescope (the real rules on fixed values; the chip after the 5 s start and 3 s
+    /// hold), both checked against everything else at 320 pt in this language; then a tap on the warning hides it. The
+    /// remote shows the camera phone's warning from its state and is checked in the remote role's device run.
+    private func walkFocusWarning(prefix p: String) {
+        guard role == "camera" else { skip("\(p)-STATE-FOCUSWARN", "camera role only (the remote shows the camera phone's)"); return }
+        app.terminate()
+        launch(remote: false, extra: ["-diagFakeFocusWarning", "YES", "-diagFakeSuggestion", "noTelescope"])
+        closeTransferReminder(p)
+        let warning = app.descendants(matching: .any)["focusWarning"].firstMatch
+        let chip = app.descendants(matching: .any)["suggestion.chip"].firstMatch
+        let warned = warning.waitForExistence(timeout: 10)
+        let chipShown = chip.waitForExistence(timeout: 20)
+        report("\(p)-STATE-FOCUSWARN", "shown", warned && chipShown ? "PASS" : "FAIL",
+               "out-of-focus warning \(warned ? "shown: \(warning.label)" : "NOT shown"); No telescope chip \(chipShown ? "shown" : "NOT shown")")
+        let title = app.descendants(matching: .any)["focusWarning.title"].firstMatch
+        if warned, title.exists {
+            // Readable at a glance: the title is drawn at least 20 pt tall.
+            report("\(p)-STATE-FOCUSWARN", "large", title.frame.height >= 20 ? "PASS" : "FAIL",
+                   "title \(Self.rect(title.frame)) (at least 20 pt tall)")
+        }
+        inspect("\(p)-STATE-FOCUSWARN", "out-of-focus warning (top) and the No telescope seen chip (bottom)")
+        if warned {
+            warning.tap(); pause(1.0)
+            report("\(p)-STATE-FOCUSWARN", "tap", warning.exists ? "FAIL" : "PASS",
+                   warning.exists ? "a tap did not hide the warning" : "a tap hid the warning")
+        }
+        if chip.exists, app.buttons["suggestion.dismiss"].firstMatch.exists {
+            app.buttons["suggestion.dismiss"].firstMatch.tap(); pause(0.8)
+        }
     }
 
     /// Review module from the last-photo thumbnail (only after a photo was taken): the grid, then with two photos or

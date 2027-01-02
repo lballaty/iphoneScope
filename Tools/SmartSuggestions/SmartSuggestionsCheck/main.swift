@@ -12,6 +12,9 @@
 // Created: 2026-12-31
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 fixes 2): each kind's device-test fake values show exactly that kind
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): No telescope seen (the watch's truth table incl. night sky, a zoomed-in
+//               telescope and real no-telescope daylight; the rule's order; the chip at about 20 s; its texts)
 //
 
 import AppKit
@@ -233,6 +236,96 @@ check("fake values keep the live 'busy': nothing while shooting",
 let fakeLow = SmartSuggestions.fakeInputs(.lowLightHandheld, real: liveForFake)
 check("fake lowLightHandheld suggests 1/250 s (0.5 px at 100 px/s)", SmartSuggestions.handheldShutter(pictureSpeed: fakeLow.pictureSpeed) == 1.0 / 250)
 
+// MARK: No telescope (operator 2027-01-01): the watch's truth table, then the rule and the chip through the engine.
+/// Steps a watch twice a second from `from` to `to` with the same values; returns the last reading.
+func watch(_ w: inout NoTelescopeWatch, from: Double, to: Double, scope: Bool = true, ring: Bool = false, zoom: Double = 1,
+           mean: Double? = 0.45, finder: Bool? = true) -> NoTelescopeWatch.Reading {
+    var last = NoTelescopeWatch.Reading(seconds: 0, share: nil)
+    var t = from
+    while t <= to + 1e-9 {
+        last = w.step(now: t, scope: scope, ringFound: ring, zoom: zoom, mean: mean, finderSaysNoTelescope: finder)
+        t += 0.5
+    }
+    return last
+}
+var nt1 = NoTelescopeWatch()
+let day = watch(&nt1, from: 0, to: 20)
+check("no telescope, daylight, Scope, no ring, 1×: counts 20 s", abs(day.seconds - 20) < 0.01 && day.share == 1, "\(day)")
+check("… which passes the rule's 17 s", day.seconds >= SmartSuggestions.noTelescopeHold)
+var nt2 = NoTelescopeWatch()
+let night = watch(&nt2, from: 0, to: 30, mean: 0.05)
+check("night sky (mean 0.05 under darkMean): never counts", night.seconds == 0 && nt2.why.hasPrefix("dark"), nt2.why)
+var nt3 = NoTelescopeWatch()
+let zoomedScope = watch(&nt3, from: 0, to: 30, zoom: 3, finder: false)
+check("telescope zoomed in (3×, finder: only an arc seen): never counts", zoomedScope.seconds == 0 && nt3.why.hasPrefix("zoom"), nt3.why)
+var nt3b = NoTelescopeWatch()
+let arcAt1 = watch(&nt3b, from: 0, to: 30, finder: false)
+check("at 1× the finder saying 'only N° seen' (not a no-telescope reason): never passes", arcAt1.seconds == 0 && arcAt1.share == 0, "\(arcAt1)")
+var nt4 = NoTelescopeWatch()
+_ = watch(&nt4, from: 0, to: 5)
+_ = watch(&nt4, from: 5.5, to: 6, ring: true)
+let afterRing = watch(&nt4, from: 6.5, to: 40)
+check("a ring seen once in this stay in Scope: never counts again", afterRing.seconds == 0 && nt4.ringSeenInScope, nt4.why)
+_ = watch(&nt4, from: 40.5, to: 41, scope: false)
+let backInScope = watch(&nt4, from: 41.5, to: 62)
+check("… until Scope is entered again", backInScope.seconds >= SmartSuggestions.noTelescopeHold, "\(backInScope)")
+var nt5 = NoTelescopeWatch()
+let noScope = watch(&nt5, from: 0, to: 30, scope: false)
+check("No scope: never counts", noScope.seconds == 0 && nt5.why == "not in Scope")
+var nt6 = NoTelescopeWatch()
+_ = watch(&nt6, from: 0, to: 15)
+_ = watch(&nt6, from: 15.5, to: 15.5, mean: 0.05)
+let broken = watch(&nt6, from: 16, to: 30)
+check("the count starts again when a condition breaks (a dark moment)", broken.seconds < SmartSuggestions.noTelescopeHold && broken.seconds > 0, "\(broken)")
+var nt7 = NoTelescopeWatch()
+var t7 = 0.0
+var last7 = NoTelescopeWatch.Reading(seconds: 0, share: nil)
+while t7 <= 25 { last7 = nt7.step(now: t7, scope: true, ringFound: false, zoom: 1, mean: 0.45, finderSaysNoTelescope: Int(t7 * 2) % 10 != 0); t7 += 0.5 }
+check("mixed finder reasons (9 in 10 say no dark surround): still counts", last7.seconds >= SmartSuggestions.noTelescopeHold, "\(last7)")
+var nt8 = NoTelescopeWatch()
+var t8 = 0.0
+var last8 = NoTelescopeWatch.Reading(seconds: 0, share: nil)
+while t8 <= 25 { last8 = nt8.step(now: t8, scope: true, ringFound: false, zoom: 1, mean: 0.45, finderSaysNoTelescope: Int(t8 * 2) % 2 == 0); t8 += 0.5 }
+check("half the readings other reasons (a real circle half the time): does not pass", last8.seconds == 0, "\(last8)")
+var nt9 = NoTelescopeWatch()
+let noReadings = watch(&nt9, from: 0, to: 30, finder: nil)
+check("no fresh finder readings: does not pass", noReadings.seconds == 0)
+// The rule: applies at 17 s in Scope, before the other kinds, even while very shaky; not in No scope.
+var ntIn = calm
+ntIn.scope = true; ntIn.noTelescopeFor = 17; ntIn.noTelescopeShare = 1
+check("rule: Scope + 17 s → noTelescope, action No scope", kind(ntIn) == .noTelescope && action(ntIn) == .noScope)
+var ntShort = ntIn; ntShort.noTelescopeFor = 16.5
+check("rule: 16.5 s → nothing yet", kind(ntShort) == nil)
+var ntShaky = ntIn; ntShaky.veryShaky = true
+check("rule: very shaky still suggests No scope (hand-held in Scope)", kind(ntShaky) == .noTelescope)
+var shakyPower = ntShaky; shakyPower.mode = .stack; shakyPower.batteryUnplugged = 10; shakyPower.noTelescopeFor = 0
+check("rule: very shaky still suppresses power (as before 2027-01-01)", kind(shakyPower) == nil)
+var shakyBoth = shakyPower; shakyBoth.noTelescopeFor = 17
+check("rule: very shaky with low battery and no telescope → No scope only", kind(shakyBoth) == .noTelescope)
+var ntNoScope = ntIn; ntNoScope.scope = false
+check("rule: in No scope never", kind(ntNoScope) == nil)
+var ntLucky = ntIn; ntLucky.mode = .lucky
+check("rule: before handheldShake (Lucky hand-held)", kind(ntLucky, share: handShare) == .noTelescope)
+check("rule: turned off → the next kind", kind(ntLucky, share: handShare, off: [.noTelescope]) == .handheldShake)
+var ntPower = ntIn; ntPower.mode = .stack; ntPower.batteryUnplugged = 10
+check("rule: power stays first", kind(ntPower) == .power)
+// Through the engine: the watch's 17 s plus the engine's 3 s hold = the chip at about 20 s from entering Scope.
+var ntEngine = SuggestionEngine()
+var ntWatch = NoTelescopeWatch()
+var ntShownAt: Double?
+var tE = 0.0
+while tE <= 40, ntShownAt == nil {
+    var s = calm
+    s.scope = true
+    let r = ntWatch.step(now: tE, scope: true, ringFound: false, zoom: 1, mean: s.mean, finderSaysNoTelescope: true)
+    s.noTelescopeFor = r.seconds; s.noTelescopeShare = r.share
+    for e in ntEngine.step(now: tE, s, enabled: true, off: []) { if case .shown(let c) = e, c.kind == .noTelescope { ntShownAt = tE } }
+    tE += 0.5
+}
+check("engine: the No telescope chip appears at about 20 s (within 25 s)", (ntShownAt ?? 99) >= 19.5 && (ntShownAt ?? 99) <= 25, "\(ntShownAt ?? -1)")
+let ntDetail = SmartSuggestions.detail(ntIn, share: 0, shimmer: nil)
+check("detail names the no-telescope time and finder share", ntDetail.contains("no telescope 17 s") && ntDetail.contains("finder 100 %"), ntDetail)
+
 // Detail line names the measured values.
 let d = SmartSuggestions.detail(dimAuto, share: 0.2, shimmer: 0.31)
 check("detail names the values", ["ISO 2000", "mean 0.100", "shutter 1/15 s auto", "shimmer 0.31 px", "hand-held 20 %"].allSatisfy { d.contains($0) }, d)
@@ -255,8 +348,10 @@ let chipTexts = [
     "The air is shimmering at %@: Lucky keeps the steadiest moments.",
     "Bright background, dark subject: Protect highlights keeps the bright parts.",
     "Bright background, dark subject: a 3-photo bracket keeps both.",
+    "No telescope seen: focus is fixed at infinity.",
 ]
 let buttons = ["Power saver", "Use Burst", "ISO Auto", "Use Stack", "Stack 50", "Use Lucky", "Protect", "Bracket",
+               "Switch to No scope",
                "Don't suggest this again", "Suggestions", "Not now", "Suggestion"]
 func czech(_ key: String) -> String? {
     ((((strings[key] as? [String: Any])?["localizations"] as? [String: Any])?["cs"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
@@ -288,9 +383,48 @@ for key in chipTexts {
     }
 }
 // The action button and × beside it: the longest button text fits one line in the room left (chip − × 44 − gaps).
-for key in buttons.prefix(8) {
+for key in buttons.prefix(9) {
     for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
         check("button one line (\(lang)): \(text)", lines(text, width: 304 - 24 - 44 - 8 - 24, size: 15) == 1)
+    }
+}
+
+// The 320 pt phone's photo is about 187 pt wide (iPhone 12 layout matrix 2027-01-01: the reason was cut after two lines
+// and the button read "Switc…"). There the chip is narrow (SuggestionChipLayout.narrowBelow 276): chip 171 pt, the reason
+// 171 − 24 − the × (44 + 6) = 97 pt wide in up to 7 lines, the button the chip's width (147 pt, label 123 pt, shrinking to
+// 75 %).
+let narrowPicture: CGFloat = 187
+let narrowText: CGFloat = narrowPicture - 16 - 24 - 50
+for key in chipTexts {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let n = lines(sample(text), width: narrowText)
+        check("fits seven lines in the narrow chip (\(lang)): \(text.prefix(40))", n <= 7, "\(n) lines at \(narrowText) pt")
+    }
+}
+for key in buttons.prefix(9) {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let room = (narrowPicture - 16 - 24 - 24) / 0.75
+        check("button one line in the narrow chip (\(lang)): \(text)", lines(text, width: room, size: 15) == 1, "\(room) pt at 15 pt")
+    }
+}
+// The out-of-focus warning (FocusWarningView.swift) on the same photo: plate 171 pt, text 171 − 20 − the icon (about 26)
+// − 8 = 117 pt; the title (title3, 20 pt heavy) one line shrinking to 70 %, the second line (footnote, 13 pt) in 3 lines.
+let plateText: CGFloat = narrowPicture - 16 - 20 - 26 - 8
+func heavyLines(_ text: String, width: CGFloat, size: CGFloat) -> Int {
+    let attr = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .heavy)])
+    let frame = CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(attr), CFRange(location: 0, length: 0),
+                                         CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1000), transform: nil), nil)
+    return (CTFrameGetLines(frame) as? [Any])?.count ?? 99
+}
+for key in ["Out of focus"] {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        check("warning title one line at 70 % (\(lang)): \(text)", heavyLines(text, width: plateText / 0.7, size: 20) == 1)
+    }
+}
+for key in ["Focus fixed at infinity (Scope)", "Focus locked"] {
+    for (lang, text) in [("en", key), ("cs", czech(key) ?? key)] {
+        let n = lines(text, width: plateText)
+        check("warning second line within 3 lines (\(lang)): \(text)", n <= 3, "\(n) lines at \(plateText) pt")
     }
 }
 

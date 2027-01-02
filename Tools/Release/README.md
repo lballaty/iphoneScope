@@ -5,8 +5,8 @@
 pipeline script, and the one-time Mac signing setup.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb)
 **Created:** 2026-12-26
-**Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated:** 2027-01-01
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 13 archive stamp)
 
 The public repo https://github.com/SearchingFool/justScope holds only the download page (README) and the
 releases: no code, no issues (operator 2026-12-26, "just for releasing the different versions and builds").
@@ -36,6 +36,27 @@ always-newest Android link (`releases/latest/download/…`) skips pre-releases.
 Whichever Android or Mac release is published last becomes "latest", and the script copies the other
 platform's current fixed-name file into it, so both always-newest links keep working (agreed with
 searchingfool-publishing 2026-12-26). iPhone/iPad entries never change "latest".
+
+## Every archive passes the stamp check before export or upload
+
+Each iPhone/iPad or Mac archive must pass this before it is exported, uploaded to App Store Connect or
+TestFlight, or published:
+
+    zsh Tools/Release/check-archive-stamp.sh /tmp/justscope-ios.xcarchive
+
+It fails when the archived app's Info.plist lacks `JustScopeBuildDate` or `JustScopeRevision` (shown in About
+and in diagnostics), when the revision ends in `-dirty` (archived with uncommitted changes), or when
+`codesign --verify --deep --strict` fails (the stamp must be written before signing). Do not upload an archive
+that fails; fix it and archive again. `--allow-dirty` is for local checks only.
+
+Why: the build 12 archive (2027-01-01) printed "justScope build date stamped" but shipped without both keys.
+Xcode's script sandbox (`ENABLE_USER_SCRIPT_SANDBOXING`) let the stamp phase read the Info.plist but not write
+it in the archive's install location, and PlistBuddy reports that failure without failing. The Info.plist is now
+an output of the "Stamp build metadata" phase, and `Config/stamp-build.sh` reads both keys back and fails the
+build when they did not land. It was not only archives: every Debug build in Xcode's usual derived data folder
+(`~/Library/Developer/Xcode/DerivedData`) lacked the keys too. Builds with derived data under `/tmp` (the device
+test scripts) had them, most likely because `/tmp` is a link to `/private/tmp` and the sandbox rules name the
+`/tmp` paths.
 
 ## Steps
 

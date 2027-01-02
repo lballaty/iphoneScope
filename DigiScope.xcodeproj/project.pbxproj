@@ -189,6 +189,7 @@
 			);
 			outputPaths = (
 				"$(DERIVED_FILE_DIR)/build-date-stamp.txt",
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

@@ -9,6 +9,8 @@
 //              StretchPipeline.swift. Logged as "review: stretch …".
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a5c95f3297497ca6c, E8)
 // Created: 2026-12-30
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): stretchMode's read of the record also fills the out-of-focus badge's cache
 //
 
 import CoreImage
@@ -49,7 +51,10 @@ extension ReviewPhotoLibrary {
     func stretchMode(for asset: PHAsset) async -> String? {
         if let known = StretchModeCache.shared.value(asset.localIdentifier) { return known.isEmpty ? nil : known }
         guard let data = await originalData(for: asset) else { return nil }
-        let mode = SetupRecord.readFields(from: data).fields["mode"] ?? ""
+        let fields = SetupRecord.readFields(from: data).fields
+        let mode = fields["mode"] ?? ""
+        // The out-of-focus badge reads the same record (ReviewPhotoView), so the original is read once per photo.
+        FocusCheckCache.shared.set(asset.localIdentifier, fields["focusCheck"] ?? "")
         let offered = Self.stretchModes.contains(mode) ? mode : ""
         StretchModeCache.shared.set(asset.localIdentifier, offered)
         return offered.isEmpty ? nil : offered

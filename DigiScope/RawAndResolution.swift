@@ -211,11 +211,13 @@ enum SavedPhotoLine {
         var bytes: Int
     }
 
-    static func text(name: String?, photo: Part?, raw: Part?, rawKind: RawKind?, rawNote: String? = nil) -> String {
+    /// `session` is the session name the photo was named with: the name is logged with it as ‹session›, as the
+    /// "photo name:" line does (PhotoNamePattern.logText; typed text never goes to the always-on log).
+    static func text(name: String?, session: String, photo: Part?, raw: Part?, rawKind: RawKind?, rawNote: String? = nil) -> String {
         func part(_ p: Part) -> String {
             "\(p.format) \(p.size?.text ?? "?x?") \(LargeFileGuard.megabytes(Int64(p.bytes)))"
         }
-        var line = "photo saved [PHOTO_SAVED] name=\(name ?? "-")"
+        var line = "photo saved [PHOTO_SAVED] name=\(name.map { PhotoNamePattern.logText($0, session: session) } ?? "-")"
         line += " photo=" + (photo.map(part) ?? "none")
         if let raw {
             line += " raw=\(rawKind?.logName ?? "RAW") " + part(raw)

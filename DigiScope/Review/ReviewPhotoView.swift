@@ -30,6 +30,8 @@
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 upload-gate fixes): on a compact width the photo number ("2 of 1,135") is a strip above the
 //               photo (the bar's title was dropped at 320 pt beside Blink, 100% and Edit); its drawn width is logged
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): "Out of focus" badge and Info line for photos the focus check judged blurred
 //
 import MapKit
 import Photos
@@ -47,6 +49,8 @@ struct ReviewPhotoView: View {
     /// Stretch (E8, ReviewStretchView.swift): offered for Stack, long stack and star-trail photos.
     @State private var stretching = false
     @State private var stretchable = false
+    /// The photo's setup record says the out-of-focus check judged it blurred (FocusWarning.swift).
+    @State private var outOfFocus = false
     @State private var reloadToken = 0
     /// Press and hold: the setup details shown while held, and the wait before they show.
     @State private var heldInfo: ReviewPhotoInfo?
@@ -197,8 +201,24 @@ struct ReviewPhotoView: View {
             }
         }
         .task(id: asset?.localIdentifier) {
-            guard let asset else { stretchable = false; return }
+            guard let asset else { stretchable = false; outOfFocus = false; return }
             stretchable = await library.stretchMode(for: asset) != nil
+            outOfFocus = await library.outOfFocus(for: asset)
+            if outOfFocus { log("marked out of focus (the setup record's focus check) [FOCUS_WARNING]") }
+        }
+        // The out-of-focus check's mark (operator 2027-01-01): a small badge top left of the photo when its record says
+        // "Out of focus" (FocusWarning.swift); the Info sheet has the line with the measured edge width.
+        .overlay(alignment: .topLeading) {
+            if outOfFocus && !isVideo {
+                Label { Text("Out of focus") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(.themeInk(on: .warning))
+                    .background(.themeWarning, in: Capsule())
+                    .padding(.top, sizeClass == .compact ? 30 : 8).padding(.leading, 8)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("review.outOfFocus")
+            }
         }
         .onChange(of: editing) { _, open in if !open { reloadToken += 1 } }
         .onChange(of: index) { _, _ in fullSize = false; log("shown") }
@@ -482,6 +502,13 @@ struct ReviewInfoView: View {
                         row("Size", "\(info.pixelWidth) × \(info.pixelHeight) px")
                         if asset.mediaType == .video { row("Duration", VideoFrameRecord.durationText(asset.duration)) }
                         row("Edited", info.isEdited ? String(localized: "Yes") : String(localized: "No"), id: "review.info.edited")
+                        // The out-of-focus check (FocusWarning.swift): said when it judged the photo blurred.
+                        if info.fields["focusCheck"] == SetupRecord.outOfFocus {
+                            row("Focus check", info.fields["focusEdgeWidth"].flatMap(Double.init).map {
+                                String(localized: "Out of focus (edge width \(ShownNumber.fixed($0, decimals: 0)); sharp is about 5)",
+                                       comment: "Review Info: the out-of-focus check judged the photo blurred; the value is the measured edge width")
+                            } ?? String(localized: "Out of focus"), id: "review.info.focusCheck")
+                        }
                     }
                     Section("Setup record") {
                         // The photo's own setup record, as it was written when the photo was taken.
@@ -544,5 +571,26 @@ private struct OptionalReviewKey: ViewModifier {
     let key: ReviewShortcut?
     func body(content: Content) -> some View {
         if let key { content.reviewKey(key) } else { content }
+    }
+}
+
+/// The out-of-focus check of each photo's setup record, by local identifier ("" = none; FocusWarning.swift). Filled by
+/// stretchMode's read of the record (one read of the original per photo) or by outOfFocus.
+final class FocusCheckCache: @unchecked Sendable {
+    static let shared = FocusCheckCache()
+    private let lock = NSLock()
+    private var values: [String: String] = [:]
+    func value(_ id: String) -> String? { lock.lock(); defer { lock.unlock() }; return values[id] }
+    func set(_ id: String, _ v: String) { lock.lock(); values[id] = v; lock.unlock() }
+}
+
+extension ReviewPhotoLibrary {
+    /// The photo's setup record says the out-of-focus check judged it blurred (SetupRecord.focusCheck).
+    func outOfFocus(for asset: PHAsset) async -> Bool {
+        if let known = FocusCheckCache.shared.value(asset.localIdentifier) { return known == SetupRecord.outOfFocus }
+        guard asset.mediaType == .image, let data = await originalData(for: asset) else { return false }
+        let check = SetupRecord.readFields(from: data).fields["focusCheck"] ?? ""
+        FocusCheckCache.shared.set(asset.localIdentifier, check)
+        return check == SetupRecord.outOfFocus
     }
 }

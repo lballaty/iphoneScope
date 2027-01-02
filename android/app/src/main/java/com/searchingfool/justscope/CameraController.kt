@@ -129,6 +129,10 @@
 //               upright orientation is the sensor's less the display's rotation (setDisplayRotation), the level's roll
 //               on the screen; Aspect ratio Auto (AutoAspect; ASPECT_RATIO / ASPECT_CROP) with the crop at the shot's hold;
 //               phoneHold / displayRotation for the screen's icons, the preview and the remote
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): No telescope (the iPhone's): NoTelescopeWatch stepped with the
+//               suggestion rules from the ring finder's fresh typed reason ([NO_TELESCOPE_WATCH] when counting starts or
+//               stops), the finder's reasons tallied every 30 s ([RING_REASONS]); the No scope action through setCameraMode
 
 package com.searchingfool.justscope
 
@@ -3172,6 +3176,20 @@ class CameraController(private val context: Context) {
     /** The last shutter press from a remote, a clicker or the motion trigger (elapsedRealtime): the phone is not held. */
     @Volatile private var lastNotHeldPressMs = 0L
     private var suggestForcedLogged = false
+    /**
+     * No telescope (operator 2027-01-01; SmartSuggestions.kt NoTelescopeWatch): how long Scope mode has looked like no
+     * telescope (main thread), and the ring finder's latest typed reason (analysis thread writes, main reads):
+     * elapsedRealtime ms and whether it says "no dark surround".
+     */
+    private val noTelescopeWatch = NoTelescopeWatch()
+    @Volatile private var ringFinderNoTelescope: Pair<Long, Boolean>? = null
+    /**
+     * The finder's last 10 readings as bits (analysis thread writes, main reads): a telescope counts as seen only at 3
+     * circles in 10 readings (iPhone 12, 2027-01-01: a desk gave one stray circle in 58 readings).
+     */
+    @Volatile private var ringFinderHits = 0
+    private val ringFinderConfirmed: Boolean
+        get() = Integer.bitCount(ringFinderHits and 0x3FF) >= NoTelescopeWatch.RING_HITS_NEEDED
 
     /** The master switch; switched back on, every turned-off kind comes back (Design decision 5). */
     fun setSuggestions(on: Boolean, source: String) {
@@ -3237,7 +3255,24 @@ class CameraController(private val context: Context) {
             if (!ui.ready) return
             val now = nowS()
             if (readyAtMs > 0) suggestEngine.startedAt = readyAtMs / 1000.0
-            var inputs = suggestionInputs()
+            val real = suggestionInputs()
+            var inputs = real
+            // No telescope (operator 2027-01-01): the finder's latest typed reason counts only while fresh (1.5 s; it reads
+            // twice a second in Scope). Logged whenever counting starts or stops, with why.
+            val nowMs = SystemClock.elapsedRealtime()
+            val finder = ringFinderNoTelescope?.let { if (nowMs - it.first <= 1500L) it.second else null }
+            val wasWhy = noTelescopeWatch.why
+            // "Seen": the finder found a circle in 3 of its last 10 readings (one stray circle on a desk is not a telescope).
+            val ntReading = noTelescopeWatch.step(now, real.scope, ringFinderConfirmed, real.zoom, real.mean, finder)
+            inputs = inputs.copy(noTelescopeFor = ntReading.seconds, noTelescopeShare = ntReading.share)
+            if (noTelescopeWatch.why != wasWhy) {
+                DiagnosticsLog.info("suggest.no_telescope_watch", mapOf("why" to noTelescopeWatch.why.ifEmpty { "counting" },
+                    "line" to "no telescope watch [NO_TELESCOPE_WATCH]: " +
+                        (if (noTelescopeWatch.why.isEmpty()) "counting (Scope, no eyepiece circle seen)" else "not counting: ${noTelescopeWatch.why}") +
+                        String.format(java.util.Locale.US, "; zoom %.1f×, mean %s, finder %s", real.zoom,
+                            real.mean?.let { String.format(java.util.Locale.US, "%.3f", it) } ?: "n/a",
+                            finder?.let { if (it) "no dark surround" else "other reason or a ring" } ?: "no fresh reading")))
+            }
             // Debug builds: the device test's fixed measurements for one kind (diagFakeSuggestion, iOS -diagFakeSuggestion).
             LaunchFlags.fakeSuggestion?.let { Suggestion.of(it) }?.let { kind ->
                 inputs = SmartSuggestions.fakeInputs(kind, inputs)
@@ -3336,6 +3371,8 @@ class CameraController(private val context: Context) {
                 }
                 SuggestionAction.PROTECT_HIGHLIGHTS -> updateSettings { it.copy(metering = MeteringMode.HIGHLIGHTS) }
                 SuggestionAction.BRACKET -> updateSettings { it.copy(bracketShots = 3, bracketStepThirds = 3) }
+                // No telescope: the ordinary Scope / No scope switch (logged and refused by it like any switch).
+                SuggestionAction.NO_SCOPE -> setCameraMode(CameraMode.NO_SCOPE, src)
             }
         } finally { aspectSource = null }
     }
@@ -4983,15 +5020,18 @@ class CameraController(private val context: Context) {
             }
             return false
         }
+        var found: EyepieceRing.Result? = null
         val reading = try {
             val (small, smallH) = EyepieceRing.downsample(y, w, h, stride)
-            val found = EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH)
-            ringKeeper.next(found, frameZoom, now, motion.rotationSpeed.toDouble(), small, EyepieceRing.SEARCH_WIDTH, smallH)
+            val f = EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH)
+            found = f
+            ringKeeper.next(f, frameZoom, now, motion.rotationSpeed.toDouble(), small, EyepieceRing.SEARCH_WIDTH, smallH)
         } catch (e: Exception) {
             DiagnosticsLog.warn("eyepiece.ring_failed", mapOf("code" to "RING_CHECK_FAILED",
                 "exception" to e.javaClass.simpleName, "message" to e.message, "frame" to "${w}x$h"))
             return true
         }
+        found?.let { noteRingReason(it, now, frameZoom) }
         frameRing = reading.frame
         val out = ringWatch.measured(reading.result, reading.frame, frameZoom, caps.zoomMax.toDouble(),
             s.exposureMode == ExposureMode.AUTO && !ui.aeLocked)
@@ -5022,6 +5062,37 @@ class CameraController(private val context: Context) {
                 "frameZoom" to frameZoom))
         }
         return true
+    }
+
+    /** Analysis thread: the finder's reasons counted over 30 s in Scope ([RING_REASONS] line), for tuning and the device check. */
+    private val ringReasonTally = HashMap<String, Int>()
+    private var ringReasonTallySinceMs: Long? = null
+
+    /**
+     * Analysis thread (operator 2027-01-01, "No telescope seen"): the finder's own reading (before a kept ring stands in
+     * for it), as a typed reason, for NoTelescopeWatch on the main thread; and the reasons tallied, logged every 30 s.
+     */
+    private fun noteRingReason(found: EyepieceRing.Result, now: Long, frameZoom: Double) {
+        val reasonName = when (found) {
+            is EyepieceRing.Result.Found -> { ringFinderNoTelescope = now to false; "ring" }
+            is EyepieceRing.Result.None -> {
+                ringFinderNoTelescope = now to found.saysNoTelescope
+                // partialArc by how dark its dark side is (tens of levels), as on the iPhone.
+                found.kind.key + (found.dark?.let { "(dark ${(it / 10).toInt() * 10}s)" } ?: "")
+            }
+        }
+        ringFinderHits = ((ringFinderHits shl 1) or (if (found is EyepieceRing.Result.Found) 1 else 0)) and 0x3FF
+        ringReasonTally[reasonName] = (ringReasonTally[reasonName] ?: 0) + 1
+        val since = ringReasonTallySinceMs
+        if (since == null) { ringReasonTallySinceMs = now; return }
+        if (now - since >= 30_000L) {
+            // [RING_REASONS]: what the finder said over 30 s in Scope (tuning the no-telescope reasons; device check).
+            val parts = ringReasonTally.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}" }
+            DiagnosticsLog.info("eyepiece.ring_reasons", mapOf("line" to "eyepiece ring: finder readings over 30 s [RING_REASONS]: $parts; zoom " +
+                String.format(java.util.Locale.US, "%.1f", frameZoom)))
+            ringReasonTally.clear()
+            ringReasonTallySinceMs = now
+        }
     }
 
     /** Zoom just far enough to crop the ring away (the Zoom tab's and the remote's "Fit to eyepiece"). */
@@ -7321,6 +7392,8 @@ class CameraController(private val context: Context) {
         if (!ScopeModeRules.readsEyepieceRing(next.cameraMode)) {
             // No scope meters the whole frame: the ring and its metering correction go (read again back in Scope).
             frameRing = null; publishedRing = null; ringBiasEv = 0.0
+            // No telescope: the finder's readings start again in the next stay in Scope.
+            ringFinderHits = 0; ringFinderNoTelescope = null
             // The ring readers are used on the analysis thread only: replaced there (or here when no camera runs).
             val fresh = { ringWatch = RingWatch(); ringKeeper = RingKeeper() }
             analysisHandler?.post(fresh) ?: fresh()

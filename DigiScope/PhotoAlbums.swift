@@ -8,46 +8,66 @@
 //              "photo name: …" (session shown as ‹session›) and "album: … added|created|skipped (…)".
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 // Created: 2026-12-17
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               photo-save deadlock): PhotoNaming holds no lock of its own; the counter and the mode are in
+//               PhotoNameCounter.swift (build 12 froze: the counter's UserDefaults write ran inside the lock the mode
+//               setter waited for on the main thread). -diagNameCounterStore YES: test counter written to its own key.
 //
 
 import Foundation
 import Photos
 
+/// No lock of its own: the counter and the mode (PhotoNameCounter.swift) each hold theirs only around in-memory values,
+/// never across a UserDefaults write or anything else that can reach SwiftUI (build 12 freeze, 2027-01-01).
 enum PhotoNaming {
     private static let counterKey = "photoNameCounter"
-    private static let lock = NSLock()
+    /// -diagNameCounterStore YES (test launches, savelock.sh): the test counter is written to this key the way the real
+    /// counter is written to its own, so a test exercises the store write without touching the user's counter. Removed
+    /// again by the next test launch without the argument (tidyTestStore).
+    static let testStoreKey = "diagPhotoNameCounter"
 
     /// A test launch (-diagCapture YES): names start TEST_ and go to the "justScope Tests" album.
     static var isTest: Bool { CaptureDiagnostics.isEnabled }
 
-    /// The next name (any thread), e.g. justScope_2026-12-17_2245_Jupiter_Lucky_014.
+    private static func warn(_ line: String) { CaptureDiagnostics.mark(line, level: .warning) }
+
+    private static let realCounter = PhotoNameCounter(read: { UserDefaults.standard.string(forKey: counterKey) },
+                                                      write: { UserDefaults.standard.set($0, forKey: counterKey) },
+                                                      warn: { warn($0) })
     /// Test launches count in memory only, so a test leaves the saved settings as it found them.
-    private static var testCounter: String?
+    private static let testCounter = PhotoNameCounter(read: { nil }, write: nil, warn: { warn($0) })
+    private static let storedTestCounter = PhotoNameCounter(read: { UserDefaults.standard.string(forKey: testStoreKey) },
+                                                            write: { UserDefaults.standard.set($0, forKey: testStoreKey) },
+                                                            warn: { warn($0) })
     /// Until CameraModel sets it: its own starting mode.
-    private static var currentMode: String? = CaptureMode.single.rawValue
+    private static let mode = PhotoNameMode(CaptureMode.single.rawValue, warn: { warn($0) })
 
     /// The camera phone's shooting mode (Single, Burst, Stack, Video, Lucky), set by CameraModel whenever it changes.
     /// Names photos saved without a setup record ("Record setup in photos" off), so the mode is in every name.
     static var cameraMode: String? {
-        get { lock.withLock { currentMode } }
-        set { lock.withLock { currentMode = newValue } }
+        get { mode.value }
+        set { mode.value = newValue }
     }
 
+    /// The next name (any thread), e.g. justScope_2026-12-17_2245_Jupiter_Lucky_014.
     static func next(mode: String?, date: Date = Date(), settings: TransferSettings = TransferSettings.load()) -> String {
-        lock.lock()
-        let today = PhotoNamePattern.day(date)
-        let step: (number: Int, stored: String)
-        if isTest {
-            step = PhotoNamePattern.nextNumber(stored: testCounter, today: today)
-            testCounter = step.stored
-        } else {
-            step = PhotoNamePattern.nextNumber(stored: UserDefaults.standard.string(forKey: counterKey), today: today)
-            UserDefaults.standard.set(step.stored, forKey: counterKey)
-        }
-        lock.unlock()
-        let name = PhotoNamePattern.name(date: date, session: settings.sessionName, mode: mode, number: step.number, test: isTest)
+        let test = isTest
+        let counter = !test ? realCounter
+            : UserDefaults.standard.bool(forKey: "diagNameCounterStore") ? storedTestCounter : testCounter
+        let number = counter.next(today: PhotoNamePattern.day(date))
+        let name = PhotoNamePattern.name(date: date, session: settings.sessionName, mode: mode, number: number, test: test)
         CaptureDiagnostics.mark("photo name: \(PhotoNamePattern.logText(name, session: settings.sessionName))")
         return name
+    }
+
+    /// Test launches (main, at the camera screen's start): removes the test counter key a -diagNameCounterStore launch
+    /// left, so the device's preferences end as they were found. Not in a static initializer (a UserDefaults write
+    /// there would run inside Swift's one-time lock).
+    static func tidyTestStore() {
+        guard isTest, !UserDefaults.standard.bool(forKey: "diagNameCounterStore"),
+              UserDefaults.standard.object(forKey: testStoreKey) != nil else { return }
+        UserDefaults.standard.removeObject(forKey: testStoreKey)
+        CaptureDiagnostics.mark("photo names: test counter key removed (left by a -diagNameCounterStore launch)")
     }
 }
 

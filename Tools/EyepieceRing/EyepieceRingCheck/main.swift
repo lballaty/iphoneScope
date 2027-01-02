@@ -20,6 +20,9 @@
 // Created: 2026-12-19
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): on-scope cases
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): Taubin fit bias and cost
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): typed reasons (daylight noDarkEdge, a cut circle partialArc, a circle
+//               filling the frame noDarkEdge: the No telescope zoom limit; only two kinds say no telescope)
 //
 
 import Foundation
@@ -177,7 +180,7 @@ if case .ring(let g) = twenty {
 // Too little of the circle: a circle as tall as the frame, cut on all four sides, gives none (its radius could not be
 // trusted); a bright disc at the frame's side (a lamp half in view) gives none; the plain picture and the Moon stay none.
 let tooBig = EyepieceRing.find(luma: portrait(60, 96, 0.55 * 160), width: pw, height: ph)
-if case .none(let why) = tooBig { check("circle cut on every side: none", why.contains("of the circle's edge seen") || why.contains("corners"), why) }
+if case .none(let why) = tooBig { check("circle cut on every side: none", why.text.contains("of the circle's edge seen") || why.text.contains("corners"), why.text) }
 else { check("circle cut on every side: none", false, describe(tooBig)) }
 let sideLamp = EyepieceRing.find(luma: portrait(115, 60, 0.35 * 160, inside: 220), width: pw, height: ph)
 if case .ring = sideLamp { check("bright disc at the frame's side: none", false, describe(sideLamp)) } else { check("bright disc at the frame's side: none", true) }
@@ -382,6 +385,41 @@ let kStart = CFAbsoluteTimeGetCurrent()
 for _ in 0..<10_000 { tSink += EyepieceRing.kasaFit(exact)?.2 ?? 0 }
 let kMs = (CFAbsoluteTimeGetCurrent() - kStart) * 1000 / 10_000
 print(String(format: "info: fit of 36 points: Taubin %.4f ms, Kåsa (before) %.4f ms (sink %.0f)", tMs, kMs, tSink))
+
+// Typed reasons (operator 2027-01-01, "No telescope seen"): the suggestion reads the kind, never the text. Daylight with
+// no scope (low contrast, no dark surround) says noDarkEdge; a circle cut on every side (a telescope zoomed in) says
+// partialArc, which is not "no telescope"; a night frame (little bright) is not "no telescope" either.
+func kind(_ r: EyepieceRing.Result) -> EyepieceRing.NoRing.Kind? { if case .none(let n) = r { return n.kind }; return nil }
+func says(_ r: EyepieceRing.Result) -> Bool? { if case .none(let n) = r { return n.saysNoTelescope }; return nil }
+var daylight = [UInt8](repeating: 0, count: pw * ph)
+for y in 0..<ph { for x in 0..<pw { daylight[y * pw + x] = UInt8(140 + 30 * sin(Double(x) * 0.21) * cos(Double(y) * 0.17)) } }
+let dayResult = EyepieceRing.find(luma: daylight, width: pw, height: ph)
+let dayKind = kind(dayResult)
+check("daylight, no scope: typed reason noDarkEdge, says no telescope", dayKind == .noDarkEdge && says(dayResult) == true, "\(String(describing: dayKind))")
+let cutResult = EyepieceRing.find(luma: portrait(60, 80, 0.55 * 160), width: pw, height: ph)
+let cutKind = kind(cutResult)
+check("telescope zoomed in a little (circle radius 0.55, cut on every side, black surround): partialArc, not 'no telescope'",
+      cutKind == .partialArc && says(cutResult) == false, "\(String(describing: cutKind))")
+// A room's arc (device, desk 2027-01-01: partialArc with the dark side at 50–69 of 255) counts; a black one never.
+check("partialArc with a dark side of 55 says no telescope; of 6 (black) does not",
+      EyepieceRing.NoRing(.partialArc, "x", dark: 55).saysNoTelescope && !EyepieceRing.NoRing(.partialArc, "x", dark: 6).saysNoTelescope)
+check("the desk's notOnCircle (53 of 58 readings at 1×) says no telescope", EyepieceRing.NoRing(.notOnCircle, "x").saysNoTelescope)
+// Zoomed in further the circle fills the frame and the dark corners are too small to tell: that also reads "no dark
+// edge", which is why the suggestion asks for zoom ≤ SmartSuggestions.noTelescopeMaxZoom (1.2×: the largest circle
+// measured on the scope, radius 0.42 at 60×, is 0.50 there and is found whole).
+let fillKind = kind(EyepieceRing.find(luma: portrait(60, 80, 0.7 * 160), width: pw, height: ph))
+check("circle filling the frame (radius 0.7) reads noDarkEdge: the zoom limit is needed", fillKind == .noDarkEdge, "\(String(describing: fillKind))")
+if case .ring = EyepieceRing.find(luma: portrait(60, 80, 0.50 * 160), width: pw, height: ph) {
+    check("the 60× circle (0.42) at 1.2× (radius 0.50) is still found whole", true)
+} else { check("the 60× circle (0.42) at 1.2× (radius 0.50) is still found whole", false) }
+let nightResult = EyepieceRing.find(luma: portrait(60, 80, 16, inside: 230), width: pw, height: ph)
+check("night (the Moon alone): not 'no telescope'", kind(nightResult) != nil && says(nightResult) == false, "\(String(describing: kind(nightResult)))")
+check("dark, plain or unknown pictures never say no telescope",
+      ([.brightAreaTooSmall, .oneBrightness, .frameTooSmall, .noFrame, .other, .partialArc] as [EyepieceRing.NoRing.Kind]).allSatisfy { !$0.noCircleFound })
+check("the daylight reasons are noDarkEdge and cornersNotDark",
+      EyepieceRing.NoRing.Kind.allCases.filter(\.daylight) == [.noDarkEdge, .cornersNotDark])
+let literal: EyepieceRing.NoRing = "x"
+check("a string literal is an .other reason with its text", literal.kind == .other && literal.text == "x" && "\(literal)" == "x")
 
 print(failures == 0 ? "EyepieceRingCheck: all passed" : "EyepieceRingCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

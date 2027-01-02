@@ -6,6 +6,8 @@
                operator); the card sentences use the same terms (Série, Skládání, Lucky, Úspora energie, ISO auto).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
   Created: 2026-12-31
+  Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a08f7c27d5a372940): noTelescope texts (the iPhone's Czech wording)
 -->
 <resources>
     <string name="suggestions">Návrhy</string>
@@ -39,4 +41,7 @@
     <string name="suggest_backlit_bracket">Jasné pozadí, tmavý objekt: expoziční řada 3 snímků zachytí obojí.</string>
     <string name="suggest_action_bracket">Řada</string>
     <string name="suggest_why_backlit">Navrženo, protože část obrazu je přepálená, zatímco většina je tmavá.</string>
+    <string name="suggest_no_telescope">Dalekohled není vidět: ostření je pevně na nekonečnu.</string>
+    <string name="suggest_action_no_scope">Bez dalekohledu</string>
+    <string name="suggest_why_no_telescope">Navrženo, protože asi 20 sekund je obraz světlý a kolem něj není tmavý kruh okuláru. Bez dalekohledu ostří automaticky.</string>
 </resources>

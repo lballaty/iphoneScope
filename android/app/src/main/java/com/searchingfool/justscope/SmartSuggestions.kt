@@ -2,31 +2,39 @@
 // Description: Smart suggestions (plan E29, build 13 first rules; Design/Smart-Suggestions.md), the port of the iPhone's
 //              DigiScope/SmartSuggestions.swift with the same names, thresholds and timing: the rules that decide when a
 //              small one-tap suggestion chip offers a better way to take the picture under adverse conditions. Never acts
-//              by itself: the chip only appears, and nothing changes until the person taps its action. Six kinds:
+//              by itself: the chip only appears, and nothing changes until the person taps its action. Seven kinds:
 //                power:            battery <= 20 % unplugged, Battery saver or a hot phone during a heavy mode -> power saver;
 //                handheldShake:    hand-held with Lucky, a Stack that will blur, or a slow single shutter -> Burst;
 //                lowLightHandheld: dim and hand-held at a shutter slower than one that stays sharp -> ISO Auto at that shutter;
 //                lowLightMounted:  dim on a still mount in Single/Burst -> Stack (very dark in Stack 12 -> a 50-frame stack);
 //                shimmer:          heat shimmer at high zoom on a still mount -> Lucky (kept for parity; Android feeds no
 //                                  shimmer measure, so it never fires there: android/PARITY.md section 0o);
-//                backlit:          blown highlights with a dark subject -> Protect highlights (a bracket on a still mount).
+//                backlit:          blown highlights with a dark subject -> Protect highlights (a bracket on a still mount);
+//                noTelescope:      Scope mode ~20 s in daylight with no eyepiece circle ever seen -> No scope (NoTelescopeWatch).
 //              Evaluated twice a second by CameraController from values it already keeps (no per-frame work). A rule must
 //              hold 3 s; at most one chip every 3 minutes, each kind at most every 10 minutes, a dismissed kind stays
-//              quiet for the session in that mode; never while shooting, mounting, very shaky or in the first 5 s.
+//              quiet for the session in that mode; never while shooting, mounting or in the first 5 s, and while very shaky
+//              only noTelescope.
 //              Pure Kotlin (SmartSuggestionsTest); SuggestionChip.kt draws the chip.
 //              Android addition: SuggestionInputs.sensorKnown (false on a phone without a gyroscope: no motion sample is
 //              recorded, so neither hand-held nor mounted is decided from the sensors).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): noTelescope kind (No scope action), NoTelescopeWatch (the iPhone's);
+//               noTelescope is judged before the very-shaky guard
 
 package com.searchingfool.justscope
 
 import java.util.Locale
 
-/** A kind of suggestion; [key] is the id in the log and the stored "don't suggest again" list (the iPhone's raw value). */
+/**
+ * A kind of suggestion; [key] is the id in the log and the stored "don't suggest again" list (the iPhone's raw value).
+ * noTelescope (operator 2027-01-01): Scope mode, daylight, no eyepiece circle in the picture -> No scope.
+ */
 enum class Suggestion(val key: String) {
     POWER("power"), HANDHELD_SHAKE("handheldShake"), LOW_LIGHT_HANDHELD("lowLightHandheld"),
-    LOW_LIGHT_MOUNTED("lowLightMounted"), SHIMMER("shimmer"), BACKLIT("backlit");
+    LOW_LIGHT_MOUNTED("lowLightMounted"), SHIMMER("shimmer"), BACKLIT("backlit"), NO_TELESCOPE("noTelescope");
 
     companion object {
         fun of(key: String): Suggestion? = entries.firstOrNull { it.key == key }
@@ -36,7 +44,7 @@ enum class Suggestion(val key: String) {
 /** What the chip's one tap does (carried out by the camera phone through its ordinary functions). */
 enum class SuggestionAction(val key: String) {
     POWER_SAVER("powerSaver"), BURST("burst"), ISO_AUTO("isoAuto"), STACK("stack"), LONG_STACK("longStack"),
-    LUCKY("lucky"), PROTECT_HIGHLIGHTS("protectHighlights"), BRACKET("bracket"),
+    LUCKY("lucky"), PROTECT_HIGHLIGHTS("protectHighlights"), BRACKET("bracket"), NO_SCOPE("noScope"),
 }
 
 /** What the person did with a chip, or why it went without an answer. */
@@ -111,6 +119,12 @@ data class SuggestionInputs(
     val busy: Boolean = false,
     /** Nobody sees a chip (the camera phone's screen is dark). */
     val unseen: Boolean = false,
+    /**
+     * No telescope (NoTelescopeWatch.step): seconds the "Scope mode, no eyepiece circle, daylight" conditions have held,
+     * 0 when they do not; and the share of the finder's readings over that time that said "no dark surround".
+     */
+    val noTelescopeFor: Double = 0.0,
+    val noTelescopeShare: Double? = null,
 )
 
 /** A chip on screen: which kind, its action, when it appeared, and the values its text names. */
@@ -191,6 +205,23 @@ object SmartSuggestions {
     const val LONG_STACK_FRAMES = 50
     /** A remote, clicker or trigger press this recent means the phone is not held (seconds). */
     const val REMOTE_PRESS_RECENT = 10.0
+    /**
+     * No telescope (field session 2027-01-01: 64 min in Scope without a telescope, every photo blurred, nothing said):
+     * the conditions must hold this long before the rule applies; with the 3 s hold the chip appears after about 20 s.
+     */
+    const val NO_TELESCOPE_HOLD = 17.0
+    /**
+     * … at a zoom where a real eyepiece circle is found whole: the largest measured on the scope (radius 0.42 of the
+     * height at 1×, 60×) is 0.50 at 1.2× and found; past about 0.55 only an arc is in view, and a circle filling the
+     * frame reads "no dark edge" like daylight (EyepieceRingTest).
+     */
+    const val NO_TELESCOPE_MAX_ZOOM = 1.2
+    /**
+     * … with at least this share of the finder's readings saying "no dark surround" (EyepieceRing.NoRingKind
+     * .saysNoTelescope), from at least this many readings (2 a second).
+     */
+    const val NO_TELESCOPE_SHARE_NEEDED = 0.8
+    const val NO_TELESCOPE_MIN_READINGS = 20
 
     /** The iPhone's mode raw value, as in the log and the dismissal key. */
     fun modeKey(m: ShootMode): String = when (m) {
@@ -262,19 +293,26 @@ object SmartSuggestions {
         s.mode == ShootMode.STACK || s.mode == ShootMode.LUCKY || s.mode == ShootMode.VIDEO || longExposure(s) || s.bracketOn
 
     /**
-     * The suggestion that applies now, most important first (very shaky suppresses all), leaving out the turned-off kinds;
-     * null when none. [share] is the not-still share over the window, [shimmer] the window's median shimmer.
+     * The suggestion that applies now, most important first (very shaky suppresses all but noTelescope),
+     * leaving out the turned-off kinds; null when none. [share] is the not-still share over the window, [shimmer] the
+     * window's median shimmer.
      */
     fun applicable(s: SuggestionInputs, share: Double?, shimmer: Double?, off: Set<Suggestion>): Pair<Suggestion, SuggestionAction>? {
-        if (s.veryShaky) return null
+        val noTelescope = s.scope && s.noTelescopeFor >= NO_TELESCOPE_HOLD
+        // Very shaky suppresses every kind but No telescope: a phone held by hand in Scope mode is what the field session
+        // looked like (the shake dot read "shaking" most of the hour), and the fix is the same however it is held.
+        if (s.veryShaky) {
+            return if (noTelescope && Suggestion.NO_TELESCOPE !in off) Suggestion.NO_TELESCOPE to SuggestionAction.NO_SCOPE else null
+        }
+        val list = mutableListOf<Pair<Suggestion, SuggestionAction>>()
+        val power = !s.powerSaverOn && heavy(s) && ((s.batteryUnplugged ?: 100) <= LOW_BATTERY || s.lowPowerMode || s.hot)
+        if (power) list += Suggestion.POWER to SuggestionAction.POWER_SAVER
+        // No telescope next after power.
+        if (noTelescope) list += Suggestion.NO_TELESCOPE to SuggestionAction.NO_SCOPE
         val held = handheld(share, s.remotePressRecent)
         val still = mounted(share, s.remotePressRecent)
         val photo = s.mode != ShootMode.VIDEO
         val singleOrBurst = s.mode == ShootMode.SINGLE || s.mode == ShootMode.BURST
-        val list = mutableListOf<Pair<Suggestion, SuggestionAction>>()
-        if (!s.powerSaverOn && heavy(s) && ((s.batteryUnplugged ?: 100) <= LOW_BATTERY || s.lowPowerMode || s.hot)) {
-            list += Suggestion.POWER to SuggestionAction.POWER_SAVER
-        }
         if (held && photo) {
             val slowSingle = s.mode == ShootMode.SINGLE && (s.exposure >= SLOW_SHUTTER * 0.999 || longExposure(s)) && blurBad(s)
             if (s.mode == ShootMode.LUCKY || (s.mode == ShootMode.STACK && (blurBad(s) || magnified(s))) || slowSingle) {
@@ -317,7 +355,9 @@ object SmartSuggestions {
             "picture ${f(s.pictureSpeed, "%.0f")} px/s blur ${f(blur(s), "%.2f")} px, shimmer ${f(shimmer, "%.2f")} px, " +
             "battery ${s.batteryUnplugged?.let { "$it %" } ?: "charging"}, lowPower ${if (s.lowPowerMode) "yes" else "no"}, " +
             "hot ${if (s.hot) "yes" else "no"}, saver ${if (s.powerSaverOn) "on" else "off"}, " +
-            "metering ${if (s.meteringHighlights) "highlights" else "other"}, bracket ${if (s.bracketOn) "on" else "off"}"
+            "metering ${if (s.meteringHighlights) "highlights" else "other"}, bracket ${if (s.bracketOn) "on" else "off"}" +
+            (if (s.scope) String.format(Locale.US, ", no telescope %.0f s", s.noTelescopeFor) +
+                " (finder ${s.noTelescopeShare?.let { String.format(Locale.US, "%.0f %%", it * 100) } ?: "n/a"} no dark surround)" else "")
     }
 
     /** The turned-off kinds from their stored form ("backlit,power"); unknown names are dropped. */
@@ -348,6 +388,7 @@ object SmartSuggestions {
         Suggestion.LOW_LIGHT_MOUNTED -> if (chip.action == SuggestionAction.LONG_STACK) ChipText.LOW_MOUNTED_LONG else ChipText.LOW_MOUNTED_STACK
         Suggestion.SHIMMER -> ChipText.SHIMMER
         Suggestion.BACKLIT -> if (chip.action == SuggestionAction.BRACKET) ChipText.BACKLIT_BRACKET else ChipText.BACKLIT_PROTECT
+        Suggestion.NO_TELESCOPE -> ChipText.NO_TELESCOPE
     }
 
     /** The real value a reason text names (battery %, suggested shutter, zoom), or null. */
@@ -368,6 +409,7 @@ object SmartSuggestions {
         SuggestionAction.LUCKY -> "suggest_action_lucky"
         SuggestionAction.PROTECT_HIGHLIGHTS -> "suggest_action_protect"
         SuggestionAction.BRACKET -> "suggest_action_bracket"
+        SuggestionAction.NO_SCOPE -> "suggest_action_no_scope"
     }
 
     /** The card's one more sentence, string resource name. */
@@ -378,6 +420,7 @@ object SmartSuggestions {
         Suggestion.LOW_LIGHT_MOUNTED -> "suggest_why_low_light_mounted"
         Suggestion.SHIMMER -> "suggest_why_shimmer"
         Suggestion.BACKLIT -> "suggest_why_backlit"
+        Suggestion.NO_TELESCOPE -> "suggest_why_no_telescope"
     }
 
     /** The reason texts each kind can show. */
@@ -398,8 +441,75 @@ object SmartSuggestions {
             Suggestion.LOW_LIGHT_MOUNTED -> base.copy(iso = 2000.0, exposure = 1.0 / 30, mean = 0.08)
             Suggestion.SHIMMER -> base.copy(zoom = 4.0, shimmer = 0.8)
             Suggestion.BACKLIT -> base.copy(mean = 0.3, clipped = 0.05)
+            Suggestion.NO_TELESCOPE -> base.copy(scope = true, zoom = 1.0, noTelescopeFor = 30.0, noTelescopeShare = 1.0)
         }
     }
+}
+
+/**
+ * How long Scope mode has looked like "no telescope" (operator 2027-01-01; SmartSuggestions.NO_TELESCOPE_*; the iPhone's
+ * NoTelescopeWatch), stepped with the rules twice a second from values the app already has: the mode, the published
+ * eyepiece ring (seen or kept), the zoom, the statistics' mean brightness and the ring finder's latest typed reason.
+ * Counting needs, all the time: Scope mode; no ring seen or kept since Scope was entered (a ring seen once means a
+ * telescope, and the count stops for the rest of that stay in Scope); zoom at most NO_TELESCOPE_MAX_ZOOM (a real circle
+ * would be in view); the picture brighter than SmartSuggestions.DARK_MEAN (a night sky never counts). Over the time
+ * counted, at least NO_TELESCOPE_SHARE_NEEDED of the finder's readings must say "no dark surround" (daylight reasons
+ * only; "only N° of the circle's edge seen" is a telescope zoomed in and counts against). Pure; SmartSuggestionsTest has
+ * its truth table. Not thread-safe: CameraController steps it on the main thread.
+ */
+class NoTelescopeWatch {
+    companion object {
+        /** The ring input means "the finder found a circle in this many of its last 10 readings" (the caller counts). */
+        const val RING_HITS_NEEDED = 3
+    }
+    var inScope = false
+        private set
+    var ringSeenInScope = false
+        private set
+    /** When the conditions last started to hold; null when they do not. */
+    var since: Double? = null
+        private set
+    private val readings = ArrayList<Boolean>()
+    /** Why it is not counting now ("" when counting), for the log when it changes. */
+    var why = "not in Scope"
+        private set
+
+    data class Reading(val seconds: Double, val share: Double?)
+
+    /** [finderSaysNoTelescope]: the finder's latest reading (null = none fresh: the ring search is off or was skipped). */
+    fun step(now: Double, scope: Boolean, ringFound: Boolean, zoom: Double, mean: Double?, finderSaysNoTelescope: Boolean?): Reading {
+        if (scope && !inScope) ringSeenInScope = false
+        inScope = scope
+        if (scope && ringFound) ringSeenInScope = true
+        val reason = when {
+            !scope -> "not in Scope"
+            ringSeenInScope -> "an eyepiece circle was seen in this stay in Scope"
+            zoom > SmartSuggestions.NO_TELESCOPE_MAX_ZOOM + 1e-6 ->
+                String.format(Locale.US, "zoom over %.1f×", SmartSuggestions.NO_TELESCOPE_MAX_ZOOM)
+            mean != null && mean > SmartSuggestions.DARK_MEAN -> ""
+            mean == null -> "no brightness reading"
+            else -> String.format(Locale.US, "dark (mean at most %.2f)", SmartSuggestions.DARK_MEAN)
+        }
+        why = reason
+        if (reason.isNotEmpty()) {
+            since = null
+            readings.clear()
+            return Reading(0.0, null)
+        }
+        val start = since ?: now.also { since = it }
+        if (finderSaysNoTelescope != null) {
+            readings += finderSaysNoTelescope
+            // The last 20 s (2 readings a second), so an hour in Scope keeps a small window.
+            if (readings.size > 40) readings.subList(0, readings.size - 40).clear()
+        }
+        if (readings.size < SmartSuggestions.NO_TELESCOPE_MIN_READINGS) {
+            return Reading(0.0, if (readings.isEmpty()) null else share())
+        }
+        val s = share()
+        return Reading(if (s >= SmartSuggestions.NO_TELESCOPE_SHARE_NEEDED) now - start else 0.0, s)
+    }
+
+    private fun share(): Double = if (readings.isEmpty()) 0.0 else readings.count { it }.toDouble() / readings.size
 }
 
 /** A chip's reason text: its kind and string resource name (values/strings_suggestions.xml). */
@@ -415,6 +525,7 @@ enum class ChipText(val kind: Suggestion, val res: String) {
     SHIMMER(Suggestion.SHIMMER, "suggest_shimmer"),
     BACKLIT_PROTECT(Suggestion.BACKLIT, "suggest_backlit_protect"),
     BACKLIT_BRACKET(Suggestion.BACKLIT, "suggest_backlit_bracket"),
+    NO_TELESCOPE(Suggestion.NO_TELESCOPE, "suggest_no_telescope"),
 }
 
 /** What one step or answer of the engine reports, for the caller to log and show. */

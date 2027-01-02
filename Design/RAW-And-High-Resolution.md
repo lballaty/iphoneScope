@@ -4,8 +4,8 @@
 **Description:** RAW beyond Single 1× (Burst, Stack, zoomed shots, Repeat), Apple ProRAW, 48 MP photos and Android's maximum-resolution mode: what each phone can do, the rules both apps follow, the logging, and the decisions made overnight for the operator to review.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
 **Created:** 2026-12-30
-**Last Updated:** 2026-12-31
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, android-rawgaps: Android Burst RAW, long-stack TIFF, Full resolution, still-quality check, section 6)
+**Last Updated:** 2027-01-01
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 13 log privacy: the [PHOTO_SAVED] name shows the session as ‹session›)
 
 ## 1. Capability matrix (from Design/Research-Camera-Modes-And-Newest-Phones.md)
 
@@ -32,7 +32,7 @@ Facts used (Apple's `AVCapturePhotoOutput.h`, iOS SDK on this Mac): Bayer RAW ne
 ## 3. Logging (always on)
 
 - `[RAW_PLAN]` per shot: `raw plan [RAW_PLAN] shot=single zoom=2.06: Bayer RAW of the whole sensor at 1x right after the photo (zoomed in)`, and `raw formats [RAW_PLAN] at start: Bayer …, ProRAW none (supported false, enabled false)` per camera.
-- `[PHOTO_SAVED]` per saved item: `photo saved [PHOTO_SAVED] name=… photo=HEIC 4032x3024 2.1 MB raw=Bayer DNG 4032x3024 11.8 MB (whole sensor at 1x, …)` (header reads only, no decoding). Android writes it in `photo.saved` (photo) and `raw.saved` (DNG), which are separate gallery items there.
+- `[PHOTO_SAVED]` per saved item: `photo saved [PHOTO_SAVED] name=… photo=HEIC 4032x3024 2.1 MB raw=Bayer DNG 4032x3024 11.8 MB (whole sensor at 1x, …)` (header reads only, no decoding). The name shows the session part as `‹session›` (`PhotoNamePattern.logText`, as the "photo name:" line; checked by RawRulesCheck and the PhotoNameLogs scan). Android writes it in `photo.saved` (photo) and `raw.saved` (DNG), which are separate gallery items there.
 - `[PHOTO_RESOLUTION]` at start, after a camera change and on a change of the choice; Full refusals for storage.
 - The whole-sensor RAW: the zoom change, `zoom put back to 2.06x after N ms`, its size, failure or 15 s give-up.
 

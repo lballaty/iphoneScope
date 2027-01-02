@@ -9,10 +9,13 @@
 //              Single only); the log lines' codes; and a source scan that the app wires them (ProRAW enabled only where
 //              supported, the zoom put back after the whole-sensor RAW, PHOTO_SAVED written by the Photos save, the
 //              UI hides the kind and size choices on cameras without them). Exit 1 on any failure.
-//              Build: xcrun swiftc -o /tmp/RawRulesCheck Tools/RawCapture/RawRulesCheck/main.swift DigiScope/RawAndResolution.swift
+//              Build: xcrun swiftc -o /tmp/RawRulesCheck Tools/RawCapture/RawRulesCheck/main.swift DigiScope/RawAndResolution.swift \
+//                     DigiScope/PhotoNamePattern.swift
 //              Run: /tmp/RawRulesCheck DigiScope   (run by Tools/run-mac-checks.sh)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/rawhighres)
 // Created: 2026-12-30
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 13 log privacy): the PHOTO_SAVED name shows the session as ‹session› (needs PhotoNamePattern.swift)
 //
 
 import Foundation
@@ -104,13 +107,18 @@ let p1 = RawRule.planLine(.single, plan(.single, zoomed: true), zoom: 2)
 check("RAW_PLAN code and words", p1.contains("[RAW_PLAN]") && p1.contains("shot=single") && p1.contains("whole sensor at 1x"), p1)
 let p2 = RawRule.planLine(.burst, plan(.burst, burst: 20), zoom: 1)
 check("RAW_PLAN says why skipped", p2.contains("no RAW: burst of more than 10 frames"), p2)
-let saved = SavedPhotoLine.text(name: "TEST_x", photo: .init(format: "HEIC", size: twelve[0], bytes: 2_100_000),
+let saved = SavedPhotoLine.text(name: "TEST_x", session: "", photo: .init(format: "HEIC", size: twelve[0], bytes: 2_100_000),
                                 raw: .init(format: "DNG", size: twelve[0], bytes: 11_800_000), rawKind: .bayer, rawNote: "whole sensor at 1x")
 check("PHOTO_SAVED carries format, size, bytes and RAW kind",
       saved.contains("[PHOTO_SAVED]") && saved.contains("photo=HEIC 4032x3024 2.1 MB") && saved.contains("raw=Bayer DNG 4032x3024 11.8 MB")
       && saved.contains("whole sensor"), saved)
-let noRaw = SavedPhotoLine.text(name: nil, photo: .init(format: "TIFF", size: twelve[0], bytes: 50_000_000), raw: nil, rawKind: nil)
+let noRaw = SavedPhotoLine.text(name: nil, session: "", photo: .init(format: "TIFF", size: twelve[0], bytes: 50_000_000), raw: nil, rawKind: nil)
 check("PHOTO_SAVED without RAW", noRaw.contains("raw=none") && noRaw.contains("photo=TIFF"), noRaw)
+// Build 13: the name carries the session the person typed; the log shows it as ‹session›, like "photo name:".
+let sessioned = SavedPhotoLine.text(name: "justScope_2027-01-01_2201_Secret-Place_Single_003", session: "Secret Place",
+                                    photo: .init(format: "HEIC", size: twelve[0], bytes: 2_100_000), raw: nil, rawKind: nil)
+check("PHOTO_SAVED hides the session name", !sessioned.contains("Secret")
+      && sessioned.contains("name=justScope_2027-01-01_2201_‹session›_Single_003 "), sessioned)
 check("formats from types", SavedPhotoLine.format(uti: "public.heic") == "HEIC" && SavedPhotoLine.format(uti: "com.adobe.raw-image") == "DNG"
       && SavedPhotoLine.format(uti: "public.tiff") == "TIFF")
 let res = ResolutionRule.line(mode: "noScope", choice: .full, sizes: pro14Sizes, when: "at start")

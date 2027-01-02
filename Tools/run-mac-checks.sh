@@ -88,6 +88,17 @@
 # Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               worktree-agent-aa3393fb1cae6c56d): CameraOnly (test-camera-only.sh: no part touches the remote in a
 #               camera-only run) and OffLimits (test-off-limits.sh: off-limits and operator devices refused before a claim)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a08f7c27d5a372940): FocusWarningCheck (out-of-focus edge-width measure on synthetic sharp
+#               and blurred pictures, the warning's rules); SmartSuggestionsCheck covers No telescope seen;
+#               (photo-save deadlock): PhotoNamingLockCheck (no lock held across UserDefaults/notifications; fails on the
+#               build 12 freeze with a timeout; source scan of every lock region in DigiScope/)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 archive stamp): ArchiveStamp (Tools/Release/check-archive-stamp.sh --self-test: an archive
+#               without JustScopeBuildDate/JustScopeRevision, with a -dirty revision or a broken signature fails)
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 13 log privacy): PhotoNameLogs (check-photo-name-logs.py: photo names reach the log only with the
+#               session as ‹session›); RawRulesCheck also builds PhotoNamePattern.swift
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -115,6 +126,7 @@ CHECKS=(
   "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "PhotoNaming/PhotoNamingLockCheck|$D/PhotoNameCounter.swift $D/PhotoNamePattern.swift|$D"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
   "PublisherLinks/PublisherLinksCheck|$D/PublisherLinks.swift|$ROOT"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
@@ -136,6 +148,7 @@ CHECKS=(
   "WhiteBalance/WhiteBalancePresetCheck|$D/WhiteBalancePreset.swift $D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
   "SmartSuggestions/SmartSuggestionsCheck|$D/SmartSuggestions.swift|$ROOT"
+  "FocusWarning/FocusWarningCheck|$D/FocusWarning.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
   "Pairing/PairingCryptoCheck|$D/PairingCrypto.swift|"
   "Pairing/PairingHandshakeCheck|$D/PairingHandshake.swift $D/PairingCrypto.swift|"
@@ -167,7 +180,7 @@ CHECKS=(
   "ReviewMeasurements/VideoFrameCheck|$D/Review/VideoFrameRecord.swift $D/VideoSettings.swift $D/Review/ReviewFilter.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
   "AspectRatio/AspectRatioCheck|$D/AspectRatio.swift|$D"
   "Metering/MeteringCheck|$D/Metering.swift $D/Bracketing.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/LiveLuma.swift $D/Review/BlownBlink.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|$D"
-  "RawCapture/RawRulesCheck|$D/RawAndResolution.swift|$D"
+  "RawCapture/RawRulesCheck|$D/RawAndResolution.swift $D/PhotoNamePattern.swift|$D"
   "RawCapture/StackTIFFCheck|$D/StackTIFF.swift|"
   "ShutterDelay/ShutterDelayCheck|$D/ShutterDelay.swift|$D"
   "AspectRatio/AspectCropFileCheck|$D/AspectRatio.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/DiagnosticsText.swift $D/PhoneHold.swift|"
@@ -204,6 +217,18 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
+# ArchiveStamp: the archive check every export/upload must pass finds a missing build stamp (the build 12 archive
+# shipped without JustScopeBuildDate/JustScopeRevision, 2027-01-01; Tools/Release/README.md).
+if wanted ArchiveStamp; then
+  if zsh Tools/Release/check-archive-stamp.sh --self-test > "$OUT/ArchiveStamp.log" 2>&1; then report ArchiveStamp 1
+  else report ArchiveStamp 0 "$(grep -m1 FAIL "$OUT/ArchiveStamp.log") ($OUT/ArchiveStamp.log)"; fi
+fi
+# PhotoNameLogs: no log line carries a photo name with the typed session name; every photo name reaches the log through
+# PhotoNamePattern.logText (build 13: [PHOTO_SAVED] and [PHOTO_ORIENTATION] logged the full name, 2027-01-01).
+if wanted PhotoNameLogs; then
+  if python3 -I Tools/PhotoNaming/check-photo-name-logs.py "$ROOT" > "$OUT/PhotoNameLogs.log" 2>&1; then report PhotoNameLogs 1
+  else report PhotoNameLogs 0 "$(grep -m1 FAIL "$OUT/PhotoNameLogs.log") ($OUT/PhotoNameLogs.log)"; fi
+fi
 # AppName: the Mac menu bar shows the localized CFBundleName, which once said DigiScope (2026-12-17). Every
 # language of both app names must read justScope.
 if wanted AppName; then
