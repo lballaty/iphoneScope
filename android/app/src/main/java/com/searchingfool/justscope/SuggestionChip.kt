@@ -8,6 +8,8 @@
 //              the answers are logged by CameraController.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
 // Created: 2026-12-31
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): the No telescope chip (reason, "Switch to No scope", its card sentence)
 
 package com.searchingfool.justscope
 
@@ -60,6 +62,7 @@ private fun chipTextRes(t: ChipText): Int = when (t) {
     ChipText.SHIMMER -> R.string.suggest_shimmer
     ChipText.BACKLIT_PROTECT -> R.string.suggest_backlit_protect
     ChipText.BACKLIT_BRACKET -> R.string.suggest_backlit_bracket
+    ChipText.NO_TELESCOPE -> R.string.suggest_no_telescope
 }
 
 private fun actionRes(a: SuggestionAction): Int = when (a) {
@@ -71,6 +74,7 @@ private fun actionRes(a: SuggestionAction): Int = when (a) {
     SuggestionAction.LUCKY -> R.string.suggest_action_lucky
     SuggestionAction.PROTECT_HIGHLIGHTS -> R.string.suggest_action_protect
     SuggestionAction.BRACKET -> R.string.suggest_action_bracket
+    SuggestionAction.NO_SCOPE -> R.string.suggest_action_no_scope
 }
 
 private fun whyRes(k: Suggestion): Int = when (k) {
@@ -80,6 +84,7 @@ private fun whyRes(k: Suggestion): Int = when (k) {
     Suggestion.LOW_LIGHT_MOUNTED -> R.string.suggest_why_low_light_mounted
     Suggestion.SHIMMER -> R.string.suggest_why_shimmer
     Suggestion.BACKLIT -> R.string.suggest_why_backlit
+    Suggestion.NO_TELESCOPE -> R.string.suggest_why_no_telescope
 }
 
 /** The reason as shown, with its real value (battery %, suggested shutter, zoom). */

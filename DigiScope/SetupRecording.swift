@@ -17,6 +17,8 @@
 //               feat/aspectratio): photos cropped to the aspect ratio before the record is written; ratio and rectangle in it
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 meterbracket): the metering choice and its correction in the record
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               worktree-agent-a08f7c27d5a372940): the out-of-focus check in the record
 //
 
 import AVFoundation
@@ -78,6 +80,8 @@ extension CameraModel {
         r.pictureShadows = Double(picture.shadows)
         r.pictureHighlights = Double(picture.highlights)
         r.shakeLevel = shake
+        // The out-of-focus check at the save (FocusWarningCamera.swift): Review marks a photo recorded "Out of focus".
+        recordFocusCheck(&r)
         if let shot { r = r.forShot(shot, keptIndex: keptIndex, keptCount: keptCount) }
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: r.thermalState = "nominal"

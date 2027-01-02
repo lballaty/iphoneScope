@@ -8,6 +8,8 @@
                has its texts and that they fit two lines at 320 dp).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, worktree-agent-a13a9803975018289, E29)
   Created: 2026-12-31
+  Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                worktree-agent-a08f7c27d5a372940): noTelescope texts (the iPhone's SmartSuggestionsView wording)
 -->
 <resources>
     <!-- ⋯ → Screen and power → Tips and suggestions › → Suggestions. -->
@@ -49,4 +51,8 @@
     <string name="suggest_backlit_bracket">Bright background, dark subject: a 3-photo bracket keeps both.</string>
     <string name="suggest_action_bracket">Bracket</string>
     <string name="suggest_why_backlit">Suggested because part of the picture is blown out while most of it is dark.</string>
+    <!-- noTelescope: Scope mode in daylight and no eyepiece circle seen for about 20 s. -->
+    <string name="suggest_no_telescope">No telescope seen: focus is fixed at infinity.</string>
+    <string name="suggest_action_no_scope">Switch to No scope</string>
+    <string name="suggest_why_no_telescope">Suggested because for about 20 seconds the picture has been bright with no dark eyepiece circle around it. No scope focuses automatically.</string>
 </resources>

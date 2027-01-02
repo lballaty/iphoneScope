@@ -82,7 +82,8 @@
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 gate 2 fixes): the tip "!" is told when the level line is drawn, and keeps clear of it
 // Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               photo-save deadlock): ModeFlipProbe (test launches: mode switches during saves, savelock.sh)
+//               worktree-agent-a08f7c27d5a372940): the out-of-focus warning over the photo (FocusWarningView.swift);
+//               (photo-save deadlock): ModeFlipProbe (test launches: mode switches during saves, savelock.sh)
 //
 
 import AVKit
@@ -806,7 +807,9 @@ struct CameraScreen: View {
                 }
                 // No scope's level line (E23 Q4): across the middle of the photo; never magnified by the loupe.
                 if levelLine && !camera.screenDark && !loupe {
-                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn ? camera.levelPitch : nil,
+                    // The tilt reading steps aside while a suggestion chip shows (a narrow chip reaches the photo's
+                    // middle on a 320 pt phone: layout matrix 2027-01-01, "7° down" under the chip's text).
+                    LevelIndicator(roll: camera.levelTilt, pitch: levelPitchOn && camera.suggestion == nil ? camera.levelPitch : nil,
                                    calibrated: camera.levelPitchCalibrated)
                         .position(x: LoupeView.pictureRect(in: previewSize).midX, y: LoupeView.pictureRect(in: previewSize).midY)
                 }
@@ -851,6 +854,15 @@ struct CameraScreen: View {
                                   bottomInset: (fullScreen ? 96 : 8) + chipLift, phone: "camera phone") { chip, answer in
                     camera.handle(.suggestion(kind: chip.kind.rawValue, answer: answer.rawValue))
                 }
+                // Out-of-focus warning (FocusWarningView.swift, operator 2027-01-01): top middle of the photo, large; a tap
+                // hides it until the picture is sharp again. Not while this phone's screen is off (the remote shows it).
+                // One haptic only while the phone is not still (never shake a phone on a scope or tripod).
+                FocusWarningOverlay(warning: camera.screenDark ? nil : camera.focusWarning,
+                                    pictureRect: LoupeView.pictureRect(in: previewSize),
+                                    topInset: fullScreen ? 40 : 8, phone: "camera phone",
+                                    haptic: camera.shake != .still,
+                                    onTap: { camera.handle(.dismissFocusWarning) },
+                                    onDrawn: { camera.focusWarningWasDrawn(since: $0) })
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {

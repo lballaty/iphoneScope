@@ -17,6 +17,8 @@
 # Created: 2026-12-31
 # Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build13 regression fixes): inside run-all.sh the suite's settings backup is made again after this part's restore
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               worktree-agent-a08f7c27d5a372940): noTelescope (starts in Scope; Switch to No scope; scopeMode put back)
 DEVICE_CAMERA_ONLY=1
 source "${0:A:h}/lib.sh"
 require_unlocked
@@ -34,14 +36,16 @@ fi
 PUTBACK=$(python3 -I - "$OUT/suggest-prefs-before.plist" <<'EOF'
 import json, plistlib, sys
 p = plistlib.load(open(sys.argv[1], "rb"))
-keys = ["lastPhotoMode", "suggestionsTurnedOff", "suggestionsEnabled"]
+keys = ["lastPhotoMode", "suggestionsTurnedOff", "suggestionsEnabled", "scopeMode"]
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
 EOF
 )
-KINDS=(power handheldShake lowLightHandheld lowLightMounted shimmer backlit)
+KINDS=(power handheldShake lowLightHandheld lowLightMounted shimmer backlit noTelescope)
 typeset -A T
 for k in $KINDS; do
-  T[$k]=$(now); cam "suggest_$k" $WAIT -diagFakeSuggestion $k -diagSuggestionAnswer accept -suggestionsEnabled YES
+  # noTelescope (2027-01-01) starts in Scope (scopeMode absent); its action switches to No scope, put back at the end.
+  extra=(); [[ $k == noTelescope ]] && extra=(-diagPutBackKeys '{"present":{},"absent":["scopeMode"]}')
+  T[$k]=$(now); cam "suggest_$k" $WAIT -diagFakeSuggestion $k -diagSuggestionAnswer accept -suggestionsEnabled YES $extra
 done
 T[dismiss]=$(now); cam suggest_dismiss $WAIT -diagFakeSuggestion shimmer -diagSuggestionAnswer dismiss -suggestionsEnabled YES
 T[never]=$(now); cam suggest_never $WAIT -diagFakeSuggestion backlit -diagSuggestionAnswer neverAgain -suggestionsEnabled YES
@@ -63,7 +67,7 @@ sleep 6
 prefs "$C" "$OUT/suggest-prefs-after.plist"
 
 python3 -I - "$OUT/suggest-camera.jsonl" "${T[power]}" "${T[handheldShake]}" "${T[lowLightHandheld]}" "${T[lowLightMounted]}" \
-  "${T[shimmer]}" "${T[backlit]}" "${T[dismiss]}" "${T[never]}" "${T[end]}" > "$OUT/suggest-verdicts.txt" <<'EOF'
+  "${T[shimmer]}" "${T[backlit]}" "${T[noTelescope]}" "${T[dismiss]}" "${T[never]}" "${T[end]}" > "$OUT/suggest-verdicts.txt" <<'EOF'
 import json, sys
 path, *times = sys.argv[1:]
 rows = []
@@ -74,12 +78,12 @@ for line in open(path, encoding="utf-8"):
 def ev(a, b): return [e for t, e in rows if a <= t < b]
 def say(name, ok, note): print(name, "PASS" if ok else "FAIL", note.replace("\n", " "))
 def first(lines, n=260): return lines[0][:n] if lines else "none"
-kinds = ["power", "handheldShake", "lowLightHandheld", "lowLightMounted", "shimmer", "backlit"]
+kinds = ["power", "handheldShake", "lowLightHandheld", "lowLightMounted", "shimmer", "backlit", "noTelescope"]
 action = {"power": "powerSaver", "handheldShake": "burst", "lowLightHandheld": "isoAuto", "lowLightMounted": "stack",
-          "shimmer": "lucky", "backlit": "protectHighlights"}
+          "shimmer": "lucky", "backlit": "protectHighlights", "noTelescope": "noScope"}
 # The ordinary command the action sends, as the camera logs it ("command … (asked by suggestion)").
 effect = {"power": "setFieldPowerSaver(true)", "handheldShake": "burst)", "lowLightHandheld": "setISOAuto(true)",
-          "lowLightMounted": "stack)", "shimmer": "lucky)", "backlit": "highlights"}
+          "lowLightMounted": "stack)", "shimmer": "lucky)", "backlit": "highlights", "noTelescope": "setScopeMode"}
 for i, k in enumerate(kinds):
     w = ev(times[i], times[i + 1])
     forced = [e for e in w if e.startswith(f"SUGGEST_FORCED kind={k}")]
@@ -93,16 +97,16 @@ for i, k in enumerate(kinds):
     say(f"suggest-{k}-chip", bool(drawn), first(drawn))
     say(f"suggest-{k}-accept", bool(accepted) and bool(acted) and bool(after),
         f"answer {len(accepted)}, action {len(acted)}, effect {len(after)}; {first(after, 200)}")
-w = ev(times[6], times[7])
+w = ev(times[7], times[8])
 shown = [e for e in w if e.startswith("SUGGEST_SHOWN kind=shimmer")]
 dismissed = [e for e in w if e.startswith("SUGGEST_ANSWER kind=shimmer answer=dismiss")]
 quiet = [e for e in w if e.startswith("SUGGEST_SUPPRESSED kind=shimmer reason=dismissedThisSession")]
 say("suggest-dismiss-quiet", len(shown) == 1 and bool(dismissed) and bool(quiet),
     f"shown {len(shown)} (1 expected), dismissed {len(dismissed)}, suppressed after {len(quiet)}; {first(quiet, 120)}")
-w = ev(times[7], times[8])
+w = ev(times[8], times[9])
 never = [e for e in w if e.startswith("suggestion turned off: backlit")]
 say("suggest-never-again", bool(never), first(never))
-bad = [e for t, e in rows if times[0] <= t < times[8] and (e.startswith("SUGGEST_ANSWER ignored") or "no such chip on screen" in e)]
+bad = [e for t, e in rows if times[0] <= t < times[9] and (e.startswith("SUGGEST_ANSWER ignored") or "no such chip on screen" in e)]
 say("suggest-errors", not bad, f"{len(bad)} problem lines" + (f": {bad[0][:200]}" if bad else ""))
 EOF
 cat "$OUT/suggest-verdicts.txt" | while read -r name verdict note; do result "$name" "$verdict" "$note"; done
