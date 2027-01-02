@@ -16,6 +16,9 @@
 //               problem logs under kept/), about 20 to 1 for this text; logs.kept_sent; on the return from the share
 //               sheet the camera screen asks whether to delete the kept problem logs (pendingKeptPrompt); the zip is
 //               made on its own thread, not the screen's
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the zip's archive/ folder (pinned compressed parts, then the newest within 15 MB) and
+//               log-index.json; offering the zip marks its pins sent
 
 package com.searchingfool.justscope
 
@@ -119,7 +122,10 @@ object DiagnosticsSend {
         } catch (e: Exception) {
             DiagnosticsLog.error("diagnostics.note_not_written", mapOf("code" to "DIAGNOSTICS_NOTE_NOT_WRITTEN"), e)
         }
-        val parts = DiagnosticsLog.logParts(dir).filter { it.length() > 0 }
+        // Archived (compressed) parts first (every pinned one, then the newest within 15 MB) and log-index.json, then the raw
+        // parts oldest first (LogArchive.kt).
+        val archivedParts = DiagnosticsLog.archiveForSending(dir)
+        val parts = archivedParts + DiagnosticsLog.logParts(dir).filter { it.length() > 0 }
         val keptDirs = KeptLogs.snapshots(dir)
         val raw = parts.sumOf { it.length() } + keptDirs.sumOf { KeptLogs.sizeOf(it) }
         val zip = File(dir, LOG_ZIP)
@@ -139,6 +145,8 @@ object DiagnosticsSend {
         DiagnosticsLog.info("diagnostics.send", mapOf("files" to files.joinToString { it.name }, "bytes" to files.sumOf { it.length() },
             "logParts" to parts.joinToString { it.name }, "logBytes" to raw, "zipBytes" to (if (zip.isFile) zip.length() else 0L),
             "keptSnapshots" to keptDirs.size, "noteCharacters" to text.length))
+        // Android's share sheet does not say whether anything went: offering the package counts as sending its pins.
+        if (archivedParts.isNotEmpty()) DiagnosticsLog.markPinsSent()
         if (keptDirs.isNotEmpty()) {
             DiagnosticsLog.info("logs.kept_sent", mapOf("count" to keptDirs.size, "bytes" to keptDirs.sumOf { KeptLogs.sizeOf(it) },
                 "line" to "problem logs offered to the share sheet: ${keptDirs.size} kept snapshot(s)"))

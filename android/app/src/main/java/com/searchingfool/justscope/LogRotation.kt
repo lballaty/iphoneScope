@@ -7,6 +7,9 @@
 //              JVM-tested by DiagnosticsLogRotationTest.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/loglonger)
 // Created: 2026-12-30
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the part leaving the chain can be renamed into archive/ for LogArchive.kt; LogZip puts the
+//               archived parts under archive/ and the index at the top
 
 package com.searchingfool.justscope
 
@@ -24,6 +27,11 @@ object LogRotation {
     /** Hours of field use the parts should hold. */
     const val WANTED_HOURS = 4.0
 
+    /** "pending-20270101T142000123Z.jsonl": the part that left the chain, waiting in archive/ (LogArchive.kt). */
+    fun pendingName(nowMs: Long): String =
+        "pending-" + java.text.SimpleDateFormat("yyyyMMdd'T'HHmmssSSS'Z'", Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(nowMs)) + ".jsonl"
+
     /** "app-log.jsonl" for 0, "app-log.N.jsonl" for the older parts. */
     fun name(part: Int): String = if (part == 0) FILE_NAME else "app-log.$part.jsonl"
 
@@ -34,10 +42,16 @@ object LogRotation {
      * Moves each part one place older (the oldest is removed) and leaves no current file; the next append creates it.
      * A missing part is skipped. Returns false when a move failed (logged by the caller).
      */
-    fun rotate(dir: File, count: Int = FILE_COUNT): Boolean {
+    fun rotate(dir: File, count: Int = FILE_COUNT, archive: File? = null, nowMs: Long = System.currentTimeMillis()): Boolean {
         var ok = true
         val oldest = File(dir, name(count - 1))
-        if (oldest.exists() && !oldest.delete()) ok = false
+        if (oldest.exists()) {
+            // With [archive]: renamed into it as pending-<time>.jsonl for LogArchive to compress (kept for weeks), else removed.
+            if (archive != null) {
+                archive.mkdirs()
+                if (!oldest.renameTo(File(archive, pendingName(nowMs)))) ok = false
+            } else if (!oldest.delete()) ok = false
+        }
         for (part in count - 2 downTo 0) {
             val from = File(dir, name(part))
             if (!from.exists()) continue
@@ -62,7 +76,9 @@ object LogZip {
         val tmp = File(zip.parentFile, zip.name + ".part")
         ZipOutputStream(tmp.outputStream().buffered()).use { out ->
             for (p in parts) {
-                out.putNextEntry(ZipEntry(p.name))
+                // Archived parts keep their folder (archive/app-log-….jsonl.gz), as on the phone.
+                val rel = p.relativeToOrNull(diagnostics)?.invariantSeparatorsPath?.takeIf { !it.startsWith("..") } ?: p.name
+                out.putNextEntry(ZipEntry(rel))
                 p.inputStream().use { it.copyTo(out) }
                 out.closeEntry()
             }

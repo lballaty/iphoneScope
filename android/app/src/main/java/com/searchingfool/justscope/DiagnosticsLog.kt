@@ -18,6 +18,10 @@
 // Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               feat/loglonger): three files of 3 MB, "log: filling fast" warning, anomaly table and kept problem logs,
 //               battery logging
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): the part leaving the chain is compressed into archive/ (LogArchive.kt: 50 MB cap, pins,
+//               log-index.json, low storage); an abnormal earlier exit (ApplicationExitInfo) is logged and pins the log
+//               before it (logs.archive, app.previous_exit, logs.archive_summary)
 
 package com.searchingfool.justscope
 
@@ -54,6 +58,50 @@ object DiagnosticsLog {
     /** When the current part was started by this launch (null: started before it, so its fill time is unknown). */
     private var partStartedMs: Long? = null
 
+    // Archive (LogArchive.kt): one compression per rotation, on its own thread at the lowest priority. Archive thread only.
+    private val archiveExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-log-archive").apply { priority = Thread.MIN_PRIORITY } }
+    private var archive: LogArchive? = null
+
+    private fun openArchive(d: File): LogArchive = archive ?: LogArchive(d).also { archive = it }
+
+    /** The archive's lines, like any other (event logs.archive, the text in "line"). */
+    private fun archiveNotes(notes: List<LogArchive.Note>) {
+        for (n in notes) {
+            val details = mapOf("line" to n.text)
+            when (n.level) {
+                "error" -> error("logs.archive", details + mapOf("code" to (Regex("\\(([A-Z_]+)\\)$").find(n.text)?.groupValues?.get(1) ?: "LOG_ARCHIVE")))
+                "warning" -> warn("logs.archive", details)
+                else -> info("logs.archive", details)
+            }
+        }
+    }
+
+    /** Keeps the parts holding [fromMs − 10 min, toMs] from the archive cap until sent or 30 days old. */
+    fun pin(reason: String, fromMs: Long, toMs: Long) {
+        val d = dir ?: return
+        archiveExecutor.execute { archiveNotes(openArchive(d).pin(reason, fromMs, toMs, System.currentTimeMillis())) }
+    }
+
+    /** For Send diagnostics: the archived parts to include (every pinned one, then the newest within 15 MB) and the
+     *  index, rebuilt first. Waits for the archive thread (at most 10 s). */
+    fun archiveForSending(d: File): List<File> = try {
+        archiveExecutor.submit<List<File>> {
+            val a = openArchive(d)
+            val now = System.currentTimeMillis()
+            archiveNotes(a.rebuildIndex(now))
+            a.partsForSending(now) + listOf(a.indexFile).filter { it.isFile }
+        }.get(10, java.util.concurrent.TimeUnit.SECONDS)
+    } catch (e: Exception) {
+        error("logs.archive_not_listed", mapOf("code" to "LOG_ARCHIVE_NOT_LISTED"), e)
+        emptyList()
+    }
+
+    /** The package was offered to the share sheet (Android does not say whether it went): its pins stop protecting. */
+    fun markPinsSent() {
+        val d = dir ?: return
+        archiveExecutor.execute { archiveNotes(openArchive(d).markSent(System.currentTimeMillis())) }
+    }
+
     private val keptCountFlow = MutableStateFlow(0)
     /** Kept problem-log snapshots on the phone (the ⋯ menu's "Problem logs kept (N)" row). */
     val keptCount: StateFlow<Int> = keptCountFlow
@@ -73,6 +121,31 @@ object DiagnosticsLog {
             info("logs.kept_waiting", mapOf("count" to KeptLogs.snapshots(d).size, "bytes" to KeptLogs.totalBytes(d)))
         }
         BatteryLog.start(context)
+        // Parts left pending by an earlier run compressed, the index rebuilt and summed up; an abnormal end of an earlier
+        // run (crash, ANR, low memory: ApplicationExitInfo) pins the log before it, as MetricKit reports do on the iPhone.
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val exits = try { am?.getHistoricalProcessExitReasons(context.packageName, 0, 10).orEmpty() } catch (e: Exception) { emptyList() }
+        archiveExecutor.execute {
+            val a = openArchive(d)
+            val now = System.currentTimeMillis()
+            archiveNotes(a.processPending(now, d.usableSpace))
+            val abnormal = setOf(android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+                android.app.ApplicationExitInfo.REASON_ANR, android.app.ApplicationExitInfo.REASON_LOW_MEMORY,
+                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE, android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE)
+            val newest = exits.maxOfOrNull { it.timestamp } ?: 0L
+            for (x in exits.filter { it.timestamp > a.lastExitSeenMs && it.reason in abnormal }.sortedBy { it.timestamp }) {
+                // The session that ended then, from its first line (the index's sessions), else the hour before.
+                val ended = a.sessions.filter { (LogArchive.parse(it.optString("last")) ?: Long.MAX_VALUE) <= x.timestamp + 60_000 }
+                    .maxByOrNull { it.optString("last") }
+                val from = LogArchive.parse(ended?.optString("first")) ?: (x.timestamp - 3_600_000)
+                warn("app.previous_exit", mapOf("reason" to x.reason, "description" to (x.description ?: ""), "at" to LogArchive.iso(x.timestamp),
+                    "line" to "an earlier run ended abnormally (ApplicationExitInfo reason ${x.reason}: ${x.description ?: "no description"}) at ${LogArchive.iso(x.timestamp)}"))
+                archiveNotes(a.pin("earlier run ended abnormally (ApplicationExitInfo reason ${x.reason})", from, x.timestamp, now))
+            }
+            if (newest > a.lastExitSeenMs) a.lastExitSeenMs = newest
+            archiveNotes(a.rebuildIndex(now))
+            info("logs.archive_summary", mapOf("line" to a.summary(now)))
+        }
     }
 
     fun info(event: String, details: Map<String, Any?> = emptyMap()) = write("INFO", event, details)
@@ -146,7 +219,9 @@ object DiagnosticsLog {
         if (f.exists() && f.length() + bytes > LogRotation.FILE_BYTES) {
             val size = f.length()
             val warning = partStartedMs?.let { LogRotation.fillWarning((nowMs - it) / 1000.0, size) }
-            if (!LogRotation.rotate(target)) Log.e(TAG, "log rotation: a part could not be moved")
+            // The oldest part is kept: renamed into archive/ and compressed there on the archive thread (LogArchive.kt).
+            if (!LogRotation.rotate(target, archive = File(target, LogArchive.FOLDER), nowMs = nowMs)) Log.e(TAG, "log rotation: a part could not be moved")
+            archiveExecutor.execute { archiveNotes(openArchive(target).processPending(System.currentTimeMillis(), target.usableSpace)) }
             partStartedMs = nowMs
             f.appendText(line + "\n")
             if (warning != null) warn("log.filling_fast", mapOf("line" to warning))

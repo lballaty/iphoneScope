@@ -13,10 +13,13 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-30 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               feat/loglonger): the always-on log in three parts, and PULL_RAW
+# Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               log archive): compressed parts of the run (log-index.json names them) decompressed and put in front
 HERE="${0:A:h}"
 TMP=$(mktemp -d)
-mkdir -p "$TMP/tools" "$TMP/bin" "$TMP/out"
+mkdir -p "$TMP/tools" "$TMP/bin" "$TMP/out" "$TMP/LogTests"
 cp "$HERE/lib.sh" "$TMP/tools/lib.sh"
+cat "$HERE/../LogTests/join-app-logs.py" > "$TMP/LogTests/join-app-logs.py"
 cat > "$TMP/tools/config.local.sh" <<'EOF'
 CAMERA_ID=test-camera
 REMOTE_ID=test-remote
@@ -43,6 +46,13 @@ case $STUB_MODE in
   rotated3) case $src in
               *.2.jsonl) echo '{"t":"2026-12-11T23:33:00Z","ev":"oldest part"}' > "$dest" ;;
               *.1.jsonl) echo '{"t":"2026-12-11T23:34:00Z","ev":"older part"}' > "$dest" ;;
+              *) echo '{"t":"2026-12-11T23:35:00Z","ev":"newer part"}' > "$dest" ;;
+            esac ;;
+  archived) case $src in
+              *.[12].jsonl) echo "ERROR: no such file"; exit 1 ;;
+              */log-index.json) printf '%s' '{"archived":[{"name":"app-log-20261211T220000Z-20261211T221000Z.jsonl.gz","last":"2026-12-11T22:10:00.000Z"},{"name":"app-log-20261211T224000Z-20261211T231000Z.jsonl.gz","last":"2026-12-11T23:10:00.000Z"}]}' > "$dest" ;;
+              */archive/app-log-20261211T224000Z*) echo '{"t":"2026-12-11T23:10:00Z","ev":"archived part"}' | gzip -c > "$dest" ;;
+              */archive/*) echo '{"t":"2026-12-11T22:10:00Z","ev":"part before the run"}' | gzip -c > "$dest" ;;
               *) echo '{"t":"2026-12-11T23:35:00Z","ev":"newer part"}' > "$dest" ;;
             esac ;;
   flaky) if [[ $n == 1 ]]; then echo "ERROR: busy (test stub)"; exit 1; fi
@@ -95,6 +105,12 @@ check "always-on log in 3 parts: .2, .1, live in time order" '[[ $(sed -n 1p "$O
 PULL_RAW=1 pull dev Documents/Diagnostics/app-log.jsonl "$OUT/a3raw.jsonl"; rc=$?
 check "PULL_RAW=1: the live part alone" '[[ $rc == 0 && $(wc -l < "$OUT/a3raw.jsonl") -eq 1 && $(cat "$OUT/a3raw.jsonl") == *"newer part"* ]]'
 check "always-on log in 3 parts: no temporary parts left" '[[ -z $(ls "$OUT" | grep -E "older[12]\.|joined\.") ]]'
+
+export STUB_MODE=archived; pull dev Documents/Diagnostics/app-log.jsonl "$OUT/ar.jsonl"; rc=$?
+check "archived parts of the run: returns 0" '[[ $rc == 0 ]]'
+check "archived parts of the run: decompressed and put in front, in order" '[[ $(sed -n 1p "$OUT/ar.jsonl") == *"archived part"* && $(sed -n 2p "$OUT/ar.jsonl") == *"newer part"* && $(wc -l < "$OUT/ar.jsonl") -eq 2 ]]'
+check "archived parts of the run: a part ending before the run is not copied" '[[ ! -e "$OUT/ar.jsonl.archive/app-log-20261211T220000Z-20261211T221000Z.jsonl.gz" && -e "$OUT/ar.jsonl.archive/app-log-20261211T224000Z-20261211T231000Z.jsonl.gz" ]]'
+check "archived parts of the run: the phone's index kept next to the log" '[[ -s "$OUT/ar.jsonl.log-index.json" ]]'
 
 export STUB_MODE=flaky; echo 0 > "$STUB_COUNT"; pull dev Documents/Diagnostics/log.jsonl "$OUT/d.jsonl"; rc=$?
 check "fails once then works: returns 0" '[[ $rc == 0 ]] && ! grep -q "^copy-d.jsonl" "$OUT/results.txt"'

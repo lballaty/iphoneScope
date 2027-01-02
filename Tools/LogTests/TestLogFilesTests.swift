@@ -98,6 +98,7 @@ struct TestLogFilesTests {
         try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 999_000)], ofItemAtPath: group.path)
         check("pair group: the file is named as PairingStore reads it", TestLogFiles.pairGroupFileName == "test-pair-group.txt")
         check("pair group: not a capture copy", !TestLogFiles.isCaptureCopy(TestLogFiles.pairGroupFileName))
+        check("log index (log archive, 2027-01-01): not a capture copy", !TestLogFiles.isCaptureCopy("log-index.json"))
         let capped = TestLogFiles.capCaptureCopies(in: caps)
         check("pair group: kept by the 50 MB cap although oldest", FileManager.default.fileExists(atPath: group.path))
         let left = TestLogFiles.captureCopies(in: caps)

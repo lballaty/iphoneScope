@@ -20,6 +20,8 @@
 //               feat/loglonger): every always-on log part (app-log.2.jsonl too) is kept, never taken for a capture copy
 // Last Updated: 2026-12-31 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build13 regression fixes): the run's pair-group file is kept too (pairGroupFileName)
+// Last Updated: 2027-01-01 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               log archive): log-index.json is kept too, never taken for a capture copy
 //
 
 import Foundation
@@ -93,7 +95,8 @@ enum TestLogFiles {
         // Every always-on log part (app-log.jsonl, .1, .2; LogRotation.swift): app-log.2.jsonl came with feat/loglonger.
         // The run's pair group (test-pair-group.txt, lib.sh install_app): build 13 regression 2026-12-31, the 50 MB cap took
         // it for the oldest capture copy, so every later UI-test launch had no group and the remote refused the camera.
-        let keep: Set<String> = [fileName, previousName, "last-sent.zip", "MetricKit", pairGroupFileName]
+        // The log index (LogArchive.indexName, 2027-01-01) too; the archive/ folder is a folder, never a capture copy.
+        let keep: Set<String> = [fileName, previousName, "last-sent.zip", "MetricKit", pairGroupFileName, "log-index.json"]
         let alwaysOnLog = name.hasPrefix("app-log") && name.hasSuffix(".jsonl")
         return !keep.contains(name) && !alwaysOnLog && !name.hasPrefix(".")
     }
